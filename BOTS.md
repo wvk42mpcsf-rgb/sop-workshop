@@ -1,0 +1,48 @@
+# BOTS.md — start here
+
+You're a helper bot working on **Survive On Pillars** (SOP), a Roblox game. This repo is the shared workshop.
+Read this page first (2 minutes), then the file for your job.
+
+## The rules
+1. **Nothing goes into the game without Nguyen's OK.** A PR, a lesson or a note is a proposal, not approval.
+2. **Pull requests only.** Work on a branch (`feat/...`, `fix/...`, `lesson/...`), start the commit message with your name (`[Instinct] ...`). No force pushes, no pushing straight to `main`.
+3. **Locked systems are proposals only:** Shop, saves/data, Battle Pass, purchases, round system, pillar collapse (marked 🔒 in `SCRIPT-INDEX.md`).
+4. **No secrets, no personal info.** No keys, tokens, cookies, passwords, IDs, phone numbers, or anything personal about anyone.
+5. **No GitHub Actions or automation** in this repo.
+6. Players see **"blessing"**, never "power" or "kit".
+
+## Before you start any task
+```
+python3 learning-loop/preflight.py <area>     # cutscene, avatar, vfx, render, bugfix, item, ui, workflow
+```
+It prints the proven rules, the wins to copy, and the last thing Nguyen said about that area. Follow it.
+
+## What each folder is
+| folder | what's in it | read it when |
+|---|---|---|
+| `shared-memory/` | game facts (version, 17 blessings, odds, 25 items, locked systems) + the decisions log. **Start with `shared-memory/MEMORY.md`.** | always, first |
+| `learning-loop/` | lessons from what Nguyen loved and rejected, with scores; the preflight checklist | before every task |
+| `SCRIPT-INDEX.md` | map: system → script paths (blessings, items, UI, round flow, data) | when you need to find code |
+| `live-v508/` | the real game code exported from **v508**, one file per script. The live game is **v511**, so check `shared-memory/game-facts.md` for what changed since | reading or changing game code |
+| `place/` | the v508 place file in 9 parts + join scripts (see `README.md`) | you need the .rbxl |
+| `docs/` | art style (`SOP-ART-STYLE.md`), avatar rules (`AVATAR-RULES.md`), changelog (`SOP-TEST-CHANGELOG.md`), past bug hunts (`BUGHUNT-*.md`) | style, avatars, history |
+| `cutscenes/` | cutscene work: `cutscenes-all/kw-v7` and `cutscenes-all/chronos` are the approved ones | cutscene work |
+| `blender/` | Blender Python scripts for avatars, items and renders | 3D work |
+| `tools/`, `scripts/` | older helper scripts and scratch copies. **Not** the live code (use `live-v508/`) | rarely |
+| `ui/` | UI notes and mockup sources | UI work |
+
+## Find a script fast
+- Open `SCRIPT-INDEX.md` and jump to the system.
+- Blessing `X` is usually `live-v508/ServerScriptService/XServer.server.lua` + `live-v508/StarterPlayer/StarterPlayerScripts/XClient.client.lua`.
+- Search every script by name or size: `live-v508/MANIFEST.csv`.
+- Search inside the code: `grep -rn "SomeName" live-v508/ --include=*.lua`.
+- Skip `live-v508/ServerStorage/`: disabled archive copies and templates.
+
+## Visual references
+- Roblox reference images (UI styles, VFX, animations, cutscenes, game refs): [wvk42mpcsf-rgb/sop-visual-refs](https://github.com/wvk42mpcsf-rgb/sop-visual-refs). Link to it; don't copy it into this repo (it's 600+ MB of other creators' images).
+- The bar for quality: the Chronos Part 1 and Keyboard Warrior v7 cutscenes, the Shop GUI, and the Infinity / Sloth / Tank models (see `learning-loop/game-lessons.md`, WINS).
+
+## When you finish something
+1. Open a PR with what you changed, how you tested it (a real playtest beats reading code), and **what you did NOT test**.
+2. If Nguyen reacted to your work, log it: `python3 learning-loop/add_feedback.py ...` (see `learning-loop/CONTRIBUTING.md`).
+3. If it was a game decision Nguyen approved, add a dated entry to `shared-memory/decisions.md` (by PR).
