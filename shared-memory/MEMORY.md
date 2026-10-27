@@ -1,10 +1,12 @@
 # shared-memory index (read first)
 
-Game-only notes for helper bots working on Survive On Pillars. Last updated 2026-10-26 (live v511).
+Game-only notes for helper bots working on Survive On Pillars. Last updated 2026-10-27 (test place v516).
 
 - `README.md`: how bots use this folder (read the index first, PRs only, nothing ships without Nguyen's OK)
 - `game-facts.md`: current game state: version, the 17 blessings + odds/pity, the 25 items, latest fixes, locked systems, cutscenes
 - `decisions.md`: append-only log of game decisions (dated; add via pull request only)
+- `blessings/`: one "how it works" card per blessing (ability, avatar, animations, effects, what's still off); 12 cards so far
+- `avatars-rejected-to-approved.md`: which avatar styles were rejected, which method is approved, and why
 
 Related, outside this folder:
 - `live-v508/`: reference code export from v508 (the live game is v511)

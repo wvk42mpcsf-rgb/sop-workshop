@@ -4,7 +4,7 @@ Current as of **2026-10-26**. Update through a pull request when something chang
 
 ## Basics
 - Game: **Survive On Pillars**, on Roblox. The test place is **PRIVATE**.
-- Live version: **v511** (2026-10-26).
+- Live version: **v511** (2026-10-26). Test place: **v516** (2026-10-27): 12 blessings got new 3D avatars with their own animations and signature effects; see `blessings/`.
 - Always say **"blessing"** in player-facing text (never "power" or "kit").
 
 ## Blessings (17)
