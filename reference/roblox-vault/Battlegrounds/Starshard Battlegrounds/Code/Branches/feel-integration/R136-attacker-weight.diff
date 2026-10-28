@@ -1,0 +1,525 @@
+diff --git a/net/game.blink b/net/game.blink
+index 7670d3f..9a4d611 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -119,13 +119,20 @@ event MoveFx {
+     }
+ }
+ 
++-- Feel tier of a hit (Visual Direction Plan §7), always set by the server from its own move data:
++-- Light = M1 1..n-1, Heavy = the chain's last M1, launcher, slam, skills and counters, Ender = `ender` finishers.
++enum HitWeight = { Light, Heavy, Ender }
++
+ -- 0 hit, 1 blocked, 2 parried, 3 guard broken, 4 countered, 5 immune
++-- Attacker is whoever landed it (for a counter, the defender who countered; Victim is then the original attacker).
+ event HitFx {
+     From: Server,
+     Type: Unreliable,
+     Call: SingleAsync,
+     Data: struct {
+         Victim: Instance?,
++        Attacker: Instance?,
++        Weight: HitWeight,
+         Position: vector,
+         Kind: u8,
+         Damage: f32,
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index c0cfd1e..3ede41a 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -151,42 +151,21 @@ local function popText(position: Vector3, text: string, color: Color3, big: bool
+ 	Debris:AddItem(anchor, 0.9)
+ end
+ 
+--- R135: who landed a HitFx. HitFx has no Attacker yet, so match it to the fighter whose last MoveFx has a hit at
+--- this moment (both events come from the server, so latency cancels) and who stands near the hit. Presentation
+--- only: a wrong guess just changes a freeze by a few tens of ms. Replace with HitFx.Attacker/Weight when added.
++-- R136: HitFx carries Attacker and Weight from the server, so nothing here guesses who landed a hit or how heavy
++-- it is. The attacker's last MoveFx is kept only so per-hero impact cosmetics (MoveFeel) know which move landed.
+ type Started = MoveFeel.MoveRef & { at: number }
+ local moveStarts: { [Model]: Started? } = setmetatable({}, { __mode = "k" }) :: any
++local IMPACT_GRACE = 0.2 -- s after a move ends that its hits can still arrive (replication jitter)
+ 
+-local function chainIndexOf(hero: Types.Hero, move: Types.Move): number?
+-	for index, m1 in hero.m1.chain do
+-		if m1 == move then
+-			return index
+-		end
++-- The move `attacker` is performing right now, if its last MoveFx is still running.
++local function currentMove(attacker: Model?): Started?
++	local ref = if attacker then moveStarts[attacker] else nil
++	if ref and os.clock() - ref.at <= ref.move.duration + IMPACT_GRACE then
++		return ref
+ 	end
+ 	return nil
+ end
+ 
+-local function guessAttacker(victim: Instance?, position: Vector3): (Model?, Started?, number?)
+-	local now = os.clock()
+-	local bestModel: Model?, bestRef: Started?, bestHit: number? = nil, nil, nil
+-	local bestDistance = Config.Feel.AttackerRange
+-	for model, ref in moveStarts do
+-		local hits = if ref then ref.move.hits else nil
+-		if ref and hits and model ~= victim and model.Parent and ref.move.kind ~= "Projectile" then
+-			local times = table.create(#hits)
+-			for _, hit in hits do
+-				table.insert(times, hit.at)
+-			end
+-			local hitIndex = FeelLogic.matchHit(times, now - ref.at, Config.Feel.AttackerWindow)
+-			local distance = (model:GetPivot().Position - position).Magnitude
+-			if hitIndex and distance <= bestDistance then
+-				bestModel, bestRef, bestHit, bestDistance = model, ref, hitIndex, distance
+-			end
+-		end
+-	end
+-	return bestModel, bestRef, bestHit
+-end
+-
+ -- Camera shake lives in Vfx/Feel (rotation-only, distance falloff, Reduced Shake setting); R134.
+ 
+ -- ───────── procedural poses ─────────
+@@ -484,7 +463,7 @@ function CombatFx.start()
+ 			Auras.plate(model, glow, move.duration + 0.15)
+ 		end
+ 		local ref: Started? = if hero
+-			then { hero = hero, move = move, chainIndex = chainIndexOf(hero, move), at = os.clock() }
++			then { hero = hero, move = move, chainIndex = FeelLogic.chainIndexOf(hero, move), at = os.clock() }
+ 			else nil
+ 		moveStarts[model] = ref
+ 		local impact = MoveLookup.firstImpact(move)
+@@ -527,10 +506,13 @@ function CombatFx.start()
+ 		else
+ 			popText(data.Position, HIT_WORDS[data.Kind] or "", color, data.Kind == 2 or data.Kind == 3)
+ 		end
++		-- Ownership straight from the server's payload: compare both roles with the local character.
+ 		local mine = player.Character
+-		local victim = data.Victim
+-		local attacker, ref, hitIndex = guessAttacker(victim, data.Position)
+-		if ref and hitIndex and not big then
++		local victimInstance, attackerInstance = data.Victim, data.Attacker
++		local victim = if victimInstance and victimInstance:IsA("Model") then victimInstance else nil
++		local attacker = if attackerInstance and attackerInstance:IsA("Model") then attackerInstance else nil
++		local ref = if data.Kind ~= 4 then currentMove(attacker) else nil -- a counter is not the attacker's move
++		if ref and ref.move.kind ~= "Projectile" and not big then
+ 			MoveFeel.impact(ref, data.Position, data.Kind)
+ 		end
+ 		Feel.onHit({
+@@ -539,11 +521,11 @@ function CombatFx.start()
+ 			kind = data.Kind,
+ 			combo = data.Combo,
+ 			big = big,
+-			victim = if victim and victim:IsA("Model") then victim else nil,
+-			attacker = attacker, -- inferred from MoveFx until HitFx carries Attacker (R135)
++			victim = victim,
++			attacker = attacker,
+ 			mine = mine ~= nil and victim == mine,
+ 			mineAttacker = mine ~= nil and attacker == mine,
+-			weight = if ref and hitIndex then MoveFeel.weight(ref, hitIndex) else nil,
++			weight = data.Weight,
+ 		})
+ 	end)
+ 
+diff --git a/src/client/Vfx/Feel.luau b/src/client/Vfx/Feel.luau
+index f68a3db..ffbc68a 100644
+--- a/src/client/Vfx/Feel.luau
++++ b/src/client/Vfx/Feel.luau
+@@ -32,8 +32,8 @@ export type HitInfo = {
+ 	victim: Model?,
+ 	attacker: Model?,
+ 	mine: boolean, -- the local player's character was hit
+-	mineAttacker: boolean, -- the local player landed it (attacker inferred from MoveFx until HitFx has Attacker)
+-	weight: FeelLogic.Weight?, -- the matched move's weight class (R135); nil = infer from damage, kind and big
++	mineAttacker: boolean, -- the local player landed it (HitFx.Attacker == LocalPlayer.Character, R136)
++	weight: FeelLogic.Weight?, -- HitFx.Weight, set by the server from move data (R136); nil = infer from damage
+ }
+ 
+ local Feel = {}
+@@ -305,9 +305,7 @@ function Feel.onHit(info: HitInfo)
+ 		return
+ 	end
+ 	local weight: FeelLogic.Weight = FeelLogic.hitWeight(info.damage, info.kind, info.big, info.weight, tune)
+-	local stop = if info.weight
+-		then FeelLogic.hitStopForWeight(weight, info.kind, tune)
+-		else FeelLogic.hitStopForDamage(info.damage, info.kind, info.big, tune)
++	local stop = FeelLogic.hitStopForWeight(weight, info.kind, tune)
+ 	-- Both bodies pause on a hit you are part of (Claude's recipe: attacker and victim both freeze).
+ 	if info.attacker then
+ 		Feel.hitStop(info.attacker, stop)
+diff --git a/src/client/Vfx/MoveFeel.luau b/src/client/Vfx/MoveFeel.luau
+index c6a116d..8a5f53f 100644
+--- a/src/client/Vfx/MoveFeel.luau
++++ b/src/client/Vfx/MoveFeel.luau
+@@ -3,12 +3,11 @@
+ -- jade debris and a shockwave on the chain finisher), adapted to this build:
+ --   * keyed on the hero's motif ("Stone" = Rubblefist), and timed from the move data (`MoveLookup.firstImpact`)
+ --     instead of hard-coded 0.16 / 0.28 s startups (Rubblefist's real impacts are 0.138 s and 0.184 s);
+---   * hit-stop and shake come from Feel.onHit with the matched move's weight (§7 tiers), not a second call here;
++--   * hit-stop and shake come from Feel.onHit with the server's HitFx.Weight (§7 tiers, R136), not a call here;
+ --   * debris is the hero's mossy trim stone (dust, not glow), the ring keeps the jade glow; no Neon, no asset ids.
+ -- Client-only presentation; never touches physics, input, damage or the server.
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+-local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ local Feel = require(script.Parent.Feel)
+@@ -36,13 +35,6 @@ local function stoneHeavyM1(ref: MoveRef): boolean
+ 	return isM1Extra(ref)
+ end
+ 
+--- The §7 weight class of one of the move's hits.
+-function MoveFeel.weight(ref: MoveRef, hitIndex: number): FeelLogic.Weight
+-	local hits = ref.move.hits
+-	local hit = if hits then hits[hitIndex] else nil
+-	return FeelLogic.moveWeight(ref.chainIndex, #ref.hero.m1.chain, hit and hit.ender)
+-end
+-
+ -- Extra wind-up for moves whose startup is under the generic 0.25 s threshold in CombatFx.
+ function MoveFeel.windup(model: Model, ref: MoveRef, firstImpact: number)
+ 	if stoneHeavyM1(ref) then
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index 9bf6e11..be1be69 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -15,6 +15,7 @@ local CombatRules = require(ReplicatedStorage.Shared.Logic.CombatRules)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local CrowdGuard = require(ReplicatedStorage.Shared.Logic.CrowdGuard)
+ local DataService = require(script.Parent.DataService)
++local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local Fighter = require(script.Parent.Parent.Combat.Fighter)
+ local FighterState = require(ReplicatedStorage.Shared.Logic.FighterState)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+@@ -62,6 +63,9 @@ local HIT_KIND: { [string]: number } = {
+ 	Immune = 5,
+ }
+ 
++-- The dash's front strike is not hero data; it is a quick tap, so it reads as a Light hit (R136).
++local DASH_STRIKE_ID = "Dash.Forward"
++
+ local moveArmor: { [Fighter]: { value: number, untilTime: number } } = {}
+ local lastPaid: { [Player]: { [number]: number } } = {}
+ local lastPacketKey: { [Fighter]: string } = {}
+@@ -255,8 +259,17 @@ function CombatService.applyHit(
+ 		position = anchor(attacker) + Vector3.new(0, 1.5, 0)
+ 		reported = report.counterDamage
+ 	end
++	-- R136: Attacker and Weight are always set here, from the server's own fighters and move data; clients never
++	-- send them. A counter is the defender striking back, so the roles swap and it reads as a Heavy hit.
++	local countered = report.result == "Countered"
++	local hitWeight: FeelLogic.Weight = if countered
++		then "Heavy"
++		elseif move.id == DASH_STRIKE_ID then "Light"
++		else FeelLogic.serverWeight(attacker.hero, move, hit)
+ 	Net.HitFx.FireAll({
+-		Victim = if report.result == "Countered" then attacker.model else victim.model,
++		Victim = if countered then attacker.model else victim.model,
++		Attacker = if countered then victim.model else attacker.model,
++		Weight = hitWeight,
+ 		Position = position,
+ 		Kind = HIT_KIND[report.result] or 0,
+ 		Damage = reported,
+@@ -611,7 +624,7 @@ function CombatService.setBlock(fighter: Fighter, down: boolean)
+ end
+ 
+ local DASH_STRIKE: Types.Move = {
+-	id = "Dash.Forward",
++	id = DASH_STRIKE_ID,
+ 	name = "Dash Strike",
+ 	kind = "Melee",
+ 	hint = "",
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 4715605..c6cd335 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -176,9 +176,7 @@ local Config = {
+ 		ImpactFrameBrightnessMax = 0.1,
+ 		DebrisLife = 2.5,
+ 		DebrisCount = { Low = 0, Medium = 6, High = 12 },
+-		-- R135: a HitFx is matched to the fighter whose last MoveFx has a hit this close in time (s) and range (studs).
+-		AttackerWindow = 0.15,
+-		AttackerRange = 14,
++		-- R136: no attacker-guess keys any more; HitFx carries Attacker and Weight from the server.
+ 	},
+ }
+ 
+diff --git a/src/shared/Logic/FeelLogic.luau b/src/shared/Logic/FeelLogic.luau
+index 0b6ca13..102df37 100644
+--- a/src/shared/Logic/FeelLogic.luau
++++ b/src/shared/Logic/FeelLogic.luau
+@@ -1,6 +1,10 @@
+ --!strict
+ -- Combat-feel math (Lead Dev's Codex combat-feel drop, R134, integrated on branch feel-integration).
+ -- Pure functions so the Lune specs can run them without Roblox services; Feel.luau does the presentation.
++-- R136: the server stamps every HitFx with `Weight` from its own move data (FeelLogic.serverWeight), so the
++-- client no longer guesses the attacker or the move; the damage-based helpers below stay for the drop's specs.
++local Types = require("../Data/Types")
++
+ local FeelLogic = {}
+ 
+ export type FeelConfig = {
+@@ -23,8 +27,6 @@ export type FeelConfig = {
+ 	ImpactFrameBrightnessMax: number,
+ 	DebrisLife: number,
+ 	DebrisCount: { Low: number, Medium: number, High: number },
+-	AttackerWindow: number,
+-	AttackerRange: number,
+ }
+ 
+ export type Weight = "Light" | "Heavy" | "Ender"
+@@ -42,8 +44,8 @@ function FeelLogic.shakeFalloff(distance: number, near: number, far: number): nu
+ 	return 1 - (distance - near) / math.max(0.001, far - near)
+ end
+ 
+--- Weight class from what HitFx carries today (no move id): enders are guard breaks or very big hits,
+--- heavies are `big` hits, everything else is light. Exact 40/90/140 ms per move needs a Weight field on HitFx.
++-- Weight class inferred from damage, kind and `big` alone (the drop's original rule, kept for its specs).
++-- Live hits use the server's HitFx.Weight instead (see FeelLogic.hitWeight).
+ function FeelLogic.weight(damage: number, kind: number, big: boolean, config: FeelConfig): Weight
+ 	if SOFT_KINDS[kind] then
+ 		return "Light"
+@@ -96,22 +98,39 @@ function FeelLogic.moveWeight(chainIndex: number?, chainLength: number?, ender:
+ 	return "Heavy"
+ end
+ 
+-local RANK: { [Weight]: number } = { Light = 1, Heavy = 2, Ender = 3 }
++-- 1-based position of `move` in the hero's M1 chain, or nil for the launcher, slam, skills and anything else.
++function FeelLogic.chainIndexOf(hero: Types.Hero, move: Types.Move): number?
++	for index, m1 in hero.m1.chain do
++		if m1.id == move.id then
++			return index
++		end
++	end
++	return nil
++end
++
++-- SERVER: the §7 weight CombatService puts on a HitFx, from its own move data only (never from a client).
++-- M1 1..n-1 Light, the chain's last M1, the launcher, the slam and skills Heavy, `ender` hits Ender.
++function FeelLogic.serverWeight(hero: Types.Hero, move: Types.Move, hit: Types.Hit): Weight
++	return FeelLogic.moveWeight(FeelLogic.chainIndexOf(hero, move), #hero.m1.chain, hit.ender)
++end
+ 
+--- Final weight of a hit: the heavier of what HitFx implies (damage, kind, big) and the matched move's weight.
+--- Soft kinds (blocked, parried, immune) always stay light; a guard break is always an ender.
++-- CLIENT: the weight a HitFx is presented at. The server's `Weight` is used as sent, except that soft kinds
++-- (blocked, parried, immune) stay light and a guard break is always an ender. A nil weight (never sent by
++-- this schema) falls back to the damage rule.
+ function FeelLogic.hitWeight(
+ 	damage: number,
+ 	kind: number,
+ 	big: boolean,
+-	moveWeight: Weight?,
++	serverWeight: Weight?,
+ 	config: FeelConfig
+ ): Weight
+-	local fromHit: Weight = FeelLogic.weight(damage, kind, big, config)
+-	if SOFT_KINDS[kind] or not moveWeight then
+-		return fromHit
++	if SOFT_KINDS[kind] then
++		return "Light"
+ 	end
+-	return if RANK[moveWeight] > RANK[fromHit] then moveWeight else fromHit
++	if kind == 3 then
++		return "Ender"
++	end
++	return serverWeight or FeelLogic.weight(damage, kind, big, config)
+ end
+ 
+ function FeelLogic.hitStopForWeight(weight: Weight, kind: number, config: FeelConfig): number
+@@ -135,24 +154,6 @@ function FeelLogic.shakeForWeight(weight: Weight, kind: number, config: FeelConf
+ 		else config.ShakeLight
+ end
+ 
+--- Which of a move's hit times a HitFx arriving `elapsed` seconds after its MoveFx belongs to (both events come
+--- from the server, so latency cancels out). Returns the closest hit index within `window`, or nil.
+-function FeelLogic.matchHit(hitTimes: { number }, elapsed: number, window: number): number?
+-	if elapsed ~= elapsed then
+-		return nil
+-	end
+-	local best: number? = nil
+-	local bestGap = window
+-	for index, at in hitTimes do
+-		local gap = math.abs(elapsed - at)
+-		if gap <= bestGap then
+-			best = index
+-			bestGap = gap
+-		end
+-	end
+-	return best
+-end
+-
+ function FeelLogic.debrisBudget(tier: string, config: FeelConfig): number
+ 	local counts = config.DebrisCount :: { [string]: number }
+ 	return counts[tier] or config.DebrisCount.Low
+diff --git a/tests/Feel.spec.luau b/tests/Feel.spec.luau
+index 2de30ca..84b0ad3 100644
+--- a/tests/Feel.spec.luau
++++ b/tests/Feel.spec.luau
+@@ -75,30 +75,51 @@ cases["drop (adapted): Rubblefist M1 chain uses the 40 / 90 / 140 ms tiers from
+ 	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.moveWeight(nil, length, true), 0, tune), 0.14) -- ender hit
+ end
+ 
+-cases["review: a matched move never lightens a hit, soft kinds stay light, guard breaks stay enders"] = function()
++cases["R136: the client presents the server's Weight as sent; soft kinds stay light, guard breaks are enders"] = function()
+ 	expect.equal(FeelLogic.hitWeight(4, 0, false, "Heavy", tune), "Heavy")
+-	expect.equal(FeelLogic.hitWeight(20, 0, true, "Light", tune), "Ender")
++	expect.equal(FeelLogic.hitWeight(20, 0, true, "Light", tune), "Light") -- no damage override any more
++	expect.equal(FeelLogic.hitWeight(3, 0, false, "Ender", tune), "Ender")
+ 	expect.equal(FeelLogic.hitWeight(5, 1, false, "Ender", tune), "Light")
++	expect.equal(FeelLogic.hitWeight(5, 2, true, "Ender", tune), "Light") -- a parry keeps its flat light tick
++	expect.equal(FeelLogic.hitWeight(5, 5, false, "Heavy", tune), "Light")
+ 	expect.equal(FeelLogic.hitWeight(5, 3, false, "Light", tune), "Ender")
+ 	expect.equal(FeelLogic.hitWeight(4, 0, false, nil, tune), FeelLogic.weight(4, 0, false, tune))
+ 	expect.equal(FeelLogic.hitStopForWeight("Ender", 2, tune), tune.HitStopLight)
+ 	expect.equal(FeelLogic.shakeForWeight("Heavy", 0, tune), tune.ShakeHeavy)
+ end
+ 
+-cases["review: HitFx timing matches the closest hit of the attacker's move, within the window"] = function()
+-	local window = tune.AttackerWindow
+-	expect.equal(FeelLogic.matchHit({ 0.2, 0.45 }, 0.22, window), 1)
+-	expect.equal(FeelLogic.matchHit({ 0.2, 0.45 }, 0.4, window), 2)
+-	expect.equal(FeelLogic.matchHit({ 0.2 }, 0.6, window), nil)
+-	expect.equal(FeelLogic.matchHit({ 0.2 }, 0 / 0, window), nil)
+-	-- Rubblefist's real M1 timings (pace 1.15) are matched, which the drop's hard-coded 0.16 / 0.28 s wind-ups missed.
++cases["R136: serverWeight maps every hero's move data to the §7 tiers"] = function()
++	for _, hero in HeroRegistry.order do
++		local chain = hero.m1.chain
++		for index, move in chain do
++			local hit = (move.hits :: { any })[1]
++			expect.equal(FeelLogic.chainIndexOf(hero, move), index)
++			local want = if hit.ender then "Ender" elseif index < #chain then "Light" else "Heavy"
++			expect.equal(FeelLogic.serverWeight(hero, move, hit), want, `{hero.id} M1 {index}`)
++		end
++		for _, move in { hero.m1.launcher, hero.m1.slam } do
++			for _, hit in move.hits or {} do
++				expect.equal(FeelLogic.serverWeight(hero, move, hit), if hit.ender then "Ender" else "Heavy", move.id)
++			end
++		end
++		local skills = table.clone(hero.skills)
++		table.move(hero.surge.skills, 1, #hero.surge.skills, #skills + 1, skills)
++		for _, move in skills do
++			expect.equal(FeelLogic.chainIndexOf(hero, move), nil)
++			for _, hit in move.hits or {} do
++				expect.equal(FeelLogic.serverWeight(hero, move, hit), if hit.ender then "Ender" else "Heavy", move.id)
++			end
++		end
++	end
++end
++
++cases["review: Rubblefist's M1 impacts come from move data (0.138 / 0.184 s), not hard-coded wind-ups"] = function()
+ 	local stone = HeroRegistry.get("Stone")
+ 	assert(stone, "Rubblefist (Stone) is registered")
+ 	local jab = MoveLookup.firstImpact(stone.m1.chain[1])
+ 	local finisher = MoveLookup.firstImpact(stone.m1.chain[4])
+ 	assert(jab and finisher, "M1 moves have hits")
+ 	expect.truthy(math.abs(jab - 0.138) < 1e-6 and math.abs(finisher - 0.184) < 1e-6)
+-	expect.equal(FeelLogic.matchHit({ finisher }, finisher + 0.05, window), 1)
+ end
+ 
+ return cases
+diff --git a/tests/runtime/feel.scenario.luau b/tests/runtime/feel.scenario.luau
+new file mode 100644
+index 0000000..dd3ed38
+--- /dev/null
++++ b/tests/runtime/feel.scenario.luau
+@@ -0,0 +1,101 @@
++-- R136: HitFx carries Attacker and Weight, both set by the server from its own fighters and move data
++-- (Visual Direction Plan §7 tiers). Client intents can't influence either field.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++
++local cases = {}
++
++-- The §7 tier the move data implies for one chain M1.
++local function chainWeight(chain: { any }, index: number): string
++	local hit = (chain[index].hits :: { any })[1]
++	return if hit.ender then "Ender" elseif index < #chain then "Light" else "Heavy"
++end
++
++cases["HitFx: every M1 names the attacker and carries the §7 weight from move data"] = function(world)
++	local s = Boot.server(world)
++	local player, attacker = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	for _ = 1, 4 do
++		Boot.useMove(s, player, 0, FORWARD)
++		world.advance(0.36)
++	end
++	local fx = Boot.hitsOn(s, dummy)
++	assert(#fx == 4, `one HitFx per M1, got {#fx}`)
++	local chain = attacker.hero.m1.chain
++	for index, packet in fx do
++		assert(packet.Attacker == attacker.model, `M1 {index}: Attacker is not the attacker's character`)
++		local want = chainWeight(chain, index)
++		assert(packet.Weight == want, `M1 {index}: Weight {packet.Weight}, move data says {want}`)
++	end
++	assert(fx[1].Weight == "Light" and fx[2].Weight == "Light" and fx[3].Weight == "Light", "M1 1-3 are Light")
++	assert(fx[4].Weight ~= "Light", "the last M1 is Heavy or an Ender, never Light")
++end
++
++cases["HitFx: extra fields on a client intent never reach Attacker or Weight"] = function(world)
++	local s = Boot.server(world)
++	local player, attacker = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local _, other = Boot.player(s, "Ben", 1002, nil, v(20, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	world.client("UseMove", player, { Slot = 0, Aim = FORWARD, Jump = false, Weight = "Ender", Attacker = other.model })
++	world.advance(0.36)
++	local fx = Boot.hitsOn(s, dummy)
++	assert(#fx == 1, `one HitFx, got {#fx}`)
++	assert(fx[1].Attacker == attacker.model, "Attacker came from the packet, not the server")
++	assert(fx[1].Weight == "Light", `M1 1 must be Light, got {fx[1].Weight}`)
++end
++
++cases["HitFx: a parry still names the attacker; skills are Heavy, enders Ender, dash strikes Light"] = function(world)
++	local s = Boot.server(world)
++	local ava, attacker = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	Boot.useMove(s, ava, 0, FORWARD)
++	world.advance(0.05)
++	world.client("SetBlock", ben, { Down = true }) -- inside Parry.Window
++	world.advance(0.15)
++	local fx = Boot.hitsOn(s, defender)
++	assert(#fx == 1 and fx[1].Kind == 2, "one Parried HitFx")
++	assert(
++		fx[1].Attacker == attacker.model and fx[1].Weight == "Light",
++		"parried M1 1: attacker set, move weight Light"
++	)
++
++	-- Service path every hit uses, with hero skills and the dash strike id.
++	world.client("SetBlock", ben, { Down = false })
++	world.advance(3)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	local function weightOf(move: any, hit: any): string?
++		local since = world.now
++		dummy.state.protectedUntil = 0
++		s.CombatService.applyHit(attacker, dummy, hit, move, attacker.root.Position, false)
++		local got = Boot.hitsOn(s, dummy, since)
++		world.advance(0.05)
++		return if got[1] then got[1].Weight else nil
++	end
++	local skill = attacker.hero.skills[1]
++	assert(weightOf(skill, { at = 0, damage = 1, stun = 0 }) == "Heavy", "skills are Heavy")
++	assert(weightOf(skill, { at = 0, damage = 1, stun = 0, ender = true }) == "Ender", "ender hits are Ender")
++	local dash = { id = "Dash.Forward", name = "Dash Strike", kind = "Melee", hint = "", duration = 0.2, cooldown = 0 }
++	assert(weightOf(dash, { at = 0, damage = 1, stun = 0 }) == "Light", "the dash strike is Light")
++end
++
++cases["HitFx: a counter swaps the roles (Attacker = the counterer, Victim = the original attacker) and is Heavy"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local _, attacker = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local _, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	local FighterState = world.require("ReplicatedStorage.Shared.Logic.FighterState")
++	FighterState.addStatus(defender.state, { kind = "Counter", duration = 1, value = 9 }, os.clock())
++	local since = world.now
++	local m1 = attacker.hero.m1.chain[1]
++	s.CombatService.applyHit(attacker, defender, (m1.hits :: { any })[1], m1, attacker.root.Position, false)
++	local fx = Boot.hitsOn(s, attacker, since)
++	assert(#fx == 1 and fx[1].Kind == 4, `one Countered HitFx on the attacker, got {#fx}`)
++	assert(fx[1].Attacker == defender.model, "the counterer is the Attacker")
++	assert(fx[1].Weight == "Heavy", `a counter is Heavy, got {fx[1].Weight}`)
++end
++
++return cases

@@ -1,0 +1,255 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "build": null,
+  "build_requires": "codex/guard-feedback 24ac1ac (or later). a branch that adds the replicated Guarding attribute and the Guard pose (Claude Feel Gap Review gap 3). On 28dd3dc, A1 fails by design.",
+  "place_sha256": null,
+  "evidence": [],
+  "id": "S13",
+  "file": "13-guard-visible.json",
+  "category": "combat-feel",
+  "title": "Blocking is visible from outside: Guarding replicates, the Guard pose shows and clears on release, guard break, stun, ragdoll and KO; crack overlay under 30% guard",
+  "covers": [
+    "Claude Feel Gap Review 2026-10-23 gap 3",
+    "CombatService Blocking phase only sent to the owner's FighterState (28dd3dc)",
+    "CombatFx Guard pose exists but poseFor never returns it"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the SmokeProbe harness has attrLog, guardLog and poseLog; SmokeAttacker supports block(on) and m1Chain(n)",
+    "the player is Rubblefist (Stone), placed 4.5 studs from SmokeAttacker; tier is Medium or High for the shimmer checks"
+  ],
+  "tools": [
+    "start_stop_play",
+    "execute_luau",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: mark('S13-hold')"
+    },
+    {
+      "n": 2,
+      "tool": "execute_luau",
+      "do": "Server: 'attacker' snippet SmokeAttacker:block(true); wait 1 s"
+    },
+    {
+      "n": 3,
+      "tool": "screen_capture",
+      "do": "S13-01-attacker-guard"
+    },
+    {
+      "n": 4,
+      "tool": "execute_luau",
+      "do": "Server: SmokeAttacker:block(false); wait 0.5 s; Client: report('S13-hold')"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "Client: mark('S13-crack'); Server: SmokeAttacker:block(true)"
+    },
+    {
+      "n": 6,
+      "tool": "user_mouse_input",
+      "do": "M1 the blocking SmokeAttacker until the guard breaks (real clicks, 0.45 s apart; dev-hook fallback)"
+    },
+    {
+      "n": 7,
+      "tool": "screen_capture",
+      "do": "S13-02-crack-under-30 (at the probe's SHOT cue when guard < 30%)"
+    },
+    {
+      "n": 8,
+      "tool": "execute_luau",
+      "do": "Client: report('S13-crack')"
+    },
+    {
+      "n": 9,
+      "tool": "execute_luau",
+      "do": "Client: mark('S13-clear'); for each cause: SmokeAttacker:block(true), then (a) stun it with a player M1 from behind, (b) ragdoll it with the M1 4 finisher, (c) Server: its humanoid.Health = 0; report after each"
+    },
+    {
+      "n": 10,
+      "tool": "execute_luau",
+      "do": "Client: mark('S13-own'); Client: StarshardDevInput:Fire('Block', true); wait 1 s; read the local character's Guarding attribute; Fire('Block', false); report('S13-own')"
+    },
+    {
+      "n": 11,
+      "tool": "execute_luau",
+      "do": "Server: 'place' the player 6 studs from the Blocking Dummy (Map -16, 170); Client: mark('S13-dummy'); wait 5 s; report('S13-dummy')"
+    },
+    {
+      "n": 12,
+      "tool": "screen_capture",
+      "do": "S13-03-blocking-dummy"
+    },
+    {
+      "n": 13,
+      "tool": "get_console_output",
+      "do": "full dump into evidence"
+    },
+    {
+      "n": 14,
+      "tool": "start_stop_play",
+      "do": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "report S13-hold",
+      "rule": "SmokeAttacker Guarding = true seen on the client within 0.2 s of block(true), and poseLog shows poseKind 'Guard' on it within 0.1 s of the attribute",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A2",
+      "source": "report S13-hold",
+      "rule": "after block(false): Guarding = false and the Guard pose is gone within 0.1 s of the attribute change",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A3",
+      "source": "report S13-crack",
+      "rule": "the crack overlay appears once guard < 30% (Medium/High only); on guard break, Guarding clears in the same server step as the GUARD BREAK HitFx (attrLog t and hitLog t within 1 frame)",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A4",
+      "source": "report S13-clear",
+      "rule": "stun, ragdoll and KO each clear Guarding and the Guard pose within 0.1 s; no shimmer or crack instance is left on the model afterwards (guardLog count 0)",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A5",
+      "source": "report S13-own",
+      "rule": "the player's own character gets Guarding = true while holding block and false after release (the server sets it, not the client)",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A6",
+      "source": "report S13-dummy",
+      "rule": "the Blocking Dummy shows the Guard pose for the whole 5 s",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A7",
+      "source": "status / guardLog",
+      "rule": "on Low tier (if it can be forced, plan section 5) the pose still shows but there's no shimmer; otherwise this check is 'partial'",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A8",
+      "source": "console",
+      "rule": "no game-script errors",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    }
+  ],
+  "screenshots": [
+    "S13-01-attacker-guard",
+    "S13-02-crack-under-30",
+    "S13-03-blocking-dummy"
+  ],
+  "pass_rule": "A1-A6 and A8 all true. A7 is 'partial' if Low can't be forced. A true second-player view needs Studio's 2-player test, which MCP start_stop_play doesn't run; SmokeAttacker stands in for it.",
+  "drafted_by": "Claude, 2026-10-23 (R218), from the Feel Gap Review gap 3",
+  "crd_branch": "codex/guard-feedback 24ac1ac (or later)",
+  "crd_stack": "stack: master 28dd3dc <- ui-camera-integration-r1 6d2371c <- hit-audio 3878f8b <- pose-curves e3d7156 <- codex/hit-vfx 6904843 <- codex/predicted-pose 2f7d462 <- codex/guard-feedback 24ac1ac <- codex/block-vfx-fix 9b2f4ee <- codex/move-audio eacfbab",
+  "studio_only_harness_needed": [
+    "SmokeProbe attrLog",
+    "SmokeProbe guardLog",
+    "SmokeAttacker server commands"
+  ],
+  "crd_notes": "Built as gap 3 on codex/guard-feedback (d780960): server Guarding / GuardLow attributes, Guard pose, shimmer / crack overlay; Guarding clears in the same server step as the guard-break HitFx and on stun / ragdoll / KO (runtime scenarios 'S13 gap 3'). Adjusted by Codex Roblox Developer, 2026-10-23 ~4:19 AM MST; the Studio-only harness pieces are NOT built (they need Lead Dev's OK).",
+  "r232": {
+    "updated_by": "Codex Roblox Developer",
+    "updated_local": "2026-10-23 ~5:08 AM MST",
+    "build": "codex/morning-playtest-r1 5c825e1 = move-audio 5c825e1 on block-vfx-fix 15cbf64 on guard-feedback 02fe41c on predicted-pose 885cc37 on hit-vfx e8a1d03 on pose-curves b80186d on hit-audio 4b56233 on ui-camera-integration-r1 d1a4358",
+    "source_place": {
+      "file": "/workspace/roblox/starshard-morning/build/starshard-v22.rbxlx",
+      "sha256": "18bf9d1a0a87d5ccafca99e0d3c6593875b8eb643eb07e196e2e35dca2deaa99",
+      "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+    },
+    "harness": "blocked: needs the SmokeProbe / setter-instrumentation harness pieces, which wait on Lead Dev (not built in R232)",
+    "addresses": "R-review S12-S16: pin a build containing the feature heads; absent harnesses / missing listening evidence stay blocked or partial",
+    "steps_added": [],
+    "control": {
+      "trial": "block(true) on SmokeAttacker",
+      "expect": [
+        {
+          "id": "K1",
+          "source": "attrLog",
+          "metric": "Guarding==true within 0.2 s",
+          "op": "==",
+          "value": true
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "R1",
+        "source": "ordinary unflagged M1 stun on a standing Shield victim",
+        "metric": "stance weight rises during Config.Stun.M1 (0.40 s)",
+        "op": "==",
+        "value": false
+      },
+      {
+        "id": "R2",
+        "source": "same trial",
+        "metric": "stance weight 0.5 s after stun end",
+        "op": "==",
+        "value": 1,
+        "tol": 0.01
+      },
+      {
+        "id": "R3",
+        "source": "stun/ragdoll/KO",
+        "metric": "Guard pose frames after clear + 0.1 s",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R4",
+        "source": "console",
+        "metric": "game-script error lines",
+        "op": "==",
+        "value": 0
+      }
+    ],
+    "pass_rule": "K1 first, then R1-R4 plus the original A1-A8 (all kept; A7 partial if Low can't be forced).",
+    "passes": false,
+    "superseded": {
+      "build": "codex/morning-playtest-r1 39d536e = move-audio 39d536e on block-vfx-fix dd00d42 on guard-feedback dd370f3 on predicted-pose c6c4576 on hit-vfx e8bcb8f on pose-curves fd0d833 on hit-audio b33bc3c on ui-camera-integration-r1 3a71537",
+      "source_place": {
+        "file": "/workspace/roblox/starshard-morning/build/starshard-v21.rbxlx",
+        "sha256": "2f5b87d6da795931fa30651444bd4a93812dacaf9939320da921a70337266b1c",
+        "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+      },
+      "pass_rule": "K1 first, then R1-R4 plus the original A1-A8.",
+      "updated_local": "2026-10-23 ~5:08 AM MST"
+    },
+    "r240_updated_by": "Codex Roblox Developer",
+    "r240_updated_local": "2026-10-23 ~5:35 AM MST",
+    "r240_source": "[[Codex/Starshard R238 Fix Review 2026-10-23]]",
+    "effective": "r232 is the effective definition: the r232 control/checks/pass_rule decide; each original assertion says kept_by / superseded_by (replaced_by or blocked_as). The top-level build/place_sha256/pass_rule are history."
+  },
+  "build_superseded_by": "r232",
+  "pass_rule_superseded_by": "r232"
+}

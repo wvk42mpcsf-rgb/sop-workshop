@@ -1,0 +1,618 @@
+diff --git a/src/client/Controllers/Motion.luau b/src/client/Controllers/Motion.luau
+index dc20727..24899cb 100644
+--- a/src/client/Controllers/Motion.luau
++++ b/src/client/Controllers/Motion.luau
+@@ -25,6 +25,18 @@ local predictedMover: LinearVelocity? = nil
+ -- R258: the rig the prediction was started on. Its origin is only ever written back to this same root, so a
+ -- stale prediction can never move a replacement rig (respawn / hero swap).
+ local predictedRoot: BasePart? = nil
++-- R437: this controller's one active drive, including authoritative lunges.
++-- Interrupted cleanup never caps velocity: the incoming knockback owns that velocity.
++local activeStop: ((boolean?) -> ())? = nil
++local function stopDrive()
++	local stop = activeStop
++	if stop then
++		stop(true)
++	end
++end
++local function handoverEnabled(): boolean
++	return Config.Feel.MotionHandover.Enabled
++end
+ 
+ local function parts(): (Humanoid?, BasePart?)
+ 	local character = player.Character
+@@ -60,6 +72,9 @@ local function drive(
+ 	_token: number,
+ 	capOnEnd: boolean?
+ ): LinearVelocity
++	if handoverEnabled() then
++		stopDrive()
++	end
+ 	local attachment = root:FindFirstChild("MotionAttachment") :: Attachment?
+ 	if not attachment then
+ 		local created = Instance.new("Attachment")
+@@ -80,18 +95,24 @@ local function drive(
+ 	mover.VectorVelocity = velocity
+ 	mover.Parent = root
+ 	local byDistance: RBXScriptConnection? = nil
+-	local function finish()
++	local function finish(interrupted: boolean?)
++		if activeStop == finish then
++			activeStop = nil
++		end
+ 		if byDistance then
+ 			byDistance:Disconnect()
+ 			byDistance = nil
+ 		end
+ 		if mover.Parent then
+ 			mover:Destroy()
+-			if capOnEnd then
++			if capOnEnd and not interrupted then
+ 				capRelease(root)
+ 			end
+ 		end
+ 	end
++	if handoverEnabled() then
++		activeStop = finish
++	end
+ 	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+ 	local speed = flat.Magnitude
+ 	if capOnEnd and speed > 1 then
+@@ -239,6 +260,9 @@ function Motion.start()
+ 	end)
+ 
+ 	Net.Knockback.On(function(data)
++		if handoverEnabled() then
++			stopDrive()
++		end
+ 		-- R258: every authoritative Knockback (hit, stun, ragdoll, or the recover/stop) supersedes a predicted dash.
+ 		releasePrediction()
+ 		local humanoid, root = parts()
+@@ -309,10 +333,27 @@ function Motion.start()
+ 	local function watch(character: Model)
+ 		local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
+ 		if humanoid and humanoid:IsA("Humanoid") then
+-			humanoid.Died:Connect(releasePrediction)
++			humanoid.Died:Connect(function()
++				-- A late death callback from an obsolete rig must not stop the new rig.
++				if handoverEnabled() then
++					if player.Character ~= character then
++						return
++					end
++					stopDrive()
++				end
++				releasePrediction()
++			end)
+ 		end
+ 	end
++	player.CharacterRemoving:Connect(function(character)
++		if handoverEnabled() and player.Character == character then
++			stopDrive()
++		end
++	end)
+ 	player.CharacterAdded:Connect(function(character)
++		if handoverEnabled() then
++			stopDrive()
++		end
+ 		releasePrediction()
+ 		task.spawn(watch, character)
+ 	end)
+diff --git a/src/server/Combat/Airborne.luau b/src/server/Combat/Airborne.luau
+new file mode 100644
+index 0000000..b3c4038
+--- /dev/null
++++ b/src/server/Combat/Airborne.luau
+@@ -0,0 +1,46 @@
++--!strict
++-- Author: Lead Dev's Codex. R439 server-observed support, independent of FloorMaterial.
++local Airborne = {}
++
++export type Config = { Enabled: boolean, SupportSlack: number, FootprintScale: number }
++
++-- Current Starshard characters are R15; R6 has an additional leg-height term.
++-- Return nil for unsupported/incomplete rigs so the caller keeps its old behavior.
++function Airborne.sample(
++	world: WorldRoot,
++	model: Model,
++	humanoid: Humanoid,
++	root: BasePart,
++	origin: Vector3,
++	excluded: { Instance },
++	config: Config
++): boolean?
++	if humanoid.RigType ~= Enum.HumanoidRigType.R15 or root.Parent == nil or model.Parent == nil then
++		return nil
++	end
++	local height = root.Size.Y * 0.5 + humanoid.HipHeight
++	if height ~= height or height <= 0 or height > 12 then
++		return nil
++	end
++	local params = RaycastParams.new()
++	params.FilterType = Enum.RaycastFilterType.Exclude
++	params.FilterDescendantsInstances = excluded
++	params.IgnoreWater = true
++	params.RespectCanCollide = true
++	params.CollisionGroup = root.CollisionGroup
++	local reach = height + config.SupportSlack
++	local x = root.Size.X * config.FootprintScale
++	local z = root.Size.Z * config.FootprintScale
++	local offsets =
++		{ Vector3.zero, Vector3.new(x, 0, 0), Vector3.new(-x, 0, 0), Vector3.new(0, 0, z), Vector3.new(0, 0, -z) }
++	local minimumUp = math.cos(math.rad(math.clamp(humanoid.MaxSlopeAngle, 0, 89)))
++	for _, offset in offsets do
++		local hit = world:Raycast(origin + offset, Vector3.new(0, -reach, 0), params)
++		if hit and hit.Normal.Y >= minimumUp then
++			return false
++		end
++	end
++	return true
++end
++
++return table.freeze(Airborne)
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index 4562944..6208e87 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -27,6 +27,7 @@ local Hitboxes = require(script.Parent.Parent.Combat.Hitboxes)
+ local History = require(ReplicatedStorage.Shared.Logic.History)
+ local Map = require(ReplicatedStorage.Shared.Data.Map)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
++local Airborne = require(script.Parent.Parent.Combat.Airborne)
+ local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
+ local Net = require(ServerScriptService.Server.Net)
+ local Projectiles = require(script.Parent.Parent.Combat.Projectiles)
+@@ -789,6 +790,31 @@ function CombatService.requestMove(
+ 	local t = now()
+ 	local airborne = fighter.humanoid.FloorMaterial == Enum.Material.Air
+ 		or FighterState.statusValue(fighter.state, "Hover", t) ~= nil
++	-- R439: only the final-M1 branch consumes this ground classification.
++	-- Hover is authoritative and keeps precedence; no client air/move hint is read.
++	if Config.Feel.AirborneReconcile.Enabled and slot == 0 and fighter.state.chainIndex == #fighter.hero.m1.chain then
++		local hover = FighterState.statusValue(fighter.state, "Hover", t) ~= nil
++		if hover then
++			airborne = true
++		else
++			local excluded: { Instance } = { fighter.model }
++			for _, other in Registry.all() do
++				table.insert(excluded, other.model)
++			end
++			local observed = Airborne.sample(
++				workspace,
++				fighter.model,
++				fighter.humanoid,
++				fighter.root,
++				Fighter.trustedPosition(fighter, t),
++				excluded,
++				Config.Feel.AirborneReconcile
++			)
++			if observed ~= nil then
++				airborne = observed
++			end
++		end
++	end
+ 	local move, _, step = FighterState.tryMove(fighter.state, fighter.hero, slot, t, jumpHeld, airborne)
+ 	if not move then
+ 		return false
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 7b2b5ad..f390d7c 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -311,6 +311,10 @@ local Config = {
+ 	},
+ 	-- Client-only combat feel (Lead Dev's Codex drop, R134; feel-integration branch). Seconds and degrees.
+ 	Feel = {
++		-- R437: interrupt the single owned movement constraint; private acceptance required.
++		MotionHandover = { Enabled = false },
++		-- R439: server geometry for final-M1 selection; requires private airborne acceptance.
++		AirborneReconcile = { Enabled = false, SupportSlack = 0.15, FootprintScale = 0.4 },
+ 		-- ───────── codex/movement-optin: gaps 2, 6, 7 and 9a (Claude's Feel Gap Review 2026-10-23) ─────────
+ 		-- EVERY tuning number for the opt-in movement build lives in this one table (starting values from the
+ 		-- review). The server is the authority: the client only predicts its own dash position and visuals and bends
+diff --git a/tests/MotionHandover.spec.luau b/tests/MotionHandover.spec.luau
+new file mode 100644
+index 0000000..6d080aa
+--- /dev/null
++++ b/tests/MotionHandover.spec.luau
+@@ -0,0 +1,252 @@
++-- Author: Lead Dev's Codex. Actual Motion controller, deterministic service doubles.
++-- Run in the patched disposable repository with the existing tests/run.luau. UNRUN here.
++local fs = require("@lune/fs")
++local luau = require("@lune/luau")
++local roblox = require("@lune/roblox")
++local Config = require("../src/shared/Config")
++local Dash = require("../src/shared/Logic/Dash")
++local DashCap = require("../src/shared/Logic/DashCap")
++local MovementFeel = require("../src/shared/Logic/MovementFeel")
++local V = roblox.Vector3
++local cases = {}
++local function signal()
++	local callbacks = {}
++	local s = {}
++	function s:Connect(fn)
++		local c = { connected = true, fn = fn }
++		table.insert(callbacks, c)
++		return {
++			Disconnect = function()
++				c.connected = false
++			end,
++		}
++	end
++	function s:fire(...)
++		for _, c in table.clone(callbacks) do
++			if c.connected then
++				c.fn(...)
++			end
++		end
++	end
++	function s:count()
++		local n = 0
++		for _, c in callbacks do
++			if c.connected then
++				n += 1
++			end
++		end
++		return n
++	end
++	return s
++end
++local function fixture(enabled)
++	local heartbeat = signal()
++	local timers = {}
++	local objects = {}
++	local player = { CharacterAdded = signal(), CharacterRemoving = signal() }
++	local humanoid = { Health = 100, WalkSpeed = 16, Died = signal() }
++	function humanoid:GetState()
++		return roblox.Enum.HumanoidStateType.Running
++	end
++	function humanoid:SetStateEnabled() end
++	function humanoid:ChangeState() end
++	-- CRD port fixture fix: the actual watch()/parts() call IsA on the Humanoid and root.
++	function humanoid:IsA(class)
++		return class == "Humanoid"
++	end
++	local model = {}
++	local root = { Parent = model, Position = V.zero, AssemblyLinearVelocity = V.new(80, 0, 0) }
++	function root:IsA(class)
++		return class == "BasePart"
++	end
++	function root:FindFirstChild(name)
++		for i = #objects, 1, -1 do
++			local o = objects[i]
++			if o.Parent == self and o.Name == name then
++				return o
++			end
++		end
++		return nil
++	end
++	function model:FindFirstChildOfClass(class)
++		return if class == "Humanoid" then humanoid else nil
++	end
++	function model:FindFirstChild(name)
++		return if name == "HumanoidRootPart" then root else nil
++	end
++	player.Character = model
++	local net = { Lunge = {}, Knockback = {} }
++	local handlers = {}
++	for name, endpoint in net do
++		endpoint.On = function(fn)
++			handlers[name] = fn
++		end
++	end
++	local config = table.clone(Config)
++	config.Feel = table.clone(Config.Feel)
++	config.Feel.MotionHandover = { Enabled = enabled }
++	local modules = {
++		Config = config,
++		Dash = Dash,
++		DashCap = DashCap,
++		MovementFeel = MovementFeel,
++		Net = net,
++		State = { fighter = {
++			get = function()
++				return nil
++			end,
++		} },
++	}
++	local storage = {
++		Shared = { Config = "Config", Logic = { Dash = "Dash", DashCap = "DashCap", MovementFeel = "MovementFeel" } },
++	}
++	local services =
++		{ Players = { LocalPlayer = player }, ReplicatedStorage = storage, RunService = { Heartbeat = heartbeat } }
++	local env = {
++		game = {
++			GetService = function(_, name)
++				return assert(services[name])
++			end,
++		},
++		script = { Parent = { Parent = { Net = "Net", State = "State" } } },
++		require = function(name)
++			return assert(modules[name], name)
++		end,
++		Vector3 = V,
++		Enum = roblox.Enum,
++		RaycastParams = {
++			new = function()
++				return {}
++			end,
++		},
++		workspace = {
++			Raycast = function()
++				return nil
++			end,
++		},
++		Instance = {
++			new = function(class)
++				local o = { ClassName = class, destroys = 0 }
++				function o:Destroy()
++					self.Parent = nil
++					self.destroys += 1
++				end
++				table.insert(objects, o)
++				return o
++			end,
++		},
++		task = {
++			delay = function(_, fn)
++				table.insert(timers, fn)
++			end,
++			spawn = function(fn, ...)
++				fn(...)
++			end,
++		},
++	}
++	local motion = luau.load(
++		luau.compile(fs.readFile("src/client/Controllers/Motion.luau")),
++		{ debugName = "R437 actual Motion", environment = env }
++	)()
++	motion.start()
++	return {
++		root = root,
++		model = model,
++		humanoid = humanoid,
++		player = player,
++		heartbeat = heartbeat,
++		timers = timers,
++		objects = objects,
++		lunge = function()
++			handlers.Lunge({ Velocity = V.new(80, 0, 0), Duration = 0.22 })
++			return root:FindFirstChild("MotionVelocity")
++		end,
++		knock = function(v, ragdoll, stun)
++			handlers.Knockback({ Velocity = v, Ragdoll = ragdoll, Stun = stun })
++		end,
++	}
++end
++cases["R437 flag OFF preserves original authoritative lunge during ragdoll"] = function()
++	local f = fixture(false)
++	local mover = f.lunge()
++	f.knock(V.new(0, 35, 0), 1, 0)
++	assert(mover.Parent == f.root and mover.destroys == 0)
++end
++cases["R437 ragdoll cancels lunge and its callback before assigning the impulse"] = function()
++	local f = fixture(true)
++	local baseline = f.heartbeat:count()
++	local mover = f.lunge()
++	assert(f.heartbeat:count() == baseline + 1)
++	f.knock(V.new(0, 35, 0), 1, 0)
++	assert(mover.Parent == nil and mover.destroys == 1)
++	assert(f.root.AssemblyLinearVelocity == V.new(0, 35, 0))
++	assert(f.heartbeat:count() == baseline)
++	f.timers[1]()
++	assert(mover.destroys == 1 and f.root.AssemblyLinearVelocity.Y == 35)
++end
++cases["R437 stationary stun and recover both remove an authoritative drive without capping"] = function()
++	for _, stun in { 0, 0.5 } do
++		local f = fixture(true)
++		local mover = f.lunge()
++		f.knock(V.zero, 0, stun)
++		assert(mover.Parent == nil and f.root.AssemblyLinearVelocity.X == 80)
++	end
++end
++cases["R437 replacement disconnects old callback and stale timer cannot cap new motion"] = function()
++	local f = fixture(true)
++	local baseline = f.heartbeat:count()
++	local first = f.lunge()
++	local second = f.lunge()
++	assert(first.destroys == 1 and second.Parent == f.root)
++	assert(f.heartbeat:count() == baseline + 1)
++	f.timers[1]()
++	assert(second.Parent == f.root and f.root.AssemblyLinearVelocity.X == 80)
++	f.timers[2]()
++	assert(second.Parent == nil and f.root.AssemblyLinearVelocity.X == 16)
++	assert(f.heartbeat:count() == baseline)
++end
++cases["R437 non-ragdoll knock replaces lunge with uncapped knockback drive"] = function()
++	local f = fixture(true)
++	local old = f.lunge()
++	f.knock(V.new(-30, 8, 0), 0, 0.5)
++	local replacement = f.root:FindFirstChild("MotionVelocity")
++	assert(old.Parent == nil and replacement ~= old and replacement.VectorVelocity == V.new(-30, 8, 0))
++	f.timers[1]()
++	assert(replacement.Parent == f.root)
++	f.timers[2]()
++	assert(f.root.AssemblyLinearVelocity.X == 80)
++end
++cases["R437 current rig death and removal synchronously end movement"] = function()
++	for _, event in { "death", "removal" } do
++		local f = fixture(true)
++		local baseline = f.heartbeat:count()
++		local mover = f.lunge()
++		if event == "death" then
++			f.humanoid.Died:fire()
++		else
++			f.player.CharacterRemoving:fire(f.model)
++		end
++		assert(mover.Parent == nil and f.heartbeat:count() == baseline)
++	end
++end
++cases["R437 obsolete rig death cannot cancel replacement rig authoritative lunge"] = function()
++	local f = fixture(true)
++	local replacement = {
++		FindFirstChildOfClass = function()
++			return nil
++		end,
++		WaitForChild = function()
++			return nil
++		end,
++		FindFirstChild = function(_, name)
++			return if name == "HumanoidRootPart" then f.root else nil
++		end,
++	}
++	-- Keep the fixture root for inspection; new character event invalidates ownership before a new drive.
++	f.player.Character = replacement
++	f.player.CharacterAdded:fire(replacement)
++	local mover = f.lunge()
++	f.humanoid.Died:fire()
++	assert(mover.Parent == f.root)
++end
++return cases
+diff --git a/tests/runtime/airborne-reconcile.scenario.luau b/tests/runtime/airborne-reconcile.scenario.luau
+new file mode 100644
+index 0000000..9e180ea
+--- /dev/null
++++ b/tests/runtime/airborne-reconcile.scenario.luau
+@@ -0,0 +1,126 @@
++-- Author: Lead Dev's Codex. Actual server selection + geometric fake World controls. UNRUN.
++local Boot = require("./harness/Boot")
++-- CRD port fixture fix: FloorMaterial is engine-owned (read-only to scripts), so fake it as the harness.
++local Inst = require("./harness/Instance")
++local roblox = require("@lune/roblox")
++local v, CFrame, Enum = Boot.v, roblox.CFrame, roblox.Enum
++local FORWARD = v(0, 0, -1)
++local cases = {}
++
++local function setup(world, enabled, y)
++	local s = Boot.server(world)
++	s.Config.Feel.AirborneReconcile.Enabled = enabled
++	local f = Boot.dummy(s, "Stone", v(0, y, 0), FORWARD)
++	f.humanoid.RigType = Enum.HumanoidRigType.R15
++	f.humanoid.HipHeight = 2
++	f.humanoid.MaxSlopeAngle = 45
++	f.root.CollisionGroup = "Default"
++	f.state.chainIndex = #f.hero.m1.chain
++	f.state.lastM1End = world.now
++	return s, f
++end
++
++local function press(s, f, jump, expected)
++	assert(s.CombatService.requestMove(f, 0, FORWARD, jump), "request must remain legal")
++	assert(f.state.currentMove == expected.id, `expected {expected.id}, got {f.state.currentMove}`)
++	s.world.assertClean("R439 selection")
++end
++
++cases["R439 OFF retains stale grounded FloorMaterial selection above floor"] = function(world)
++	local s, f = setup(world, false, 8)
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Plastic)
++	press(s, f, false, f.hero.m1.chain[#f.hero.m1.chain])
++end
++
++cases["R439 ON absence of support selects slam despite stale grounded FloorMaterial"] = function(world)
++	local s, f = setup(world, true, 8)
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Plastic)
++	press(s, f, false, f.hero.m1.slam)
++end
++
++cases["R439 ON support rejects stale Air and selects grounded finisher"] = function(world)
++	local s, f = setup(world, true, 3)
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Air)
++	press(s, f, false, f.hero.m1.chain[#f.hero.m1.chain])
++end
++
++cases["R439 ON support plus jump-held selects launcher"] = function(world)
++	local s, f = setup(world, true, 3)
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Air)
++	press(s, f, true, f.hero.m1.launcher)
++end
++
++cases["R439 ON authoritative Hover beats support and jump-held"] = function(world)
++	local s, f = setup(world, true, 3)
++	s.FighterState.addStatus(f.state, { kind = "Hover", duration = 2 }, world.now)
++	press(s, f, true, f.hero.m1.slam)
++end
++
++cases["R439 ON early chain unchanged above floor"] = function(world)
++	local s, f = setup(world, true, 8)
++	f.state.chainIndex = 1
++	press(s, f, true, f.hero.m1.chain[1])
++end
++
++cases["R439 ON untrusted player teleport cannot obtain airborne selection"] = function(world)
++	local s = Boot.server(world)
++	s.Config.Feel.AirborneReconcile.Enabled = true
++	local _, f = Boot.player(s, "TestA", 1001, nil, v(0, 3, 0), FORWARD)
++	f.humanoid.RigType = Enum.HumanoidRigType.R15
++	f.humanoid.MaxSlopeAngle = 45
++	f.root.CollisionGroup = "Default"
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Plastic)
++	f.state.chainIndex = #f.hero.m1.chain
++	f.state.lastM1End = world.now
++	f.model:PivotTo(CFrame.new(0, 103, 0)) -- deliberately bypass sanctioned placement, no frame to legalize it
++	assert(s.Fighter.trustedPosition(f, world.now).Y < 10, "guard must reject spoofed height")
++	press(s, f, false, f.hero.m1.chain[#f.hero.m1.chain])
++end
++
++cases["R439 ON unsupported rig falls back without a guessed height"] = function(world)
++	local s, f = setup(world, true, 8)
++	f.humanoid.RigType = Enum.HumanoidRigType.R6
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Plastic)
++	press(s, f, false, f.hero.m1.chain[#f.hero.m1.chain])
++end
++
++cases["R439 probe honors contact tolerance and rejects distant support"] = function(world)
++	local s, f = setup(world, true, 3.14)
++	local probe = world.require("ServerScriptService.Server.Combat.Airborne")
++	local function sample(y)
++		return probe.sample(
++			world.workspace,
++			f.model,
++			f.humanoid,
++			f.root,
++			v(0, y, 0),
++			{ f.model },
++			s.Config.Feel.AirborneReconcile
++		)
++	end
++	assert(sample(3.14) == false, "0.15 stud tolerance supports near-ground root")
++	assert(sample(3.17) == true, "outside tolerance has no support")
++	assert(sample(8) == true, "apex needs no vertical velocity test")
++end
++
++cases["R439 probe ignores noncolliding decorations and registered character support"] = function(world)
++	local s, f = setup(world, true, 8)
++	local decor = world.part(v(10, 0.5, 10), CFrame.new(0, 5, 0), "VisualOnly")
++	decor.CanCollide = false
++	local other = Boot.dummy(s, "Stone", v(0, 5, 0), FORWARD)
++	local probe = world.require("ServerScriptService.Server.Combat.Airborne")
++	assert(
++		probe.sample(
++			world.workspace,
++			f.model,
++			f.humanoid,
++			f.root,
++			f.root.Position,
++			{ f.model, other.model },
++			s.Config.Feel.AirborneReconcile
++		) == true,
++		"neither VFX nor another fighter is world support"
++	)
++end
++
++return cases
+diff --git a/tests/runtime/harness/World.luau b/tests/runtime/harness/World.luau
+index 1ed6811..57206c7 100644
+--- a/tests/runtime/harness/World.luau
++++ b/tests/runtime/harness/World.luau
+@@ -226,8 +226,12 @@ function World.new(options: { [string]: any }?)
+ 		local list = {}
+ 		local filter = if params then params.FilterDescendantsInstances or {} else {}
+ 		local include = params ~= nil and params.FilterType == Enum.RaycastFilterType.Include
++		-- R439 port: RaycastParams.RespectCanCollide makes a cast use CanCollide instead of CanQuery
++		-- (create.roblox.com/docs/reference/engine/datatypes/RaycastParams).
++		local byCollide = params ~= nil and params.RespectCanCollide == true
+ 		for _, part in workspace:GetDescendants() do
+-			if part:IsA("BasePart") and part.CanQuery ~= false and part.ClassName ~= "Terrain" then
++			local queryable = if byCollide then part.CanCollide ~= false else part.CanQuery ~= false
++			if part:IsA("BasePart") and queryable and part.ClassName ~= "Terrain" then
+ 				local listed = false
+ 				for _, item in filter do
+ 					if part == item or part:IsDescendantOf(item) then

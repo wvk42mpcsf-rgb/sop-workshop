@@ -1,0 +1,1114 @@
+diff --git a/src/client/UI/CharacterSelect.luau b/src/client/UI/CharacterSelect.luau
+index cfe9ab7..cc6ddc2 100644
+--- a/src/client/UI/CharacterSelect.luau
++++ b/src/client/UI/CharacterSelect.luau
+@@ -306,7 +306,10 @@ function CharacterSelect.start()
+ 		fillRows(detailStats, info, glow)
+ 		local lines = {}
+ 		for index, move in hero.skills do
+-			table.insert(lines, `<font color="{GOLD_HEX}"><b>{index}</b></font>   {move.glyph}  {move.name}`)
++			table.insert(
++				lines,
++				`<font color="{GOLD_HEX}"><b>{index}</b></font>   {HeroCard.safeGlyph(move.glyph, move.name)}  {move.name}`
++			)
+ 		end
+ 		table.insert(lines, `<font color="{SURGE_HEX}"><b>G</b>   SURGE  {hero.surge.name}</font>`)
+ 		moves.Text = table.concat(lines, "\n")
+@@ -333,6 +336,9 @@ function CharacterSelect.start()
+ 			end
+ 			local gradient = card.button:FindFirstChildOfClass("UIGradient")
+ 			if gradient then
++				-- graphics-r1: the card's colour is all in its gradient (its text is in child labels), so the fill
++				-- stays white; buttonStyle now puts the style colour in BackgroundColor3, which would double-darken.
++				card.button.BackgroundColor3 = Color3.new(1, 1, 1)
+ 				local top = card.glow:Lerp(Theme.colors.panel, if chosen then 0.35 else 0.6)
+ 				gradient.Color = ColorSequence.new(top, Theme.colors.ink)
+ 			end
+@@ -363,6 +369,11 @@ function CharacterSelect.start()
+ 		end
+ 	end
+ 
++	local names = {}
++	for _, hero in HeroRegistry.order do
++		table.insert(names, heroCards[hero.id].name)
++	end
++	local monograms = HeroCard.monograms(names)
+ 	for index, hero in HeroRegistry.order do
+ 		local info = heroCards[hero.id]
+ 		local glow = HeroLook.paletteColor(hero, "glow")
+@@ -377,7 +388,7 @@ function CharacterSelect.start()
+ 			Name = "Monogram",
+ 			Size = UDim2.new(1, 0, 1, -44),
+ 			Position = UDim2.fromOffset(0, 6),
+-			Text = HeroCard.monogram(info.name),
++			Text = monograms[info.name] or HeroCard.monogram(info.name),
+ 			TextSize = 54,
+ 			TextScaled = true,
+ 			Font = Theme.fonts.display,
+diff --git a/src/client/UI/Hud.luau b/src/client/UI/Hud.luau
+index c69b8d8..bdbdd80 100644
+--- a/src/client/UI/Hud.luau
++++ b/src/client/UI/Hud.luau
+@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
+ local TweenService = game:GetService("TweenService")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
++local HeroCard = require(ReplicatedStorage.Shared.Logic.HeroCard)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local HudLayout = require(ReplicatedStorage.Shared.Logic.HudLayout)
+@@ -158,7 +159,7 @@ local function hotbarSlot(parent: Instance, index: number): Slot
+ 		Position = UDim2.fromScale(0, 0.7),
+ 		BackgroundTransparency = 0.15,
+ 		BackgroundColor3 = Theme.colors.ink,
+-		ZIndex = 2,
++		ZIndex = 6, -- R274: above the cooldown dim (4) and sweep (5), so the move name never dims while cooling
+ 	}, frame)
+ 	Theme.corner(band, Theme.radius.sm)
+ 	local name = Theme.text({
+@@ -166,7 +167,7 @@ local function hotbarSlot(parent: Instance, index: number): Slot
+ 		Position = UDim2.fromOffset(3, 0),
+ 		TextScaled = true,
+ 		Font = Theme.fonts.ui,
+-		ZIndex = 3,
++		ZIndex = 6,
+ 	}, band)
+ 	local nameMax = Instance.new("UITextSizeConstraint")
+ 	nameMax.MaxTextSize = Theme.textSizes.caption
+@@ -191,7 +192,8 @@ local function hotbarSlot(parent: Instance, index: number): Slot
+ 		ZIndex = 8,
+ 	}, frame, Theme.colors.gold)
+ 	local dim = Theme.frame({
+-		Size = UDim2.fromScale(1, 1),
++		Size = UDim2.fromScale(1, 0.7), -- R274: the top of the box only; the name band stays bright
++
+ 		BackgroundTransparency = 0.45,
+ 		BackgroundColor3 = Theme.colors.cooldown,
+ 		Visible = false,
+@@ -323,6 +325,19 @@ function Hud.start()
+ 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets -- the whole HUD stays inside notches and the home bar
+ 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ 	gui.Parent = player:WaitForChild("PlayerGui")
++	-- graphics-r1: the HUD (bars, skills, top row) hides while the hero picker is open, so it no longer shows through
++	-- the picker's open 3D stage. Toasts live in their own ScreenGui (below), so notices still show over the picker.
++	State.selectOpen:observe(function(open)
++		gui.Enabled = not open
++	end)
++	gui.Enabled = not State.selectOpen:get()
++	local toastGui = Instance.new("ScreenGui")
++	toastGui.Name = "StarshardToast"
++	toastGui.ResetOnSpawn = false
++	toastGui.IgnoreGuiInset = false
++	toastGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
++	toastGui.DisplayOrder = 11
++	toastGui.Parent = player:WaitForChild("PlayerGui")
+ 
+ 	-- ── top row: HEROES · Shards · SHOP · gear ──
+ 	local topLeft = Theme.frame({ Size = UDim2.fromScale(1, 1) }, gui) -- children placed by HudLayout
+@@ -541,7 +556,7 @@ function Hud.start()
+ 		TextSize = Theme.textSizes.body,
+ 		TextWrapped = true,
+ 		Visible = false,
+-	}, gui, Theme.colors.accent)
++	}, toastGui, Theme.colors.accent)
+ 	toast.TextColor3 = Theme.colors.text
+ 	local toastToken = 0
+ 	State.notice:connect(function(text)
+@@ -763,7 +778,7 @@ function Hud.start()
+ 		local list = if surgeActive then hero.surge.skills else hero.skills
+ 		for index, slot in slots do
+ 			local move = list[index]
+-			slot.glyph.Text = move.glyph
++			slot.glyph.Text = HeroCard.safeGlyph(move.glyph, move.name)
+ 			slot.name.Text = string.upper(move.name)
+ 		end
+ 		local glow = HeroLook.paletteColor(hero, "glow")
+diff --git a/src/client/UI/Shop.luau b/src/client/UI/Shop.luau
+index 8b14f6c..c568afd 100644
+--- a/src/client/UI/Shop.luau
++++ b/src/client/UI/Shop.luau
+@@ -4,10 +4,12 @@
+ -- Buy sends a Net.ShopBuy intent; the server decides whether to show Roblox's purchase prompt (it refuses
+ -- placeholder ids, owned passes and mid-fight requests). Style picks send Net.SetCosmetic, also server-checked.
+ -- codex/ui-polish: inside the safe area, the close X is 46 x 46 (>= 44 px mid-pop), and the panel pops open with
+--- UI/Polish.menu (snaps under Reduced Motion). The full phone layout for the Shop is deferred (see BRANCH.md).
++-- UI/Polish.menu (snaps under Reduced Motion). graphics-r1 MUST FIX: the panel sizes to the safe area
++-- (HudLayout.shopPanel) on every resize / rotation and the rows scroll, so the phone Shop no longer runs off-screen.
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
++local HudLayout = require(ReplicatedStorage.Shared.Logic.HudLayout)
+ local Monetization = require(ReplicatedStorage.Shared.Data.Monetization)
+ local Net = require(script.Parent.Parent.Net)
+ local Polish = require(script.Parent.Polish)
+@@ -52,27 +54,23 @@ function Shop.start()
+ 		AnchorPoint = Vector2.new(0.5, 0.5),
+ 		Position = UDim2.fromScale(0.5, 0.5),
+ 	}, gui)
+-	local size = Instance.new("UISizeConstraint")
+-	size.MaxSize = Vector2.new(640, 500)
+-	size.Parent = panel
+-	local scale = Instance.new("UIAspectRatioConstraint")
+-	scale.AspectRatio = 640 / 500
+-	scale.Parent = panel
+ 
+ 	-- codex/ui-overhaul-r1: flat restyle only (left-aligned header, row cards, 46 px style buttons). Same items,
+ 	-- same exact prices, same server checks; no timers, rarity or "deal" wording.
+ 	Theme.accentBar(panel, Theme.colors.accent)
+-	Theme.text({
++	local title = Theme.text({
+ 		Size = UDim2.new(1, -90, 0, 40),
+ 		Position = UDim2.fromOffset(20, 12),
+ 		Text = "SHOP",
++		TextScaled = true,
+ 		TextSize = Theme.textSizes.title,
+ 		Font = Theme.fonts.display,
+ 		TextXAlignment = Enum.TextXAlignment.Left,
+ 	}, panel)
+-	Theme.text({
++	local subtitle = Theme.text({
+ 		Size = UDim2.new(1, -90, 0, 20),
+ 		Position = UDim2.fromOffset(20, 50),
++		TextTruncate = Enum.TextTruncate.AtEnd,
+ 		Text = "Cosmetics only. Prices are in Robux. Nothing here changes combat.",
+ 		TextSize = Theme.textSizes.small,
+ 		TextColor3 = Theme.colors.textDim,
+@@ -88,7 +86,24 @@ function Shop.start()
+ 		State.shopOpen:set(false)
+ 	end)
+ 
+-	local list = Theme.frame({ Size = UDim2.new(1, -40, 1, -90), Position = UDim2.fromOffset(20, 80) }, panel)
++	local list = Instance.new("ScrollingFrame")
++	list.Name = "Rows"
++	list.BackgroundTransparency = 1
++	list.BorderSizePixel = 0
++	list.Size = UDim2.new(1, -28, 1, -90)
++	list.Position = UDim2.fromOffset(14, 80)
++	list.CanvasSize = UDim2.new()
++	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
++	list.ScrollingDirection = Enum.ScrollingDirection.Y
++	list.ScrollBarThickness = 6
++	list.ScrollBarImageColor3 = Theme.colors.textDim
++	list.Parent = panel
++	local listPad = Instance.new("UIPadding")
++	listPad.PaddingLeft = UDim.new(0, 6)
++	listPad.PaddingRight = UDim.new(0, 12) -- room for the scroll bar
++	listPad.PaddingTop = UDim.new(0, 2)
++	listPad.PaddingBottom = UDim.new(0, 8)
++	listPad.Parent = list
+ 	local layout = Instance.new("UIListLayout")
+ 	layout.Padding = UDim.new(0, 8)
+ 	layout.SortOrder = Enum.SortOrder.LayoutOrder
+@@ -98,6 +113,8 @@ function Shop.start()
+ 	type Row = { key: string, pass: Monetization.Pass, button: TextButton }
+ 	local rows: { Row } = {}
+ 	local keys: { string } = { "AuraPack", "EmotePack", "KoEffects", "Supporter" }
++	type PassParts = { name: GuiObject, blurb: GuiObject, price: GuiObject, button: GuiObject }
++	local passParts: { [Frame]: PassParts } = {}
+ 	for _, key in keys do
+ 		local pass = (Monetization.Passes :: any)[key] :: Monetization.Pass
+ 		local row = Theme.frame({
+@@ -107,7 +124,7 @@ function Shop.start()
+ 			BackgroundColor3 = Theme.colors.panelLight,
+ 		}, list)
+ 		Theme.corner(row, Theme.radius.md)
+-		Theme.text({
++		local nameLabel = Theme.text({
+ 			Size = UDim2.new(0.62, -10, 0, 24),
+ 			Position = UDim2.fromOffset(10, 2),
+ 			Text = pass.name,
+@@ -115,7 +132,7 @@ function Shop.start()
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 			Font = Theme.fonts.heading,
+ 		}, row)
+-		Theme.text({
++		local blurb = Theme.text({
+ 			Size = UDim2.new(0.62, -10, 0, 28),
+ 			Position = UDim2.fromOffset(10, 24),
+ 			Text = pass.blurb,
+@@ -124,20 +141,27 @@ function Shop.start()
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 			TextColor3 = Theme.colors.textDim,
+ 		}, row)
+-		Theme.chip({
++		local price = Theme.chip({
+ 			Size = UDim2.fromOffset(84, 34),
+ 			Position = UDim2.new(0.64, 0, 0, 10),
+ 			Text = `R$ {pass.price}`,
+ 			TextSize = 18,
+ 		}, row, Color3.fromRGB(60, 160, 90))
+ 		local button = Theme.button({
+-			-- R-review should-fix: 46 px tall (was 40), the menu target floor; centred in the 54 px row.
+-			Size = UDim2.new(0.36, -100, 0, 46),
+-			AnchorPoint = Vector2.new(1, 0),
+-			Position = UDim2.new(1, 0, 0, 4),
++			-- R285: size and place come from HudLayout.shopPassRow (applyLayout); >= 44 px wide at every width.
++			Size = UDim2.fromOffset(150, 46),
++			AnchorPoint = Vector2.zero,
++			Position = UDim2.fromOffset(0, 4),
+ 			Text = "BUY",
+ 			TextSize = 16,
++			TextWrapped = true,
+ 		}, row, "gold")
++		local fit = Instance.new("UITextSizeConstraint")
++		fit.MaxTextSize = 16
++		fit.MinTextSize = 11
++		fit.Parent = button
++		button.TextScaled = true
++		passParts[row] = { name = nameLabel, blurb = blurb, price = price, button = button }
+ 		button.Activated:Connect(function()
+ 			if button.Text == "BUY" then
+ 				Net.ShopBuy.Fire({ Kind = 0, Key = key })
+@@ -150,18 +174,31 @@ function Shop.start()
+ 	type Picker = { slot: Monetization.CosmeticSlot, buttons: { [string]: TextButton } }
+ 	local pickers: { Picker } = {}
+ 	local function picker(slot: Monetization.CosmeticSlot, label: string, order: number)
+-		local frame = Theme.frame({ Size = UDim2.new(1, 0, 0, 70), LayoutOrder = order }, list)
++		local frame = Theme.frame({
++			Size = UDim2.fromScale(1, 0),
++			AutomaticSize = Enum.AutomaticSize.Y,
++			LayoutOrder = order,
++		}, list)
+ 		Theme.text({
+ 			Size = UDim2.new(1, 0, 0, 20),
+ 			Text = label,
+ 			TextSize = 16,
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 		}, frame)
+-		local row = Theme.frame({ Size = UDim2.new(1, 0, 0, 46), Position = UDim2.fromOffset(0, 22) }, frame)
+-		local rowLayout = Instance.new("UIListLayout")
+-		rowLayout.FillDirection = Enum.FillDirection.Horizontal
+-		rowLayout.Padding = UDim.new(0, 6)
++		-- graphics-r1: the choices wrap onto more lines on narrow (phone) panels instead of running off the edge.
++		local row = Theme.frame({
++			Size = UDim2.fromScale(1, 0),
++			AutomaticSize = Enum.AutomaticSize.Y,
++			Position = UDim2.fromOffset(0, 22),
++		}, frame)
++		local rowLayout = Instance.new("UIGridLayout")
++		rowLayout.CellSize = UDim2.fromOffset(if slot == "Aura" then 92 else 130, 46)
++		rowLayout.CellPadding = UDim2.fromOffset(6, 6)
++		rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ 		rowLayout.Parent = row
++		local rowFoot = Instance.new("UIPadding")
++		rowFoot.PaddingBottom = UDim.new(0, 4)
++		rowFoot.Parent = row
+ 		local buttons: { [string]: TextButton } = {}
+ 		local choices: { string } = choicesFor(slot)
+ 		for index, choice in choices do
+@@ -216,11 +253,49 @@ function Shop.start()
+ 	State.shop:observe(function()
+ 		refresh()
+ 	end)
++	-- Reflow to the real safe area (ScreenInsets) on open, resize and rotation.
++	local function applyLayout()
++		local screen = gui.AbsoluteSize
++		if screen.X <= 0 or screen.Y <= 0 then
++			return
++		end
++		local plan = HudLayout.shopPanel(screen.X, screen.Y)
++		panel.AnchorPoint = Vector2.new(0.5, 0.5) -- the pop (UIScale) grows from the centre
++		panel.Position = UDim2.fromOffset(plan.panel.x + plan.panel.w / 2, plan.panel.y + plan.panel.h / 2)
++		panel.Size = UDim2.fromOffset(plan.panel.w, plan.panel.h)
++		title.Position = UDim2.fromOffset(plan.title.x, plan.title.y)
++		title.Size = UDim2.fromOffset(plan.title.w, plan.title.h)
++		subtitle.Position = UDim2.fromOffset(plan.subtitle.x, plan.subtitle.y)
++		subtitle.Size = UDim2.fromOffset(plan.subtitle.w, plan.subtitle.h)
++		close.AnchorPoint = Vector2.zero
++		close.Position = UDim2.fromOffset(plan.close.x, plan.close.y)
++		list.Position = UDim2.fromOffset(plan.scroll.x, plan.scroll.y)
++		list.Size = UDim2.fromOffset(plan.scroll.w, plan.scroll.h)
++		-- R285: pass rows reflow (stack below 480 px) so BUY / OWNED / NOT ON SALE YET stay >= 44 px wide.
++		local rowPlan =
++			HudLayout.shopPassRow(plan.scroll.w - (listPad.PaddingLeft.Offset + listPad.PaddingRight.Offset))
++		local function put(obj: GuiObject, r: HudLayout.Rect)
++			obj.AnchorPoint = Vector2.zero
++			obj.Position = UDim2.fromOffset(r.x, r.y)
++			obj.Size = UDim2.fromOffset(r.w, r.h)
++		end
++		for row, parts in passParts do
++			row.Size = UDim2.new(1, 0, 0, rowPlan.h)
++			put(parts.name, rowPlan.name)
++			put(parts.blurb, rowPlan.blurb)
++			put(parts.price, rowPlan.price)
++			put(parts.button, rowPlan.button)
++		end
++	end
++	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
++	applyLayout()
++
+ 	local setPanelOpen = Polish.menu(panel)
+ 	State.shopOpen:observe(function(open)
+ 		gui.Enabled = open
+ 		setPanelOpen(open)
+ 		if open then
++			applyLayout()
+ 			refresh()
+ 		end
+ 	end)
+diff --git a/src/client/UI/Theme.luau b/src/client/UI/Theme.luau
+index f33e116..91a605e 100644
+--- a/src/client/UI/Theme.luau
++++ b/src/client/UI/Theme.luau
+@@ -222,12 +222,15 @@ local function styleColor(style: ButtonStyle): Color3
+ end
+ 
+ -- Restyles a Theme.button: a flat fill with a slightly darker foot, a thin outline, no text outline on bright fills.
++-- graphics-r1 MUST FIX: the colour lives in BackgroundColor3 and the UIGradient is a grey shade (UiTheme.buttonShade),
++-- because a button's UIGradient also multiplies its text: v26's coloured gradient made ghost text dark-on-dark.
+ function Theme.buttonStyle(button: TextButton, style: ButtonStyle)
+-	local color = styleColor(style)
++	local ghost = style == "ghost"
++	local color = if ghost then rgb(UiTheme.ghost.fill) else styleColor(style)
+ 	button:SetAttribute("Style", style)
+-	button.BackgroundColor3 = Color3.new(1, 1, 1)
++	button.BackgroundColor3 = color
+ 	-- Pale text only on ghost (raised slate); every bright fill carries slate text (Palette.buttonText).
+-	local light = style ~= "ghost"
++	local light = not ghost
+ 	button.TextColor3 = if light then Theme.colors.textOnLight else Theme.colors.text
+ 	local outline = button:FindFirstChild("TextOutline")
+ 	if outline and outline:IsA("UIStroke") then
+@@ -236,16 +239,19 @@ function Theme.buttonStyle(button: TextButton, style: ButtonStyle)
+ 	end
+ 	local gradient = button:FindFirstChildOfClass("UIGradient")
+ 	if gradient then
+-		gradient.Color = ColorSequence.new({
+-			ColorSequenceKeypoint.new(0, color),
+-			ColorSequenceKeypoint.new(0.82, color),
+-			ColorSequenceKeypoint.new(1, color:Lerp(Theme.colors.ink, 0.25)),
+-		})
++		local keys = {}
++		for _, key in UiTheme.buttonShade do
++			table.insert(keys, ColorSequenceKeypoint.new(key[1], Color3.new(key[2], key[2], key[2])))
++		end
++		gradient.Color = ColorSequence.new(keys)
++		-- R274 MUST FIX: ghost buttons are flat (no gradient at all), so nothing can multiply their pale text.
++		gradient.Enabled = not ghost
+ 	end
+ 	local stroke = button:FindFirstChildOfClass("UIStroke")
+ 	if stroke then
+-		stroke.Color = if light then color:Lerp(Color3.new(1, 1, 1), 0.3) else Theme.colors.line
+-		stroke.Thickness = UiTheme.stroke.hair
++		stroke.Color = if light then color:Lerp(Color3.new(1, 1, 1), 0.3) else rgb(UiTheme.ghost.stroke)
++		stroke.Thickness = if ghost then UiTheme.ghost.strokeThickness else UiTheme.stroke.hair
++		stroke.Transparency = if ghost then UiTheme.ghost.strokeTransparency else 0
+ 	end
+ end
+ 
+diff --git a/src/shared/Logic/HeroCard.luau b/src/shared/Logic/HeroCard.luau
+index 8e1c548..f343bbd 100644
+--- a/src/shared/Logic/HeroCard.luau
++++ b/src/shared/Logic/HeroCard.luau
+@@ -146,4 +146,70 @@ function HeroCard.monogram(name: string): string
+ 	return if #letters == 0 then "?" else table.concat(letters)
+ end
+ 
++-- R274 / R271 SHOULD FIX (duplicate "SS" tiles: Star Soldier and Sky Swinger): every tile in `names` (roster order)
++-- gets a distinct monogram. The first hero keeps its initials; a later clash takes the first initial plus the next
++-- unused letter of its last word ("Sky Swinger" -> "SW"), then of any word, then the initials plus a number.
++function HeroCard.monograms(names: { string }): { [string]: string }
++	local out: { [string]: string } = {}
++	local taken: { [string]: boolean } = {}
++	for _, name in names do
++		local base = HeroCard.monogram(name)
++		local pick = base
++		if taken[pick] then
++			pick = ""
++			local words = {}
++			for word in string.gmatch(name, "%a+") do
++				table.insert(words, string.upper(word))
++			end
++			local first = string.sub(base, 1, 1)
++			local order = {}
++			if #words > 0 then
++				table.insert(order, words[#words])
++			end
++			for _, word in words do
++				table.insert(order, word)
++			end
++			for _, word in order do
++				for index = 2, #word do
++					local candidate = first .. string.sub(word, index, index)
++					if not taken[candidate] then
++						pick = candidate
++						break
++					end
++				end
++				if pick ~= "" then
++					break
++				end
++			end
++			local n = 2
++			while pick == "" or taken[pick] do
++				pick = `{base}{n}`
++				n += 1
++			end
++		end
++		taken[pick] = true
++		out[name] = pick
++	end
++	return out
++end
++
++-- R274 / R271 SHOULD FIX (move glyphs drew as empty squares): the UI fonts only promise ASCII and Latin-1, so a
++-- move's decorative glyph shows only when every character is in that range; otherwise the move's own initials
++-- (up to two letters of its name) stand in. Never an image, never a font the client might not have.
++function HeroCard.safeGlyph(glyph: string?, name: string): string
++	if glyph and glyph ~= "" and utf8.len(glyph) then
++		local ok = true
++		for _, code in utf8.codes(glyph) do
++			if code > 0xFF then
++				ok = false
++				break
++			end
++		end
++		if ok then
++			return glyph
++		end
++	end
++	return HeroCard.monogram(name)
++end
++
+ return table.freeze(HeroCard)
+diff --git a/src/shared/Logic/HudLayout.luau b/src/shared/Logic/HudLayout.luau
+index 9a7c39b..c6ef230 100644
+--- a/src/shared/Logic/HudLayout.luau
++++ b/src/shared/Logic/HudLayout.luau
+@@ -73,6 +73,25 @@ export type SettingsPanel = {
+ 	controlsW: number, -- width the controls need (toggle 96 or - value +)
+ }
+ 
++export type ShopPanel = {
++	panel: Rect, -- inside the safe area, centred
++	header: number, -- title band height (close button lives here)
++	short: boolean, -- short screens: tighter header, smaller title
++	title: Rect, -- relative to the panel
++	subtitle: Rect, -- relative to the panel
++	close: Rect, -- relative to the panel
++	scroll: Rect, -- relative to the panel: the rows scroll here
++}
++
++export type PassRow = {
++	stacked: boolean, -- narrow rows: name + blurb on top, price + button on their own line below
++	h: number, -- row height
++	name: Rect, -- all relative to the row
++	blurb: Rect,
++	price: Rect,
++	button: Rect,
++}
++
+ local HudLayout = {}
+ 
+ HudLayout.MIN_TOUCH = 44
+@@ -316,6 +335,28 @@ function HudLayout.settingsPanel(width: number, height: number, rows: number): S
+ 	}
+ end
+ 
++-- graphics-r1 MUST FIX (phone Shop): the Shop was a fixed 640 x 500 frame, so on a phone it ran past the safe area
++-- (title under the Roblox buttons, rows cut off). Like Settings it now sizes to the safe area; the title band stays
++-- inside the panel with the close button in it, and the rows scroll below.
++function HudLayout.shopPanel(width: number, height: number): ShopPanel
++	local margin = 10
++	local target = HudLayout.MENU_TARGET
++	local pw = math.max(0, math.min(640, width - 2 * margin))
++	local ph = math.max(0, math.min(500, height - 2 * margin))
++	local short = ph < 460
++	local header = if short then 62 else 80
++	local titleH = if short then 30 else 40
++	return {
++		panel = rect((width - pw) / 2, (height - ph) / 2, pw, ph),
++		header = header,
++		short = short,
++		title = rect(20, if short then 6 else 12, math.max(0, pw - 40 - target), titleH),
++		subtitle = rect(20, if short then 38 else 52, math.max(0, pw - 40 - target), 18),
++		close = rect(pw - 10 - target, if short then 8 else 10, target, target),
++		scroll = rect(14, header, math.max(0, pw - 28), math.max(0, ph - header - 10)),
++	}
++end
++
+ -- Character select. Landscape: scrolling flat cards on the left, details on the right, the world showcase stage
+ -- in between (the one preview). Portrait: cards above, details along the bottom.
+ -- codex/ui-overhaul-r1: 160 x 112 so a card carries name, role, a two-line tagline and difficulty.
+@@ -328,6 +369,43 @@ HudLayout.CARD = table.freeze({ x = 104, y = 120 })
+ -- Phones keep 3 columns and scroll (the stage matters more than seeing every tile at once).
+ HudLayout.PICKER_STAGE_MIN = 0.25
+ 
++-- R285 MUST FIX (Codex review of a1a060d): a Shop pass row laid out for its real width. The old fixed
++-- `0.36 * width - 100` BUY/status button was 5.84 px at 360 wide and negative at 320. Wide rows (>= 480) keep one line:
++-- name/blurb on the left, then the price chip, then the button (120..170 px). Narrower rows stack: name and blurb get
++-- the full width, the price chip and the button share a second line, the button is never under MIN_TOUCH (44) and
++-- never overlaps the chip. Widths are the row's own width (list width minus its side padding).
++HudLayout.PASS_ROW_WIDE = 480
++function HudLayout.shopPassRow(width: number): PassRow
++	local w = math.max(0, width)
++	local pad, chipW, chipH = 10, 84, 34
++	local target = HudLayout.MENU_TARGET
++	if w >= HudLayout.PASS_ROW_WIDE then
++		local bw = math.floor(math.clamp(w * 0.3, 120, 170))
++		local bx = w - pad - bw
++		local cx = bx - GAP - chipW
++		local textW = math.max(0, cx - GAP - pad)
++		return {
++			stacked = false,
++			h = 54,
++			name = rect(pad, 2, textW, 24),
++			blurb = rect(pad, 24, textW, 28),
++			price = rect(cx, 10, chipW, chipH),
++			button = rect(bx, 4, bw, target),
++		}
++	end
++	local textW = math.max(0, w - 2 * pad)
++	local bw = math.floor(math.clamp(w - 2 * pad - chipW - GAP, HudLayout.MIN_TOUCH, 170))
++	local top = 56
++	return {
++		stacked = true,
++		h = top + target + 6,
++		name = rect(pad, 2, textW, 24),
++		blurb = rect(pad, 26, textW, 28),
++		price = rect(pad, top + (target - chipH) / 2, chipW, chipH),
++		button = rect(math.max(pad, w - pad - bw), top, bw, target),
++	}
++end
++
+ function HudLayout.picker(width: number, height: number, count: number?): Picker
+ 	local margin = 10
+ 	local short = height < 500
+diff --git a/src/shared/Visual/UiTheme.luau b/src/shared/Visual/UiTheme.luau
+index 3eb39ae..33d996d 100644
+--- a/src/shared/Visual/UiTheme.luau
++++ b/src/shared/Visual/UiTheme.luau
+@@ -75,6 +75,39 @@ UiTheme.text = table.freeze({
+ 	number = 22,
+ })
+ 
++-- graphics-r1 MUST FIX (ghost buttons): a UIGradient on a TextButton multiplies its TEXT colour as well as its fill,
++-- so v26's "colour gradient over a white fill" turned pale ghost text (on #253143) into dark-on-dark. Buttons now
++-- carry their colour in BackgroundColor3 and the gradient is a grey shade only: { position, multiplier } keypoints,
++-- full white across the text band with a slightly darker foot.
++UiTheme.buttonShade = table.freeze({
++	table.freeze({ 0, 1 }),
++	table.freeze({ 0.82, 1 }),
++	table.freeze({ 1, 0.8 }),
++})
++
++-- The shade multiplier at gradient position t (0 top .. 1 bottom), linear between keypoints.
++function UiTheme.shadeAt(t: number): number
++	local keys = UiTheme.buttonShade
++	for index = 2, #keys do
++		local a, b = keys[index - 1], keys[index]
++		if t <= b[1] then
++			local span = b[1] - a[1]
++			local alpha = if span > 0 then (t - a[1]) / span else 1
++			return a[2] + (b[2] - a[2]) * alpha
++		end
++	end
++	return keys[#keys][2]
++end
++
++-- Ghost buttons (X, OFF, +/-, SHOP, gear, unpicked choices): a lifted slate fill with a visible outline.
++UiTheme.ghost = table.freeze({
++	fill = UiTheme.colors.selected, -- #2E3D54 (was raised #253143, barely off the panel)
++	stroke = Palette.subdued, -- #BBC4D0 outline (was the 1 px panel line)
++	strokeTransparency = 0.35,
++	strokeThickness = 1.5,
++	flat = true, -- R274: Theme.buttonStyle disables the button's UIGradient on ghost buttons (flat fill)
++})
++
+ -- No text the player has to read goes under this many pixels after HUD / phone scaling.
+ UiTheme.MIN_TEXT = 11
+ 
+diff --git a/tests/HeroCard.spec.luau b/tests/HeroCard.spec.luau
+index 9d8f307..d8d3fdb 100644
+--- a/tests/HeroCard.spec.luau
++++ b/tests/HeroCard.spec.luau
+@@ -98,4 +98,48 @@ cases["r2: portrait tiles show the hero's initials (one or two letters), never e
+ 	end
+ end
+ 
++cases["R274: every picker tile has a distinct monogram (no duplicate SS) of at most 3 characters"] = function()
++	local names = {}
++	for _, card in HeroCard.build(HeroRegistry.order) do
++		table.insert(names, card.name)
++	end
++	local marks = HeroCard.monograms(names)
++	local seen = {}
++	for _, name in names do
++		local mark = marks[name]
++		expect.truthy(mark ~= nil and #mark >= 1 and #mark <= 3, name)
++		expect.truthy(not seen[mark], `{name}: monogram {mark} is unique`)
++		seen[mark] = true
++	end
++	local pair = HeroCard.monograms({ "Star Soldier", "Sky Swinger" })
++	expect.equal(pair["Star Soldier"], "SS")
++	expect.equal(pair["Sky Swinger"], "SW")
++end
++
++cases["R274: move glyphs outside ASCII / Latin-1 fall back to the move's initials (no empty squares)"] = function()
++	expect.equal(HeroCard.safeGlyph("»", "Dash Strike"), "»")
++	expect.equal(HeroCard.safeGlyph("M1", "Jab"), "M1")
++	expect.equal(HeroCard.safeGlyph("✹", "Star Burst"), "SB")
++	expect.equal(HeroCard.safeGlyph(nil, "Vent"), "V")
++	for _, hero in HeroRegistry.order do
++		for _, list in { hero.skills, hero.surge.skills } do
++			for _, move in list do
++				local shown = HeroCard.safeGlyph(move.glyph, move.name)
++				for _, code in utf8.codes(shown) do
++					expect.truthy(code <= 0xFF, `{hero.name} {move.name}: {shown}`)
++				end
++			end
++		end
++	end
++end
++
++cases["R274: ghost buttons are flat and the cooldown dim leaves the move name bright (source scan)"] = function()
++	local fs = require("@lune/fs")
++	local theme = string.gsub(fs.readFile("src/client/UI/Theme.luau"), "%-%-[^\n]*", "")
++	expect.truthy(string.find(theme, "gradient.Enabled = not ghost", 1, true) ~= nil, "flat ghost")
++	local hud = string.gsub(fs.readFile("src/client/UI/Hud.luau"), "%-%-[^\n]*", "")
++	expect.truthy(string.find(hud, "HeroCard.safeGlyph(move.glyph, move.name)", 1, true) ~= nil, "safe glyph")
++	expect.truthy(string.find(hud, "Size = UDim2.fromScale(1, 0.7),", 1, true) ~= nil, "dim covers the top only")
++end
++
+ return cases
+diff --git a/tests/HudLayout.spec.luau b/tests/HudLayout.spec.luau
+index 4b6f05d..b2d5735 100644
+--- a/tests/HudLayout.spec.luau
++++ b/tests/HudLayout.spec.luau
+@@ -301,6 +301,38 @@ cases["R264 MUST FIX 1: Settings reflows to the safe area in both orientations"]
+ 	expect.truthy(landscape.panel.w == 520 and not landscape.stacked, "landscape uses the full panel")
+ end
+ 
++cases["graphics-r1 MUST FIX: the Shop fits the safe area on phones (title, close and scrolling rows inside)"] = function()
++	for _, size in
++		{
++			{ 735, 393 },
++			{ 640, 360 },
++			{ 800, 360 },
++			{ 844, 390 },
++			{ 390, 844 },
++			{ 1280, 720 },
++			{ 1920, 1080 },
++			{ 320, 568 }, -- R274: 320 / 390 widths and 320-high landscape
++			{ 844, 320 },
++			{ 568, 320 },
++			{ 390, 700 },
++		}
++	do
++		local w, h = size[1], size[2]
++		local label = `shop {w}x{h}`
++		local s = HudLayout.shopPanel(w, h)
++		expect.truthy(HudLayout.inside(s.panel, w, h), `{label}: panel inside the safe area`)
++		expect.truthy(s.title.y >= 0 and s.title.y + s.title.h <= s.header, `{label}: title inside the header`)
++		expect.truthy(s.subtitle.y + s.subtitle.h <= s.header, `{label}: subtitle inside the header`)
++		expect.truthy(s.title.x + s.title.w <= s.close.x, `{label}: title clear of the close button`)
++		expect.truthy(s.close.x + s.close.w <= s.panel.w and s.close.y + s.close.h <= s.header, `{label}: close`)
++		expect.truthy(s.close.w >= Config.Ui.MenuTargetMin, `{label}: close target`)
++		expect.truthy(s.scroll.y >= s.header and s.scroll.y + s.scroll.h <= s.panel.h, `{label}: scroll inside`)
++		expect.truthy(s.scroll.h >= 54 + 8, `{label}: at least one whole pass row visible`)
++	end
++	local desktop = HudLayout.shopPanel(1920, 1080)
++	expect.truthy(desktop.panel.w == 640 and desktop.panel.h == 500, "desktop keeps the full 640 x 500 panel")
++end
++
+ cases["picker confirm line sits right above PLAY inside the details panel"] = function()
+ 	for _, size in { { 800, 360 }, { 844, 390 }, { 390, 844 }, { 360, 800 }, { 1280, 720 }, { 1920, 1080 } } do
+ 		local p = HudLayout.picker(size[1], size[2])
+diff --git a/tests/IpBlocklist.spec.luau b/tests/IpBlocklist.spec.luau
+index 7f010c0..5e34156 100644
+--- a/tests/IpBlocklist.spec.luau
++++ b/tests/IpBlocklist.spec.luau
+@@ -47,6 +47,13 @@ cases["matcher: whole names and phrases, folded spaces/hyphens, never a bare com
+ 			"Asgard",
+ 			"The Iron Tyrant",
+ 			"Mystic Master",
++			-- graphics-r1 (R271 gaps): look-alikes and the added full names
++			"Sp1der-Man",
++			"Wolver1ne",
++			"Ir0n Man",
++			"7HOR",
++			"Winter Soldier",
++			"Scarlet Witch",
+ 		}
+ 	do
+ 		expect.truthy(Blocklist.find(bad) ~= nil, `should flag "{bad}"`)
+@@ -72,6 +79,9 @@ cases["matcher: whole names and phrases, folded spaces/hyphens, never a bare com
+ 			"Master",
+ 			"Shield",
+ 			"The thing is",
++			"100 Shards",
++			"Ready in 3",
++			"Soldier of winter",
+ 		}
+ 	do
+ 		expect.equal(Blocklist.find(ok), nil, `must not flag "{ok}"`)
+@@ -139,4 +149,25 @@ cases["literal scanner skips comments and reads every quote style"] = function()
+ 	expect.equal(Blocklist.find(table.concat(found, " ")), "iron man")
+ end
+ 
++cases["graphics-r1 (R271 gaps): escapes, interpolations and .. joins can't hide a blocked name"] = function()
++	local function flagged(src: string): boolean
++		for _, literal in Blocklist.stringLiterals(src) do
++			if Blocklist.find(literal) then
++				return true
++			end
++		end
++		return false
++	end
++	expect.truthy(flagged('local a = "Iron\\32Man"'), "decimal escape")
++	expect.truthy(flagged('local a = "\\u{54}hor"'), "unicode escape")
++	expect.truthy(flagged('local a = "\\x54hor"'), "hex escape")
++	expect.truthy(flagged('local a = "Iron" .. " Man"'), "a .. join")
++	expect.truthy(flagged('local a = "Captain " ..\n\t"Amer" .. "ica"'), "a chained join across lines")
++	expect.truthy(flagged('local a = `Hi {if x then `Thor` else ""}`'), "a nested backtick literal")
++	expect.truthy(flagged('local a = `{names["Logan"]} wins`'), "a literal inside an interpolation")
++	-- controls: separate literals that aren't joined, and a plain common phrase
++	expect.truthy(not flagged('local a = "Iron" local b = "Man"'), "not joined without ..")
++	expect.truthy(not flagged('local a = "The thing is"'), "a plain phrase")
++end
++
+ return cases
+diff --git a/tests/MotionPolicy.spec.luau b/tests/MotionPolicy.spec.luau
+index d00bbe9..8131f08 100644
+--- a/tests/MotionPolicy.spec.luau
++++ b/tests/MotionPolicy.spec.luau
+@@ -183,13 +183,14 @@ cases["R-review F2: every live motion effect subscribes to onMotionChanged"] = f
+ end
+ 
+ cases["R-review should-fix: the Shop BUY button is at least the 46 px menu target"] = function()
+-	local code = source("src/client/UI/Shop.luau")
+-	local h = string.match(code, "Size = UDim2%.new%(0%.36, %-100, 0, (%d+)%)")
+-	assert(h, "BUY size found")
+-	expect.truthy(tonumber(h) :: number >= Config.Ui.MenuTargetMin, `BUY is {h} px`)
+-	local y = string.match(code, 'Position = UDim2%.new%(1, 0, 0, (%d+)%),%s*Text = "BUY"')
+-	assert(y, "BUY position found")
+-	expect.truthy((tonumber(y) :: number) + (tonumber(h) :: number) <= 54, "fits in the 54 px row")
++	-- R285: the size now comes from HudLayout.shopPassRow (the fixed 0.36, -100 width is gone); check the plan instead.
++	local HudLayout = require("../src/shared/Logic/HudLayout")
++	for _, w in { 254, 294, 400, 574, 1000 } do
++		local plan = HudLayout.shopPassRow(w)
++		expect.truthy(plan.button.h >= Config.Ui.MenuTargetMin, `BUY is {plan.button.h} px tall at row {w}`)
++		expect.truthy(plan.button.y + plan.button.h <= plan.h, `fits in the {plan.h} px row at {w}`)
++	end
++	expect.truthy(string.find(source("src/client/UI/Shop.luau"), "HudLayout.shopPassRow(", 1, true) ~= nil)
+ end
+ 
+ -- R232 MUST FIX (Codex R-review 2026-10-23, integration r1): pressed touch targets stay >= 44 px.
+diff --git a/tests/ShopPassRow.spec.luau b/tests/ShopPassRow.spec.luau
+new file mode 100644
+index 0000000..8978e04
+--- /dev/null
++++ b/tests/ShopPassRow.spec.luau
+@@ -0,0 +1,63 @@
++-- R285 MUST FIX (Codex review of a1a060d): Shop pass rows reflow so the BUY / OWNED / NOT ON SALE YET button is a
++-- real tap target at every phone size. Row width = the Shop scroll width minus the list's 6 + 12 px side padding.
++local HudLayout = require("../src/shared/Logic/HudLayout")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cases = {}
++
++local SIZES = {
++	{ 320, 568 },
++	{ 360, 640 },
++	{ 640, 360 },
++	{ 812, 375 },
++	{ 568, 320 },
++	{ 844, 390 },
++	{ 1280, 720 },
++}
++
++local function rowWidth(w: number, h: number): number
++	return HudLayout.shopPanel(w, h).scroll.w - 18
++end
++
++local function inside(r: HudLayout.Rect, w: number, h: number): boolean
++	return r.x >= 0 and r.y >= 0 and r.x + r.w <= w + 1e-6 and r.y + r.h <= h + 1e-6
++end
++
++cases["R285: the pass button is >= 44 x 44 at 320, 360, 640x360, 812x375 (and more), inside the row, clear of the price"] = function()
++	for _, s in SIZES do
++		local w = rowWidth(s[1], s[2])
++		local plan = HudLayout.shopPassRow(w)
++		local tag = `{s[1]}x{s[2]} (row {w})`
++		expect.truthy(plan.button.w >= HudLayout.MIN_TOUCH, tag .. " button width " .. plan.button.w)
++		expect.truthy(plan.button.h >= HudLayout.MIN_TOUCH, tag .. " button height")
++		expect.truthy(inside(plan.button, w, plan.h), tag .. " button inside the row")
++		expect.truthy(inside(plan.price, w, plan.h), tag .. " price inside the row")
++		expect.truthy(inside(plan.name, w, plan.h) and inside(plan.blurb, w, plan.h), tag .. " text inside the row")
++		expect.equal(HudLayout.overlaps(plan.button, plan.price), false, tag .. " button clear of the price")
++		expect.equal(HudLayout.overlaps(plan.button, plan.name), false, tag .. " button clear of the name")
++		expect.equal(HudLayout.overlaps(plan.button, plan.blurb), false, tag .. " button clear of the blurb")
++		expect.truthy(plan.name.w >= 100, tag .. " name has room")
++	end
++end
++
++cases["R285: portrait rows stack (the old 0.36 * w - 100 gave 5.84 px at 360 and went negative at 320)"] = function()
++	expect.equal(rowWidth(360, 640), 294)
++	local narrow = HudLayout.shopPassRow(294)
++	expect.equal(narrow.stacked, true)
++	expect.truthy(narrow.button.w >= 120, "room for NOT ON SALE YET at 360")
++	local tiny = HudLayout.shopPassRow(rowWidth(320, 568))
++	expect.equal(tiny.stacked, true)
++	expect.truthy(tiny.button.w >= 120, "room for NOT ON SALE YET at 320")
++	expect.equal(HudLayout.shopPassRow(rowWidth(640, 360)).stacked, false)
++	expect.truthy(HudLayout.shopPassRow(0).button.w >= HudLayout.MIN_TOUCH, "never under 44 even at 0")
++end
++
++cases["R285: Shop applies shopPassRow on every layout pass and no longer authors 0.36, -100"] = function()
++	local src = string.gsub(fs.readFile("src/client/UI/Shop.luau"), "%-%-[^\n]*", "")
++	expect.equal(string.find(src, "0.36, -100", 1, true), nil)
++	expect.truthy(string.find(src, "HudLayout.shopPassRow(", 1, true) ~= nil)
++	expect.truthy(string.find(src, "UITextSizeConstraint", 1, true) ~= nil, "long statuses shrink to fit, never clip")
++end
++
++return cases
+diff --git a/tests/UiTheme.spec.luau b/tests/UiTheme.spec.luau
+index 6fcadc5..11036ad 100644
+--- a/tests/UiTheme.spec.luau
++++ b/tests/UiTheme.spec.luau
+@@ -83,4 +83,26 @@ cases["no neon-galaxy purple panels remain"] = function()
+ 	end
+ end
+ 
++-- graphics-r1 MUST FIX: a button's UIGradient multiplies its text, so the shade must stay near white over the text.
++cases["the button shade never darkens the text band (multiplier >= 0.95 over 15..85% of the height)"] = function()
++	for step = 15, 85 do
++		expect.truthy(UiTheme.shadeAt(step / 100) >= 0.95, `shade at {step}%`)
++	end
++	for _, key in UiTheme.buttonShade do
++		expect.truthy(key[2] >= 0.8 and key[2] <= 1, "every keypoint is a light grey multiplier")
++	end
++end
++
++cases["ghost buttons read on every panel: pale text on the ghost fill, a visible outline"] = function()
++	local g = UiTheme.ghost
++	expect.truthy(UiTheme.readable(c.text, g.fill), "ghost text on its fill")
++	-- the worst case: text multiplied by the darkest shade (the bottom foot) still reads
++	local m = UiTheme.shadeAt(0.9)
++	local dimmed = { c.text[1] * m, c.text[2] * m, c.text[3] * m }
++	expect.truthy(UiTheme.readable(dimmed, g.fill), "ghost text at the shaded foot")
++	-- the fill is lifted off the panel, the outline clearly lighter than both
++	expect.truthy(g.fill[1] + g.fill[2] + g.fill[3] > c.raised[1] + c.raised[2] + c.raised[3], "fill lifted")
++	expect.truthy(g.stroke[1] + g.stroke[2] + g.stroke[3] > 3 * 150, "outline is light")
++end
++
+ return cases
+diff --git a/tests/lib/ipBlocklist.luau b/tests/lib/ipBlocklist.luau
+index 996fb2d..21d01dd 100644
+--- a/tests/lib/ipBlocklist.luau
++++ b/tests/lib/ipBlocklist.luau
+@@ -110,6 +110,9 @@ Blocklist.BLOCKED = table.freeze({
+ 	"infinity stones",
+ 	"infinity gauntlet",
+ 	"excelsior",
++	-- graphics-r1 (R271 gaps): more full names. Never "the thing" / "thing" ("The thing is" must stay clear).
++	"winter soldier",
++	"scarlet witch",
+ })
+ 
+ -- Lowercase, every run of non-alphanumerics folded to one space, padded with spaces at both ends.
+@@ -130,10 +133,24 @@ local function forms(entry: string): { string }
+ 	return { spaced, squashed }
+ end
+ 
+--- The first blocked entry `text` contains as a whole word or phrase, or nil when clean.
+-function Blocklist.find(text: string, list: { string }?): string?
+-	local hay = Blocklist.normalize(text)
+-	for _, entry in list or Blocklist.BLOCKED do
++-- graphics-r1 (R271 gap a): look-alike digits and symbols fold to letters ("Sp1der-Man", "Ir0n Man", "Wolver1ne").
++local LEET: { [string]: string } = {
++	["0"] = "o",
++	["1"] = "i",
++	["3"] = "e",
++	["4"] = "a",
++	["5"] = "s",
++	["7"] = "t",
++	["@"] = "a",
++	["$"] = "s",
++}
++
++function Blocklist.fold(text: string): string
++	return (string.gsub(string.lower(text), "[013457@%$]", LEET))
++end
++
++local function findIn(hay: string, list: { string }): string?
++	for _, entry in list do
+ 		for _, form in forms(entry) do
+ 			if string.find(hay, ` {form} `, 1, true) then
+ 				return entry
+@@ -143,10 +160,135 @@ function Blocklist.find(text: string, list: { string }?): string?
+ 	return nil
+ end
+ 
+--- Every string literal in a Luau source ("...", '...', `...` and [[...]] / [=[...]=]), comments skipped.
++-- The first blocked entry `text` contains as a whole word or phrase, or nil when clean. Checks the text as written
++-- and with look-alike characters folded.
++function Blocklist.find(text: string, list: { string }?): string?
++	local entries = list or Blocklist.BLOCKED
++	return findIn(Blocklist.normalize(text), entries) or findIn(Blocklist.normalize(Blocklist.fold(text)), entries)
++end
++
++-- graphics-r1 (R271 gap b): a backslash escape decoded to the text it puts in the string. Returns the decoded text
++-- and the index just past the escape. `i` points at the backslash.
++local SIMPLE: { [string]: string } = {
++	n = "\n",
++	t = "\t",
++	r = "\r",
++	a = " ",
++	b = " ",
++	f = " ",
++	v = " ",
++	["\\"] = "\\",
++	['"'] = '"',
++	["'"] = "'",
++	["`"] = "`",
++	["{"] = "{",
++	["}"] = "}",
++	["\n"] = "\n",
++}
++
++local function escape(source: string, i: number): (string, number)
++	local e = string.sub(source, i + 1, i + 1)
++	if SIMPLE[e] then
++		return SIMPLE[e], i + 2
++	end
++	local digits = string.match(source, "^%d%d?%d?", i + 1)
++	if digits then
++		local code = tonumber(digits) :: number
++		return if code < 256 then string.char(code) else " ", i + 1 + #digits
++	end
++	local hex = string.match(source, "^x(%x%x)", i + 1)
++	if hex then
++		return string.char(tonumber(hex, 16) :: number), i + 4
++	end
++	local uni = string.match(source, "^u{(%x+)}", i + 1)
++	if uni then
++		local code = tonumber(uni, 16) :: number
++		local ok, char = pcall(utf8.char, code)
++		return if ok then char else " ", i + 3 + #uni + 1
++	end
++	if e == "z" then
++		local stop = string.find(source, "[^%s]", i + 2) or #source + 1
++		return "", stop
++	end
++	return e, i + 2
++end
++
++local skipString: (source: string, i: number, quote: string, out: { string }?) -> (string, number)
++
++-- R271 gap c: the expression inside a backtick string's `{...}`, up to its matching brace (nested braces and
++-- strings, including nested backtick strings, skipped). `i` points just past the "{". Returns the index of "}".
++local function skipExpression(source: string, i: number, out: { string }): number
++	local depth = 1
++	local start = i
++	local n = #source
++	while i <= n do
++		local c = string.sub(source, i, i)
++		if c == '"' or c == "'" or c == "`" then
++			local _, after = skipString(source, i, c, nil)
++			i = after
++		elseif c == "{" then
++			depth += 1
++			i += 1
++		elseif c == "}" then
++			depth -= 1
++			if depth == 0 then
++				break
++			end
++			i += 1
++		else
++			i += 1
++		end
++	end
++	for _, nested in Blocklist.stringLiterals(string.sub(source, start, i - 1)) do
++		table.insert(out, nested)
++	end
++	return i
++end
++
++-- Reads one quoted literal starting at `i` (the opening quote). Returns the decoded text and the index just past
++-- the closing quote. Literals nested in backtick interpolations go to `out` (the outer text gets a space there).
++skipString = function(source: string, i: number, quote: string, out: { string }?): (string, number)
++	local j = i + 1
++	local n = #source
++	local buf = {}
++	while j <= n do
++		local d = string.sub(source, j, j)
++		if d == "\\" then
++			local text, after = escape(source, j)
++			table.insert(buf, text)
++			j = after
++		elseif d == quote or (d == "\n" and quote ~= "`") then
++			break
++		elseif d == "{" and quote == "`" then
++			j = skipExpression(source, j + 1, out or {}) + 1
++			table.insert(buf, " ")
++		else
++			table.insert(buf, d)
++			j += 1
++		end
++	end
++	return table.concat(buf), j + 1
++end
++
++-- Every string literal in a Luau source ("...", '...', `...` and [[...]] / [=[...]=]), comments skipped, escapes
++-- decoded. graphics-r1 (R271 gaps): literals inside backtick `{...}` interpolations are read too, and literals
++-- joined only by `..` (e.g. "Iron" .. " Man") are also emitted joined.
+ function Blocklist.stringLiterals(source: string): { string }
+ 	local out: { string } = {}
+ 	local i, n = 1, #source
++	local lastEnd: number? = nil -- index just past the previous literal
++	local joined: string? = nil
++	local function emit(text: string, start: number, stop: number)
++		table.insert(out, text)
++		local between = if lastEnd then string.sub(source, lastEnd, start - 1) else nil
++		if joined and between and string.match(between, "^%s*%.%.%s*$") then
++			joined ..= text
++			table.insert(out, joined)
++		else
++			joined = text
++		end
++		lastEnd = stop
++	end
+ 	while i <= n do
+ 		local c = string.sub(source, i, i)
+ 		if c == "-" and string.sub(source, i, i + 1) == "--" then
+@@ -159,28 +301,20 @@ function Blocklist.stringLiterals(source: string): { string }
+ 				i = if nl then nl + 1 else n + 1
+ 			end
+ 		elseif c == '"' or c == "'" or c == "`" then
+-			local j = i + 1
+-			local buf = {}
+-			while j <= n do
+-				local d = string.sub(source, j, j)
+-				if d == "\\" then
+-					table.insert(buf, string.sub(source, j, j + 1))
+-					j += 2
+-				elseif d == c or (d == "\n" and c ~= "`") then
+-					break
+-				else
+-					table.insert(buf, d)
+-					j += 1
+-				end
++			local nested: { string } = {}
++			local text, after = skipString(source, i, c, nested)
++			emit(text, i, after)
++			for _, inner in nested do
++				table.insert(out, inner)
+ 			end
+-			table.insert(out, table.concat(buf))
+-			i = j + 1
++			i = after
+ 		elseif c == "[" and string.match(source, "^%[=*%[", i) then
+ 			local eq = string.match(source, "^%[(=*)%[", i) :: string
+ 			local close = string.find(source, `]{eq}]`, i, true)
+ 			local stop = if close then close - 1 else n
+-			table.insert(out, string.sub(source, i + #eq + 2, stop))
+-			i = if close then close + #eq + 2 else n + 1
++			local after = if close then close + #eq + 2 else n + 1
++			emit(string.sub(source, i + #eq + 2, stop), i, after)
++			i = after
+ 		else
+ 			i += 1
+ 		end

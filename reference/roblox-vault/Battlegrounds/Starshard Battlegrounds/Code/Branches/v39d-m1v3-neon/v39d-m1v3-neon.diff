@@ -1,0 +1,2998 @@
+diff --git a/default.project.json b/default.project.json
+index 2ebbffe..978baf6 100644
+--- a/default.project.json
++++ b/default.project.json
+@@ -8,7 +8,11 @@
+         "$className": "Folder",
+         "spr": { "$path": "vendor/spr/spr.luau" }
+       },
+-      "Shared": { "$path": "src/shared" }
++      "Shared": { "$path": "src/shared" },
++      "StudioAnims": {
++        "$className": "Folder",
++        "M1v3": { "$path": "assets/animations/m1-v3" }
++      }
+     },
+     "ServerScriptService": {
+       "ServerPackages": { "$path": "ServerPackages" },
+diff --git a/net/game.blink b/net/game.blink
+index 89aa9f0..d73b527 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -16,6 +16,8 @@ event UseMove {
+         Slot: u8,
+         Aim: vector,
+         Jump: boolean,
++        RequestId: u32, -- R430 correlation only (0 while flag is OFF)
++        Rig: Instance?, -- must equal the sender's current registered model
+     }
+ }
+ 
+@@ -152,6 +154,26 @@ event FighterState {
+     }
+ }
+ 
++-- R430: reliable owner-only decision/presentation. Observers keep lossy MoveFx.
++-- Sequence orders server action starts per Rig; RequestId only correlates one client intent.
++-- BusyAt/M1EndAt use workspace:GetServerTimeNow(), never either endpoint's os.clock().
++event MoveResult {
++    From: Server,
++    Type: Reliable,
++    Call: SingleAsync,
++    Data: struct {
++        Rig: Instance?,
++        RequestId: u32,
++        Sequence: u32,
++        Ok: boolean,
++        Move: string(..48),
++        Aim: vector,
++        Chain: u8,
++        BusyAt: f64,
++        M1EndAt: f64, -- 0 = no prior M1
++    }
++}
++
+ -- Someone started a move: everyone plays the pose/VFX.
+ event MoveFx {
+     From: Server,
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 35e6f63..41a9987 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -24,6 +24,8 @@ local MoveAudio = require(script.Parent.Parent.Vfx.MoveAudio)
+ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+ local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
+ local M1Anim = require(script.Parent.Parent.Vfx.M1Anim)
++local NeonImpact = require(script.Parent.Parent.Vfx.NeonImpact)
++local NeonImpactLogic = require(ReplicatedStorage.Shared.Logic.NeonImpactLogic)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+@@ -36,6 +38,7 @@ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
+ local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+ local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
++local OwnerAck = require(ReplicatedStorage.Shared.Logic.OwnerAck)
+ local PredictLogic = require(ReplicatedStorage.Shared.Logic.PredictLogic)
+ local StanceLogic = require(ReplicatedStorage.Shared.Logic.StanceLogic)
+ local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
+@@ -468,16 +471,22 @@ end
+ -- flinches follow PoseCurveLogic. Hit-stop holds every kind where it is.
+ local predictConfig = Config.Feel.Predict :: PredictLogic.PredictConfig
+ local predictState = PredictLogic.new()
++local ownerLedger = OwnerAck.new() -- R430 owner ack (flag OFF): request id -> prediction gen, bounded tombstones
++-- R423 (v39d): the locally predicted recovery edge (press clock) Input's recovery buffer may hold one press to.
++function CombatFx.attackReadyAt(): number
++	return predictState.busyUntil
++end
++
+ local predictedSwing: Started? = nil -- the swing ref a pending prediction started (whoosh / smear seam)
+ 
+ -- Gap 1: a press whose MoveFx never came was refused by the server: blend its pose out, drop its whoosh / smear.
+-local function expirePrediction(t: number)
+-	local refused = PredictLogic.expire(predictState, t)
+-	if not refused then
+-		return
+-	end
++-- R430: shared by the timeout and the owner-ack refusal / supersede paths; keeps the R423 clip stop.
++local function fadePrediction(refused: PredictLogic.Prediction, t: number)
+ 	local mine = player.Character
+ 	local active = if mine then posing[mine] else nil
++	if mine then
++		M1Anim.stop(mine) -- R423: a refused press's clip has no posing entry to fade
++	end
+ 	if mine and active and active.predicted == refused.gen then
+ 		active.fadeFrom = t
+ 	end
+@@ -487,6 +496,17 @@ local function expirePrediction(t: number)
+ 	predictedSwing = nil
+ end
+ 
++-- R430: a timeout only expires visuals / speculation, never proves a server refusal (bounded tombstone).
++local function expirePrediction(t: number)
++	local expired = PredictLogic.expire(predictState, t)
++	if expired then
++		if Config.OwnerAck.Enabled then
++			OwnerAck.expire(ownerLedger, expired.gen)
++		end
++		fadePrediction(expired, t)
++	end
++end
++
+ local function poseFade(active: Active, t: number): number
+ 	local from = active.fadeFrom
+ 	return if from then PredictLogic.fadeAlpha(t - from, predictConfig) else 1
+@@ -941,6 +961,9 @@ local function predictPress(intent: State.AttackIntent)
+ 		return
+ 	end
+ 	local prediction = PredictLogic.press(predictState, hero, move, now, networkPing(), predictConfig)
++	if Config.OwnerAck.Enabled and intent.requestId then
++		OwnerAck.predicted(ownerLedger, intent.requestId, prediction.gen)
++	end
+ 	HitAudioLogic.swingCancel(moveStarts, model)
+ 	startPose(model, hero, move, move.id)
+ 	local active = posing[model]
+@@ -1028,10 +1051,26 @@ local HIT_COLORS: { [number]: Color3 } = {
+ 	[4] = Color3.fromRGB(210, 140, 255),
+ 	[5] = Color3.fromRGB(200, 200, 210),
+ }
++-- v39d: the victim's floor height for NeonImpact's ground rings (R15: root centre = HipHeight + half the root).
++local function footY(victim: Model, contact: Vector3): number
++	local root = victim:FindFirstChild("HumanoidRootPart")
++	local humanoid = victim:FindFirstChildOfClass("Humanoid")
++	if root and root:IsA("BasePart") and humanoid then
++		return root.Position.Y - humanoid.HipHeight - root.Size.Y / 2
++	end
++	return contact.Y - 3
++end
++
+ local HIT_WORDS: { [number]: string } =
+ 	{ [1] = "BLOCK", [2] = "PERFECT!", [3] = "GUARD BREAK!", [4] = "COUNTER!", [5] = "SAFE" }
+ 
++-- R430: called by Input for EVERY dispatched attack (flag on), even those not eligible for pose prediction.
++function CombatFx.beginOwnerRequest(): number?
++	return OwnerAck.issue(ownerLedger, player.Character, os.clock())
++end
++
+ function CombatFx.start()
++	M1Anim.start() -- v39d: preload the clips (no late first swing)
+ 	ConfirmBeat.start() -- gap 8: cut hooks (death, respawn, swap, picker, Surge end)
+ 	RunService.Stepped:Connect(function(time: number, dt: number)
+ 		expirePrediction(os.clock()) -- gap 1: a refused press starts its blend-out before this frame's poses
+@@ -1055,12 +1094,24 @@ function CombatFx.start()
+ 		end
+ 		wallChips(data.Point, data.Normal)
+ 	end)
++	player.CharacterRemoving:Connect(function(model)
++		M1Anim.stop(model) -- R423: the old rig's clip never outlives it
++		OwnerAck.bind(ownerLedger, nil) -- R430: the old rig's request ids never match the new one
++		PredictLogic.cancel(predictState)
++		predictedSwing = nil
++	end)
+ 	player.CharacterAdded:Connect(function()
+ 		PredictLogic.cancel(predictState) -- a new rig (respawn, hero swap) never inherits a prediction
+ 		predictedSwing = nil
++		OwnerAck.bind(ownerLedger, player.Character)
+ 	end)
++	OwnerAck.bind(ownerLedger, player.Character)
+ 
+-	Net.MoveFx.On(function(data)
++	-- R430: the one presenter for a started move (MoveFx for everyone, or the owner's reliable MoveResult).
++	local function presentMove(
++		data: { Fighter: Instance?, Move: string, Aim: Vector3 },
++		ownerVerdict: PredictLogic.Verdict?
++	)
+ 		local model = data.Fighter
+ 		if not model or not model:IsA("Model") then
+ 			return
+@@ -1099,8 +1150,17 @@ function CombatFx.start()
+ 		-- (no second whoosh / smear); the swing's hit-matching clock moves to now, the server's timeline.
+ 		local verdict: PredictLogic.Verdict = "none"
+ 		if model == player.Character then
+-			verdict =
+-				PredictLogic.serverMove(predictState, hero, move, data.Move, os.clock(), networkPing(), predictConfig)
++			verdict = if Config.OwnerAck.Enabled
++				then (ownerVerdict or "none")
++				else PredictLogic.serverMove(
++					predictState,
++					hero,
++					move,
++					data.Move,
++					os.clock(),
++					networkPing(),
++					predictConfig
++				)
+ 			if verdict == "adopt" then
+ 				local active = posing[model]
+ 				if active then
+@@ -1168,6 +1228,61 @@ function CombatFx.start()
+ 				end
+ 			end)
+ 		end
++	end
++
++	Net.MoveFx.On(function(data)
++		if Config.OwnerAck.Enabled and data.Fighter == player.Character then
++			return -- R430: the owner's presentation comes only from the reliable MoveResult, in either arrival order
++		end
++		presentMove(data, nil)
++	end)
++	Net.MoveResult.On(function(data)
++		if not Config.OwnerAck.Enabled then
++			return
++		end
++		OwnerAck.bind(ownerLedger, player.Character)
++		local decision = OwnerAck.receive(ownerLedger, data)
++		if decision.kind == "ignore" then
++			return
++		end
++		local model = player.Character
++		if not model then
++			return
++		end
++		local t, shared = os.clock(), workspace:GetServerTimeNow()
++		local busy = t + data.BusyAt - shared
++		local m1End = if data.M1EndAt == 0 then -math.huge else t + data.M1EndAt - shared
++		local ticket = decision.ticket
++		local pending = predictState.pending
++		local matches = ticket ~= nil and pending ~= nil and ticket.gen == pending.gen
++		local plan = OwnerAck.plan(decision.kind, matches, pending ~= nil)
++		if plan.fadePending and pending then
++			OwnerAck.expire(ownerLedger, pending.gen)
++			local superseded = PredictLogic.reject(predictState, pending.gen)
++			if superseded then
++				fadePrediction(superseded, t)
++			end
++		end
++		local verdict: PredictLogic.Verdict = "none"
++		if plan.settle then
++			local hero = heroOf(model)
++			local move = if hero then moveById(hero, data.Move) else nil
++			verdict = PredictLogic.serverMove(predictState, hero, move, data.Move, t, networkPing(), predictConfig)
++		end
++		-- A's late decision updates B's rollback baseline, never consumes B or restarts A over it.
++		local newerPending = predictState.pending
++		if newerPending and not matches then
++			newerPending.prevChain = data.Chain
++			newerPending.prevBusyUntil = busy
++			newerPending.prevLastM1End = m1End
++		else
++			predictState.chainIndex = data.Chain
++			predictState.busyUntil = busy
++			predictState.lastM1End = m1End
++		end
++		if plan.present then
++			presentMove({ Fighter = model, Move = data.Move, Aim = data.Aim }, verdict)
++		end
+ 	end)
+ 
+ 	Net.HitFx.On(function(data)
+@@ -1267,6 +1382,28 @@ function CombatFx.start()
+ 		local attackerGlow = if attackerHero then HeroLook.paletteColor(attackerHero, "glow") else color
+ 		if visible then
+ 			HitVfx.onHit(victim, attackerGlow, hitWeight, data.Kind, data.Position, attacker)
++			-- v39d (R415 neon-impact drop, Config.Feel.NeonImpact, off by default): rings / core / pillar on landed contact.
++			local style: NeonImpactLogic.Style? = if landed
++					and victim
++					and attacker
++					and attackerHeroForHit
++					and landedMove
++				then NeonImpactLogic.styleForContact(
++					data.Kind,
++					hitWeight,
++					landedMove.id == attackerHeroForHit.m1.launcher.id,
++					landed.downslam == true
++				)
++				else nil
++			if style and victim and attacker then
++				NeonImpact.play(
++					style,
++					data.Position,
++					(data.Position - attacker:GetPivot().Position) * Vector3.new(1, 0, 1),
++					footY(victim, data.Position),
++					attackerGlow
++				)
++			end
+ 		end
+ 		-- Gap 4: a perfect block's poses, seen by everyone (attacker recoil for the server's stun, blocker push-out).
+ 		if visible and data.Kind == 2 then
+diff --git a/src/client/Controllers/Input.luau b/src/client/Controllers/Input.luau
+index 79d1d47..3caea21 100644
+--- a/src/client/Controllers/Input.luau
++++ b/src/client/Controllers/Input.luau
+@@ -16,6 +16,7 @@ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
+ local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
+ 
++local CombatFx = require(script.Parent.CombatFx)
+ local Motion = require(script.Parent.Motion)
+ local Net = require(script.Parent.Parent.Net)
+ local State = require(script.Parent.Parent.State)
+@@ -168,7 +169,18 @@ local function helpedAim(slot: number, direction: Vector3): Vector3
+ 	return if out.Magnitude > 1e-3 then out.Unit else direction
+ end
+ 
+-local function useSlot(slot: number)
++-- R423 (Lead Dev's Codex) recovery buffer, v39d behind Config.Feel.InputBuffer (off by default).
++local bufferConfig = Config.Feel.InputBuffer
++local bufferGeneration = 0
++local function cancelBuffer()
++	bufferGeneration += 1
++end
++
++local function bufferOn(): boolean
++	return bufferConfig.Enabled == true or workspace:GetAttribute(bufferConfig.Attribute) == true
++end
++
++local function sendSlot(slot: number)
+ 	local fighter = State.fighter:get()
+ 	local key = if slot == 0 then "M1" elseif fighter and fighter.SurgeActive then `U{slot}` else `S{slot}`
+ 	if slot ~= 0 and cooling(key) then
+@@ -179,8 +191,61 @@ local function useSlot(slot: number)
+ 	State.pressed:fire(slot)
+ 	local jump = jumpHeld()
+ 	-- Gap 1: our own pose starts now (CombatFx predicts it; the server still decides, see PredictLogic).
+-	State.attackIntent:fire({ slot = slot, aim = direction, jump = jump })
+-	Net.UseMove.Fire({ Slot = slot, Aim = direction, Jump = jump })
++	-- R430 owner ack (flag OFF): a correlation id for the owner's reliable MoveResult; never a server trust input.
++	local requestId = if Config.OwnerAck.Enabled then CombatFx.beginOwnerRequest() else 0
++	if requestId == nil then
++		return -- no rig / exhausted counter: no uncorrelated attack
++	end
++	State.attackIntent:fire({ slot = slot, aim = direction, jump = jump, requestId = requestId })
++	Net.UseMove.Fire({
++		Slot = slot,
++		Aim = direction,
++		Jump = jump,
++		RequestId = requestId,
++		Rig = if Config.OwnerAck.Enabled then player.Character else nil,
++	})
++end
++
++-- R423: one newest press, only in the last Window s of a locally predicted attack recovery, is held to that edge.
++-- Client input timing only: the same UseMove fires once at dispatch and the server still checks busy / cooldowns.
++-- No held-button repeats, no stun or dash buffer, no wire change. Earlier presses keep the old behaviour.
++local function useSlot(slot: number)
++	cancelBuffer()
++	local generation = bufferGeneration
++	local window = bufferConfig.Window
++	local readyAt = CombatFx.attackReadyAt()
++	local delay = readyAt - os.clock()
++	if not bufferOn() or delay <= 0 or delay > window then
++		sendSlot(slot)
++		return
++	end
++	local character = player.Character
++	local fighter = State.fighter:get()
++	local hero = if fighter then fighter.Hero else nil
++	task.delay(delay, function()
++		if generation ~= bufferGeneration then
++			return
++		end
++		cancelBuffer() -- consume once, including failed gates
++		local current = State.fighter:get()
++		local now = os.clock()
++		if
++			CombatFx.attackReadyAt() ~= readyAt
++			or now < readyAt
++			or now > readyAt + window
++			or player.Character ~= character
++			or not character
++			or not character.Parent
++			or not current
++			or current.Hero ~= hero
++			or current.Hp <= 0
++			or (current.Phase ~= 0 and current.Phase ~= 2)
++			or PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get())
++		then
++			return
++		end
++		sendSlot(slot) -- aim and jump are sampled now; only this emits prediction + wire intent
++	end)
+ end
+ 
+ local function dashDirection(): number
+@@ -205,6 +270,9 @@ local ATTACKS: { [string]: boolean } =
+ 
+ function Input.press(action: Action, down: boolean)
+ 	local name: string = action
++	if down then
++		cancelBuffer() -- a newer attack, guard, dash or other action supersedes the pending press
++	end
+ 	local pickerOpen = State.selectOpen:get() and not (name == "Select")
+ 	-- R177: an attack with the picker open or no hero yet shows "Pick a hero to fight" (UI/CharacterSelect).
+ 	if down and ATTACKS[name] and (pickerOpen or State.fighter:get() == nil) then
+@@ -303,6 +371,9 @@ function Input.start()
+ 	-- R304: any menu opening (picker, Shop, Settings) releases every held input once, through one shared path.
+ 	local function onMenuChanged()
+ 		local open = PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get())
++		if open then
++			cancelBuffer()
++		end
+ 		for _, action in PickerFlow.menuChanged(heldInput, open) do
+ 			releaseHeld(action)
+ 		end
+@@ -310,8 +381,15 @@ function Input.start()
+ 	State.selectOpen:observe(onMenuChanged)
+ 	State.shopOpen:observe(onMenuChanged)
+ 	State.settingsOpen:observe(onMenuChanged)
++	player.CharacterRemoving:Connect(cancelBuffer)
++	State.fighter:observe(function(fighter)
++		if not fighter or fighter.Hp <= 0 or (fighter.Phase ~= 0 and fighter.Phase ~= 2) then
++			cancelBuffer()
++		end
++	end)
+ 	-- Releasing block when the window loses focus avoids a stuck guard.
+ 	UserInputService.WindowFocusReleased:Connect(function()
++		cancelBuffer()
+ 		Input.press("Block", false)
+ 	end)
+ end
+diff --git a/src/client/Controllers/Motion.luau b/src/client/Controllers/Motion.luau
+index dc20727..24899cb 100644
+--- a/src/client/Controllers/Motion.luau
++++ b/src/client/Controllers/Motion.luau
+@@ -25,6 +25,18 @@ local predictedMover: LinearVelocity? = nil
+ -- R258: the rig the prediction was started on. Its origin is only ever written back to this same root, so a
+ -- stale prediction can never move a replacement rig (respawn / hero swap).
+ local predictedRoot: BasePart? = nil
++-- R437: this controller's one active drive, including authoritative lunges.
++-- Interrupted cleanup never caps velocity: the incoming knockback owns that velocity.
++local activeStop: ((boolean?) -> ())? = nil
++local function stopDrive()
++	local stop = activeStop
++	if stop then
++		stop(true)
++	end
++end
++local function handoverEnabled(): boolean
++	return Config.Feel.MotionHandover.Enabled
++end
+ 
+ local function parts(): (Humanoid?, BasePart?)
+ 	local character = player.Character
+@@ -60,6 +72,9 @@ local function drive(
+ 	_token: number,
+ 	capOnEnd: boolean?
+ ): LinearVelocity
++	if handoverEnabled() then
++		stopDrive()
++	end
+ 	local attachment = root:FindFirstChild("MotionAttachment") :: Attachment?
+ 	if not attachment then
+ 		local created = Instance.new("Attachment")
+@@ -80,18 +95,24 @@ local function drive(
+ 	mover.VectorVelocity = velocity
+ 	mover.Parent = root
+ 	local byDistance: RBXScriptConnection? = nil
+-	local function finish()
++	local function finish(interrupted: boolean?)
++		if activeStop == finish then
++			activeStop = nil
++		end
+ 		if byDistance then
+ 			byDistance:Disconnect()
+ 			byDistance = nil
+ 		end
+ 		if mover.Parent then
+ 			mover:Destroy()
+-			if capOnEnd then
++			if capOnEnd and not interrupted then
+ 				capRelease(root)
+ 			end
+ 		end
+ 	end
++	if handoverEnabled() then
++		activeStop = finish
++	end
+ 	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+ 	local speed = flat.Magnitude
+ 	if capOnEnd and speed > 1 then
+@@ -239,6 +260,9 @@ function Motion.start()
+ 	end)
+ 
+ 	Net.Knockback.On(function(data)
++		if handoverEnabled() then
++			stopDrive()
++		end
+ 		-- R258: every authoritative Knockback (hit, stun, ragdoll, or the recover/stop) supersedes a predicted dash.
+ 		releasePrediction()
+ 		local humanoid, root = parts()
+@@ -309,10 +333,27 @@ function Motion.start()
+ 	local function watch(character: Model)
+ 		local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
+ 		if humanoid and humanoid:IsA("Humanoid") then
+-			humanoid.Died:Connect(releasePrediction)
++			humanoid.Died:Connect(function()
++				-- A late death callback from an obsolete rig must not stop the new rig.
++				if handoverEnabled() then
++					if player.Character ~= character then
++						return
++					end
++					stopDrive()
++				end
++				releasePrediction()
++			end)
+ 		end
+ 	end
++	player.CharacterRemoving:Connect(function(character)
++		if handoverEnabled() and player.Character == character then
++			stopDrive()
++		end
++	end)
+ 	player.CharacterAdded:Connect(function(character)
++		if handoverEnabled() then
++			stopDrive()
++		end
+ 		releasePrediction()
+ 		task.spawn(watch, character)
+ 	end)
+diff --git a/src/client/State.luau b/src/client/State.luau
+index bf81455..e2889f4 100644
+--- a/src/client/State.luau
++++ b/src/client/State.luau
+@@ -93,7 +93,7 @@ export type Profile = {
+ 
+ export type ShopState = { passes: { string }, skins: { string }, aura: string, koEffect: string }
+ 
+-export type AttackIntent = { slot: number, aim: Vector3, jump: boolean }
++export type AttackIntent = { slot: number, aim: Vector3, jump: boolean, requestId: number? }
+ 
+ export type Banner = { title: string, subtitle: string, color: Color3 }
+ 
+diff --git a/src/client/Vfx/Feel.luau b/src/client/Vfx/Feel.luau
+index a2adace..31ad275 100644
+--- a/src/client/Vfx/Feel.luau
++++ b/src/client/Vfx/Feel.luau
+@@ -147,16 +147,30 @@ function Feel.hitStop(model: Model, seconds: number)
+ 	if animator and not tracks[animator] then
+ 		local saved: { [AnimationTrack]: number } = {}
+ 		tracks[animator] = saved
++		-- R423 (Lead Dev's Codex): a track started (or a cached one replayed at a new speed) during the freeze is
++		-- frozen too; subscribe before enumerating so none slips between the two. Restore only tracks still at 0.
++		local function pause(track: AnimationTrack)
++			if saved[track] == nil then
++				saved[track] = track.Speed
++				track:AdjustSpeed(0)
++			end
++		end
++		local played = animator.AnimationPlayed:Connect(function(track: AnimationTrack)
++			if Feel.frozen(model) then
++				saved[track] = nil
++				pause(track)
++			end
++		end)
+ 		for _, track in animator:GetPlayingAnimationTracks() do
+-			saved[track] = track.Speed
+-			track:AdjustSpeed(0)
++			pause(track)
+ 		end
+ 		task.spawn(function()
+ 			while os.clock() < (frozenUntil[model] or 0) and model.Parent do
+ 				task.wait()
+ 			end
++			played:Disconnect()
+ 			for track, speed in saved do
+-				if track.IsPlaying then
++				if track.IsPlaying and track.Speed == 0 then
+ 					track:AdjustSpeed(speed)
+ 				end
+ 			end
+diff --git a/src/client/Vfx/M1Anim.luau b/src/client/Vfx/M1Anim.luau
+index 85a41ae..0ea0cc0 100644
+--- a/src/client/Vfx/M1Anim.luau
++++ b/src/client/Vfx/M1Anim.luau
+@@ -1,9 +1,16 @@
+ --!strict
+--- v39c (codex/v39-m1-anim): plays Claude's authored M1 clips (set v2) from their published Animation ids
+--- (Config.Feel.M1Anim.Clips), loaded on the attacker's Animator and played over the move's own duration. Cosmetic,
+--- client-only: the server's hit timing and validation never read it. With the flag off, a bad id, or any load /
+--- play failure, play returns false and CombatFx keeps its pose path.
++-- v39c/v39d (codex/v39-m1-anim, codex/v39d-m1v3-neon): plays Claude's authored M1 clips. Default: set v2 from its
++-- published Animation ids (Config.Feel.M1Anim.Clips). v39d review: in Studio only, with the Workspace bool attribute
++-- Config.Feel.M1Anim.Review.Attribute true, set v3 plays instead from KeyframeSequenceProvider temp ids
++-- (ReplicatedStorage.StudioAnims.<Review.Set>, never uploaded; a live server strips that folder at boot). Loaded on
++-- the attacker's Animator and played over the move's own duration. Cosmetic, client-only: the server's hit timing
++-- and validation never read it. With the flag off, a bad id, or any load / play failure, play returns false and
++-- CombatFx keeps its pose path. v39d: start() preloads the published clips and primes every character's tracks at
++-- spawn, so the first swing of a session is not still loading.
++local ContentProvider = game:GetService("ContentProvider")
++local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local M1AnimLogic = require(ReplicatedStorage.Shared.Logic.M1AnimLogic)
+@@ -12,22 +19,29 @@ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ local M1Anim = {}
+ 
+ local cfg = Config.Feel.M1Anim :: M1AnimLogic.AnimConfig
++local isStudio = RunService:IsStudio()
+ 
+ type Clip = { animation: Animation, length: number }
+-local clips: { [string]: Clip } = {}
++local clips: { [string]: Clip } = {} -- "<set>/<name>" -> clip
+ local missing: { [string]: true } = {} -- tried and missing / failed, never retried
+ local tracks: { [Animator]: { [string]: AnimationTrack } } = setmetatable({} :: any, { __mode = "k" })
+ local playing: { [Model]: AnimationTrack } = setmetatable({} :: any, { __mode = "k" })
++-- R434 (Lead Dev's Codex): ownership is the Animator used by Play, not the track's Parent.
++local playingAnimator: { [Model]: Animator } = setmetatable({} :: any, { __mode = "k" })
+ 
+ function M1Anim.active(): boolean
+ 	return M1AnimLogic.active(cfg, workspace:GetAttribute(cfg.Attribute))
+ end
+ 
+-local function clip(name: string): Clip?
+-	if clips[name] or missing[name] then
+-		return clips[name]
++-- The set that plays now: the Studio-only review set while its attribute is on, else the published set.
++local function currentSet(): string
++	if M1AnimLogic.reviewOn(isStudio, workspace:GetAttribute(cfg.Review.Attribute)) then
++		return cfg.Review.Set
+ 	end
+-	missing[name] = true
++	return cfg.Set
++end
++
++local function published(name: string): Clip?
+ 	local ref = cfg.Clips[name]
+ 	if not (ref and M1AnimLogic.validId(ref.id)) then
+ 		warn(`[M1Anim] no valid published id for {name} in Config.Feel.M1Anim.Clips`)
+@@ -36,56 +50,201 @@ local function clip(name: string): Clip?
+ 	local animation = Instance.new("Animation")
+ 	animation.Name = name
+ 	animation.AnimationId = ref.id
+-	local entry = { animation = animation, length = ref.length }
+-	missing[name] = nil
+-	clips[name] = entry
+-	return entry
++	return { animation = animation, length = ref.length }
+ end
+ 
+-local function track(model: Model, name: string, entry: Clip): AnimationTrack?
+-	local humanoid = model:FindFirstChildOfClass("Humanoid")
+-	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
+-	if not animator then
++-- Studio only (the caller checks): a temp id for the review set's KeyframeSequence, local to this client.
++local function review(name: string): Clip?
++	local root = ReplicatedStorage:FindFirstChild("StudioAnims")
++	local set = if root then root:FindFirstChild(cfg.Review.Set) else nil
++	local sequence = if set then set:FindFirstChild(name) else nil
++	if not (sequence and sequence:IsA("KeyframeSequence")) then
++		warn(`[M1Anim] review clip {name} not found in ReplicatedStorage.StudioAnims.{cfg.Review.Set}`)
++		return nil
++	end
++	local ok, id = pcall(function()
++		return game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(sequence)
++	end)
++	if not ok or type(id) ~= "string" then
++		warn(`[M1Anim] RegisterKeyframeSequence failed for {name}: {id}`)
+ 		return nil
+ 	end
+-	local byName = tracks[animator]
+-	if not byName then
+-		byName = {}
+-		tracks[animator] = byName
++	local length = 0
++	for _, keyframe in sequence:GetKeyframes() do
++		length = math.max(length, (keyframe :: Keyframe).Time)
++	end
++	local animation = Instance.new("Animation")
++	animation.Name = name
++	animation.AnimationId = id
++	return { animation = animation, length = length }
++end
++
++local function clip(set: string, name: string): Clip?
++	local key = `{set}/{name}`
++	if clips[key] or missing[key] then
++		return clips[key]
++	end
++	missing[key] = true
++	local entry = if set == cfg.Review.Set and isStudio then review(name) else published(name)
++	if entry then
++		missing[key] = nil
++		clips[key] = entry
++	end
++	return entry
++end
++
++-- R430: a clip never starts (and a playing one stops) on a dead, stunned, ragdolled or removed rig.
++local function usable(model: Model): boolean
++	local humanoid = model:FindFirstChildOfClass("Humanoid")
++	return model.Parent ~= nil
++		and humanoid ~= nil
++		and humanoid.Health > 0
++		and model:GetAttribute("Ragdolled") ~= true
++		and model:GetAttribute("Stunned") ~= true
++end
++
++local function animatorOf(model: Model): Animator?
++	local humanoid = model:FindFirstChildOfClass("Humanoid")
++	return if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
++end
++
++local function ownsPlaying(model: Model): boolean
++	local owner: Animator? = playingAnimator[model]
++	local selected = animatorOf(model)
++	return owner ~= nil and selected ~= nil and owner:IsDescendantOf(model) and rawequal(selected, owner)
++end
++
++local function track(animator: Animator, key: string, entry: Clip): AnimationTrack?
++	local byKey = tracks[animator]
++	if not byKey then
++		byKey = {}
++		tracks[animator] = byKey
+ 	end
+-	local loaded = byName[name]
++	local loaded = byKey[key]
+ 	if not loaded then
+ 		local ok, result = pcall(function()
+ 			return animator:LoadAnimation(entry.animation)
+ 		end)
+ 		if not ok then
+-			warn(`[M1Anim] LoadAnimation failed for {name}: {result}`)
++			warn(`[M1Anim] LoadAnimation failed for {key}: {result}`)
+ 			return nil
+ 		end
+ 		loaded = result
+-		byName[name] = result
++		byKey[key] = result
+ 	end
+ 	return loaded
+ end
+ 
++local function allNames(): { string }
++	local names = table.clone(M1AnimLogic.CHAIN)
++	table.insert(names, M1AnimLogic.LAUNCHER)
++	table.insert(names, M1AnimLogic.SLAM)
++	return names
++end
++
++-- Load the published set's six tracks on a character's Animator now (spawn), not on its first swing.
++local function prime(character: Model)
++	local humanoid = character:WaitForChild("Humanoid", 10)
++	local animator = if humanoid then humanoid:WaitForChild("Animator", 10) else nil
++	if not (animator and animator:IsA("Animator")) then
++		return
++	end
++	-- R430: in Studio, also the review set when its folder is present (the A/B toggle is then warm too)
++	local root = ReplicatedStorage:FindFirstChild("StudioAnims")
++	local sets = { cfg.Set }
++	if isStudio and root and root:FindFirstChild(cfg.Review.Set) then
++		table.insert(sets, cfg.Review.Set)
++	end
++	for _, set in sets do
++		for _, name in allNames() do
++			local entry = clip(set, name)
++			if entry then
++				track(animator, `{set}/{name}`, entry)
++			end
++		end
++	end
++end
++
++local function watch(player: Player)
++	player.CharacterAdded:Connect(function(character)
++		task.spawn(prime, character)
++	end)
++	if player.Character then
++		task.spawn(prime, player.Character)
++	end
++end
++
++-- v39d: fetch the published clips once at boot (ContentProvider:PreloadAsync yields, so on its own thread) and
++-- prime each character's tracks at spawn. Review temp ids need no fetch.
++function M1Anim.start()
++	local animations: { Instance } = {}
++	for _, name in allNames() do
++		local entry = clip(cfg.Set, name)
++		if entry then
++			table.insert(animations, entry.animation)
++		end
++	end
++	task.spawn(function()
++		local ok, err = pcall(function()
++			ContentProvider:PreloadAsync(animations)
++		end)
++		if not ok then
++			warn(`[M1Anim] PreloadAsync failed: {err}`)
++		end
++	end)
++	-- R423 (Lead Dev's Codex): a clip has no procedural pose entry, so death, stun, ragdoll or a removed rig stops it
++	-- here, before simulation (the server-set Stunned / Ragdolled attributes).
++	RunService.Stepped:Connect(function()
++		for model in playing do
++			-- R430: also an Animator replaced under a live rig (the old track is no longer this model's)
++			if not usable(model) or not ownsPlaying(model) then
++				M1Anim.stop(model)
++			end
++		end
++	end)
++	Players.PlayerAdded:Connect(watch)
++	for _, player in Players:GetPlayers() do
++		watch(player)
++	end
++	-- R430: warm every other rig too (the Standing Dummy, observed NPCs) as its Animator appears.
++	local function discovered(instance: Instance)
++		local model = if instance:IsA("Animator") and instance.Parent then instance.Parent.Parent else nil
++		if model and model:IsA("Model") and not Players:GetPlayerFromCharacter(model) then
++			task.spawn(prime, model)
++		end
++	end
++	workspace.DescendantAdded:Connect(discovered)
++	for _, instance in workspace:GetDescendants() do
++		discovered(instance)
++	end
++end
++
+ -- Stop this model's clip (a non-M1 pose, a limp or a dash took over).
+ function M1Anim.stop(model: Model)
+ 	local current = playing[model]
++	playing[model] = nil
++	playingAnimator[model] = nil
+ 	if current then
+-		playing[model] = nil
+-		current:Stop(cfg.FadeOut)
++		pcall(function()
++			current:Stop(cfg.FadeOut) -- a destroyed rig's track may already be gone
++		end)
+ 	end
+ end
+ 
+ -- Start the clip for this M1 move on this model; true when a clip is now playing (the caller skips its pose).
+ function M1Anim.play(model: Model, hero: Types.Hero, move: Types.Move): boolean
+-	if not M1Anim.active() then
++	if not M1Anim.active() or not usable(model) then
+ 		return false
+ 	end
+ 	local name = M1AnimLogic.clipFor(hero, move)
+-	local entry = if name then clip(name) else nil
+-	local loaded = if name and entry then track(model, name, entry) else nil
+-	if not (name and entry and loaded) then
++	local set = currentSet()
++	local entry = if name then clip(set, name) else nil
++	local animator = animatorOf(model)
++	local loaded = if name and entry and animator then track(animator, `{set}/{name}`, entry) else nil
++	-- R430 (Lead Dev's Codex loader port): play only a READY track. AnimationTrack.Length stays 0 until the asset has
++	-- loaded, so a cold clip returns false now and CombatFx keeps its pose path; the prime / warm-up below fills the
++	-- cache and nothing is ever played late from a completion.
++	if not (name and entry and animator and loaded and loaded.Length > 0) then
+ 		return false
+ 	end
+ 	local current = playing[model]
+@@ -100,17 +259,23 @@ function M1Anim.play(model: Model, hero: Types.Hero, move: Types.Move): boolean
+ 		return false
+ 	end
+ 	playing[model] = loaded
++	playingAnimator[model] = animator
+ 	return true
+ end
+ 
+ -- True while this model's clip plays (CombatFx then keeps the stance layer off it).
+ function M1Anim.isPlaying(model: Model): boolean
+ 	local current = playing[model]
+-	if current and not current.IsPlaying then
++	if current and (not usable(model) or not ownsPlaying(model)) then
++		M1Anim.stop(model)
++		return false
++	end
++	if not current or not current.IsPlaying then
+ 		playing[model] = nil
++		playingAnimator[model] = nil
+ 		return false
+ 	end
+-	return current ~= nil
++	return true
+ end
+ 
+ return M1Anim
+diff --git a/src/client/Vfx/NeonImpact.luau b/src/client/Vfx/NeonImpact.luau
+new file mode 100644
+index 0000000..1a0696b
+--- /dev/null
++++ b/src/client/Vfx/NeonImpact.luau
+@@ -0,0 +1,125 @@
++--!strict
++-- R415 (Claude, 2026-10-24): neon shock rings, a white core pop and the launcher pillar on landed contact, the look
++-- Lead Dev picked (TikTok ZTfuGCRnV). Rules in Shared/Logic/NeonImpactLogic. Drawn with CylinderHandleAdornment /
++-- SphereHandleAdornment on workspace.Terrain: unlit (Shading Default), hollow via InnerRadius, no parts, no physics,
++-- no asset ids. v39d (CRD): gated by Config.Feel.NeonImpact; ground rings no longer use lookAt straight up.
++-- One VfxBudget.claim per burst (the tier's concurrent-effect cap), Reduced Effects / Motion honoured
++-- through the plan. Client-only and cosmetic: never touches damage, input or the server.
++--
++--   NeonImpact.play(style, contact, facing, footY, glow)   CombatFx's HitFx handler, after HitVfx.onHit
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local TweenService = game:GetService("TweenService")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local Logic = require(ReplicatedStorage.Shared.Logic.NeonImpactLogic)
++local VfxBudget = require(script.Parent.VfxBudget)
++
++local NeonImpact = {}
++
++local WHITE = Color3.new(1, 1, 1)
++local OUT = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- time replaced per piece
++
++-- v39d (CRD): the gate is Config.Feel.NeonImpact (+ its Workspace attribute); the values are Logic.DEFAULTS, with
++-- Enabled forced on once the gate is open (DEFAULTS stays Enabled = false so the plan is off by default).
++local gate = Config.Feel.NeonImpact
++local ON: Logic.NeonConfig = table.freeze({
++	Enabled = true,
++	AccentHueShift = Logic.DEFAULTS.AccentHueShift,
++	ReducedMotionLife = Logic.DEFAULTS.ReducedMotionLife,
++	ReducedMotionSize = Logic.DEFAULTS.ReducedMotionSize,
++	Styles = Logic.DEFAULTS.Styles,
++}) :: Logic.NeonConfig
++
++function NeonImpact.active(): boolean
++	return Logic.active(gate.Enabled, workspace:GetAttribute(gate.Attribute))
++end
++
++local function tint(which: Logic.Tint, glow: Color3, shift: number): Color3
++	if which == "white" then
++		return WHITE
++	elseif which == "accent" then
++		local h, s, _ = glow:ToHSV()
++		return Color3.fromHSV(Logic.accentHue(h, shift), math.max(s, 0.6), 1)
++	end
++	return glow
++end
++
++local function tween(instance: Instance, life: number, goal: { [string]: any })
++	local info = TweenInfo.new(life, OUT.EasingStyle, OUT.EasingDirection)
++	TweenService:Create(instance, info, goal):Play()
++end
++
++local function draw(piece: Logic.Piece, contact: Vector3, facing: Vector3, footY: number, glow: Color3, shift: number)
++	local at = if piece.ground then Vector3.new(contact.X, footY + 0.05, contact.Z) else contact
++	local color = tint(piece.tint, glow, shift)
++	local adornment: HandleAdornment
++	if piece.kind == "core" then
++		local ball = Instance.new("SphereHandleAdornment")
++		ball.Radius = piece.r0
++		ball.CFrame = CFrame.new(at)
++		adornment = ball
++		tween(ball, piece.life, { Radius = piece.r1, Transparency = 1 })
++	elseif piece.kind == "pillar" then
++		local beam = Instance.new("CylinderHandleAdornment")
++		beam.Height = piece.thick
++		beam.Radius = piece.r0
++		-- the cylinder's axis is its CFrame's Z; point it up and lift it so the base sits on the floor
++		beam.CFrame = CFrame.new(at + Vector3.new(0, piece.thick / 2, 0)) * CFrame.Angles(math.rad(90), 0, 0)
++		adornment = beam
++		tween(beam, piece.life, { Radius = piece.r1, Transparency = 1 })
++	else
++		local ringPart = Instance.new("CylinderHandleAdornment")
++		ringPart.Height = 0.08
++		ringPart.Radius = piece.r0
++		ringPart.InnerRadius = math.max(0, piece.r0 - piece.thick)
++		-- v39d (CRD): a ground ring lies flat with the same turn as the pillar (axis Z -> up); lookAt straight up is
++		-- the degenerate case of CFrame.lookAt (look parallel to its up vector), so it is never asked for.
++		if piece.axis == "up" then
++			ringPart.CFrame = CFrame.new(at) * CFrame.Angles(math.rad(90), 0, 0)
++		else
++			local axis = if facing.Magnitude > 1e-3 then facing.Unit else Vector3.zAxis
++			ringPart.CFrame = CFrame.lookAt(at, at + axis)
++		end
++		adornment = ringPart
++		tween(ringPart, piece.life, {
++			Radius = piece.r1,
++			InnerRadius = math.max(0, piece.r1 - piece.thick),
++			Transparency = 1,
++		})
++	end
++	adornment.Name = "LocalNeonImpact"
++	adornment.Color3 = color
++	adornment.Transparency = 0.05
++	adornment.ZIndex = 1
++	adornment.Adornee = workspace.Terrain
++	adornment.Parent = workspace.Terrain
++	task.delay(piece.life + 0.05, function()
++		adornment:Destroy()
++	end)
++end
++
++-- contact: the HitFx position; facing: attacker -> victim (flat); footY: the victim's floor height (root Y minus
++-- hip height), used by ground rings and the pillar; glow: the attacker hero's glow (HeroLook.paletteColor).
++function NeonImpact.play(style: Logic.Style, contact: Vector3, facing: Vector3, footY: number, glow: Color3)
++	if not NeonImpact.active() then
++		return
++	end
++	local cfg = ON
++	local pieces = Logic.plan(style, {
++		tier = VfxBudget.tier(),
++		reducedEffects = VfxBudget.reducedEffects(),
++		reducedMotion = VfxBudget.reducedMotion(),
++	}, cfg)
++	if #pieces == 0 or not VfxBudget.claim(Logic.burstLife(pieces)) then
++		return
++	end
++	for _, piece in pieces do
++		if piece.delay > 0 then
++			task.delay(piece.delay, draw, piece, contact, facing, footY, glow, cfg.AccentHueShift)
++		else
++			draw(piece, contact, facing, footY, glow, cfg.AccentHueShift)
++		end
++	end
++end
++
++return NeonImpact
+diff --git a/src/server/Combat/Airborne.luau b/src/server/Combat/Airborne.luau
+new file mode 100644
+index 0000000..b3c4038
+--- /dev/null
++++ b/src/server/Combat/Airborne.luau
+@@ -0,0 +1,46 @@
++--!strict
++-- Author: Lead Dev's Codex. R439 server-observed support, independent of FloorMaterial.
++local Airborne = {}
++
++export type Config = { Enabled: boolean, SupportSlack: number, FootprintScale: number }
++
++-- Current Starshard characters are R15; R6 has an additional leg-height term.
++-- Return nil for unsupported/incomplete rigs so the caller keeps its old behavior.
++function Airborne.sample(
++	world: WorldRoot,
++	model: Model,
++	humanoid: Humanoid,
++	root: BasePart,
++	origin: Vector3,
++	excluded: { Instance },
++	config: Config
++): boolean?
++	if humanoid.RigType ~= Enum.HumanoidRigType.R15 or root.Parent == nil or model.Parent == nil then
++		return nil
++	end
++	local height = root.Size.Y * 0.5 + humanoid.HipHeight
++	if height ~= height or height <= 0 or height > 12 then
++		return nil
++	end
++	local params = RaycastParams.new()
++	params.FilterType = Enum.RaycastFilterType.Exclude
++	params.FilterDescendantsInstances = excluded
++	params.IgnoreWater = true
++	params.RespectCanCollide = true
++	params.CollisionGroup = root.CollisionGroup
++	local reach = height + config.SupportSlack
++	local x = root.Size.X * config.FootprintScale
++	local z = root.Size.Z * config.FootprintScale
++	local offsets =
++		{ Vector3.zero, Vector3.new(x, 0, 0), Vector3.new(-x, 0, 0), Vector3.new(0, 0, z), Vector3.new(0, 0, -z) }
++	local minimumUp = math.cos(math.rad(math.clamp(humanoid.MaxSlopeAngle, 0, 89)))
++	for _, offset in offsets do
++		local hit = world:Raycast(origin + offset, Vector3.new(0, -reach, 0), params)
++		if hit and hit.Normal.Y >= minimumUp then
++			return false
++		end
++	end
++	return true
++end
++
++return table.freeze(Airborne)
+diff --git a/src/server/Main.server.luau b/src/server/Main.server.luau
+index 4bc74b3..f0bf051 100644
+--- a/src/server/Main.server.luau
++++ b/src/server/Main.server.luau
+@@ -44,6 +44,15 @@ start("DummyService", DummyService)
+ start("CameraService", CameraService)
+ script:SetAttribute("BootOk", bootOk)
+ 
++-- v39d (codex/v39d-m1v3-neon): ReplicatedStorage.StudioAnims holds the NOT-uploaded M1 set v3 for a Studio-only
++-- side-by-side (the client review toggle); a live server removes it before anyone joins, so it never replicates.
++if not RunService:IsStudio() then
++	local studioAnims = game:GetService("ReplicatedStorage"):FindFirstChild("StudioAnims")
++	if studioAnims then
++		studioAnims:Destroy()
++	end
++end
++
+ -- A prompt at the foot of the Starshard Spire plays the Sovereign Null arrival preview (client-only VFX,
+ -- Client/Vfx/Auras.bossIntro). The raid itself is not in v0.1.
+ local anchor = Instance.new("Part")
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index d6d0e55..6208e87 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -27,6 +27,7 @@ local Hitboxes = require(script.Parent.Parent.Combat.Hitboxes)
+ local History = require(ReplicatedStorage.Shared.Logic.History)
+ local Map = require(ReplicatedStorage.Shared.Data.Map)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
++local Airborne = require(script.Parent.Parent.Combat.Airborne)
+ local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
+ local Net = require(ServerScriptService.Server.Net)
+ local Projectiles = require(script.Parent.Parent.Combat.Projectiles)
+@@ -122,7 +123,33 @@ local function fxRecipients(origin: Vector3, involved: { Fighter? }): { Player }
+ 	return FxRelevance.recipients(origin, listeners, fxRelevance.ServerRadius, mine)
+ end
+ 
+-local function moveFx(fighter: Fighter, move: string, aim: Vector3)
++-- R430: lifetime bounded by register/unregister; client ids cannot select sequence or moves.
++local ownerSequence: { [Fighter]: number } = {}
++local ownerRequest: { [Fighter]: number } = {}
++local function ownerResult(fighter: Fighter, requestId: number, ok: boolean, move: string, aim: Vector3)
++	local owner = fighter.player
++	if not Config.OwnerAck.Enabled or not owner then
++		return
++	end
++	local t, shared = now(), workspace:GetServerTimeNow()
++	Net.MoveResult.Fire(owner, {
++		Rig = fighter.model,
++		RequestId = requestId,
++		Sequence = ownerSequence[fighter] or 0,
++		Ok = ok,
++		Move = move,
++		Aim = aim,
++		Chain = fighter.state.chainIndex,
++		BusyAt = shared + math.max(0, fighter.state.busyUntil - t),
++		M1EndAt = if fighter.state.lastM1End == -math.huge then 0 else shared + fighter.state.lastM1End - t,
++	})
++end
++
++local function moveFx(fighter: Fighter, move: string, aim: Vector3, requestId: number?)
++	if Config.OwnerAck.Enabled and fighter.player then
++		ownerSequence[fighter] = (ownerSequence[fighter] or 0) + 1
++		ownerResult(fighter, requestId or 0, true, move, aim)
++	end
+ 	Net.MoveFx.FireList(
+ 		fxRecipients(fighter.root.Position, { fighter }),
+ 		{ Fighter = fighter.model, Move = move, Aim = aim }
+@@ -551,7 +578,7 @@ local function spreadDirection(aim: Vector3, spreadDegrees: number, index: numbe
+ 	return CFrame.Angles(0, angle, 0):VectorToWorldSpace(aim)
+ end
+ 
+-local function startMove(fighter: Fighter, move: Types.Move, aim: Vector3)
++local function startMove(fighter: Fighter, move: Types.Move, aim: Vector3, requestId: number?)
+ 	local valid, reason = Validate.move(move)
+ 	if not valid then
+ 		warn(`[Combat] refusing move {move.id}: {reason}`)
+@@ -572,7 +599,7 @@ local function startMove(fighter: Fighter, move: Types.Move, aim: Vector3)
+ 	if move.selfStatus then
+ 		FighterState.addStatus(fighter.state, move.selfStatus, t)
+ 	end
+-	moveFx(fighter, move.id, flatAim)
++	moveFx(fighter, move.id, flatAim, requestId)
+ 	stepIn(fighter, move, flatAim, t)
+ 
+ 	local hooks = Behaviors.hooks(fighter.hero.id, move.id)
+@@ -753,20 +780,54 @@ local function validAim(aim: Vector3): boolean
+ 	return Validate.aim(aim.X, aim.Y, aim.Z)
+ end
+ 
+-function CombatService.requestMove(fighter: Fighter, slot: number, aim: Vector3, jumpHeld: boolean): boolean
++function CombatService.requestMove(
++	fighter: Fighter,
++	slot: number,
++	aim: Vector3,
++	jumpHeld: boolean,
++	requestId: number?
++): boolean
+ 	local t = now()
+ 	local airborne = fighter.humanoid.FloorMaterial == Enum.Material.Air
+ 		or FighterState.statusValue(fighter.state, "Hover", t) ~= nil
++	-- R439: only the final-M1 branch consumes this ground classification.
++	-- Hover is authoritative and keeps precedence; no client air/move hint is read.
++	if Config.Feel.AirborneReconcile.Enabled and slot == 0 and fighter.state.chainIndex == #fighter.hero.m1.chain then
++		local hover = FighterState.statusValue(fighter.state, "Hover", t) ~= nil
++		if hover then
++			airborne = true
++		else
++			local excluded: { Instance } = { fighter.model }
++			for _, other in Registry.all() do
++				table.insert(excluded, other.model)
++			end
++			local observed = Airborne.sample(
++				workspace,
++				fighter.model,
++				fighter.humanoid,
++				fighter.root,
++				Fighter.trustedPosition(fighter, t),
++				excluded,
++				Config.Feel.AirborneReconcile
++			)
++			if observed ~= nil then
++				airborne = observed
++			end
++		end
++	end
+ 	local move, _, step = FighterState.tryMove(fighter.state, fighter.hero, slot, t, jumpHeld, airborne)
+ 	if not move then
+ 		return false
+ 	end
++	if Config.OwnerAck.Enabled and not Validate.move(move) then
++		return false
++	end
+ 	if step > 0 then
+ 		-- An extra press of a follow-up move (chained blink, chip detonation). Aim is re-validated by the caller.
+ 		fighter.aim = flat(aim)
+ 		fighter.moveToken += 1
+ 		fighter.dirty = true
+-		moveFx(fighter, move.id, fighter.aim)
++		moveFx(fighter, move.id, fighter.aim, requestId)
+ 		local hooks = Behaviors.hooks(fighter.hero.id, move.id)
+ 		if hooks and hooks.onFollowUp then
+ 			hooks.onFollowUp(ctx, fighter, move, step)
+@@ -776,7 +837,7 @@ function CombatService.requestMove(fighter: Fighter, slot: number, aim: Vector3,
+ 	if move.selfStatus == nil or move.selfStatus.kind ~= "Fade" then
+ 		FighterState.clearStatus(fighter.state, "Fade") -- attacking ends Fade
+ 	end
+-	startMove(fighter, move, aim)
++	startMove(fighter, move, aim, requestId)
+ 	return true
+ end
+ 
+@@ -888,6 +949,8 @@ function CombatService.register(fighter: Fighter)
+ end
+ 
+ function CombatService.unregister(fighter: Fighter)
++	ownerSequence[fighter] = nil
++	ownerRequest[fighter] = nil
+ 	Registry.remove(fighter)
+ 	Projectiles.clearOwner(fighter)
+ 	Behaviors.forget(fighter)
+@@ -1116,7 +1179,23 @@ function CombatService.start()
+ 
+ 	Net.UseMove.On(function(player, data)
+ 		local fighter = intentFighter(player)
+-		if fighter and validAim(data.Aim) then
++		if Config.OwnerAck.Enabled then
++			-- intentFighter already consumed the action limiter. Floods get no reply.
++			if
++				not fighter
++				or data.Rig ~= fighter.model
++				or data.RequestId == 0
++				or data.RequestId <= (ownerRequest[fighter] or 0)
++			then
++				return
++			end
++			ownerRequest[fighter] = data.RequestId
++			local ok = validAim(data.Aim)
++				and CombatService.requestMove(fighter, data.Slot, data.Aim.Unit, data.Jump == true, data.RequestId)
++			if not ok then
++				ownerResult(fighter, data.RequestId, false, "", fighter.aim)
++			end
++		elseif fighter and validAim(data.Aim) then
+ 			CombatService.requestMove(fighter, data.Slot, data.Aim.Unit, data.Jump == true)
+ 		end
+ 	end)
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 01545db..f390d7c 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -33,6 +33,8 @@ local SOUND_IDS = {
+ }
+ 
+ local Config = {
++	-- R430: deploy schema and both endpoints together; enable only after private tests.
++	OwnerAck = { Enabled = false },
+ 	Fighter = {
+ 		MaxHealth = 100,
+ 		RespawnDelay = 3,
+@@ -309,6 +311,10 @@ local Config = {
+ 	},
+ 	-- Client-only combat feel (Lead Dev's Codex drop, R134; feel-integration branch). Seconds and degrees.
+ 	Feel = {
++		-- R437: interrupt the single owned movement constraint; private acceptance required.
++		MotionHandover = { Enabled = false },
++		-- R439: server geometry for final-M1 selection; requires private airborne acceptance.
++		AirborneReconcile = { Enabled = false, SupportSlack = 0.15, FootprintScale = 0.4 },
+ 		-- ───────── codex/movement-optin: gaps 2, 6, 7 and 9a (Claude's Feel Gap Review 2026-10-23) ─────────
+ 		-- EVERY tuning number for the opt-in movement build lives in this one table (starting values from the
+ 		-- review). The server is the authority: the client only predicts its own dash position and visuals and bends
+@@ -832,9 +838,22 @@ local Config = {
+ 				SSB_M1_Launcher = { id = "rbxassetid://81422880721381", length = 0.45 },
+ 				SSB_M1_Downslam = { id = "rbxassetid://74069071934831", length = 0.45 },
+ 			},
++			-- v39d: Claude's v3 set (assets/animations/m1-v3: feet stay on the floor, half the step-in), NOT uploaded.
++			-- In Studio only, a Workspace bool attribute <Attribute> = true plays it from KeyframeSequenceProvider temp
++			-- ids (ReplicatedStorage.StudioAnims.<Set>) instead of the v2 ids above; a live server strips StudioAnims.
++			Review = { Set = "M1v3", Attribute = "StarshardM1v3" },
+ 			FadeIn = 0.05, -- s, Play's fadeTime
+ 			FadeOut = 0.1, -- s, Stop's fadeTime when a non-M1 pose or a limp takes over
+ 		},
++		-- v39d (Claude's R415 neon-impact drop, Shared/Logic/NeonImpactLogic + Vfx/NeonImpact): neon rings, a white
++		-- core pop and the M1 launcher pillar on LANDED contact (HitFx Kind 0), drawn with handle adornments (no
++		-- parts, no Neon material, no asset ids), one VfxBudget.claim per burst. OFF by default; a Workspace bool
++		-- attribute <Attribute> = true turns it on per client for the side-by-side. Values: NeonImpactLogic.DEFAULTS.
++		NeonImpact = { Enabled = false, Attribute = "StarshardNeonImpact" },
++		-- v39d (R423 01, Lead Dev's Codex): Client/Controllers/Input holds ONE newest attack press made in the last Window s
++		-- of our locally predicted recovery and sends it at the edge (fresh aim / jump). Client input timing only: the
++		-- server still decides busy and cooldowns. OFF by default; a Workspace bool attribute <Attribute> turns it on.
++		InputBuffer = { Enabled = false, Window = 0.12, Attribute = "StarshardInputBuffer" },
+ 		-- Combat Feel Plan step 4 (codex/hit-vfx), PROPOSALS for Lead Dev; client-only (Shared/Logic/HitVfxLogic,
+ 		-- Vfx/HitVfx). Every cosmetic here goes through Vfx/VfxBudget.
+ 		-- Flash: the victim's Highlight (a VfxBudget Highlight slot) for FlashLife s on a landed hit / guard break /
+diff --git a/src/shared/Logic/M1AnimLogic.luau b/src/shared/Logic/M1AnimLogic.luau
+index 5cc89e3..df2a19f 100644
+--- a/src/shared/Logic/M1AnimLogic.luau
++++ b/src/shared/Logic/M1AnimLogic.luau
+@@ -1,5 +1,5 @@
+ --!strict
+--- v39c (codex/v39-m1-anim): which authored M1 clip plays for a move, whether clips are on, and the playback speed.
++-- v39c/v39d (codex/v39-m1-anim, codex/v39d-m1v3-neon): which authored M1 clip plays for a move, whether clips are on, and the playback speed.
+ -- Pure; Client/Vfx/M1Anim plays the published clips. Config.Feel.M1Anim documents the flag and the ids.
+ -- Clip names are the KeyframeSequence names in every set (v2 now, v3 later): a new set keeps these six names.
+ local Types = require("../Data/Types")
+@@ -7,11 +7,15 @@ local Types = require("../Data/Types")
+ local M1AnimLogic = {}
+ 
+ export type ClipRef = { id: string, length: number }
++-- v39d: a Studio-only review set (KeyframeSequenceProvider temp ids from ReplicatedStorage.StudioAnims.<Set>),
++-- picked over the published ids while the Workspace bool attribute <Attribute> is true. Never outside Studio.
++export type ReviewConfig = { Set: string, Attribute: string }
+ export type AnimConfig = {
+ 	Enabled: boolean,
+ 	Attribute: string,
+ 	Set: string,
+ 	Clips: { [string]: ClipRef },
++	Review: ReviewConfig,
+ 	FadeIn: number,
+ 	FadeOut: number,
+ }
+@@ -47,6 +51,11 @@ function M1AnimLogic.active(cfg: AnimConfig, attribute: any): boolean
+ 	return cfg.Enabled == true or attribute == true
+ end
+ 
++-- v39d: the Studio-only review set plays instead of the published ids only in Studio with a boolean true attribute.
++function M1AnimLogic.reviewOn(isStudio: boolean, attribute: any): boolean
++	return isStudio == true and attribute == true
++end
++
+ -- A usable published Animation id: "rbxassetid://" and digits only, nothing else.
+ function M1AnimLogic.validId(id: any): boolean
+ 	return type(id) == "string" and string.match(id, "^rbxassetid://%d+$") ~= nil
+diff --git a/src/shared/Logic/NeonImpactLogic.luau b/src/shared/Logic/NeonImpactLogic.luau
+new file mode 100644
+index 0000000..58ccf7f
+--- /dev/null
++++ b/src/shared/Logic/NeonImpactLogic.luau
+@@ -0,0 +1,174 @@
++--!strict
++-- R415 (Claude, 2026-10-24): the pure half of Vfx/NeonImpact, the neon shock rings, core pop and launcher pillar
++-- that sit on top of HitVfx's flash and sparks (the look Lead Dev picked: RyNox UGC TikTok ZTfuGCRnV). plan() turns a
++-- style plus the player's prefs into a list of pieces; Vfx/NeonImpact only draws them. Values are PROPOSALS
++-- (Config.Feel.NeonImpact when CRD adds it, else DEFAULTS). Client-only cosmetics, no asset ids.
++local NeonImpactLogic = {}
++
++export type Style = "Light" | "Heavy" | "Ender" | "Launch" | "Slam"
++export type Axis = "facing" | "up"
++export type Tint = "glow" | "accent" | "white"
++export type Piece = {
++	kind: "ring" | "core" | "pillar",
++	axis: Axis,
++	tint: Tint,
++	delay: number, -- seconds after contact
++	life: number,
++	r0: number, -- start radius (studs)
++	r1: number, -- end radius
++	thick: number, -- ring wall (studs); pillars use it as the height
++	ground: boolean, -- drawn at the victim's feet instead of the contact point
++}
++export type Prefs = { tier: string, reducedEffects: boolean, reducedMotion: boolean }
++export type NeonConfig = {
++	Enabled: boolean,
++	AccentHueShift: number,
++	ReducedMotionLife: number,
++	ReducedMotionSize: number,
++	Styles: { [string]: { Piece } },
++}
++
++local function ring(tint: Tint, r1: number, life: number, delay: number?, ground: boolean?): Piece
++	return {
++		kind = "ring",
++		axis = if ground then "up" else "facing",
++		tint = tint,
++		delay = delay or 0,
++		life = life,
++		r0 = r1 * 0.2,
++		r1 = r1,
++		thick = math.max(0.12, r1 * 0.09),
++		ground = ground == true,
++	}
++end
++
++local function core(r0: number, life: number): Piece
++	return {
++		kind = "core",
++		axis = "facing",
++		tint = "white",
++		delay = 0,
++		life = life,
++		r0 = r0,
++		r1 = r0 * 0.15,
++		thick = 0,
++		ground = false,
++	}
++end
++
++local function pillar(height: number, radius: number, life: number): Piece
++	return {
++		kind = "pillar",
++		axis = "up",
++		tint = "glow",
++		delay = 0,
++		life = life,
++		r0 = radius,
++		r1 = radius * 0.08,
++		thick = height,
++		ground = true,
++	}
++end
++
++NeonImpactLogic.DEFAULTS = table.freeze({
++	Enabled = false, -- flag OFF until Lead Dev has seen it side by side
++	AccentHueShift = 0.45, -- the second ring: the hero glow's near-complement (cyan glow -> magenta accent)
++	ReducedMotionLife = 0.6, -- shorter, and...
++	ReducedMotionSize = 0.7, -- ...no growth: drawn at 70% of the end size and only fades
++	Styles = {
++		Light = { ring("glow", 2.0, 0.14), core(0.6, 0.07) },
++		Heavy = { ring("glow", 2.6, 0.17), core(0.75, 0.08) },
++		Ender = {
++			ring("glow", 3.6, 0.24),
++			ring("accent", 2.4, 0.2, 0.03),
++			ring("glow", 4.5, 0.28, 0.02, true),
++			core(1.1, 0.1),
++		},
++		Launch = { pillar(22, 0.7, 0.32), ring("glow", 2.5, 0.2, 0, true), core(0.9, 0.08) },
++		Slam = {
++			ring("accent", 5.5, 0.3, 0, true),
++			ring("glow", 3.2, 0.24, 0.03, true),
++			ring("white", 1.8, 0.12, 0, true),
++			core(1.1, 0.1),
++		},
++	},
++}) :: NeonConfig
++
++-- What to draw for one landed contact. Reduced Effects: nothing. Low tier: the first piece and the core only.
++-- Reduced Motion: no growth (fixed 70% size), shorter life, no pillar (a tall moving beam is the most motion).
++function NeonImpactLogic.plan(style: Style, prefs: Prefs, config: NeonConfig?): { Piece }
++	local cfg = config or NeonImpactLogic.DEFAULTS
++	if not cfg.Enabled or prefs.reducedEffects then
++		return {}
++	end
++	local pieces = cfg.Styles[style]
++	if not pieces then
++		return {}
++	end
++	local out: { Piece } = {}
++	for index, piece in pieces do
++		local keep = prefs.tier ~= "Low" or index == 1 or piece.kind == "core"
++		if prefs.reducedMotion and piece.kind == "pillar" then
++			keep = false
++		end
++		if keep then
++			local p = table.clone(piece)
++			if prefs.reducedMotion then
++				local size = p.r1 * cfg.ReducedMotionSize
++				if p.kind == "core" then
++					size = p.r0 * cfg.ReducedMotionSize
++				end
++				p.r0, p.r1 = size, size
++				p.life *= cfg.ReducedMotionLife
++			end
++			table.insert(out, p)
++		end
++	end
++	return out
++end
++
++-- The one concurrent-effect claim covers the whole burst, so it must last as long as the slowest piece.
++function NeonImpactLogic.burstLife(pieces: { Piece }): number
++	local life = 0
++	for _, p in pieces do
++		life = math.max(life, p.delay + p.life)
++	end
++	return life
++end
++
++-- The style CombatFx should ask for: the move's own tag wins (launcher / downslam), else the hit weight.
++function NeonImpactLogic.styleFor(weight: string, launcher: boolean?, downslam: boolean?): Style
++	if downslam then
++		return "Slam"
++	elseif launcher then
++		return "Launch"
++	elseif weight == "Ender" then
++		return "Ender"
++	elseif weight == "Heavy" then
++		return "Heavy"
++	end
++	return "Light"
++end
++
++-- v39d (CRD review): on with Config.Feel.NeonImpact.Enabled, or a Workspace attribute that is a boolean true.
++function NeonImpactLogic.active(enabled: boolean, attribute: any): boolean
++	return enabled == true or attribute == true
++end
++
++-- v39d (CRD review): the style for one HitFx, nil = draw nothing. Only a LANDED hit (HitFx Kind 0) draws: a
++-- blocked / perfect / guard-break / counter / safe HitFx still names its Move + Hit, so the server-named hit alone
++-- is not enough. The pillar is for the hero's own M1 launcher only: the M1 finisher and ~45 skill hits also carry
++-- `lift`, and a lift test would put a 22-stud pillar on every one of them.
++function NeonImpactLogic.styleForContact(kind: number, weight: string, m1Launcher: boolean, downslam: boolean): Style?
++	if kind ~= 0 then
++		return nil
++	end
++	return NeonImpactLogic.styleFor(weight, m1Launcher, downslam)
++end
++
++-- The accent ring's colour: the glow's hue shifted, same saturation, full value (so every hero keeps a 2-tone look).
++function NeonImpactLogic.accentHue(h: number, shift: number): number
++	return (h + shift) % 1
++end
++
++return NeonImpactLogic
+diff --git a/src/shared/Logic/OwnerAck.luau b/src/shared/Logic/OwnerAck.luau
+new file mode 100644
+index 0000000..b8c4d7a
+--- /dev/null
++++ b/src/shared/Logic/OwnerAck.luau
+@@ -0,0 +1,136 @@
++--!strict
++-- Author: Lead Dev's Codex. Correlation/presentation ledger only; no combat authority.
++-- A rig is an opaque identity (Model in Roblox; a table in pure tests).
++local OwnerAck = {}
++export type Ticket = { gen: number?, at: number, expired: boolean }
++export type State = {
++	rig: any,
++	nextId: number,
++	latest: number,
++	sequence: number,
++	tickets: { [number]: Ticket },
++	order: { number },
++}
++export type Result = {
++	Rig: any,
++	RequestId: number,
++	Sequence: number,
++	Ok: boolean,
++	Move: string,
++	Chain: number,
++	BusyAt: number,
++	M1EndAt: number,
++}
++export type Decision = {
++	kind: string,
++	ticket: Ticket?,
++	newer: boolean,
++}
++local MAX = 4294967295
++local CAPACITY = 32
++
++function OwnerAck.new(): State
++	return { rig = nil, nextId = 0, latest = 0, sequence = 0, tickets = {}, order = {} }
++end
++
++function OwnerAck.bind(s: State, rig: any)
++	if s.rig == rig then
++		return
++	end
++	s.rig = rig
++	s.latest = 0
++	s.sequence = 0
++	s.tickets = {}
++	s.order = {}
++	-- IDs survive respawn. Exhaustion fails closed; wrapping could correlate old traffic.
++end
++
++function OwnerAck.issue(s: State, rig: any, at: number): number?
++	OwnerAck.bind(s, rig)
++	if rig == nil or s.nextId >= MAX then
++		return nil
++	end
++	s.nextId += 1
++	local id = s.nextId
++	s.latest = id
++	s.tickets[id] = { gen = nil, at = at, expired = false }
++	table.insert(s.order, id)
++	if #s.order > CAPACITY then
++		local old = table.remove(s.order, 1)
++		if old then
++			s.tickets[old] = nil
++		end
++	end
++	return id
++end
++
++function OwnerAck.predicted(s: State, id: number, gen: number)
++	local ticket = s.tickets[id]
++	if ticket then
++		ticket.gen = gen
++	end
++end
++
++function OwnerAck.expire(s: State, gen: number)
++	for _, ticket in s.tickets do
++		if ticket.gen == gen then
++			ticket.expired = true
++		end
++	end
++end
++
++-- No client-supplied id orders authoritative actions. Sequence is per-rig, server-owned.
++function OwnerAck.receive(s: State, r: Result): Decision
++	local ignored: Decision = { kind = "ignore", ticket = nil, newer = false }
++	if s.rig == nil or r.Rig ~= s.rig then
++		return ignored
++	end
++	local ticket = s.tickets[r.RequestId]
++	if r.RequestId ~= 0 and ticket == nil then
++		return ignored -- duplicate, evicted, or unsolicited id
++	end
++	if r.Ok and r.Sequence <= s.sequence then
++		return ignored
++	end
++	if not r.Ok and r.Sequence < s.sequence then
++		return ignored -- an old refusal cannot undo a newer accepted action
++	end
++	if r.RequestId ~= 0 then
++		s.tickets[r.RequestId] = nil
++	end
++	local newer = s.latest > r.RequestId
++	if not r.Ok then
++		return { kind = "refuse", ticket = ticket, newer = newer }
++	end
++	s.sequence = r.Sequence
++	-- Unsolicited server actions (dash, behavior, dummy-driven requests) are authoritative too.
++	if r.RequestId == 0 then
++		return { kind = "server", ticket = nil, newer = false }
++	end
++	if newer or (ticket and ticket.expired) then
++		return { kind = "reconcile", ticket = ticket, newer = newer }
++	end
++	return { kind = "present", ticket = ticket, newer = false }
++end
++
++-- v39d MUST-FIX (R430 review): what the owner's client does with a decision, pure so it is testable.
++-- `matches`: the decision's ticket is the pending prediction. An accepted result for the pending press is ALWAYS
++-- settled and presented, even when a newer press exists (that newer press was not predicted, or `pending` would be
++-- it); the drop faded it as "reconcile", so mashing inside one round trip cut the player's own accepted swing.
++export type Plan = { fadePending: boolean, settle: boolean, present: boolean }
++function OwnerAck.plan(kind: string, matches: boolean, hasPending: boolean): Plan
++	if kind == "refuse" then
++		return { fadePending = matches, settle = false, present = false }
++	end
++	if (kind == "present" or kind == "reconcile") and matches then
++		return { fadePending = false, settle = true, present = true }
++	end
++	if kind == "server" or kind == "present" then
++		-- another action started first: a pending (older) prediction cannot also be running
++		return { fadePending = hasPending, settle = false, present = true }
++	end
++	-- "reconcile" without a match (a newer press is pending, or this one already expired): baseline only
++	return { fadePending = false, settle = false, present = false }
++end
++
++return OwnerAck
+diff --git a/src/shared/Logic/PredictLogic.luau b/src/shared/Logic/PredictLogic.luau
+index 5b0b0d7..e18d85c 100644
+--- a/src/shared/Logic/PredictLogic.luau
++++ b/src/shared/Logic/PredictLogic.luau
+@@ -225,6 +225,19 @@ function PredictLogic.expire(s: State, now: number): Prediction?
+ 	return p
+ end
+ 
++-- R430: explicit refusal can cancel only the exact prediction it answers.
++function PredictLogic.reject(s: State, gen: number): Prediction?
++	local p = s.pending
++	if p == nil or p.gen ~= gen then
++		return nil
++	end
++	s.pending = nil
++	s.chainIndex = p.prevChain
++	s.lastM1End = p.prevLastM1End
++	s.busyUntil = p.prevBusyUntil
++	return p
++end
++
+ -- Respawn, death or a hero swap: forget everything (nothing predicted survives a new rig).
+ function PredictLogic.cancel(s: State): Prediction?
+ 	local p = s.pending
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+index e28867b..4f8e8af 100644
+--- a/tests/HitAudio.spec.luau
++++ b/tests/HitAudio.spec.luau
+@@ -396,7 +396,7 @@ end
+ cases["R-review: CombatFx cancels before MoveFx early returns, on interrupting hits, and thuds per hit"] = function()
+ 	local fs = require("@lune/fs")
+ 	local code = string.gsub(fs.readFile("src/client/Controllers/CombatFx.luau"), "%-%-[^\n]*", "")
+-	local _, e = string.find(code, "Net.MoveFx.On(function(data)", 1, true)
++	local _, e = string.find(code, "local function presentMove(", 1, true)
+ 	assert(e, "MoveFx handler")
+ 	local cancelAt = string.find(code, "HitAudioLogic.swingCancel(moveStarts, model)", e, true)
+ 	local breakAt = string.find(code, 'data.Move == "BreakFree"', e, true)
+diff --git a/tests/M1Anim.spec.luau b/tests/M1Anim.spec.luau
+index 7ca2eca..34c6d4c 100644
+--- a/tests/M1Anim.spec.luau
++++ b/tests/M1Anim.spec.luau
+@@ -44,13 +44,7 @@ local function allClips(): { string }
+ 	return list
+ end
+ 
+-local SET_DIRS: { [string]: string } = { M1v2 = "assets/animations/m1-v2" }
+-
+-local function setDir(): string
+-	local dir = SET_DIRS[cfg.Set]
+-	expect.truthy(dir ~= nil, `Config.Feel.M1Anim.Set {cfg.Set} has a source folder`)
+-	return dir
+-end
++local SET_DIRS: { [string]: string } = { M1v2 = "assets/animations/m1-v2", M1v3 = "assets/animations/m1-v3" }
+ 
+ -- The pace-1 move each clip is authored for (Common.m1 timings).
+ local function referenceMoves(): { [string]: any }
+@@ -136,8 +130,10 @@ function cases.speedFitsTheMove()
+ 	expect.equal(M1AnimLogic.speed(0.32, 0 / 0), 1, "NaN duration")
+ end
+ 
+-function cases.clipFilesAreSafeR15()
+-	local dir = setDir()
++-- v39d: every source set is held to the same rules; only the published set must match Config's lengths.
++local function auditSet(set: string, published: boolean)
++	local dir = SET_DIRS[set]
++	expect.truthy(dir ~= nil, `set {set} has a source folder`)
+ 	local reference = referenceMoves()
+ 	for _, name in allClips() do
+ 		local path = `{dir}/{name}.rbxmx`
+@@ -178,23 +174,53 @@ function cases.clipFilesAreSafeR15()
+ 			end
+ 		end
+ 		local move = reference[name]
+-		expect.truthy(math.abs(cfg.Clips[name].length - length) < 1e-6, `{name}: Config length matches the file`)
++		if published then
++			expect.truthy(math.abs(cfg.Clips[name].length - length) < 1e-6, `{name}: Config length matches the file`)
++		end
+ 		expect.equal(markers, 1, `{name}: exactly one Hit marker`)
+ 		expect.truthy(math.abs(length - move.duration) < 0.005, `{name}: length {length} vs {move.duration}`)
+ 		expect.truthy(
+ 			hitAt ~= nil and math.abs(hitAt - move.hits[1].at) < 0.005,
+-			`{name}: Hit at {hitAt} vs contact {move.hits[1].at}`
++			`{set}/{name}: Hit at {hitAt} vs contact {move.hits[1].at}`
+ 		)
+ 	end
+ end
+ 
++function cases.clipFilesAreSafeR15()
++	auditSet(cfg.Set, true)
++end
++
++function cases.reviewSetIsSafeR15()
++	expect.equal(cfg.Review.Set, "M1v3", "the Studio review set")
++	expect.truthy(cfg.Review.Set ~= cfg.Set, "the review set is not the published set")
++	auditSet(cfg.Review.Set, false)
++end
++
++function cases.reviewGate()
++	expect.equal(cfg.Review.Attribute, "StarshardM1v3", "review attribute name")
++	expect.equal(M1AnimLogic.reviewOn(true, true), true, "Studio + attribute: review set")
++	expect.equal(M1AnimLogic.reviewOn(false, true), false, "a live server never plays the review set")
++	expect.equal(M1AnimLogic.reviewOn(true, nil), false, "Studio, no attribute: published set")
++	expect.equal(M1AnimLogic.reviewOn(true, "true"), false, "a string is not a boolean true")
++end
++
+ function cases.sourceAudit()
+ 	local player = fs.readFile("src/client/Vfx/M1Anim.luau")
+-	expect.truthy(not string.find(player, "RegisterKeyframeSequence", 1, true), "no temp-id route")
+-	expect.truthy(not string.find(player, "IsStudio", 1, true), "no Studio gate")
+-	expect.truthy(not string.find(player, "StudioAnims", 1, true), "no StudioAnims lookup")
++	-- v39d: the temp-id route exists for the Studio review set only, behind IsStudio + the review attribute.
++	local _, registers = string.gsub(player, ":RegisterKeyframeSequence%(", "")
++	expect.equal(registers, 1, "one temp-id call site")
++	expect.truthy(string.find(player, "M1AnimLogic.reviewOn(isStudio", 1, true), "review set is Studio-gated")
++	expect.truthy(string.find(player, "ContentProvider:PreloadAsync", 1, true), "published clips are preloaded")
++	expect.truthy(string.find(player, "RunService.Stepped", 1, true), "R423: interrupted clips stop")
+ 	expect.truthy(string.find(player, "M1AnimLogic.validId(ref.id)", 1, true), "ids are validated before use")
+ 	expect.truthy(string.find(player, "M1AnimLogic.active", 1, true), "play goes through the gate")
++	-- R430 loader port: only a ready track (Length > 0) plays; cold clips fall back now, never play late.
++	expect.truthy(string.find(player, "loaded.Length > 0", 1, true), "R430: a cold track falls back to the pose")
++	expect.truthy(string.find(player, "not usable(model)", 1, true), "R430: no clip on a stunned / dead rig")
++	expect.truthy(string.find(player, "workspace.DescendantAdded", 1, true), "R430: dummies and NPCs warm too")
++	expect.truthy(string.find(player, ":IsDescendantOf(model)", 1, true), "R430: a replaced Animator's clip stops")
++	local _, loads = string.gsub(player, ":Play%(", "")
++	expect.equal(loads, 1, "R430: one Play call site (no deferred playback from a warm-up)")
+ 
+ 	local fx = fs.readFile("src/client/Controllers/CombatFx.luau")
+ 	local startAt = string.find(fx, "local function startPose", 1, true)
+@@ -207,10 +233,15 @@ function cases.sourceAudit()
+ 	expect.truthy(string.find(fx, "M1Anim.isPlaying(model)", 1, true), "a playing clip suppresses the stance")
+ 
+ 	local main = fs.readFile("src/server/Main.server.luau")
+-	expect.truthy(not string.find(main, "StudioAnims", 1, true), "the server has no StudioAnims step")
++	local stripAt = string.find(main, "StudioAnims", 1, true)
++	expect.truthy(stripAt ~= nil, "the server strips StudioAnims")
++	expect.truthy(string.find(main, "IsStudio()", 1, true), "the strip runs outside Studio")
+ 	expect.truthy(not string.find(main, "M1Anim", 1, true), "the server never reads the clips")
++	expect.truthy(string.find(fx, "M1Anim.start()", 1, true), "CombatFx starts the preload")
++	expect.truthy(string.find(fx, "M1Anim.stop(mine)", 1, true), "R423: a refused press stops its clip")
+ 	local project = serde.decode("json", fs.readFile("default.project.json"))
+-	expect.equal(project.tree.ReplicatedStorage.StudioAnims, nil, "no StudioAnims folder in the place")
++	local folder = project.tree.ReplicatedStorage.StudioAnims
++	expect.truthy(folder ~= nil and folder.M1v3 ~= nil, "the review clips ride in StudioAnims (stripped live)")
+ end
+ 
+ return cases
+diff --git a/tests/M1AnimOwnership.spec.luau b/tests/M1AnimOwnership.spec.luau
+new file mode 100644
+index 0000000..a7db883
+--- /dev/null
++++ b/tests/M1AnimOwnership.spec.luau
+@@ -0,0 +1,221 @@
++-- Author: Lead Dev's Codex. Runs the ACTUAL loader with service doubles, not a copied ownership predicate.
++-- Install at tests/M1AnimOwnership.spec.luau in the disposable dae264d checkout. UNRUN on this PC.
++local fs = require("@lune/fs")
++local luau = require("@lune/luau")
++local Config = require("../src/shared/Config")
++local Logic = require("../src/shared/Logic/M1AnimLogic")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local cases = {}
++
++local function fixture()
++	local stepped = {}
++	local function signal(callbacks)
++		return {
++			Connect = function(_, fn)
++				table.insert(callbacks, fn)
++				return { Disconnect = function() end }
++			end,
++		}
++	end
++	local world = {
++		GetAttribute = function()
++			return nil
++		end,
++		GetDescendants = function()
++			return {}
++		end,
++		DescendantAdded = signal({}),
++	}
++	local storage = {
++		Shared = { Config = "Config", Logic = { M1AnimLogic = "Logic" }, Data = { Types = "Types" } },
++		FindFirstChild = function()
++			return nil
++		end,
++	}
++	local config = table.clone(Config)
++	config.Feel = table.clone(Config.Feel)
++	config.Feel.M1Anim = table.clone(Config.Feel.M1Anim)
++	config.Feel.M1Anim.Enabled = true
++	local modules = { Config = config, Logic = Logic, Types = {} }
++	local services = {
++		ReplicatedStorage = storage,
++		ContentProvider = { PreloadAsync = function() end },
++		RunService = {
++			IsStudio = function()
++				return false
++			end,
++			Stepped = signal(stepped),
++		},
++		Players = {
++			PlayerAdded = signal({}),
++			GetPlayers = function()
++				return {}
++			end,
++			GetPlayerFromCharacter = function()
++				return nil
++			end,
++		},
++	}
++	local env = {
++		game = {
++			GetService = function(_, name)
++				assert(services[name], name)
++				return services[name]
++			end,
++		},
++		workspace = world,
++		require = function(name)
++			assert(modules[name], name)
++			return modules[name]
++		end,
++		Instance = {
++			new = function(class)
++				assert(class == "Animation")
++				return {}
++			end,
++		},
++		task = { spawn = function() end }, -- warm-up is irrelevant to the ready-track ownership controls
++		warn = function(...)
++			error("unexpected loader warning")
++		end,
++	}
++	local module = luau.load(
++		luau.compile(fs.readFile("src/client/Vfx/M1Anim.luau")),
++		{ debugName = "M1Anim ownership control", environment = env }
++	)()
++	local model = { Parent = world, attributes = {} }
++	local humanoid = { Health = 100 }
++	local activeAnimator
++	local function makeAnimator()
++		local animator = { attached = true, last = nil, length = 0.32, failPlay = false }
++		function animator:IsDescendantOf(target)
++			return self.attached and target == model
++		end
++		function animator:LoadAnimation()
++			local track = { Parent = nil, Length = self.length, IsPlaying = false, stops = 0, plays = 0 }
++			-- This deliberate non-descendant control must be irrelevant to ownership.
++			function track:IsDescendantOf()
++				return false
++			end
++			function track:Play()
++				if animator.failPlay then
++					error("fixture Play failure")
++				end
++				self.IsPlaying = true
++				self.plays += 1
++			end
++			function track:Stop()
++				self.IsPlaying = false
++				self.stops += 1
++			end
++			self.last = track
++			return track
++		end
++		return animator
++	end
++	activeAnimator = makeAnimator()
++	function humanoid:FindFirstChildOfClass(class)
++		return if class == "Animator" then activeAnimator else nil
++	end
++	function model:FindFirstChildOfClass(class)
++		return if class == "Humanoid" then humanoid else nil
++	end
++	function model:GetAttribute(name)
++		return self.attributes[name]
++	end
++	module.start()
++	local hero = HeroRegistry.order[1]
++	return {
++		api = module,
++		model = model,
++		humanoid = humanoid,
++		animator = activeAnimator,
++		play = function()
++			return module.play(model, hero, hero.m1.chain[1])
++		end,
++		step = function()
++			for _, fn in stepped do
++				fn()
++			end
++		end,
++		replace = function()
++			activeAnimator.attached = false
++			activeAnimator = makeAnimator()
++			return activeAnimator
++		end,
++	}
++end
++
++cases["R434 healthy ready track with nil Parent survives eight Stepped frames"] = function()
++	local f = fixture()
++	assert(f.play())
++	local track = f.animator.last
++	assert(track.Parent == nil)
++	for _ = 1, 8 do
++		f.step()
++		assert(f.api.isPlaying(f.model))
++	end
++	assert(track.plays == 1 and track.stops == 0)
++end
++cases["R434 Animator replacement stops old track once and new owner can play"] = function()
++	local f = fixture()
++	assert(f.play())
++	local old = f.animator.last
++	local replacement = f.replace()
++	f.step()
++	f.step()
++	assert(old.stops == 1 and not f.api.isPlaying(f.model))
++	assert(f.play())
++	for _ = 1, 8 do
++		f.step()
++		assert(f.api.isPlaying(f.model))
++	end
++	assert(replacement.last.stops == 0 and old.stops == 1)
++end
++cases["R434 detached Animator cannot retain ownership even before next Stepped"] = function()
++	local f = fixture()
++	assert(f.play())
++	f.animator.attached = false
++	assert(not f.api.isPlaying(f.model))
++	f.step()
++	assert(f.animator.last.stops == 1)
++end
++cases["R434 natural completion clears state then replay acquires ownership"] = function()
++	local f = fixture()
++	assert(f.play())
++	f.animator.last.IsPlaying = false
++	assert(not f.api.isPlaying(f.model))
++	assert(f.play())
++	f.step()
++	assert(f.api.isPlaying(f.model) and f.animator.last.stops == 0)
++end
++cases["R434 stun KO ragdoll and removal stop owned clips"] = function()
++	for _, state in { "Stunned", "Ragdolled", "KO", "Removed" } do
++		local f = fixture()
++		assert(f.play())
++		if state == "KO" then
++			f.humanoid.Health = 0
++		elseif state == "Removed" then
++			f.model.Parent = nil
++		else
++			f.model.attributes[state] = true
++		end
++		f.step()
++		f.step()
++		assert(not f.api.isPlaying(f.model) and f.animator.last.stops == 1, state)
++	end
++end
++cases["R434 cold and failed tracks never acquire playing ownership"] = function()
++	for _, mode in { "cold", "failure" } do
++		local f = fixture()
++		if mode == "cold" then
++			f.animator.length = 0
++		else
++			f.animator.failPlay = true
++		end
++		assert(not f.play())
++		f.step()
++		assert(not f.api.isPlaying(f.model) and f.animator.last.stops == 0, mode)
++	end
++end
++return cases
+diff --git a/tests/MotionHandover.spec.luau b/tests/MotionHandover.spec.luau
+new file mode 100644
+index 0000000..6d080aa
+--- /dev/null
++++ b/tests/MotionHandover.spec.luau
+@@ -0,0 +1,252 @@
++-- Author: Lead Dev's Codex. Actual Motion controller, deterministic service doubles.
++-- Run in the patched disposable repository with the existing tests/run.luau. UNRUN here.
++local fs = require("@lune/fs")
++local luau = require("@lune/luau")
++local roblox = require("@lune/roblox")
++local Config = require("../src/shared/Config")
++local Dash = require("../src/shared/Logic/Dash")
++local DashCap = require("../src/shared/Logic/DashCap")
++local MovementFeel = require("../src/shared/Logic/MovementFeel")
++local V = roblox.Vector3
++local cases = {}
++local function signal()
++	local callbacks = {}
++	local s = {}
++	function s:Connect(fn)
++		local c = { connected = true, fn = fn }
++		table.insert(callbacks, c)
++		return {
++			Disconnect = function()
++				c.connected = false
++			end,
++		}
++	end
++	function s:fire(...)
++		for _, c in table.clone(callbacks) do
++			if c.connected then
++				c.fn(...)
++			end
++		end
++	end
++	function s:count()
++		local n = 0
++		for _, c in callbacks do
++			if c.connected then
++				n += 1
++			end
++		end
++		return n
++	end
++	return s
++end
++local function fixture(enabled)
++	local heartbeat = signal()
++	local timers = {}
++	local objects = {}
++	local player = { CharacterAdded = signal(), CharacterRemoving = signal() }
++	local humanoid = { Health = 100, WalkSpeed = 16, Died = signal() }
++	function humanoid:GetState()
++		return roblox.Enum.HumanoidStateType.Running
++	end
++	function humanoid:SetStateEnabled() end
++	function humanoid:ChangeState() end
++	-- CRD port fixture fix: the actual watch()/parts() call IsA on the Humanoid and root.
++	function humanoid:IsA(class)
++		return class == "Humanoid"
++	end
++	local model = {}
++	local root = { Parent = model, Position = V.zero, AssemblyLinearVelocity = V.new(80, 0, 0) }
++	function root:IsA(class)
++		return class == "BasePart"
++	end
++	function root:FindFirstChild(name)
++		for i = #objects, 1, -1 do
++			local o = objects[i]
++			if o.Parent == self and o.Name == name then
++				return o
++			end
++		end
++		return nil
++	end
++	function model:FindFirstChildOfClass(class)
++		return if class == "Humanoid" then humanoid else nil
++	end
++	function model:FindFirstChild(name)
++		return if name == "HumanoidRootPart" then root else nil
++	end
++	player.Character = model
++	local net = { Lunge = {}, Knockback = {} }
++	local handlers = {}
++	for name, endpoint in net do
++		endpoint.On = function(fn)
++			handlers[name] = fn
++		end
++	end
++	local config = table.clone(Config)
++	config.Feel = table.clone(Config.Feel)
++	config.Feel.MotionHandover = { Enabled = enabled }
++	local modules = {
++		Config = config,
++		Dash = Dash,
++		DashCap = DashCap,
++		MovementFeel = MovementFeel,
++		Net = net,
++		State = { fighter = {
++			get = function()
++				return nil
++			end,
++		} },
++	}
++	local storage = {
++		Shared = { Config = "Config", Logic = { Dash = "Dash", DashCap = "DashCap", MovementFeel = "MovementFeel" } },
++	}
++	local services =
++		{ Players = { LocalPlayer = player }, ReplicatedStorage = storage, RunService = { Heartbeat = heartbeat } }
++	local env = {
++		game = {
++			GetService = function(_, name)
++				return assert(services[name])
++			end,
++		},
++		script = { Parent = { Parent = { Net = "Net", State = "State" } } },
++		require = function(name)
++			return assert(modules[name], name)
++		end,
++		Vector3 = V,
++		Enum = roblox.Enum,
++		RaycastParams = {
++			new = function()
++				return {}
++			end,
++		},
++		workspace = {
++			Raycast = function()
++				return nil
++			end,
++		},
++		Instance = {
++			new = function(class)
++				local o = { ClassName = class, destroys = 0 }
++				function o:Destroy()
++					self.Parent = nil
++					self.destroys += 1
++				end
++				table.insert(objects, o)
++				return o
++			end,
++		},
++		task = {
++			delay = function(_, fn)
++				table.insert(timers, fn)
++			end,
++			spawn = function(fn, ...)
++				fn(...)
++			end,
++		},
++	}
++	local motion = luau.load(
++		luau.compile(fs.readFile("src/client/Controllers/Motion.luau")),
++		{ debugName = "R437 actual Motion", environment = env }
++	)()
++	motion.start()
++	return {
++		root = root,
++		model = model,
++		humanoid = humanoid,
++		player = player,
++		heartbeat = heartbeat,
++		timers = timers,
++		objects = objects,
++		lunge = function()
++			handlers.Lunge({ Velocity = V.new(80, 0, 0), Duration = 0.22 })
++			return root:FindFirstChild("MotionVelocity")
++		end,
++		knock = function(v, ragdoll, stun)
++			handlers.Knockback({ Velocity = v, Ragdoll = ragdoll, Stun = stun })
++		end,
++	}
++end
++cases["R437 flag OFF preserves original authoritative lunge during ragdoll"] = function()
++	local f = fixture(false)
++	local mover = f.lunge()
++	f.knock(V.new(0, 35, 0), 1, 0)
++	assert(mover.Parent == f.root and mover.destroys == 0)
++end
++cases["R437 ragdoll cancels lunge and its callback before assigning the impulse"] = function()
++	local f = fixture(true)
++	local baseline = f.heartbeat:count()
++	local mover = f.lunge()
++	assert(f.heartbeat:count() == baseline + 1)
++	f.knock(V.new(0, 35, 0), 1, 0)
++	assert(mover.Parent == nil and mover.destroys == 1)
++	assert(f.root.AssemblyLinearVelocity == V.new(0, 35, 0))
++	assert(f.heartbeat:count() == baseline)
++	f.timers[1]()
++	assert(mover.destroys == 1 and f.root.AssemblyLinearVelocity.Y == 35)
++end
++cases["R437 stationary stun and recover both remove an authoritative drive without capping"] = function()
++	for _, stun in { 0, 0.5 } do
++		local f = fixture(true)
++		local mover = f.lunge()
++		f.knock(V.zero, 0, stun)
++		assert(mover.Parent == nil and f.root.AssemblyLinearVelocity.X == 80)
++	end
++end
++cases["R437 replacement disconnects old callback and stale timer cannot cap new motion"] = function()
++	local f = fixture(true)
++	local baseline = f.heartbeat:count()
++	local first = f.lunge()
++	local second = f.lunge()
++	assert(first.destroys == 1 and second.Parent == f.root)
++	assert(f.heartbeat:count() == baseline + 1)
++	f.timers[1]()
++	assert(second.Parent == f.root and f.root.AssemblyLinearVelocity.X == 80)
++	f.timers[2]()
++	assert(second.Parent == nil and f.root.AssemblyLinearVelocity.X == 16)
++	assert(f.heartbeat:count() == baseline)
++end
++cases["R437 non-ragdoll knock replaces lunge with uncapped knockback drive"] = function()
++	local f = fixture(true)
++	local old = f.lunge()
++	f.knock(V.new(-30, 8, 0), 0, 0.5)
++	local replacement = f.root:FindFirstChild("MotionVelocity")
++	assert(old.Parent == nil and replacement ~= old and replacement.VectorVelocity == V.new(-30, 8, 0))
++	f.timers[1]()
++	assert(replacement.Parent == f.root)
++	f.timers[2]()
++	assert(f.root.AssemblyLinearVelocity.X == 80)
++end
++cases["R437 current rig death and removal synchronously end movement"] = function()
++	for _, event in { "death", "removal" } do
++		local f = fixture(true)
++		local baseline = f.heartbeat:count()
++		local mover = f.lunge()
++		if event == "death" then
++			f.humanoid.Died:fire()
++		else
++			f.player.CharacterRemoving:fire(f.model)
++		end
++		assert(mover.Parent == nil and f.heartbeat:count() == baseline)
++	end
++end
++cases["R437 obsolete rig death cannot cancel replacement rig authoritative lunge"] = function()
++	local f = fixture(true)
++	local replacement = {
++		FindFirstChildOfClass = function()
++			return nil
++		end,
++		WaitForChild = function()
++			return nil
++		end,
++		FindFirstChild = function(_, name)
++			return if name == "HumanoidRootPart" then f.root else nil
++		end,
++	}
++	-- Keep the fixture root for inspection; new character event invalidates ownership before a new drive.
++	f.player.Character = replacement
++	f.player.CharacterAdded:fire(replacement)
++	local mover = f.lunge()
++	f.humanoid.Died:fire()
++	assert(mover.Parent == f.root)
++end
++return cases
+diff --git a/tests/NeonImpactLogic.spec.luau b/tests/NeonImpactLogic.spec.luau
+new file mode 100644
+index 0000000..bec35aa
+--- /dev/null
++++ b/tests/NeonImpactLogic.spec.luau
+@@ -0,0 +1,120 @@
++-- R415 (Claude, 2026-10-24): Shared/Logic/NeonImpactLogic, the neon impact plan behind Vfx/NeonImpact.
++-- v39d (Codex): run by ./check.sh; plus the contact gate (landed only, Launch only for the M1 launcher) and the flag.
++local Logic = require("../src/shared/Logic/NeonImpactLogic")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local function on(): Logic.NeonConfig
++	local d = Logic.DEFAULTS
++	return {
++		Enabled = true,
++		AccentHueShift = d.AccentHueShift,
++		ReducedMotionLife = d.ReducedMotionLife,
++		ReducedMotionSize = d.ReducedMotionSize,
++		Styles = d.Styles,
++	}
++end
++local HIGH = { tier = "High", reducedEffects = false, reducedMotion = false }
++
++cases["neon: flag off by default draws nothing"] = function()
++	expect.equal(Logic.DEFAULTS.Enabled, false)
++	expect.equal(#Logic.plan("Ender", HIGH), 0)
++end
++
++cases["neon: Reduced Effects draws nothing even with the flag on"] = function()
++	expect.equal(#Logic.plan("Ender", { tier = "High", reducedEffects = true, reducedMotion = false }, on()), 0)
++end
++
++cases["neon: High draws every piece of the style"] = function()
++	expect.equal(#Logic.plan("Light", HIGH, on()), 2)
++	expect.equal(#Logic.plan("Ender", HIGH, on()), 4)
++	expect.equal(#Logic.plan("Launch", HIGH, on()), 3)
++	expect.equal(#Logic.plan("Slam", HIGH, on()), 4)
++end
++
++cases["neon: Low keeps the first piece and the core only"] = function()
++	local low = { tier = "Low", reducedEffects = false, reducedMotion = false }
++	local ender = Logic.plan("Ender", low, on())
++	expect.equal(#ender, 2)
++	expect.equal(ender[1].kind, "ring")
++	expect.equal(ender[2].kind, "core")
++end
++
++cases["neon: Reduced Motion has no growth, a shorter life and no pillar"] = function()
++	local rm = { tier = "High", reducedEffects = false, reducedMotion = true }
++	local cfg = on()
++	for _, piece in Logic.plan("Ender", rm, cfg) do
++		expect.equal(piece.r0, piece.r1, "fixed size under Reduced Motion")
++	end
++	local launch = Logic.plan("Launch", rm, cfg)
++	for _, piece in launch do
++		expect.truthy(piece.kind ~= "pillar", "no pillar under Reduced Motion")
++	end
++	local full = Logic.plan("Light", HIGH, cfg)
++	local reduced = Logic.plan("Light", rm, cfg)
++	expect.truthy(reduced[1].life < full[1].life, "shorter life")
++end
++
++cases["neon: plan never edits the config's pieces"] = function()
++	local cfg = on()
++	local before = cfg.Styles.Ender[1].r0
++	Logic.plan("Ender", { tier = "High", reducedEffects = false, reducedMotion = true }, cfg)
++	expect.equal(cfg.Styles.Ender[1].r0, before)
++end
++
++cases["neon: burstLife covers the slowest delayed piece"] = function()
++	local pieces = Logic.plan("Ender", HIGH, on())
++	expect.truthy(math.abs(Logic.burstLife(pieces) - 0.3) < 1e-9, "the ground ring: 0.02 delay + 0.28 life")
++	expect.equal(Logic.burstLife({}), 0)
++end
++
++cases["neon: styleFor: slam and launcher tags win over the weight"] = function()
++	expect.equal(Logic.styleFor("Ender", false, true), "Slam")
++	expect.equal(Logic.styleFor("Ender", true, false), "Launch")
++	expect.equal(Logic.styleFor("Ender"), "Ender")
++	expect.equal(Logic.styleFor("Heavy"), "Heavy")
++	expect.equal(Logic.styleFor("Light"), "Light")
++	expect.equal(Logic.styleFor("anything else"), "Light")
++end
++
++cases["neon: every piece stays small and short (phone-safe)"] = function()
++	for _, style in { "Light", "Heavy", "Ender", "Launch", "Slam" } do
++		for _, piece in Logic.plan(style :: any, HIGH, on()) do
++			expect.truthy(piece.delay + piece.life <= 0.35, `{style} {piece.kind} ends by 0.35 s`)
++			if piece.kind ~= "pillar" then
++				expect.truthy(piece.r1 <= 6, `{style} {piece.kind} radius <= 6 studs`)
++			end
++		end
++	end
++end
++
++cases["neon: accent hue wraps"] = function()
++	expect.truthy(math.abs(Logic.accentHue(0.8, 0.45) - 0.25) < 1e-9)
++	expect.truthy(math.abs(Logic.accentHue(0.1, 0.45) - 0.55) < 1e-9)
++end
++
++function cases.contactGate()
++	expect.equal(Logic.styleForContact(0, "Light", false, false), "Light", "a landed light hit")
++	for _, kind in { 1, 2, 3, 4, 5 } do
++		expect.equal(
++			Logic.styleForContact(kind, "Heavy", false, false),
++			nil,
++			`kind {kind} (blocked / parried / ...) draws nothing`
++		)
++	end
++	expect.truthy(Logic.styleForContact(0, "Heavy", false, false) ~= "Launch", "a finisher with lift is not a Launch")
++	expect.equal(Logic.styleForContact(0, "Heavy", true, false), "Launch", "the M1 launcher")
++	expect.equal(Logic.styleForContact(0, "Heavy", false, true), "Slam", "the downslam")
++end
++
++function cases.flag()
++	local Config = require("../src/shared/Config")
++	expect.equal(Config.Feel.NeonImpact.Enabled, false, "off by default")
++	expect.equal(Logic.active(false, nil), false, "off")
++	expect.equal(Logic.active(false, true), true, "attribute on")
++	expect.equal(Logic.active(false, "true"), false, "string is not true")
++	expect.equal(Logic.active(true, nil), true, "flag on")
++end
++
++return cases
+diff --git a/tests/OwnerAck.spec.luau b/tests/OwnerAck.spec.luau
+new file mode 100644
+index 0000000..5e291fa
+--- /dev/null
++++ b/tests/OwnerAck.spec.luau
+@@ -0,0 +1,184 @@
++-- Author: Lead Dev's Codex. Actual pure modules, not a second protocol implementation.
++local Ack = require("../src/shared/Logic/OwnerAck")
++local Predict = require("../src/shared/Logic/PredictLogic")
++local Lookup = require("../src/shared/Logic/MoveLookup")
++local Heroes = require("../src/shared/Data/HeroRegistry")
++local Config = require("../src/shared/Config")
++local expect = require("./lib/expect")
++local hero = assert(Heroes.byId.Stone)
++local cfg = Config.Feel.Predict
++local cases = {}
++local function result(rig, id, seq, move, ok)
++	return {
++		Rig = rig,
++		RequestId = id,
++		Sequence = seq,
++		Ok = ok ~= false,
++		Move = move.id,
++		Chain = 1,
++		BusyAt = 100.5,
++		M1EndAt = 100.5,
++	}
++end
++
++cases["lost observer finisher still receives one reliable owner decision"] = function()
++	local rig, s = {}, Ack.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	local move = hero.m1.chain[#hero.m1.chain]
++	local p = Predict.new()
++	p.chainIndex = #hero.m1.chain
++	local predicted = Predict.press(p, hero, move, 100, 0, cfg)
++	Ack.predicted(s, id, predicted.gen)
++	-- Deliberately deliver NO MoveFx. The reliable result alone settles it.
++	local r = result(rig, id, 1, move)
++	local decision = Ack.receive(s, r)
++	expect.equal(decision.kind, "present")
++	expect.equal(assert(decision.ticket).gen, predicted.gen)
++	local verdict = Predict.serverMove(p, hero, move, move.id, 100.01, 0, cfg)
++	expect.equal(verdict, "adopt")
++	expect.equal(p.chainIndex, 1)
++	expect.equal(p.pending, nil)
++	expect.equal(Ack.receive(s, r).kind, "ignore", "duplicate must not restart presentation")
++end
++
++local function delayedCase(different)
++	local rig, s, p = {}, Ack.new(), Predict.new()
++	local oldMove = hero.m1.chain[1]
++	local a = assert(Ack.issue(s, rig, 100))
++	local pa = Predict.press(p, hero, oldMove, 100, 0, cfg)
++	Ack.predicted(s, a, pa.gen)
++	local expired = assert(Predict.expire(p, pa.deadline + 0.01))
++	Ack.expire(s, expired.gen)
++	local b = assert(Ack.issue(s, rig, pa.deadline + 0.02))
++	local bMove = if different then hero.skills[1] else oldMove
++	local pb = Predict.press(p, hero, bMove, pa.deadline + 0.02, 0, cfg)
++	Ack.predicted(s, b, pb.gen)
++	local decision = Ack.receive(s, result(rig, a, 1, oldMove))
++	expect.equal(decision.kind, "reconcile")
++	expect.equal(decision.newer, true)
++	expect.equal(assert(decision.ticket).gen, pa.gen)
++	expect.equal(assert(p.pending).gen, pb.gen, "ledger never consumes B")
++	expect.equal(Predict.reject(p, pa.gen), nil, "old refusal cannot cancel B either")
++	expect.equal(assert(p.pending).gen, pb.gen)
++	local bDecision = Ack.receive(s, result(rig, b, 2, bMove))
++	expect.equal(bDecision.kind, "present")
++	expect.equal(assert(bDecision.ticket).gen, pb.gen)
++end
++cases["delayed same-id A cannot adopt newer B"] = function()
++	delayedCase(false)
++end
++cases["delayed different-id A cannot replace newer B"] = function()
++	delayedCase(true)
++end
++
++cases["air-state disagreement corrects only its correlated request"] = function()
++	local air = assert(
++		Lookup.resolve(hero, 0, { surge = false, chainIndex = #hero.m1.chain, jumpHeld = true, airborne = true })
++	)
++	local ground = assert(
++		Lookup.resolve(hero, 0, { surge = false, chainIndex = #hero.m1.chain, jumpHeld = true, airborne = false })
++	)
++	expect.equal(air.id, hero.m1.slam.id)
++	expect.equal(ground.id, hero.m1.launcher.id)
++	local rig, s, p = {}, Ack.new(), Predict.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	local predicted = Predict.press(p, hero, air, 100, 0, cfg)
++	Ack.predicted(s, id, predicted.gen)
++	local r = result(rig, id, 1, ground)
++	expect.equal(Ack.receive(s, r).kind, "present")
++	expect.equal(Predict.serverMove(p, hero, ground, ground.id, 100.01, 0, cfg), "replace")
++	expect.equal(Ack.receive(s, r).kind, "ignore")
++end
++
++cases["late acceptance after visual timeout reconciles without replay"] = function()
++	local rig, s = {}, Ack.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	Ack.predicted(s, id, 7)
++	Ack.expire(s, 7)
++	expect.equal(Ack.receive(s, result(rig, id, 1, hero.m1.chain[1])).kind, "reconcile")
++end
++cases["old rig result cannot consume new rig ticket"] = function()
++	local old, new, s = {}, {}, Ack.new()
++	local a = assert(Ack.issue(s, old, 100))
++	local b = assert(Ack.issue(s, new, 101))
++	expect.truthy(b > a)
++	expect.equal(Ack.receive(s, result(old, a, 1, hero.m1.chain[1])).kind, "ignore")
++	expect.equal(Ack.receive(s, result(new, b, 1, hero.m1.chain[1])).kind, "present")
++end
++cases["server sequence prevents out-of-order authoritative regression"] = function()
++	local rig, s = {}, Ack.new()
++	local a = assert(Ack.issue(s, rig, 100))
++	local b = assert(Ack.issue(s, rig, 101))
++	expect.equal(Ack.receive(s, result(rig, b, 2, hero.m1.chain[2])).kind, "present")
++	expect.equal(Ack.receive(s, result(rig, a, 1, hero.m1.chain[1])).kind, "ignore")
++	expect.equal(s.sequence, 2)
++end
++cases["refusal settles once without incrementing accepted sequence"] = function()
++	local rig, s = {}, Ack.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	local r = result(rig, id, 0, hero.m1.chain[1], false)
++	expect.equal(Ack.receive(s, r).kind, "refuse")
++	expect.equal(Ack.receive(s, r).kind, "ignore")
++	expect.equal(s.sequence, 0)
++end
++cases["nonpredicted attacks still have correlated reliable presentation"] = function()
++	local rig, s = {}, Ack.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	local d = Ack.receive(s, result(rig, id, 1, hero.skills[1]))
++	expect.equal(d.kind, "present")
++	expect.equal(assert(d.ticket).gen, nil)
++end
++cases["unsolicited server actions are ordered without client ids"] = function()
++	local rig, s = {}, Ack.new()
++	Ack.bind(s, rig)
++	local r = result(rig, 0, 1, hero.m1.chain[1])
++	expect.equal(Ack.receive(s, r).kind, "server")
++	expect.equal(Ack.receive(s, r).kind, "ignore")
++end
++cases["tombstones bounded and ids fail closed at exhaustion"] = function()
++	local rig, s = {}, Ack.new()
++	for n = 1, 100 do
++		Ack.issue(s, rig, n)
++	end
++	expect.equal(#s.order, 32)
++	local count = 0
++	for _ in s.tickets do
++		count += 1
++	end
++	expect.equal(count, 32)
++	s.nextId = 4294967295
++	expect.equal(Ack.issue(s, rig, 101), nil)
++end
++-- v39d MUST-FIX (R430 review): mashing inside one round trip must not cut the player's own accepted swing.
++cases["v39d: accepted pending A is presented even after an unpredicted newer press B"] = function()
++	local rig, s = {}, Ack.new()
++	local move = hero.m1.chain[1]
++	local a = assert(Ack.issue(s, rig, 100))
++	local p = Predict.new()
++	local predicted = Predict.press(p, hero, move, 100, 0, cfg)
++	Ack.predicted(s, a, predicted.gen)
++	assert(Ack.issue(s, rig, 100.05)) -- B: refused locally by the predictor, so pending is still A
++	local decision = Ack.receive(s, result(rig, a, 1, move))
++	expect.equal(decision.kind, "reconcile", "the ledger still sees a newer request")
++	local matches = decision.ticket ~= nil and p.pending ~= nil and decision.ticket.gen == p.pending.gen
++	expect.equal(matches, true, "A is the pending prediction")
++	local plan = Ack.plan(decision.kind, matches, true)
++	expect.equal(plan.fadePending, false, "the accepted swing is not faded")
++	expect.equal(plan.settle, true, "the prediction is settled (adopted)")
++	expect.equal(plan.present, true, "and presented once")
++end
++cases["v39d: plan table (refuse, superseded pending, newer pending, unsolicited)"] = function()
++	local refuse = Ack.plan("refuse", true, true)
++	expect.equal(refuse.fadePending and not refuse.present, true, "a refusal fades only its own prediction")
++	expect.equal(Ack.plan("refuse", false, true).fadePending, false, "a refusal never fades another press")
++	local other = Ack.plan("present", false, true)
++	expect.equal(other.fadePending and other.present and not other.settle, true, "an older pending yields")
++	local newer = Ack.plan("reconcile", false, true)
++	expect.equal(newer.fadePending or newer.present or newer.settle, false, "a newer pending B is untouched")
++	local server = Ack.plan("server", false, false)
++	expect.equal(server.present and not server.fadePending, true, "unsolicited actions present")
++end
++cases["protocol feature is off by default"] = function()
++	expect.equal(Config.OwnerAck.Enabled, false)
++end
++return cases
+diff --git a/tests/runtime/airborne-reconcile.scenario.luau b/tests/runtime/airborne-reconcile.scenario.luau
+new file mode 100644
+index 0000000..9e180ea
+--- /dev/null
++++ b/tests/runtime/airborne-reconcile.scenario.luau
+@@ -0,0 +1,126 @@
++-- Author: Lead Dev's Codex. Actual server selection + geometric fake World controls. UNRUN.
++local Boot = require("./harness/Boot")
++-- CRD port fixture fix: FloorMaterial is engine-owned (read-only to scripts), so fake it as the harness.
++local Inst = require("./harness/Instance")
++local roblox = require("@lune/roblox")
++local v, CFrame, Enum = Boot.v, roblox.CFrame, roblox.Enum
++local FORWARD = v(0, 0, -1)
++local cases = {}
++
++local function setup(world, enabled, y)
++	local s = Boot.server(world)
++	s.Config.Feel.AirborneReconcile.Enabled = enabled
++	local f = Boot.dummy(s, "Stone", v(0, y, 0), FORWARD)
++	f.humanoid.RigType = Enum.HumanoidRigType.R15
++	f.humanoid.HipHeight = 2
++	f.humanoid.MaxSlopeAngle = 45
++	f.root.CollisionGroup = "Default"
++	f.state.chainIndex = #f.hero.m1.chain
++	f.state.lastM1End = world.now
++	return s, f
++end
++
++local function press(s, f, jump, expected)
++	assert(s.CombatService.requestMove(f, 0, FORWARD, jump), "request must remain legal")
++	assert(f.state.currentMove == expected.id, `expected {expected.id}, got {f.state.currentMove}`)
++	s.world.assertClean("R439 selection")
++end
++
++cases["R439 OFF retains stale grounded FloorMaterial selection above floor"] = function(world)
++	local s, f = setup(world, false, 8)
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Plastic)
++	press(s, f, false, f.hero.m1.chain[#f.hero.m1.chain])
++end
++
++cases["R439 ON absence of support selects slam despite stale grounded FloorMaterial"] = function(world)
++	local s, f = setup(world, true, 8)
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Plastic)
++	press(s, f, false, f.hero.m1.slam)
++end
++
++cases["R439 ON support rejects stale Air and selects grounded finisher"] = function(world)
++	local s, f = setup(world, true, 3)
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Air)
++	press(s, f, false, f.hero.m1.chain[#f.hero.m1.chain])
++end
++
++cases["R439 ON support plus jump-held selects launcher"] = function(world)
++	local s, f = setup(world, true, 3)
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Air)
++	press(s, f, true, f.hero.m1.launcher)
++end
++
++cases["R439 ON authoritative Hover beats support and jump-held"] = function(world)
++	local s, f = setup(world, true, 3)
++	s.FighterState.addStatus(f.state, { kind = "Hover", duration = 2 }, world.now)
++	press(s, f, true, f.hero.m1.slam)
++end
++
++cases["R439 ON early chain unchanged above floor"] = function(world)
++	local s, f = setup(world, true, 8)
++	f.state.chainIndex = 1
++	press(s, f, true, f.hero.m1.chain[1])
++end
++
++cases["R439 ON untrusted player teleport cannot obtain airborne selection"] = function(world)
++	local s = Boot.server(world)
++	s.Config.Feel.AirborneReconcile.Enabled = true
++	local _, f = Boot.player(s, "TestA", 1001, nil, v(0, 3, 0), FORWARD)
++	f.humanoid.RigType = Enum.HumanoidRigType.R15
++	f.humanoid.MaxSlopeAngle = 45
++	f.root.CollisionGroup = "Default"
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Plastic)
++	f.state.chainIndex = #f.hero.m1.chain
++	f.state.lastM1End = world.now
++	f.model:PivotTo(CFrame.new(0, 103, 0)) -- deliberately bypass sanctioned placement, no frame to legalize it
++	assert(s.Fighter.trustedPosition(f, world.now).Y < 10, "guard must reject spoofed height")
++	press(s, f, false, f.hero.m1.chain[#f.hero.m1.chain])
++end
++
++cases["R439 ON unsupported rig falls back without a guessed height"] = function(world)
++	local s, f = setup(world, true, 8)
++	f.humanoid.RigType = Enum.HumanoidRigType.R6
++	Inst.rawSet(f.humanoid, "FloorMaterial", Enum.Material.Plastic)
++	press(s, f, false, f.hero.m1.chain[#f.hero.m1.chain])
++end
++
++cases["R439 probe honors contact tolerance and rejects distant support"] = function(world)
++	local s, f = setup(world, true, 3.14)
++	local probe = world.require("ServerScriptService.Server.Combat.Airborne")
++	local function sample(y)
++		return probe.sample(
++			world.workspace,
++			f.model,
++			f.humanoid,
++			f.root,
++			v(0, y, 0),
++			{ f.model },
++			s.Config.Feel.AirborneReconcile
++		)
++	end
++	assert(sample(3.14) == false, "0.15 stud tolerance supports near-ground root")
++	assert(sample(3.17) == true, "outside tolerance has no support")
++	assert(sample(8) == true, "apex needs no vertical velocity test")
++end
++
++cases["R439 probe ignores noncolliding decorations and registered character support"] = function(world)
++	local s, f = setup(world, true, 8)
++	local decor = world.part(v(10, 0.5, 10), CFrame.new(0, 5, 0), "VisualOnly")
++	decor.CanCollide = false
++	local other = Boot.dummy(s, "Stone", v(0, 5, 0), FORWARD)
++	local probe = world.require("ServerScriptService.Server.Combat.Airborne")
++	assert(
++		probe.sample(
++			world.workspace,
++			f.model,
++			f.humanoid,
++			f.root,
++			f.root.Position,
++			{ f.model, other.model },
++			s.Config.Feel.AirborneReconcile
++		) == true,
++		"neither VFX nor another fighter is world support"
++	)
++end
++
++return cases
+diff --git a/tests/runtime/harness/OwnerAckHarness.luau b/tests/runtime/harness/OwnerAckHarness.luau
+new file mode 100644
+index 0000000..7f90306
+--- /dev/null
++++ b/tests/runtime/harness/OwnerAckHarness.luau
+@@ -0,0 +1,47 @@
++-- Author: Lead Dev's Codex. Opt-in simulated-client adapter. NEVER use in a production Rojo tree.
++-- Installs the flag before real server modules load. Explicit identities are never repaired.
++local World = require("./World")
++local Harness = {}
++
++function Harness.new()
++	local world = World.new({
++		patch = {
++			["src/shared/Config.luau"] = function(config)
++				assert(config.OwnerAck, "install the dae264d integration before running flag-on tests")
++				config.OwnerAck.Enabled = true
++				return config
++			end,
++		},
++	})
++	local raw = world.client
++	local nextId = setmetatable({}, { __mode = "k" })
++	world.rawClient = raw -- explicit malformed/missing/duplicate/old-rig protocol cases bypass adaptation
++	world.ownerAckInputs = { adapted = 0, explicit = 0 }
++	world.client = function(eventName, player, data)
++		if eventName == "UseMove" and type(data) == "table" then
++			local config = world.require("ReplicatedStorage.Shared.Config")
++			assert(config.OwnerAck.Enabled == true, "flag-on test accidentally disabled OwnerAck")
++			if data.RequestId == nil and data.Rig == nil then
++				-- Match real Input: ids increase for this client even across respawns; rig is the current Character.
++				local id = (nextId[player] or 0) + 1
++				assert(id <= 4294967295, "test request-id exhausted; never wrap")
++				nextId[player] = id
++				local payload = table.clone(data) -- shared fixture tables must not be mutated
++				payload.RequestId = id
++				payload.Rig = player.Character
++				world.ownerAckInputs.adapted += 1
++				return raw(eventName, player, payload)
++			else
++				-- A partly filled identity is intentionally invalid. Leave it invalid.
++				world.ownerAckInputs.explicit += 1
++				local id = data.RequestId
++				if type(id) == "number" and id >= 1 and id <= 4294967295 and id % 1 == 0 then
++					nextId[player] = math.max(nextId[player] or 0, id)
++				end
++			end
++		end
++		return raw(eventName, player, data)
++	end
++	return world
++end
++return Harness
+diff --git a/tests/runtime/harness/World.luau b/tests/runtime/harness/World.luau
+index 1ed6811..57206c7 100644
+--- a/tests/runtime/harness/World.luau
++++ b/tests/runtime/harness/World.luau
+@@ -226,8 +226,12 @@ function World.new(options: { [string]: any }?)
+ 		local list = {}
+ 		local filter = if params then params.FilterDescendantsInstances or {} else {}
+ 		local include = params ~= nil and params.FilterType == Enum.RaycastFilterType.Include
++		-- R439 port: RaycastParams.RespectCanCollide makes a cast use CanCollide instead of CanQuery
++		-- (create.roblox.com/docs/reference/engine/datatypes/RaycastParams).
++		local byCollide = params ~= nil and params.RespectCanCollide == true
+ 		for _, part in workspace:GetDescendants() do
+-			if part:IsA("BasePart") and part.CanQuery ~= false and part.ClassName ~= "Terrain" then
++			local queryable = if byCollide then part.CanCollide ~= false else part.CanQuery ~= false
++			if part:IsA("BasePart") and queryable and part.ClassName ~= "Terrain" then
+ 				local listed = false
+ 				for _, item in filter do
+ 					if part == item or part:IsDescendantOf(item) then
+diff --git a/tests/runtime/owner-ack-harness.scenario.luau b/tests/runtime/owner-ack-harness.scenario.luau
+new file mode 100644
+index 0000000..a6ce855
+--- /dev/null
++++ b/tests/runtime/owner-ack-harness.scenario.luau
+@@ -0,0 +1,59 @@
++-- Author: Lead Dev's Codex. Runs under BOTH default and flag-on runners; owns a separate opt-in world.
++local Harness = require("./harness/OwnerAckHarness")
++local Boot = require("./harness/Boot")
++local forward = Boot.v(0, 0, -1)
++local cases = {}
++local function fixture()
++	local world = Harness.new()
++	local s = Boot.server(world)
++	assert(s.Config.OwnerAck.Enabled == true)
++	local player, fighter = Boot.player(s, "OwnerAckFixture", 1001, nil, Boot.v(0, 3, 0), forward)
++	return world, s, player, fighter
++end
++local function clean(world)
++	assert(#world.errors == 0, table.concat(world.errors, "\n"))
++end
++cases["R434 flag-on adapter adds current rig and ids without mutating source"] = function()
++	local world, _, player, fighter = fixture()
++	local input = { Slot = 0, Aim = forward, Jump = false }
++	world.client("UseMove", player, input)
++	local replies = world.sentOf("MoveResult", player)
++	assert(#replies == 1 and replies[1].Ok and replies[1].RequestId == 1)
++	assert(replies[1].Rig == fighter.model and input.RequestId == nil and input.Rig == nil)
++	world.client("UseMove", player, input)
++	replies = world.sentOf("MoveResult", player)
++	assert(#replies == 2 and replies[2].RequestId == 2 and not replies[2].Ok)
++	assert(world.ownerAckInputs.adapted == 2)
++	clean(world)
++end
++cases["R434 raw missing and partial identity controls are never silently repaired"] = function()
++	local world, _, player, fighter = fixture()
++	world.rawClient("UseMove", player, { Slot = 0, Aim = forward, Jump = false })
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, RequestId = 1 })
++	-- A foreign Rig is rejected before the missing RequestId reaches numeric comparison.
++	-- Missing RequestId with a VALID rig is a decoder-invalid packet, not a supported handler input.
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, Rig = world.makeRig() })
++	assert(#world.sentOf("MoveResult", player) == 0 and fighter.state.chainIndex == 1)
++	assert(world.ownerAckInputs.adapted == 0 and world.ownerAckInputs.explicit == 2)
++	clean(world)
++end
++cases["R434 foreign and duplicate identities retain server rejection controls"] = function()
++	local world, _, player, fighter = fixture()
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, RequestId = 1, Rig = world.makeRig() })
++	assert(#world.sentOf("MoveResult", player) == 0)
++	local input = { Slot = 0, Aim = forward, Jump = false, RequestId = 2, Rig = fighter.model }
++	world.client("UseMove", player, input)
++	world.client("UseMove", player, input)
++	assert(#world.sentOf("MoveResult", player) == 1)
++	assert(world.ownerAckInputs.adapted == 0)
++	clean(world)
++end
++cases["R434 explicit id high-water mark prevents auto request reuse"] = function()
++	local world, _, player, fighter = fixture()
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, RequestId = 25, Rig = fighter.model })
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false })
++	local replies = world.sentOf("MoveResult", player)
++	assert(#replies == 2 and replies[1].RequestId == 25 and replies[2].RequestId == 26)
++	clean(world)
++end
++return cases
+diff --git a/tests/runtime/owner-ack.scenario.luau b/tests/runtime/owner-ack.scenario.luau
+new file mode 100644
+index 0000000..3b70090
+--- /dev/null
++++ b/tests/runtime/owner-ack.scenario.luau
+@@ -0,0 +1,63 @@
++-- Author: Lead Dev's Codex. Real server path in the existing runtime harness; UNRUN on PC.
++local Boot = require("./harness/Boot")
++local forward = Boot.v(0, 0, -1)
++local cases = {}
++local function setup(world)
++	local s = Boot.server(world)
++	s.Config.OwnerAck.Enabled = true
++	local player, fighter = Boot.player(s, "ProtocolFixture", 1001, nil, Boot.v(0, 3, 0), forward)
++	return s, player, fighter
++end
++local function send(world, player, fighter, id, aim)
++	world.client(
++		"UseMove",
++		player,
++		{ Slot = 0, Aim = aim or forward, Jump = false, RequestId = id, Rig = fighter.model }
++	)
++end
++
++cases["R430 server: accept owner-only once; reject busy; discard duplicate request"] = function(world)
++	local s, player, fighter = setup(world)
++	send(world, player, fighter, 1)
++	local packets = world.sentOf("MoveResult", player)
++	assert(#packets == 1 and packets[1].Ok and packets[1].RequestId == 1)
++	assert(packets[1].Sequence == 1 and packets[1].Rig == fighter.model)
++	assert(packets[1].Move == fighter.hero.m1.chain[1].id and packets[1].Chain == 2)
++	assert(packets[1].BusyAt > world.workspace:GetServerTimeNow())
++	assert(#world.sentOf("MoveResult") == 1, "only the owner gets the reliable result")
++	send(world, player, fighter, 1)
++	assert(#world.sentOf("MoveResult", player) == 1, "duplicate request neither runs nor replies")
++	send(world, player, fighter, 2)
++	packets = world.sentOf("MoveResult", player)
++	assert(#packets == 2 and not packets[2].Ok and packets[2].RequestId == 2)
++	assert(packets[2].Sequence == 1, "refusal does not allocate an action sequence")
++end
++cases["R430 server: foreign rig never starts or acknowledges an attack"] = function(world)
++	local _, player, fighter = setup(world)
++	local foreign = world.makeRig()
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, RequestId = 1, Rig = foreign })
++	assert(#world.sentOf("MoveResult", player) == 0)
++	assert(fighter.state.chainIndex == 1)
++end
++cases["R430 server: rejected flood consumes existing action bucket; replies stay bounded"] = function(world)
++	local _, player, fighter = setup(world)
++	for id = 1, 100 do
++		send(world, player, fighter, id, Boot.v(0, 0, 0))
++	end
++	local replies = world.sentOf("MoveResult", player)
++	assert(#replies > 0 and #replies < 100, "no unlimited reflection of rejected traffic")
++	for _, r in replies do
++		assert(not r.Ok and r.Sequence == 0)
++	end
++	assert(fighter.state.chainIndex == 1)
++end
++cases["R430 server: AI request needs no client id and preserves observer MoveFx"] = function(world)
++	local s = setup(world)
++	local dummy = Boot.dummy(s, "Stone", Boot.v(0, 3, -4), forward)
++	assert(s.CombatService.requestMove(dummy, 0, forward, false))
++	assert(dummy.state.chainIndex == 2)
++	assert(#world.sentOf("MoveResult") == 0)
++	local fx = world.sentOf("MoveFx")
++	assert(#fx > 0 and fx[#fx].Fighter == dummy.model)
++end
++return cases
+diff --git a/tests/runtime/run-owner-ack.luau b/tests/runtime/run-owner-ack.luau
+new file mode 100644
+index 0000000..02dd94e
+--- /dev/null
++++ b/tests/runtime/run-owner-ack.luau
+@@ -0,0 +1,43 @@
++-- Author: Lead Dev's Codex. Separate opt-in runner; the existing default flag-OFF runner is untouched.
++-- `lune run tests/runtime/run-owner-ack.luau [case-name-filter]`
++local fs = require("@lune/fs")
++local process = require("@lune/process")
++local Harness = require("./harness/OwnerAckHarness")
++local files = {}
++for _, name in fs.readDir("tests/runtime") do
++	if string.match(name, "%.scenario%.luau$") then
++		table.insert(files, name)
++	end
++end
++table.sort(files)
++local passed, failed, adapted = 0, 0, 0
++local only = process.args[1]
++for _, file in files do
++	local cases = (require :: any)("./" .. string.gsub(file, "%.luau$", ""))
++	local names = {}
++	for name in cases do
++		if only == nil or string.find(name, only, 1, true) then
++			table.insert(names, name)
++		end
++	end
++	table.sort(names)
++	for _, name in names do
++		local world = Harness.new()
++		local ok, err = pcall(cases[name], world)
++		if ok and #world.errors > 0 then
++			ok = false
++			err = table.concat(world.errors, "\n")
++		end
++		adapted += world.ownerAckInputs.adapted
++		if ok then
++			passed += 1
++			print(`PASS owner-ack ON :: {file} :: {name}`)
++		else
++			failed += 1
++			print(`FAIL owner-ack ON :: {file} :: {name}\n{err}`)
++		end
++	end
++end
++print(`OwnerAck ON: {passed} passed, {failed} failed; {adapted} legacy intents adapted`)
++-- An empty filter match must not be reported as a passing suite.
++process.exit(if failed == 0 and passed > 0 then 0 else 1)

@@ -1,0 +1,72 @@
+P EDIT-LOADED place=starshard-v44-tmp-cap-d4d6b3c.rbxlx version=0.744.0.7441077
+P edit: device desktop res=nil
+S CAP-LOADED
+P SERVER-LOADED
+P server args ok=true mark=starshard-v44-tmp device=desktop
+P CLIENT-LOADED
+S granted ok=true
+S SHOT desktop_picker_Shield
+S SHOT desktop_picker_Ember
+S SHOT desktop_picker_Stone
+S SHOT desktop_picker_Prism
+S SHOT desktop_picker_Tenfold
+S fight Shield spawn ok=true res=true dummy=true serverHeroId=Shield
+S SHOT desktop_fight_Shield
+S SERIES desktop_motion_Shield 18 160
+S fight Ember spawn ok=true res=true dummy=true serverHeroId=Ember
+S SHOT desktop_fight_Ember
+S SERIES desktop_motion_Ember 18 160
+S fight Stone spawn ok=true res=true dummy=true serverHeroId=Stone
+S SHOT desktop_fight_Stone
+S SERIES desktop_motion_Stone 18 160
+S fight Prism spawn ok=true res=true dummy=true serverHeroId=Prism
+S SHOT desktop_fight_Prism
+S fight Tenfold spawn ok=true res=true dummy=true serverHeroId=Tenfold
+S SHOT desktop_fight_Tenfold
+S CAP-END device=desktop client=clientErrors=0 samples= serverErrors=0 samples=
+P server EndTest cap desktop
+P server EndTest called ok=true nil
+P edit: desktop returned true cap desktop
+P edit: device se res=568, 320
+S CAP-LOADED
+P SERVER-LOADED
+P server args ok=true mark=starshard-v44-tmp device=se
+P CLIENT-LOADED
+S granted ok=true
+S SHOT se_picker_Shield
+S SHOT se_picker_Ember
+S SHOT se_picker_Stone
+S fight Shield spawn ok=true res=true dummy=true serverHeroId=Shield
+S SHOT se_fight_Shield
+S SERIES se_motion_Shield 18 160
+S fight Ember spawn ok=true res=true dummy=true serverHeroId=Ember
+S SHOT se_fight_Ember
+S SERIES se_motion_Ember 18 160
+S fight Stone spawn ok=true res=true dummy=true serverHeroId=Stone
+S SHOT se_fight_Stone
+S CAP-END device=se client=clientErrors=0 samples= serverErrors=0 samples=
+P server EndTest cap se
+P server EndTest called ok=true nil
+P edit: se returned true cap se
+P edit: device a06 res=706, 339
+S CAP-LOADED
+P SERVER-LOADED
+P server args ok=true mark=starshard-v44-tmp device=a06
+P CLIENT-LOADED
+S granted ok=true
+S SHOT a06_picker_Shield
+S SHOT a06_picker_Ember
+S SHOT a06_picker_Stone
+S fight Shield spawn ok=true res=true dummy=true serverHeroId=Shield
+S SHOT a06_fight_Shield
+S SERIES a06_motion_Shield 18 160
+S fight Ember spawn ok=true res=true dummy=true serverHeroId=Ember
+S SHOT a06_fight_Ember
+S SERIES a06_motion_Ember 18 160
+S fight Stone spawn ok=true res=true dummy=true serverHeroId=Stone
+S SHOT a06_fight_Stone
+S CAP-END device=a06 client=clientErrors=0 samples= serverErrors=0 samples=
+P server EndTest cap a06
+P server EndTest called ok=true nil
+P edit: a06 returned true cap a06
+P ALLDONE

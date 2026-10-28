@@ -1,0 +1,1884 @@
+diff --git a/docs/DESIGN.md b/docs/DESIGN.md
+index 19154f8..396390c 100644
+--- a/docs/DESIGN.md
++++ b/docs/DESIGN.md
+@@ -111,6 +111,23 @@ it is ready to pick up.
+   `Vfx/HitAudio` (ids 0), and `Vfx/VfxBudget`, the one owner of tiers, Reduced Effects, emitter rates, bursts,
+   effect slots, the Beam/Trail pool and Highlight slots (`Config.Vfx`). Server sets HitFx `Attacker` + `Weight`.
+ 
++## Impact frames, Surge camera, picker hint (branch impact-surge, R177, 2026-10-22)
++- **Impact frames** (`Vfx/ImpactFrames`, `Logic/ImpactFrameLogic`, `Config.ImpactFrame`): only on a server
++  `HitFx.Weight == "Ender"` (kinds 0/4) or a guard break (kind 3); never from damage. At most 2 in any rolling
++  second, one per attacker impact moment, each holding a `VfxBudget` slot on the one `ColorCorrectionEffect`
++  VfxBudget owns (released on finish, replacement, cancel). Skipped on Low tier.
++- **Flashing Lights setting:** no settings menu exists yet, so it is the client attribute
++  `Players.LocalPlayer:SetAttribute("FlashingLights", true|false)`. Missing = `Config.ImpactFrame.FlashingLightsDefault`
++  (false: the safe default). Impact frames are fully off while it is off or Reduced Effects is on; turning either
++  mid-cue clears the grade at once. Hit audio is unaffected.
++- **Surge camera** (`Controllers/SurgeCamera`, `Logic/SurgeCameraLogic`, `Config.Camera`): the one FOV/shake
++  owner during a Surge cinematic. FOV = `Config.Camera.BaseFov` (70) + beat offset (Gather -8, Resolve -10,
++  Release +2, Return 0 over 1.2 s); never reads the current FOV. Duplicate Surges are ignored; death, respawn,
++  hero change, camera replacement, the picker opening and Reduced Effects cancel and write the base back.
++  Reduced Effects: camera still. Low / Reduced Shake: half push, no shake. Reveal shake max 0.6 deg.
++- **Picker hint:** "Pick a hero to fight" under the picker heading; attacking with no hero shows it as a notice.
++  `Net.HeroSelected { Hero, Ok }` answers SelectHero; the picker closes only on Ok (`Logic/PickerFlow`).
++
+ ## Backlog (not fixes; logged 2026-10-22 ~6:45 AM local, R125)
+ From Claude's a2cd39e re-check (Collab, ~6:37 AM, R115 yellows). Both are left alone until Lead Dev's playtest shows a need.
+ - **Grant window in server time vs the lagged clock.** `MoveGuard.active(grant, a, b)` checks `untilTime > a` in
+diff --git a/net/game.blink b/net/game.blink
+index 9a4d611..ee12e91 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -62,6 +62,18 @@ event SelectHero {
+     }
+ }
+ 
++-- R177: the server's answer to the owner's SelectHero. Ok = now (or already) playing Hero; false = refused (locked,
++-- unknown, mid-fight). The picker closes only on Ok. Rate-limited spam gets no answer (the client times out).
++event HeroSelected {
++    From: Server,
++    Type: Reliable,
++    Call: SingleAsync,
++    Data: struct {
++        Hero: string(..24),
++        Ok: boolean,
++    }
++}
++
+ -- Shop (R047). Sent only from the player's own click in the Shop menu. The server validates the key, refuses
+ -- placeholder (0) ids and mid-fight prompts, and rate-limits. Kind 0 = game pass (Key = pass key).
+ event ShopBuy {
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 4d2f4e8..31a5faa 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -1,7 +1,7 @@
+ --!strict
+ -- Everything players SEE in a fight, driven only by server events: procedural attack poses (Motor6D
+ -- transforms; no uploaded animations needed), swing arcs, hit sparks and damage pops, projectiles drawn
+--- locally from one spawn event, KO poofs, Fade translucency, Surge auras and camera kick.
++-- locally from one spawn event, KO poofs, Fade translucency, Surge auras (the Surge camera is Controllers/SurgeCamera).
+ -- Kid-friendly hit language: stars, rings and comic words in the hero's colors, never blood.
+ -- R139: cosmetic extras (swing arcs, shock rings, projectile trails and lights) are budgeted by Vfx/VfxBudget, the
+ -- one client budget owner; the hit flash and damage numbers are combat readability and always show.
+@@ -22,6 +22,7 @@ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
+ local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+ local State = require(script.Parent.Parent.State)
++local SurgeCamera = require(script.Parent.SurgeCamera)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
+@@ -463,6 +464,7 @@ function CombatFx.start()
+ 		updateShots()
+ 	end)
+ 	Feel.start()
++	SurgeCamera.start()
+ 
+ 	Net.MoveFx.On(function(data)
+ 		local model = data.Fighter
+@@ -610,16 +612,8 @@ function CombatFx.start()
+ 				subtitle = `{hero.name} unleashes Surge!`,
+ 				color = HeroLook.paletteColor(hero, "glow"),
+ 			})
+-			local camera = workspace.CurrentCamera
+-			if camera then
+-				local base = camera.FieldOfView
+-				TweenService:Create(camera, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { FieldOfView = base - 14 })
+-					:Play()
+-				task.delay(Config.Surge.CinematicTime, function()
+-					TweenService:Create(camera, TweenInfo.new(0.4), { FieldOfView = base }):Play()
+-				end)
+-			end
+-			Feel.shake(Config.Feel.ShakeHeavy, Config.Feel.ShakeDuration)
++			-- R177: FOV and reveal shake belong to SurgeCamera (base FOV from Config, restored on every end path).
++			SurgeCamera.play()
+ 		end
+ 	end)
+ 
+diff --git a/src/client/Controllers/Input.luau b/src/client/Controllers/Input.luau
+index 99a84ba..735fc0d 100644
+--- a/src/client/Controllers/Input.luau
++++ b/src/client/Controllers/Input.luau
+@@ -97,9 +97,16 @@ local function dashDirection(): number
+ 	return if r >= 0 then 3 else 2
+ end
+ 
++local ATTACKS: { [string]: boolean } =
++	{ M1 = true, Skill1 = true, Skill2 = true, Skill3 = true, Skill4 = true, Surge = true }
++
+ function Input.press(action: Action, down: boolean)
+ 	local name: string = action
+ 	local menuOpen = State.selectOpen:get() and not (name == "Select")
++	-- R177: an attack with the picker open or no hero yet shows "Pick a hero to fight" (UI/CharacterSelect).
++	if down and ATTACKS[name] and (menuOpen or State.fighter:get() == nil) then
++		State.attackBlocked:fire(menuOpen)
++	end
+ 	if menuOpen then
+ 		return
+ 	end
+diff --git a/src/client/Controllers/SurgeCamera.luau b/src/client/Controllers/SurgeCamera.luau
+new file mode 100644
+index 0000000..0b15d28
+--- /dev/null
++++ b/src/client/Controllers/SurgeCamera.luau
+@@ -0,0 +1,137 @@
++--!strict
++-- The one owner of camera FOV and shake during a Surge cinematic (R177; rules in Shared/Logic/SurgeCameraLogic,
++-- values in Config.Camera). Starts only on the local character's SurgeCinematic. Each frame writes
++-- Config.Camera.BaseFov + offset; never reads the camera's FOV, so overlapping Surges can't drift it. Death,
++-- respawn / hero change (new character), a replaced camera, the hero picker opening and Reduced Effects turning on
++-- all cancel and write the base back. Reduced Effects: no FOV move and no shake. Client-only, visual only.
++--
++--   SurgeCamera.start()   interrupt hooks (idempotent)
++--   SurgeCamera.play()    CombatFx calls it for the local character's SurgeCinematic
++--   SurgeCamera.cancel() / active()
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local Feel = require(script.Parent.Parent.Vfx.Feel)
++local Logic = require(ReplicatedStorage.Shared.Logic.SurgeCameraLogic)
++local State = require(script.Parent.Parent.State)
++local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
++
++local SurgeCamera = {}
++
++local STEP = "StarshardSurgeCamera"
++local config = Config.Camera.Surge :: Logic.SurgeConfig
++local channel = Logic.newChannel()
++local owned: Camera? = nil
++local bound = false
++local started = false
++
++local function settings(): Logic.Settings
++	return {
++		tier = VfxBudget.tier(),
++		reducedEffects = VfxBudget.reducedEffects(),
++		reducedShake = Feel.reducedShake(),
++	}
++end
++
++-- Writes the base back to the camera this play owned and drops the render step.
++local function release()
++	local camera = owned
++	owned = nil
++	if camera and camera.Parent then
++		camera.FieldOfView = Config.Camera.BaseFov
++	end
++	if bound then
++		bound = false
++		RunService:UnbindFromRenderStep(STEP)
++	end
++end
++
++function SurgeCamera.cancel()
++	if Logic.cancel(channel) then
++		release()
++	end
++end
++
++function SurgeCamera.active(): boolean
++	return Logic.active(channel)
++end
++
++local function step()
++	local camera = owned
++	if not camera or workspace.CurrentCamera ~= camera then
++		SurgeCamera.cancel()
++		return
++	end
++	local fov, done =
++		Logic.sample(channel, os.clock(), Config.Camera.BaseFov, Logic.amplitude(settings(), config), config)
++	camera.FieldOfView = fov
++	if done then
++		release()
++	end
++end
++
++function SurgeCamera.play()
++	local camera = workspace.CurrentCamera
++	if not camera or State.selectOpen:get() then
++		return
++	end
++	local current = settings()
++	if Logic.amplitude(current, config) <= 0 then
++		return -- Reduced Effects: the camera stays put
++	end
++	local gen = Logic.start(channel, os.clock())
++	if not gen then
++		return -- a Surge cinematic is already playing: duplicate ignored, nothing queued
++	end
++	owned = camera
++	if not bound then
++		bound = true
++		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 2, step)
++	end
++	task.delay(config.RevealAt, function()
++		if Logic.isCurrent(channel, gen) then
++			local degrees = Logic.revealShake(settings(), config)
++			if degrees > 0 then
++				Feel.shake(degrees, Config.Feel.ShakeDuration)
++			end
++		end
++	end)
++end
++
++local function hookCharacter(character: Model)
++	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
++	if humanoid and humanoid:IsA("Humanoid") then
++		humanoid.Died:Connect(SurgeCamera.cancel)
++	end
++end
++
++function SurgeCamera.start()
++	if started then
++		return
++	end
++	started = true
++	local player = Players.LocalPlayer
++	player.CharacterAdded:Connect(function(character)
++		SurgeCamera.cancel()
++		task.spawn(hookCharacter, character)
++	end)
++	player.CharacterRemoving:Connect(SurgeCamera.cancel)
++	if player.Character then
++		task.spawn(hookCharacter, player.Character)
++	end
++	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(SurgeCamera.cancel)
++	VfxBudget.onChanged(function(reducedEffects)
++		if reducedEffects then
++			SurgeCamera.cancel()
++		end
++	end)
++	State.selectOpen:observe(function(open)
++		if open then
++			SurgeCamera.cancel()
++		end
++	end)
++end
++
++return SurgeCamera
+diff --git a/src/client/State.luau b/src/client/State.luau
+index 0cfea04..e719883 100644
+--- a/src/client/State.luau
++++ b/src/client/State.luau
+@@ -109,6 +109,8 @@ local State = {
+ 	koFeed = signal() :: Signal<{ attacker: string, victim: string }>,
+ 	-- Local "press" feedback so buttons flash even before the server answers.
+ 	pressed = signal() :: Signal<number>,
++	-- R177: an attack input while the picker is open or before the server gave us a hero (UI/CharacterSelect).
++	attackBlocked = signal() :: Signal<boolean>,
+ }
+ 
+ return State
+diff --git a/src/client/UI/CharacterSelect.luau b/src/client/UI/CharacterSelect.luau
+index 354cde6..8fc2b3b 100644
+--- a/src/client/UI/CharacterSelect.luau
++++ b/src/client/UI/CharacterSelect.luau
+@@ -2,15 +2,20 @@
+ -- Character select: a world-space showcase stage (Auras.pedestal with the chosen hero bobbing and turning,
+ -- framed by a scripted camera) plus a card for every hero with its own live ViewportFrame preview
+ -- (rotating rig on a neon ring). PLAY asks the server to switch; the server checks ownership.
++-- R177 (picker-hint drop): "Pick a hero to fight" under the heading while the picker is open, and as a notice
++-- when someone attacks with no hero. The picker closes only on the server's Net.HeroSelected Ok; a refusal or a
++-- timed-out request keeps it open (Shared/Logic/PickerFlow).
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ local TweenService = game:GetService("TweenService")
+ 
+ local Auras = require(script.Parent.Parent.Vfx.Auras)
++local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
++local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
+ local State = require(script.Parent.Parent.State)
+ local Theme = require(script.Parent.Theme)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+@@ -56,6 +61,15 @@ function CharacterSelect.start()
+ 		Font = Theme.fonts.display,
+ 	}, gui)
+ 	Theme.textStroke(title, Color3.fromRGB(40, 10, 70), 3)
++	local hint = Theme.text({
++		Size = UDim2.new(1, 0, 0, 24),
++		Position = UDim2.fromOffset(0, 68),
++		Text = PickerFlow.HINT,
++		TextSize = 18,
++		TextColor3 = Color3.new(1, 1, 1),
++	}, gui)
++	Theme.textStroke(hint, Color3.fromRGB(20, 6, 40), 2)
++	local flow = PickerFlow.new()
+ 
+ 	-- Cards on the left.
+ 	local list = Theme.frame({ Size = UDim2.new(0, 280, 1, -100), Position = UDim2.fromOffset(16, 80) }, gui)
+@@ -133,7 +147,11 @@ function CharacterSelect.start()
+ 		moves.Text = table.concat(lines, "\n")
+ 		local equipped = State.profile:get()
+ 		local isEquipped = equipped ~= nil and equipped.Equipped == hero.id
+-		play.Text = if not owns(hero.id) then "LOCKED" elseif isEquipped then "PLAYING ✓" else "PLAY"
++		play.Text = if not owns(hero.id)
++			then "LOCKED"
++			elseif flow.pending == hero.id then "JOINING…"
++			elseif isEquipped then "PLAYING ✓"
++			else "PLAY"
+ 		Theme.buttonStyle(play, if owns(hero.id) then "gold" else "ghost")
+ 		for id, card in cards do
+ 			local stroke = card.button:FindFirstChildOfClass("UIStroke")
+@@ -227,12 +245,37 @@ function CharacterSelect.start()
+ 	end
+ 
+ 	play.Activated:Connect(function()
+-		if not owns(selected.id) then
++		local result = PickerFlow.requestPlay(flow, selected.id, owns(selected.id), os.clock())
++		if result == "locked" then
+ 			State.notice:fire("Earn Shards to unlock this hero!")
+ 			return
++		elseif result == "pending" then
++			return
+ 		end
+ 		Net.SelectHero.Fire({ Hero = selected.id })
+-		State.selectOpen:set(false)
++		refreshDetails()
++		-- The picker stays open until the server answers (Net.HeroSelected below).
++		task.delay(PickerFlow.PendingTimeout + 0.1, function()
++			if PickerFlow.expire(flow, os.clock()) then
++				refreshDetails()
++			end
++		end)
++	end)
++	Net.HeroSelected.On(function(data)
++		local action = PickerFlow.onResult(flow, data.Hero, data.Ok)
++		refreshDetails()
++		if action == "close" then
++			State.selectOpen:set(false)
++		end
++	end)
++	State.attackBlocked:connect(function()
++		local action = PickerFlow.attackBlocked(flow, State.fighter:get() ~= nil, os.clock())
++		if action == "picker" then
++			hint.TextColor3 = Theme.colors.gold
++			TweenService:Create(hint, TweenInfo.new(0.6), { TextColor3 = Color3.new(1, 1, 1) }):Play()
++		elseif action == "notice" then
++			State.notice:fire(PickerFlow.HINT)
++		end
+ 	end)
+ 	close.Activated:Connect(function()
+ 		State.selectOpen:set(false)
+@@ -254,6 +297,8 @@ function CharacterSelect.start()
+ 	-- Spin the card previews only while the menu is open.
+ 	local spin: RBXScriptConnection? = nil
+ 	State.selectOpen:observe(function(open)
++		PickerFlow.setOpen(flow, open)
++		hint.Visible = PickerFlow.hintVisible(flow)
+ 		gui.Enabled = open
+ 		local camera = workspace.CurrentCamera
+ 		if open then
+@@ -291,7 +336,7 @@ function CharacterSelect.start()
+ 			end
+ 			if camera and savedCamera then
+ 				camera.CameraType = savedCamera
+-				camera.FieldOfView = 70
++				camera.FieldOfView = Config.Camera.BaseFov
+ 				savedCamera = nil
+ 			end
+ 		end
+diff --git a/src/client/Vfx/Feel.luau b/src/client/Vfx/Feel.luau
+index a29fb18..47f1859 100644
+--- a/src/client/Vfx/Feel.luau
++++ b/src/client/Vfx/Feel.luau
+@@ -8,14 +8,13 @@
+ --   Feel.hitStop(model, seconds)         pauses the model's Animator tracks; CombatFx holds its procedural pose
+ --                                        while Feel.frozen(model) is true
+ --   Feel.shake(degrees, seconds, origin?) rotation-only, removed before the camera module runs (no drift)
+---   Feel.impactFrame(color, strength)    one short ColorCorrection pulse, capped well below white
++--   impact frames live in Vfx/ImpactFrames (R177: server Ender / guard break only, 2 per second, VfxBudget slot)
+ --   Feel.debris(position, normal, count, color?) / Feel.shockwave(position, radius, color)
+ --   Feel.windup(model, seconds, color)   anticipation light + dust at the feet
+ --   Feel.onHit(info)                     the entry point CombatFx calls for every HitFx
+ --   Feel.setReducedShake(on) / Feel.setReducedEffects(on)
+ -- R139: every effect here is budgeted by Vfx/VfxBudget (the one client budget owner): concurrent-effect slots,
+ -- particle rates and bursts, the shadow gate, the quality tier and Reduced Effects all come from it.
+-local Lighting = game:GetService("Lighting")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ local TweenService = game:GetService("TweenService")
+@@ -23,6 +22,7 @@ local DebrisService = game:GetService("Debris")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
++local ImpactFrames = require(script.Parent.ImpactFrames)
+ local VfxBudget = require(script.Parent.VfxBudget)
+ 
+ export type HitInfo = {
+@@ -50,8 +50,6 @@ local shakeUntil, shakeIntensity = 0, 0
+ local shakeDirection = Vector2.zero
+ local applied = CFrame.identity
+ local written: CFrame? = nil
+-local colorEffect: ColorCorrectionEffect? = nil
+-local impactToken = 0
+ local tracks: { [Animator]: { [AnimationTrack]: number } } = {}
+ local frozenUntil: { [Model]: number } = {}
+ 
+@@ -105,6 +103,7 @@ function Feel.start()
+ 	end
+ 	bound = true
+ 	VfxBudget.start()
++	ImpactFrames.start()
+ 	RunService:BindToRenderStep("StarshardFeelUnshake", Enum.RenderPriority.Camera.Value - 1, removeShake)
+ 	RunService:BindToRenderStep("StarshardFeelShake", Enum.RenderPriority.Camera.Value + 1, applyShake)
+ end
+@@ -164,35 +163,6 @@ function Feel.shake(intensity: number, duration: number, origin: Vector3?)
+ 	shakeUntil = math.max(shakeUntil, os.clock() + math.clamp(duration, 0, tune.ShakeDuration))
+ end
+ 
+-function Feel.impactFrame(color: Color3, strength: number)
+-	if VfxBudget.reducedEffects() or VfxBudget.tier() == "Low" then
+-		return
+-	end
+-	local existing = colorEffect
+-	local effect: ColorCorrectionEffect
+-	if existing and existing.Parent then
+-		effect = existing
+-	else
+-		effect = Instance.new("ColorCorrectionEffect")
+-		effect.Name = "LocalImpactFrame"
+-		effect.Parent = Lighting
+-		colorEffect = effect
+-	end
+-	local s = math.clamp(strength, 0, tune.ImpactFrameMax)
+-	effect.TintColor = color:Lerp(Color3.new(1, 1, 1), 0.55)
+-	effect.Contrast = math.min(s * 0.2, tune.ImpactFrameContrastMax)
+-	effect.Brightness = math.min(s * 0.1, tune.ImpactFrameBrightnessMax)
+-	impactToken += 1
+-	local token = impactToken
+-	task.delay(tune.ImpactFrameTime, function()
+-		if token == impactToken and effect.Parent then
+-			effect.TintColor = Color3.new(1, 1, 1)
+-			effect.Contrast = 0
+-			effect.Brightness = 0
+-		end
+-	end)
+-end
+-
+ function Feel.debris(position: Vector3, normal: Vector3, count: number, color: Color3?)
+ 	if VfxBudget.reducedEffects() then
+ 		return
+@@ -311,9 +281,9 @@ function Feel.onHit(info: HitInfo)
+ 	end
+ 	local shake = FeelLogic.shakeForWeight(weight, info.kind, tune)
+ 	Feel.shake(shake, tune.ShakeDuration, info.position)
+-	if info.damage >= tune.ImpactFrameMinDamage then
+-		Feel.impactFrame(Color3.new(1, 1, 1), shake / tune.ShakeEnder)
+-	end
++	-- R177: the server's own Weight and Kind only (never damage or `big`); ImpactFrames applies the cap, the
++	-- Flashing Lights / Reduced Effects switch and the VfxBudget slot.
++	ImpactFrames.onHit(info.weight, info.kind, info.attacker)
+ 	if info.big then
+ 		Feel.debris(info.position, Vector3.yAxis, FeelLogic.debrisBudget("High", tune), nil)
+ 		Feel.shockwave(info.position - Vector3.new(0, 2.5, 0), 7, Color3.fromRGB(255, 198, 126))
+@@ -324,6 +294,10 @@ function Feel.setReducedShake(on: boolean)
+ 	reducedShake = on
+ end
+ 
++function Feel.reducedShake(): boolean
++	return reducedShake
++end
++
+ -- One Reduced Effects toggle (R139: owned by VfxBudget). Visual only: hit audio is not muted by it (R142).
+ function Feel.setReducedEffects(on: boolean)
+ 	VfxBudget.setReducedEffects(on)
+diff --git a/src/client/Vfx/ImpactFrames.luau b/src/client/Vfx/ImpactFrames.luau
+new file mode 100644
+index 0000000..fc81da0
+--- /dev/null
++++ b/src/client/Vfx/ImpactFrames.luau
+@@ -0,0 +1,127 @@
++--!strict
++-- Impact frames, client-only (R177; rules in Shared/Logic/ImpactFrameLogic, values in Config.ImpactFrame).
++-- Only a server-confirmed Ender or a guard break from a HitFx the local player is part of; at most 2 per rolling
++-- second; one VfxBudget slot per cue on the one ColorCorrectionEffect VfxBudget owns. Fully off while Flashing
++-- Lights is off (LocalPlayer attribute "FlashingLights", default Config.ImpactFrame.FlashingLightsDefault) or
++-- Reduced Effects is on; switching either mid-cue, dying or losing the character cancels it at once.
++--
++--   ImpactFrames.start()                        settings / death hooks (idempotent; Feel.start calls it)
++--   ImpactFrames.onHit(weight, kind, attacker)  HitFx.Weight, HitFx.Kind, HitFx.Attacker exactly as sent
++--   ImpactFrames.flashingLights() / cancel()
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
++local Types = require(ReplicatedStorage.Shared.Data.Types)
++local Logic = require(ReplicatedStorage.Shared.Logic.ImpactFrameLogic)
++local VfxBudget = require(script.Parent.VfxBudget)
++
++local ImpactFrames = {}
++
++local ATTRIBUTE = "FlashingLights"
++local config = Config.ImpactFrame :: Logic.ImpactConfig
++local controller = Logic.newController()
++local budget: Logic.Budget = { claim = VfxBudget.claimSlot, release = VfxBudget.releaseSlot }
++local started = false
++
++local function neutral()
++	local effect = VfxBudget.gradeEffect(false)
++	if effect then
++		effect.TintColor = Color3.new(1, 1, 1)
++		effect.Saturation = 0
++		effect.Contrast = 0
++		effect.Brightness = 0
++	end
++end
++
++function ImpactFrames.flashingLights(): boolean
++	local value = Players.LocalPlayer:GetAttribute(ATTRIBUTE)
++	if type(value) == "boolean" then
++		return value
++	end
++	return config.FlashingLightsDefault
++end
++
++function ImpactFrames.cancel()
++	if Logic.cancel(controller, budget) then
++		neutral()
++	end
++end
++
++local function heroOf(model: Model?): Types.Hero?
++	if not model then
++		return nil
++	end
++	local id = model:GetAttribute("HeroId")
++	return if type(id) == "string" then HeroRegistry.get(id) else nil
++end
++
++function ImpactFrames.onHit(weight: string?, kind: number, attacker: Model?)
++	local token = Logic.request(controller, {
++		weight = weight,
++		kind = kind,
++		attacker = attacker,
++		now = os.clock(),
++		flashingLights = ImpactFrames.flashingLights(),
++		reducedEffects = VfxBudget.reducedEffects(),
++		tier = VfxBudget.tier(),
++	}, budget, config)
++	if not token then
++		return
++	end
++	local effect = VfxBudget.gradeEffect(true)
++	if not effect then
++		Logic.finish(controller, token, budget)
++		return
++	end
++	local peak = Logic.peak(
++		Logic.accent(heroOf(attacker)),
++		config,
++		Config.Feel.ImpactFrameContrastMax,
++		Config.Feel.ImpactFrameBrightnessMax
++	)
++	effect.TintColor = Color3.fromRGB(peak.tint[1], peak.tint[2], peak.tint[3])
++	effect.Saturation = peak.saturation
++	effect.Contrast = peak.contrast
++	effect.Brightness = peak.brightness
++	task.delay(config.Duration, function()
++		if Logic.finish(controller, token, budget) then
++			neutral()
++		end
++	end)
++end
++
++local function hookCharacter(character: Model)
++	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
++	if humanoid and humanoid:IsA("Humanoid") then
++		humanoid.Died:Connect(ImpactFrames.cancel)
++	end
++end
++
++function ImpactFrames.start()
++	if started then
++		return
++	end
++	started = true
++	local player = Players.LocalPlayer
++	VfxBudget.onChanged(function(reducedEffects)
++		if reducedEffects then
++			ImpactFrames.cancel()
++		end
++	end)
++	player:GetAttributeChangedSignal(ATTRIBUTE):Connect(function()
++		if not ImpactFrames.flashingLights() then
++			ImpactFrames.cancel()
++		end
++	end)
++	player.CharacterRemoving:Connect(ImpactFrames.cancel)
++	player.CharacterAdded:Connect(function(character)
++		task.spawn(hookCharacter, character)
++	end)
++	if player.Character then
++		task.spawn(hookCharacter, player.Character)
++	end
++end
++
++return ImpactFrames
+diff --git a/src/client/Vfx/VfxBudget.luau b/src/client/Vfx/VfxBudget.luau
+index 75a0f19..87210db 100644
+--- a/src/client/Vfx/VfxBudget.luau
++++ b/src/client/Vfx/VfxBudget.luau
+@@ -11,6 +11,8 @@
+ --                                                  HitAudio reads only tier() for its voice cap, R142)
+ --   VfxBudget.emitterRate(rate) / burst(count, floor?) / configureEmitter(emitter, rate)
+ --   VfxBudget.claim(seconds)                       one concurrent-effect slot (GraphicsTier.maxActiveFx)
++--   VfxBudget.claimSlot() -> token? / releaseSlot(token)  the same slot, handed back explicitly (R177)
++--   VfxBudget.gradeEffect(create) -> ColorCorrectionEffect?  the one reusable impact-frame grade (R177)
+ --   VfxBudget.acquire(template, parent, life, a0?, a1?) -> (effect?, token) / release(effect, token?)
+ --   VfxBudget.highlight(model, opts?) / unhighlight(model)
+ local Players = game:GetService("Players")
+@@ -31,6 +33,8 @@ local started = false
+ local reduced = false
+ local listeners: { (reducedEffects: boolean) -> () } = {}
+ local activeFx = 0
++local slots = Logic.newSlots()
++local grade: ColorCorrectionEffect? = nil
+ local pool = Logic.newPool(config.PoolMax)
+ 
+ export type HighlightOptions = {
+@@ -100,6 +104,40 @@ function VfxBudget.claim(seconds: number): boolean
+ 	return true
+ end
+ 
++-- One concurrent-effect slot the caller hands back itself (Vfx/ImpactFrames). nil = skip the effect.
++function VfxBudget.claimSlot(): number?
++	local token = Logic.openSlot(slots, activeFx, Quality.budget().maxActiveFx, reduced)
++	if token then
++		activeFx += 1
++	end
++	return token
++end
++
++-- Hands a claimSlot slot back; a stale or repeated token does nothing.
++function VfxBudget.releaseSlot(token: number)
++	if Logic.closeSlot(slots, token) then
++		activeFx = math.max(0, activeFx - 1)
++	end
++end
++
++-- The one ColorCorrectionEffect impact frames use, reused for every cue (never one per hit). Created on first
++-- use under Lighting when `create` is true; nil otherwise until then.
++function VfxBudget.gradeEffect(create: boolean): ColorCorrectionEffect?
++	local existing = grade
++	if existing and existing.Parent then
++		return existing
++	end
++	if not create then
++		return nil
++	end
++	local effect = Instance.new("ColorCorrectionEffect")
++	effect.Name = "LocalImpactFrame"
++	effect.TintColor = Color3.new(1, 1, 1)
++	effect.Parent = game:GetService("Lighting")
++	grade = effect
++	return effect
++end
++
+ function VfxBudget.activeFx(): number
+ 	return activeFx
+ end
+diff --git a/src/server/Services/HeroService.luau b/src/server/Services/HeroService.luau
+index c088704..8c940fb 100644
+--- a/src/server/Services/HeroService.luau
++++ b/src/server/Services/HeroService.luau
+@@ -128,6 +128,12 @@ function HeroService.inCombat(fighter: Fighter): boolean
+ 	return inCombat(fighter)
+ end
+ 
++-- R177: every answered request ends in Net.HeroSelected (the picker closes only on Ok). Rate-limited spam gets
++-- no answer. `heroId` is echoed back cut to the event's 24 characters.
++local function answer(player: Player, heroId: string, ok: boolean)
++	Net.HeroSelected.Fire(player, { Hero = string.sub(heroId, 1, 24), Ok = ok })
++end
++
+ local function onSelect(player: Player, heroId: string)
+ 	local bucket = selectBuckets[player]
+ 	if not bucket or not RateLimiter.take(bucket, os.clock()) then
+@@ -135,19 +141,23 @@ local function onSelect(player: Player, heroId: string)
+ 	end
+ 	local data = DataService.get(player)
+ 	if not data then
++		answer(player, heroId, false)
+ 		return
+ 	end
+ 	local ok, reason = Validate.heroId(heroId, HeroRegistry.byId, data.Owned)
+ 	if not ok then
+ 		Net.Notice.Fire(player, { Text = `Can't pick that hero ({reason}).`, Kind = 1 })
++		answer(player, heroId, false)
+ 		return
+ 	end
+ 	local fighter = Registry.fromPlayer(player)
+ 	if fighter and fighter.hero.id == heroId then
++		answer(player, heroId, true)
+ 		return
+ 	end
+ 	if fighter and not fighter.state.ko and inCombat(fighter) then
+ 		Net.Notice.Fire(player, { Text = "Finish the fight first! Swap in a few seconds.", Kind = 1 })
++		answer(player, heroId, false)
+ 		return
+ 	end
+ 	DataService.setEquipped(player, heroId)
+@@ -158,6 +168,7 @@ local function onSelect(player: Player, heroId: string)
+ 	else
+ 		sendProfile(player) -- KO'd: the new hero is used on respawn
+ 	end
++	answer(player, heroId, true)
+ end
+ 
+ function HeroService.start()
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 108abe9..bfbb87e 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -199,9 +199,7 @@ local Config = {
+ 		ShakeEnder = 3,
+ 		ShakeFalloff = { near = 20, far = 120 },
+ 		ShakeDuration = 0.22,
+-		ImpactFrameTime = 0.05,
+-		ImpactFrameMinDamage = 8,
+-		ImpactFrameMax = 1,
++		-- R177: the impact-frame trigger, cap and values moved to Config.ImpactFrame; these two stay as hard caps.
+ 		ImpactFrameContrastMax = 0.2,
+ 		ImpactFrameBrightnessMax = 0.1,
+ 		DebrisLife = 2.5,
+@@ -253,6 +251,43 @@ local Config = {
+ 	-- Client VFX budget (Lead Dev's Codex vfx-budget drop, R139; feel-integration branch). Tiers are Controllers/Quality's
+ 	-- (GraphicsTier: Low = graphics 1-3 or small touch screens, Medium = 4-6 or touch, High = 7-10); particle scale,
+ 	-- the shadow gate and the concurrent-effect cap stay in GraphicsTier.budget so nothing is capped twice.
++	-- R177 camera (Lead Dev's Codex surge-camera drop, Claude's R171 §2d). BaseFov is the one baseline every FOV
++	-- writer restores to; the Surge camera (Controllers/SurgeCamera, Shared/Logic/SurgeCameraLogic) only adds
++	-- offsets to it and never reads the camera's current (possibly mid-tween) FOV.
++	-- Surge beats are { start, end, from, to } in seconds / FOV degrees, smoothstepped; they end at
++	-- Config.Surge.CinematicTime. Reveal shake is degrees of rotation at RevealAt (0 on Low or Reduced Shake).
++	Camera = {
++		BaseFov = 70,
++		Surge = {
++			Beats = {
++				{ 0, 0.3, 0, -8 }, -- Gather
++				{ 0.3, 0.5, -8, -10 }, -- Resolve
++				{ 0.5, 0.8, -10, 2 }, -- Release
++				{ 0.8, 1.2, 2, 0 }, -- Return
++			},
++			RevealAt = 0.5,
++			RevealShake = 0.6,
++			LowScale = 0.5,
++			ReducedShakeScale = 0.5,
++		},
++	},
++	-- R177 impact frames (Lead Dev's Codex impact-frames drop, Claude's R171 rules; Shared/Logic/ImpactFrameLogic).
++	-- Only a server Ender or a guard break, at most PerSecond in any rolling Window (WCAG 2.3.1 allows < 3/s),
++	-- one VfxBudget slot each, one reusable ColorCorrectionEffect. Values are the drop's Ender row: about 3 frames,
++	-- accent blended 55% toward neutral, no brightness (no white flash, never inverted).
++	-- Flashing Lights is a client setting with no menu yet: the LocalPlayer attribute "FlashingLights" (boolean).
++	-- Missing attribute = FlashingLightsDefault, which is the safe choice (off) until the settings menu ships.
++	ImpactFrame = {
++		PerSecond = 2,
++		Window = 1,
++		Duration = 0.05,
++		DedupeWindow = 0.1,
++		NeutralBlend = 0.55,
++		Saturation = 0.15,
++		Contrast = 0.1,
++		Brightness = 0,
++		FlashingLightsDefault = false,
++	},
+ 	Vfx = {
+ 		EmitterRateMax = 100, -- particles per second per emitter
+ 		ReducedRateScale = 0.1, -- Reduced Effects: 10% of emitter rates and bursts
+diff --git a/src/shared/Logic/FeelLogic.luau b/src/shared/Logic/FeelLogic.luau
+index 7c29b21..68d00e4 100644
+--- a/src/shared/Logic/FeelLogic.luau
++++ b/src/shared/Logic/FeelLogic.luau
+@@ -20,9 +20,6 @@ export type FeelConfig = {
+ 	ShakeEnder: number,
+ 	ShakeFalloff: { near: number, far: number },
+ 	ShakeDuration: number,
+-	ImpactFrameTime: number,
+-	ImpactFrameMinDamage: number,
+-	ImpactFrameMax: number,
+ 	ImpactFrameContrastMax: number,
+ 	ImpactFrameBrightnessMax: number,
+ 	DebrisLife: number,
+diff --git a/src/shared/Logic/ImpactFrameLogic.luau b/src/shared/Logic/ImpactFrameLogic.luau
+new file mode 100644
+index 0000000..f1a5eae
+--- /dev/null
++++ b/src/shared/Logic/ImpactFrameLogic.luau
+@@ -0,0 +1,176 @@
++--!strict
++-- Impact frames (R177, Lead Dev's Codex impact-frames drop + Claude's R171 rules), the pure half. Vfx/ImpactFrames
++-- applies it to the one ColorCorrectionEffect that Vfx/VfxBudget owns; tests/ImpactFrames.spec.luau runs it in Lune.
++--   * Trigger: only a server-confirmed Ender (HitFx.Weight, set by FeelLogic.serverWeight from server move data) or a
++--     guard break (HitFx.Kind 3). Blocked, parried and immune hits, plain Light/Heavy hits, a missing Weight and
++--     anything the client computes itself (damage, `big`) never trigger it.
++--   * At most `PerSecond` cues in any rolling `Window` (2 per 1 s: under WCAG 2.3.1's 3 flashes a second).
++--   * Every cue takes a VfxBudget slot; a denied slot means no cue (no fallback). The slot is handed back when the
++--     cue ends, is replaced by a newer cue, or is cancelled (settings change, death, teardown).
++--   * Off entirely while Flashing Lights is off or Reduced Effects is on. Hit audio is not affected (R142).
++local FeelLogic = require("./FeelLogic")
++local Types = require("../Data/Types")
++
++local ImpactFrameLogic = {}
++
++export type ImpactConfig = {
++	PerSecond: number,
++	Window: number,
++	Duration: number,
++	DedupeWindow: number,
++	NeutralBlend: number,
++	Saturation: number,
++	Contrast: number,
++	Brightness: number,
++	FlashingLightsDefault: boolean,
++}
++
++-- What the budget owner offers: a slot token (nil = denied) and its release.
++export type Budget = {
++	claim: () -> number?,
++	release: (token: number) -> (),
++}
++
++export type Request = {
++	weight: string?, -- HitFx.Weight exactly as the server sent it
++	kind: number, -- HitFx.Kind
++	attacker: any?, -- HitFx.Attacker (dedupe key: one cue per attacker impact moment)
++	now: number,
++	flashingLights: boolean,
++	reducedEffects: boolean,
++	tier: string,
++}
++
++export type Controller = {
++	times: { number }, -- start times of accepted cues inside the rolling window
++	active: number?, -- slot token of the cue on screen
++	lastAttacker: any?,
++	lastAt: number,
++}
++
++export type Reason = "play" | "ineligible" | "off" | "tier" | "duplicate" | "rate" | "budget"
++
++export type Peak = { tint: { number }, saturation: number, contrast: number, brightness: number }
++
++-- HitFx.Kind: 0 hit, 1 blocked, 2 parried, 3 guard broken, 4 countered, 5 immune.
++function ImpactFrameLogic.eligible(weight: string?, kind: number): boolean
++	if kind == 3 then
++		return true
++	end
++	return (kind == 0 or kind == 4) and weight == "Ender"
++end
++
++-- Flashing Lights on AND Reduced Effects off.
++function ImpactFrameLogic.enabled(flashingLights: boolean, reducedEffects: boolean): boolean
++	return flashingLights and not reducedEffects
++end
++
++function ImpactFrameLogic.newController(): Controller
++	return { times = {}, active = nil, lastAttacker = nil, lastAt = -math.huge }
++end
++
++local function prune(c: Controller, now: number, window: number)
++	local kept = {}
++	for _, t in c.times do
++		if now - t < window then
++			table.insert(kept, t)
++		end
++	end
++	c.times = kept
++end
++
++-- Room for one more cue in the rolling window (does not record it).
++function ImpactFrameLogic.underCap(c: Controller, now: number, config: ImpactConfig): boolean
++	prune(c, now, config.Window)
++	return #c.times < config.PerSecond
++end
++
++-- Decides one HitFx. On "play" the returned token is the cue's budget slot; a cue already on screen was replaced
++-- and its slot handed back.
++function ImpactFrameLogic.request(c: Controller, r: Request, budget: Budget, config: ImpactConfig): (number?, Reason)
++	if not ImpactFrameLogic.eligible(r.weight, r.kind) then
++		return nil, "ineligible"
++	end
++	if not ImpactFrameLogic.enabled(r.flashingLights, r.reducedEffects) then
++		return nil, "off"
++	end
++	if r.tier == "Low" then
++		return nil, "tier" -- the drop's phone rule: skip the grade on Low
++	end
++	if r.attacker ~= nil and r.attacker == c.lastAttacker and r.now - c.lastAt < config.DedupeWindow then
++		return nil, "duplicate" -- one cue per impact moment (an AoE ender sends one HitFx per victim)
++	end
++	if not ImpactFrameLogic.underCap(c, r.now, config) then
++		return nil, "rate"
++	end
++	local token = budget.claim()
++	if not token then
++		return nil, "budget"
++	end
++	local old = c.active
++	if old then
++		budget.release(old)
++	end
++	c.active = token
++	table.insert(c.times, r.now)
++	c.lastAttacker = r.attacker
++	c.lastAt = r.now
++	return token, "play"
++end
++
++-- The cue's timer ran out. True (slot handed back, restore neutral) only for the cue still on screen.
++function ImpactFrameLogic.finish(c: Controller, token: number, budget: Budget): boolean
++	if c.active ~= token then
++		return false
++	end
++	c.active = nil
++	budget.release(token)
++	return true
++end
++
++-- Settings change, death, character removal or teardown. True when a cue was on screen (restore neutral now).
++function ImpactFrameLogic.cancel(c: Controller, budget: Budget): boolean
++	local token = c.active
++	if not token then
++		return false
++	end
++	c.active = nil
++	budget.release(token)
++	return true
++end
++
++-- The attacker hero's accent: its HeroFeel entry's palette key (one colour table, R142). nil = neutral grade.
++function ImpactFrameLogic.accent(hero: Types.Hero?): { number }?
++	if not hero then
++		return nil
++	end
++	local entry = FeelLogic.HeroFeel[hero.id]
++	if not entry then
++		return nil
++	end
++	return FeelLogic.feelRgb(hero, entry.windup)
++end
++
++-- Peak ColorCorrection values: the accent blended `NeutralBlend` toward neutral (white tint = no tint), capped
++-- contrast and saturation, Brightness never above the cap (0 by default: no white flash, never inverted).
++function ImpactFrameLogic.peak(
++	accent: { number }?,
++	config: ImpactConfig,
++	contrastMax: number,
++	brightnessMax: number
++): Peak
++	local rgb = accent or { 255, 255, 255 }
++	local tint = {}
++	for i = 1, 3 do
++		local channel = math.clamp(rgb[i] or 255, 0, 255)
++		tint[i] = math.floor(channel + (255 - channel) * math.clamp(config.NeutralBlend, 0, 1) + 0.5)
++	end
++	return {
++		tint = tint,
++		saturation = math.clamp(config.Saturation, 0, 0.2),
++		contrast = math.clamp(config.Contrast, 0, contrastMax),
++		brightness = math.clamp(config.Brightness, 0, brightnessMax),
++	}
++end
++
++return ImpactFrameLogic
+diff --git a/src/shared/Logic/PickerFlow.luau b/src/shared/Logic/PickerFlow.luau
+new file mode 100644
+index 0000000..5daa847
+--- /dev/null
++++ b/src/shared/Logic/PickerFlow.luau
+@@ -0,0 +1,92 @@
++--!strict
++-- The hero picker's flow (R177, Lead Dev's Codex picker-hint drop), pure so tests run it in Lune; UI/CharacterSelect
++-- and Controllers/Input drive it.
++--   * "Pick a hero to fight" shows while the picker is open, and as a HUD notice when someone tries to attack
++--     with no hero (throttled to one per NudgeCooldown).
++--   * PLAY only sends the request and marks it pending; the picker hides when the server answers Ok
++--     (Net.HeroSelected), never on SelectHero itself. A refusal clears pending and keeps the picker open (the
++--     server's Notice says why). A pending request with no answer times out after PendingTimeout, picker open.
++local PickerFlow = {}
++
++PickerFlow.HINT = "Pick a hero to fight"
++PickerFlow.PendingTimeout = 5
++PickerFlow.NudgeCooldown = 2.5
++
++export type Flow = {
++	open: boolean,
++	pending: string?,
++	pendingAt: number,
++	confirmed: string?, -- the last hero the server confirmed
++	nudgeAt: number,
++}
++
++export type PlayResult = "fire" | "locked" | "pending"
++export type ResultAction = "close" | "stay" | "ignore"
++export type AttackAction = "picker" | "notice" | "none"
++
++function PickerFlow.new(): Flow
++	return { open = false, pending = nil, pendingAt = -math.huge, confirmed = nil, nudgeAt = -math.huge }
++end
++
++function PickerFlow.setOpen(flow: Flow, open: boolean)
++	flow.open = open
++end
++
++function PickerFlow.hintVisible(flow: Flow): boolean
++	return flow.open
++end
++
++-- PLAY pressed for `hero`. "fire" = send SelectHero now (and keep the picker open until the answer).
++function PickerFlow.requestPlay(flow: Flow, hero: string, owned: boolean, now: number): PlayResult
++	if not owned then
++		return "locked"
++	end
++	if flow.pending ~= nil and now - flow.pendingAt < PickerFlow.PendingTimeout then
++		return "pending"
++	end
++	flow.pending = hero
++	flow.pendingAt = now
++	return "fire"
++end
++
++-- The server's Net.HeroSelected answer.
++function PickerFlow.onResult(flow: Flow, hero: string, ok: boolean): ResultAction
++	local wasPending = flow.pending
++	if ok then
++		flow.confirmed = hero
++		if wasPending == hero then
++			flow.pending = nil
++			return if flow.open then "close" else "ignore"
++		end
++		return "ignore" -- an answer for something this picker didn't ask for: never closes it
++	end
++	if wasPending == hero then
++		flow.pending = nil
++		return "stay"
++	end
++	return "ignore"
++end
++
++-- True when a pending request has gone unanswered too long (the picker stays open; PLAY works again).
++function PickerFlow.expire(flow: Flow, now: number): boolean
++	if flow.pending ~= nil and now - flow.pendingAt >= PickerFlow.PendingTimeout then
++		flow.pending = nil
++		return true
++	end
++	return false
++end
++
++-- An attack input. "picker" = the picker is open (input is blocked; the hint is already on screen);
++-- "notice" = no hero yet, show the hint as a HUD notice; "none" = nothing to show.
++function PickerFlow.attackBlocked(flow: Flow, hasHero: boolean, now: number): AttackAction
++	if flow.open then
++		return "picker"
++	end
++	if hasHero or now - flow.nudgeAt < PickerFlow.NudgeCooldown then
++		return "none"
++	end
++	flow.nudgeAt = now
++	return "notice"
++end
++
++return PickerFlow
+diff --git a/src/shared/Logic/SurgeCameraLogic.luau b/src/shared/Logic/SurgeCameraLogic.luau
+new file mode 100644
+index 0000000..6a09d5b
+--- /dev/null
++++ b/src/shared/Logic/SurgeCameraLogic.luau
+@@ -0,0 +1,125 @@
++--!strict
++-- The Surge camera (R177, Lead Dev's Codex surge-camera drop + Claude's R171 §2d), the pure half. One owner
++-- (Controllers/SurgeCamera) writes FieldOfView = BaseFov + offset(t) while a Surge cinematic plays; tests run here.
++--   * The base is Config.Camera.BaseFov, never the camera's current FOV (the old CombatFx tween captured a
++--     mid-tween FOV, so overlapping Surges drifted). Every end path writes the base back exactly.
++--   * A generation token per play: a duplicate start while one plays is ignored (no queue, no restart), a cancel
++--     (death, respawn, hero change, camera replaced, picker opened, Reduced Effects on) bumps the generation so
++--     stale callbacks do nothing, and a frame that arrives after the last beat returns the base.
++--   * Reduced Effects: no FOV change and no shake. Low tier and Reduced Shake: half amplitude, no shake.
++local SurgeCameraLogic = {}
++
++export type Beat = { number }
++export type SurgeConfig = {
++	Beats: { Beat },
++	RevealAt: number,
++	RevealShake: number,
++	LowScale: number,
++	ReducedShakeScale: number,
++}
++
++export type Channel = { gen: number, startedAt: number? }
++
++export type Settings = { tier: string, reducedEffects: boolean, reducedShake: boolean }
++
++local function smoothstep(x: number): number
++	local t = math.clamp(x, 0, 1)
++	return t * t * (3 - 2 * t)
++end
++
++function SurgeCameraLogic.total(beats: { Beat }): number
++	local last = beats[#beats]
++	return if last then last[2] else 0
++end
++
++-- FOV offset in degrees `elapsed` seconds into the cinematic; exactly 0 before it starts and from the end on.
++function SurgeCameraLogic.offsetAt(beats: { Beat }, elapsed: number): number
++	if elapsed <= 0 or elapsed >= SurgeCameraLogic.total(beats) then
++		return 0
++	end
++	for _, beat in beats do
++		local from, to = beat[1], beat[2]
++		if elapsed < to then
++			local alpha = if to > from then (elapsed - from) / (to - from) else 1
++			return beat[3] + (beat[4] - beat[3]) * smoothstep(alpha)
++		end
++	end
++	return 0
++end
++
++-- 0 = the camera never moves (Reduced Effects); 0.5 on Low or Reduced Shake; 1 otherwise.
++function SurgeCameraLogic.amplitude(settings: Settings, config: SurgeConfig): number
++	if settings.reducedEffects then
++		return 0
++	end
++	local amp = 1
++	if settings.tier == "Low" then
++		amp *= config.LowScale
++	end
++	if settings.reducedShake then
++		amp *= config.ReducedShakeScale
++	end
++	return amp
++end
++
++-- Degrees of reveal rotation (capped at the drop's 0.6°); 0 on Low, Reduced Shake or Reduced Effects.
++function SurgeCameraLogic.revealShake(settings: Settings, config: SurgeConfig): number
++	if settings.reducedEffects or settings.reducedShake or settings.tier == "Low" then
++		return 0
++	end
++	return math.clamp(config.RevealShake, 0, 0.6)
++end
++
++function SurgeCameraLogic.newChannel(): Channel
++	return { gen = 0, startedAt = nil }
++end
++
++function SurgeCameraLogic.active(channel: Channel): boolean
++	return channel.startedAt ~= nil
++end
++
++-- The new generation, or nil when a cinematic is already playing (duplicate notification: ignored).
++function SurgeCameraLogic.start(channel: Channel, now: number): number?
++	if channel.startedAt ~= nil then
++		return nil
++	end
++	channel.gen += 1
++	channel.startedAt = now
++	return channel.gen
++end
++
++function SurgeCameraLogic.isCurrent(channel: Channel, gen: number): boolean
++	return channel.startedAt ~= nil and channel.gen == gen
++end
++
++-- The FOV to write this frame and whether the cinematic is over (then the channel is idle and fov == base).
++function SurgeCameraLogic.sample(
++	channel: Channel,
++	now: number,
++	base: number,
++	amplitude: number,
++	config: SurgeConfig
++): (number, boolean)
++	local startedAt = channel.startedAt
++	if startedAt == nil then
++		return base, true
++	end
++	local elapsed = now - startedAt
++	if elapsed >= SurgeCameraLogic.total(config.Beats) then
++		channel.startedAt = nil
++		return base, true
++	end
++	return base + SurgeCameraLogic.offsetAt(config.Beats, elapsed) * amplitude, false
++end
++
++-- Stops the cinematic; true when one was playing (the owner then writes the base back).
++function SurgeCameraLogic.cancel(channel: Channel): boolean
++	if channel.startedAt == nil then
++		return false
++	end
++	channel.startedAt = nil
++	channel.gen += 1
++	return true
++end
++
++return SurgeCameraLogic
+diff --git a/src/shared/Logic/VfxBudgetLogic.luau b/src/shared/Logic/VfxBudgetLogic.luau
+index 7721750..576e6cb 100644
+--- a/src/shared/Logic/VfxBudgetLogic.luau
++++ b/src/shared/Logic/VfxBudgetLogic.luau
+@@ -85,6 +85,44 @@ function VfxBudgetLogic.canClaim(active: number, maxActive: number, reducedEffec
+ 	return not reducedEffects and active < maxActive
+ end
+ 
++-- ───────── releasable slots (R177) ─────────
++-- A slot the caller hands back itself (impact frames), instead of the timer that VfxBudget.claim uses. Each slot
++-- has a token; closing an unknown or already-closed token does nothing, so a late timer can't free a slot twice.
++
++export type Slots = { open: { [number]: boolean }, nextToken: number }
++
++function VfxBudgetLogic.newSlots(): Slots
++	return { open = {}, nextToken = 0 }
++end
++
++-- A token for a new slot, or nil when Reduced Effects is on or `active` already fills the tier's `maxActive`.
++-- The caller adds the slot to its active count when this returns a token.
++function VfxBudgetLogic.openSlot(slots: Slots, active: number, maxActive: number, reducedEffects: boolean): number?
++	if not VfxBudgetLogic.canClaim(active, maxActive, reducedEffects) then
++		return nil
++	end
++	slots.nextToken += 1
++	slots.open[slots.nextToken] = true
++	return slots.nextToken
++end
++
++-- True exactly once per opened token (the caller then takes the slot off its active count).
++function VfxBudgetLogic.closeSlot(slots: Slots, token: number): boolean
++	if not slots.open[token] then
++		return false
++	end
++	slots.open[token] = nil
++	return true
++end
++
++function VfxBudgetLogic.openSlotCount(slots: Slots): number
++	local n = 0
++	for _ in slots.open do
++		n += 1
++	end
++	return n
++end
++
+ -- ───────── highlights ─────────
+ 
+ local function normalised(request: HighlightRequest): HighlightRequest
+diff --git a/tests/ImpactFrames.spec.luau b/tests/ImpactFrames.spec.luau
+new file mode 100644
+index 0000000..73d4dbc
+--- /dev/null
++++ b/tests/ImpactFrames.spec.luau
+@@ -0,0 +1,240 @@
++-- R177 impact frames (Shared/Logic/ImpactFrameLogic + the VfxBudgetLogic slot ledger behind Vfx/VfxBudget):
++-- trigger only on a server Ender or a guard break, the 2-per-second rolling cap, the Flashing Lights / Reduced
++-- Effects kill switch, and every path that hands the budget slot back.
++local Config = require("../src/shared/Config")
++local FeelLogic = require("../src/shared/Logic/FeelLogic")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local Logic = require("../src/shared/Logic/ImpactFrameLogic")
++local VfxLogic = require("../src/shared/Logic/VfxBudgetLogic")
++local expect = require("./lib/expect")
++
++local config = Config.ImpactFrame :: Logic.ImpactConfig
++local cases = {}
++
++-- A budget like Vfx/VfxBudget's: a slot ledger over an active count with a tier cap.
++local function fakeBudget(maxActive: number?, reduced: boolean?)
++	local b = { active = 0, slots = VfxLogic.newSlots(), released = 0 }
++	local budget: Logic.Budget = {
++		claim = function()
++			local token = VfxLogic.openSlot(b.slots, b.active, maxActive or 8, reduced == true)
++			if token then
++				b.active += 1
++			end
++			return token
++		end,
++		release = function(token)
++			if VfxLogic.closeSlot(b.slots, token) then
++				b.active -= 1
++				b.released += 1
++			end
++		end,
++	}
++	return b, budget
++end
++
++local function hit(now: number, weight: string?, kind: number?, attacker: any?): Logic.Request
++	return {
++		weight = weight,
++		kind = kind or 0,
++		attacker = attacker,
++		now = now,
++		flashingLights = true,
++		reducedEffects = false,
++		tier = "High",
++	}
++end
++
++-- ───────── trigger ─────────
++
++cases["trigger: only a server Ender or a guard break, never Light/Heavy or soft kinds"] = function()
++	expect.truthy(Logic.eligible("Ender", 0), "Ender hit")
++	expect.truthy(Logic.eligible("Ender", 4), "Ender counter")
++	expect.truthy(Logic.eligible(nil, 3), "guard break with no weight")
++	expect.truthy(Logic.eligible("Light", 3), "guard break whatever the weight")
++	expect.truthy(not Logic.eligible("Heavy", 0), "Heavy")
++	expect.truthy(not Logic.eligible("Light", 0), "Light")
++	expect.truthy(not Logic.eligible(nil, 0), "missing Weight never infers from damage")
++	for _, kind in { 1, 2, 5 } do
++		expect.truthy(not Logic.eligible("Ender", kind), `soft kind {kind} with Ender`)
++	end
++end
++
++cases["trigger: a big-damage Heavy (the old >= 8 damage trigger) plays nothing"] = function()
++	local c = Logic.newController()
++	local b, budget = fakeBudget()
++	local token, reason = Logic.request(c, hit(0, "Heavy", 0), budget, config)
++	expect.equal(token, nil)
++	expect.equal(reason, "ineligible")
++	expect.equal(b.active, 0, "no slot taken")
++end
++
++cases["trigger: Ender and guard break each play one cue"] = function()
++	local c = Logic.newController()
++	local _, budget = fakeBudget()
++	local _, a = Logic.request(c, hit(0, "Ender", 0, "A"), budget, config)
++	local _, g = Logic.request(c, hit(0.6, nil, 3, "B"), budget, config)
++	expect.equal(a, "play")
++	expect.equal(g, "play")
++end
++
++cases["trigger: one attacker's multi-victim ender is one cue (dedupe window)"] = function()
++	local c = Logic.newController()
++	local _, budget = fakeBudget()
++	local _, first = Logic.request(c, hit(0, "Ender", 0, "A"), budget, config)
++	local _, second = Logic.request(c, hit(0.01, "Ender", 0, "A"), budget, config)
++	expect.equal(first, "play")
++	expect.equal(second, "duplicate")
++end
++
++-- ───────── 2 per second ─────────
++
++cases["cap: at most 2 cues in any rolling second"] = function()
++	expect.equal(config.PerSecond, 2)
++	expect.equal(config.Window, 1)
++	local c = Logic.newController()
++	local _, budget = fakeBudget()
++	local played = {}
++	-- an Ender every 0.2 s for 3 s from different attackers
++	for i = 0, 15 do
++		local now = i * 0.2
++		local _, reason = Logic.request(c, hit(now, "Ender", 0, i), budget, config)
++		if reason == "play" then
++			table.insert(played, now)
++		end
++	end
++	for i, t in played do
++		local inWindow = 0
++		for j = i, #played do
++			if played[j] - t < 1 - 1e-9 then
++				inWindow += 1
++			end
++		end
++		expect.truthy(inWindow <= 2, `{inWindow} cues in the second from {t}`)
++	end
++	expect.truthy(#played >= 6, `the cap still lets 2 per second through ({#played})`)
++end
++
++cases["cap: the third cue inside a second is refused, then allowed once the window rolls"] = function()
++	local c = Logic.newController()
++	local _, budget = fakeBudget()
++	expect.equal(select(2, Logic.request(c, hit(0, "Ender", 0, 1), budget, config)), "play")
++	expect.equal(select(2, Logic.request(c, hit(0.3, nil, 3, 2), budget, config)), "play")
++	expect.equal(select(2, Logic.request(c, hit(0.9, "Ender", 0, 3), budget, config)), "rate")
++	expect.equal(select(2, Logic.request(c, hit(1.0, "Ender", 0, 4), budget, config)), "play")
++end
++
++cases["cap: a refused cue takes no slot and does not count toward the window"] = function()
++	local c = Logic.newController()
++	local b, budget = fakeBudget(0) -- tier full
++	expect.equal(select(2, Logic.request(c, hit(0, "Ender", 0, 1), budget, config)), "budget")
++	expect.equal(b.active, 0)
++	expect.truthy(Logic.underCap(c, 0.1, config), "the denied cue left the window empty")
++end
++
++-- ───────── kill switch ─────────
++
++cases["kill switch: Reduced Effects on plays nothing and takes no slot"] = function()
++	local c = Logic.newController()
++	local b, budget = fakeBudget()
++	local r = hit(0, "Ender", 0)
++	r.reducedEffects = true
++	expect.equal(select(2, Logic.request(c, r, budget, config)), "off")
++	local g = hit(0, nil, 3)
++	g.reducedEffects = true
++	expect.equal(select(2, Logic.request(c, g, budget, config)), "off")
++	expect.equal(b.active, 0)
++end
++
++cases["kill switch: Flashing Lights off plays nothing"] = function()
++	local c = Logic.newController()
++	local b, budget = fakeBudget()
++	local r = hit(0, nil, 3)
++	r.flashingLights = false
++	expect.equal(select(2, Logic.request(c, r, budget, config)), "off")
++	expect.equal(b.active, 0)
++	expect.truthy(not Logic.enabled(false, false) and not Logic.enabled(true, true) and Logic.enabled(true, false))
++end
++
++cases["kill switch: the default with no setting is the safe one (off)"] = function()
++	expect.equal(config.FlashingLightsDefault, false)
++end
++
++cases["kill switch: Low tier skips the grade"] = function()
++	local c = Logic.newController()
++	local _, budget = fakeBudget()
++	local r = hit(0, "Ender", 0)
++	r.tier = "Low"
++	expect.equal(select(2, Logic.request(c, r, budget, config)), "tier")
++end
++
++-- ───────── budget slot release ─────────
++
++cases["slot: a finished cue hands its slot back exactly once"] = function()
++	local c = Logic.newController()
++	local b, budget = fakeBudget()
++	local token = Logic.request(c, hit(0, "Ender", 0), budget, config)
++	expect.truthy(token)
++	expect.equal(b.active, 1)
++	expect.truthy(Logic.finish(c, token :: number, budget))
++	expect.equal(b.active, 0)
++	expect.truthy(not Logic.finish(c, token :: number, budget), "a late timer is a no-op")
++	expect.equal(b.released, 1)
++end
++
++cases["slot: a newer cue replaces the old one and the old slot comes back"] = function()
++	local c = Logic.newController()
++	local b, budget = fakeBudget()
++	local first = Logic.request(c, hit(0, "Ender", 0, 1), budget, config)
++	local second = Logic.request(c, hit(0.02, nil, 3, 2), budget, config)
++	expect.truthy(first and second and first ~= second)
++	expect.equal(b.active, 1, "only the newer cue holds a slot")
++	expect.truthy(not Logic.finish(c, first :: number, budget), "the old timer doesn't clear the new cue")
++	expect.truthy(Logic.finish(c, second :: number, budget))
++	expect.equal(b.active, 0)
++end
++
++cases["slot: cancel (settings switched off, death, teardown) hands the slot back"] = function()
++	local c = Logic.newController()
++	local b, budget = fakeBudget()
++	local token = Logic.request(c, hit(0, "Ender", 0), budget, config)
++	expect.truthy(Logic.cancel(c, budget), "a cue was on screen")
++	expect.equal(b.active, 0)
++	expect.truthy(not Logic.cancel(c, budget), "nothing left to cancel")
++	expect.truthy(not Logic.finish(c, token :: number, budget), "its timer is now stale")
++	expect.equal(b.released, 1)
++end
++
++cases["slot: the ledger refuses under Reduced Effects and at the tier cap, and ignores unknown tokens"] = function()
++	local slots = VfxLogic.newSlots()
++	expect.equal(VfxLogic.openSlot(slots, 0, 8, true), nil)
++	expect.equal(VfxLogic.openSlot(slots, 8, 8, false), nil)
++	local token = VfxLogic.openSlot(slots, 0, 8, false)
++	expect.truthy(token)
++	expect.equal(VfxLogic.openSlotCount(slots), 1)
++	expect.truthy(not VfxLogic.closeSlot(slots, 999))
++	expect.truthy(VfxLogic.closeSlot(slots, token :: number))
++	expect.truthy(not VfxLogic.closeSlot(slots, token :: number))
++	expect.equal(VfxLogic.openSlotCount(slots), 0)
++end
++
++-- ───────── look ─────────
++
++cases["look: Ender values stay under the kid-safe caps; no white flash"] = function()
++	local peak = Logic.peak(nil, config, Config.Feel.ImpactFrameContrastMax, Config.Feel.ImpactFrameBrightnessMax)
++	expect.equal(peak.brightness, 0)
++	expect.truthy(peak.contrast <= 0.1 and peak.saturation <= 0.15)
++	expect.equal(peak.tint[1], 255)
++	expect.truthy(config.Duration <= 0.06, "about 3 frames")
++end
++
++cases["look: accent comes from HeroFeel, blended 55% toward neutral; unknown hero is neutral"] = function()
++	local stone = HeroRegistry.get("Stone")
++	local entry = FeelLogic.HeroFeel[stone.id]
++	local rgb = FeelLogic.feelRgb(stone, entry.windup)
++	expect.equal(Logic.accent(stone)[1], rgb[1])
++	expect.equal(Logic.accent(nil), nil)
++	local peak = Logic.peak({ 0, 0, 0 }, config, 0.2, 0.1)
++	expect.equal(peak.tint[1], math.floor(255 * 0.55 + 0.5))
++end
++
++return cases
+diff --git a/tests/PickerFlow.spec.luau b/tests/PickerFlow.spec.luau
+new file mode 100644
+index 0000000..f836cf0
+--- /dev/null
++++ b/tests/PickerFlow.spec.luau
+@@ -0,0 +1,81 @@
++-- R177 picker hint (Shared/Logic/PickerFlow): hint while open, close only on the server's Ok, stay open on a
++-- refusal or timeout, and the no-hero attack nudge.
++local Flow = require("../src/shared/Logic/PickerFlow")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local function opened()
++	local flow = Flow.new()
++	Flow.setOpen(flow, true)
++	return flow
++end
++
++cases["hint: shows while the picker is open, says exactly 'Pick a hero to fight'"] = function()
++	local flow = Flow.new()
++	expect.truthy(not Flow.hintVisible(flow))
++	Flow.setOpen(flow, true)
++	expect.truthy(Flow.hintVisible(flow))
++	expect.equal(Flow.HINT, "Pick a hero to fight")
++end
++
++cases["play: PLAY only marks pending; the picker stays open until the server answers"] = function()
++	local flow = opened()
++	expect.equal(Flow.requestPlay(flow, "Ember", true, 0), "fire")
++	expect.truthy(flow.open)
++	expect.equal(flow.pending, "Ember")
++	expect.equal(Flow.requestPlay(flow, "Ember", true, 0.2), "pending", "no double send while waiting")
++end
++
++cases["play: a locked hero never sends"] = function()
++	local flow = opened()
++	expect.equal(Flow.requestPlay(flow, "Talonix", false, 0), "locked")
++	expect.equal(flow.pending, nil)
++end
++
++cases["result: server Ok closes; refusal stays open with PLAY usable again"] = function()
++	local flow = opened()
++	Flow.requestPlay(flow, "Ember", true, 0)
++	expect.equal(Flow.onResult(flow, "Ember", false), "stay")
++	expect.equal(flow.pending, nil)
++	expect.equal(Flow.requestPlay(flow, "Ember", true, 1), "fire")
++	expect.equal(Flow.onResult(flow, "Ember", true), "close")
++	expect.equal(flow.confirmed, "Ember")
++end
++
++cases["result: an answer for a hero this picker didn't ask for never closes it"] = function()
++	local flow = opened()
++	Flow.requestPlay(flow, "Ember", true, 0)
++	expect.equal(Flow.onResult(flow, "Stone", true), "ignore")
++	expect.equal(Flow.onResult(flow, "Stone", false), "ignore")
++	expect.equal(flow.pending, "Ember")
++end
++
++cases["result: Ok after BACK closed the picker does nothing to the UI but records the hero"] = function()
++	local flow = opened()
++	Flow.requestPlay(flow, "Ember", true, 0)
++	Flow.setOpen(flow, false)
++	expect.equal(Flow.onResult(flow, "Ember", true), "ignore")
++	expect.equal(flow.confirmed, "Ember")
++end
++
++cases["timeout: no answer within PendingTimeout clears pending, picker stays open"] = function()
++	local flow = opened()
++	Flow.requestPlay(flow, "Ember", true, 10)
++	expect.truthy(not Flow.expire(flow, 10 + Flow.PendingTimeout - 0.1))
++	expect.truthy(Flow.expire(flow, 10 + Flow.PendingTimeout))
++	expect.truthy(flow.open and flow.pending == nil)
++	expect.equal(Flow.requestPlay(flow, "Ember", true, 20), "fire")
++end
++
++cases["attack: picker open -> hint pulse; no hero -> notice, throttled; with a hero -> nothing"] = function()
++	local flow = opened()
++	expect.equal(Flow.attackBlocked(flow, false, 0), "picker")
++	Flow.setOpen(flow, false)
++	expect.equal(Flow.attackBlocked(flow, false, 1), "notice")
++	expect.equal(Flow.attackBlocked(flow, false, 1.5), "none", "throttled")
++	expect.equal(Flow.attackBlocked(flow, false, 1 + Flow.NudgeCooldown), "notice")
++	expect.equal(Flow.attackBlocked(flow, true, 10), "none")
++end
++
++return cases
+diff --git a/tests/SurgeCamera.spec.luau b/tests/SurgeCamera.spec.luau
+new file mode 100644
+index 0000000..dab0824
+--- /dev/null
++++ b/tests/SurgeCamera.spec.luau
+@@ -0,0 +1,127 @@
++-- R177 Surge camera (Shared/Logic/SurgeCameraLogic, owner Controllers/SurgeCamera): the base FOV comes from
++-- Config.Camera.BaseFov and is restored exactly; overlapping Surges and interrupts (death, hero change) still end on
++-- the base; Reduced Effects keeps the camera still.
++local Config = require("../src/shared/Config")
++local Logic = require("../src/shared/Logic/SurgeCameraLogic")
++local expect = require("./lib/expect")
++
++local config = Config.Camera.Surge :: Logic.SurgeConfig
++local BASE = Config.Camera.BaseFov
++local FULL: Logic.Settings = { tier = "High", reducedEffects = false, reducedShake = false }
++local cases = {}
++
++-- Runs a channel frame by frame and returns every FOV it wrote.
++local function run(channel: Logic.Channel, from: number, to: number, amp: number?): { number }
++	local out = {}
++	local t = from
++	while t <= to + 1e-9 do
++		local fov = Logic.sample(channel, t, BASE, amp or 1, config)
++		table.insert(out, fov)
++		t += 1 / 60
++	end
++	return out
++end
++
++cases["base: BaseFov is 70 and the beats end on Config.Surge.CinematicTime"] = function()
++	expect.equal(BASE, 70)
++	expect.equal(Logic.total(config.Beats), Config.Surge.CinematicTime)
++end
++
++cases["base: the drop's beat values (Gather -8, Resolve -10, Release +2, Return 0)"] = function()
++	local b = config.Beats
++	expect.equal(Logic.offsetAt(b, 0), 0)
++	expect.equal(Logic.offsetAt(b, 0.3), -8)
++	expect.equal(Logic.offsetAt(b, 0.5), -10)
++	expect.equal(Logic.offsetAt(b, 0.8), 2)
++	expect.equal(Logic.offsetAt(b, 1.2), 0)
++	expect.truthy(Logic.offsetAt(b, 0.15) < 0 and Logic.offsetAt(b, 0.15) > -8, "smoothstep between beats")
++	for i = 0, 140 do
++		local o = Logic.offsetAt(b, i / 100)
++		expect.truthy(o >= -10 and o <= 2, `offset {o} at {i / 100} s stays inside -10..+2`)
++	end
++end
++
++cases["base: a full play ends on exactly the configured base, whatever the camera held before"] = function()
++	local ch = Logic.newChannel()
++	expect.truthy(Logic.start(ch, 10))
++	local fovs = run(ch, 10, 11.3)
++	expect.equal(fovs[#fovs], BASE)
++	local fov, done = Logic.sample(ch, 11.3, BASE, 1, config)
++	expect.equal(fov, BASE)
++	expect.truthy(done and not Logic.active(ch))
++end
++
++cases["base: a stalled frame past 1.2 s writes the base, never a mid-beat value"] = function()
++	local ch = Logic.newChannel()
++	Logic.start(ch, 0)
++	Logic.sample(ch, 0.4, BASE, 1, config)
++	local fov, done = Logic.sample(ch, 5, BASE, 1, config)
++	expect.equal(fov, BASE)
++	expect.truthy(done)
++end
++
++cases["overlap: a second Surge mid-play is ignored and the play still ends on the base"] = function()
++	local ch = Logic.newChannel()
++	local gen = Logic.start(ch, 0)
++	Logic.sample(ch, 0.4, BASE, 1, config) -- mid-tween (the old code captured this FOV as its "base")
++	expect.equal(Logic.start(ch, 0.4), nil, "duplicate ignored, nothing queued")
++	expect.truthy(Logic.isCurrent(ch, gen :: number))
++	local fovs = run(ch, 0.4, 1.3)
++	expect.equal(fovs[#fovs], BASE)
++end
++
++cases["overlap: back-to-back Surges never drift the base"] = function()
++	local ch = Logic.newChannel()
++	for round = 1, 5 do
++		local t0 = round * 2
++		expect.truthy(Logic.start(ch, t0), `round {round} starts`)
++		local fovs = run(ch, t0, t0 + 1.25)
++		expect.equal(fovs[#fovs], BASE, `round {round} ends on the base`)
++	end
++end
++
++cases["interrupt: death or hero change mid-play cancels; stale callbacks do nothing"] = function()
++	local ch = Logic.newChannel()
++	local gen = Logic.start(ch, 0) :: number
++	Logic.sample(ch, 0.35, BASE, 1, config)
++	expect.truthy(Logic.cancel(ch), "a play was running (owner writes the base back)")
++	expect.truthy(not Logic.isCurrent(ch, gen), "the reveal-shake timer of the cancelled play is stale")
++	local fov, done = Logic.sample(ch, 0.4, BASE, 1, config)
++	expect.equal(fov, BASE)
++	expect.truthy(done)
++	expect.truthy(not Logic.cancel(ch), "a second cancel is a no-op")
++end
++
++cases["interrupt: a new Surge after an interrupt starts fresh and ends on the base"] = function()
++	local ch = Logic.newChannel()
++	local first = Logic.start(ch, 0) :: number
++	Logic.cancel(ch)
++	local second = Logic.start(ch, 0.5) :: number
++	expect.truthy(second ~= first)
++	local fovs = run(ch, 0.5, 1.75)
++	expect.equal(fovs[#fovs], BASE)
++end
++
++cases["reduced: Reduced Effects means no FOV move and no shake"] = function()
++	local s: Logic.Settings = { tier = "High", reducedEffects = true, reducedShake = false }
++	expect.equal(Logic.amplitude(s, config), 0)
++	expect.equal(Logic.revealShake(s, config), 0)
++	local ch = Logic.newChannel()
++	Logic.start(ch, 0)
++	for _, fov in run(ch, 0, 1.25, Logic.amplitude(s, config)) do
++		expect.equal(fov, BASE)
++	end
++end
++
++cases["reduced: Low and Reduced Shake halve the push and drop the shake; full is capped at 0.6 deg"] = function()
++	expect.equal(Logic.amplitude(FULL, config), 1)
++	expect.truthy(Logic.revealShake(FULL, config) <= 0.6 and Logic.revealShake(FULL, config) > 0)
++	local low: Logic.Settings = { tier = "Low", reducedEffects = false, reducedShake = false }
++	expect.equal(Logic.amplitude(low, config), 0.5)
++	expect.equal(Logic.revealShake(low, config), 0)
++	local calm: Logic.Settings = { tier = "High", reducedEffects = false, reducedShake = true }
++	expect.equal(Logic.amplitude(calm, config), 0.5)
++	expect.equal(Logic.revealShake(calm, config), 0)
++end
++
++return cases
+diff --git a/tests/runtime/picker.scenario.luau b/tests/runtime/picker.scenario.luau
+new file mode 100644
+index 0000000..fccd668
+--- /dev/null
++++ b/tests/runtime/picker.scenario.luau
+@@ -0,0 +1,141 @@
++-- R177 picker hint: the real HeroService answers every SelectHero with Net.HeroSelected, and the client's
++-- PickerFlow (Shared/Logic/PickerFlow) closes the picker only on that server Ok. Refusals keep it open.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++
++local cases = {}
++
++local function answers(world, player): { any }
++	return world.sentOf("HeroSelected", player)
++end
++
++local function last(list: { any }): any
++	return list[#list]
++end
++
++-- The client half: PLAY -> SelectHero -> the server's answer -> PickerFlow.onResult.
++local function pick(s, flow, player, hero: string, owned: boolean): (string, any?)
++	local Flow = s.world.require("ReplicatedStorage.Shared.Logic.PickerFlow")
++	local before = #answers(s.world, player)
++	local result = Flow.requestPlay(flow, hero, owned, s.world.now)
++	if result ~= "fire" then
++		return result, nil
++	end
++	s.world.client("SelectHero", player, { Hero = hero })
++	s.world.advance(0.1)
++	local list = answers(s.world, player)
++	if #list == before then
++		return "no answer", nil
++	end
++	local packet = last(list)
++	return Flow.onResult(flow, packet.Hero, packet.Ok), packet
++end
++
++local function newFlow(s)
++	local Flow = s.world.require("ReplicatedStorage.Shared.Logic.PickerFlow")
++	local flow = Flow.new()
++	Flow.setOpen(flow, true)
++	return Flow, flow
++end
++
++cases["picker: an owned hero is confirmed by the server and only then closes the picker"] = function(world)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local Flow, flow = newFlow(s)
++	assert(Flow.hintVisible(flow), "the hint shows while the picker is open")
++	-- SelectHero alone never closes it: with no answer yet the picker is open and the request pending.
++	assert(Flow.requestPlay(flow, "Ember", true, world.now) == "fire")
++	world.client("SelectHero", player, { Hero = "Ember" })
++	assert(flow.open and flow.pending == "Ember", "pending, still open")
++	world.advance(0.1)
++	local packet = last(answers(world, player))
++	local action = Flow.onResult(flow, packet.Hero, packet.Ok)
++	assert(packet and packet.Ok == true and packet.Hero == "Ember", "server answered Ok for Ember")
++	assert(action == "close", `picker closes on the server Ok, got {action}`)
++	local now = s.Registry.fromPlayer(player)
++	assert(now and now.hero.id == "Ember", "the server really switched")
++	assert(fighter ~= nil)
++	world.assertClean("picker ok")
++end
++
++cases["picker: a locked hero is refused by the server and the picker stays open"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local locked: string? = nil
++	for _, hero in s.HeroRegistry.order do
++		if not table.find(s.HeroRegistry.starterIds, hero.id) then
++			locked = hero.id
++			break
++		end
++	end
++	assert(locked, "a non-starter hero exists")
++	-- A modified client that skips its own ownership check still gets refused.
++	local Flow, flow = newFlow(s)
++	local action, packet = pick(s, flow, player, locked :: string, true)
++	assert(packet and packet.Ok == false, "server refused the locked hero")
++	assert(action == "stay", `picker stays open, got {action}`)
++	assert(flow.open and flow.pending == nil, "open, and PLAY works again")
++	assert(Flow.hintVisible(flow), "the hint is still up")
++	local fighter = s.Registry.fromPlayer(player)
++	assert(fighter and fighter.hero.id == s.HeroRegistry.defaultId, "still the default hero")
++	local notices = world.sentOf("Notice", player)
++	assert(#notices > 0, "the refusal keeps its Notice")
++	world.assertClean("picker locked")
++end
++
++cases["picker: an unknown hero id is refused, never closes the picker"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local _, flow = newFlow(s)
++	local action, packet = pick(s, flow, player, "NotAHero", true)
++	assert(packet and packet.Ok == false, "refused")
++	assert(action == "stay" and flow.open, "still open")
++end
++
++cases["picker: swapping mid-fight is refused (combat lock) and the picker stays open"] = function(world)
++	local s = Boot.server(world)
++	local player, ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	Boot.useMove(s, ben, 0, BACK)
++	world.advance(0.4)
++	assert(#Boot.hitsOn(s, ava) > 0, "Ben's M1 landed on Ava (she is in combat now)")
++	local _, flow = newFlow(s)
++	local action, packet = pick(s, flow, player, "Ember", true)
++	assert(packet and packet.Ok == false, "refused while in combat")
++	assert(action == "stay" and flow.open, "still open")
++	local fighter = s.Registry.fromPlayer(player)
++	assert(fighter and fighter.hero.id == s.HeroRegistry.defaultId, "no swap")
++end
++
++cases["picker: re-picking the current hero is confirmed Ok (the picker can close)"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local _, flow = newFlow(s)
++	local action, packet = pick(s, flow, player, s.HeroRegistry.defaultId, true)
++	assert(packet and packet.Ok == true, "Ok")
++	assert(action == "close", `closes, got {action}`)
++end
++
++cases["picker: a rate-limited flood gets no answers past the limit; the client times out, picker open"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local before = #answers(world, player)
++	for _ = 1, 40 do
++		world.client("SelectHero", player, { Hero = "NotAHero" })
++	end
++	world.advance(0.1)
++	local got = #answers(world, player) - before
++	assert(got < 40, `the limiter drops some requests without an answer ({got} answers)`)
++	local Flow, flow = newFlow(s)
++	Flow.requestPlay(flow, "Ember", true, world.now)
++	assert(not Flow.expire(flow, world.now + 1), "still pending at 1 s")
++	assert(Flow.expire(flow, world.now + Flow.PendingTimeout), "times out")
++	assert(flow.open and flow.pending == nil, "open, PLAY works again")
++end
++
++return cases

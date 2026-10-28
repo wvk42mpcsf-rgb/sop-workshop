@@ -1,0 +1,14 @@
+{
+  "base": "e83b9f194839bbf8aad18b069afa420547d3dab4",
+  "author": "Lead Dev's Codex",
+  "files": {
+    "src/shared/Config.luau": {
+      "preimageSha256": "208c70d0ac6505592228d8ba6de3beea895013dd1438ba6894441f7fda28bbbd",
+      "postimageSha256": "5cd6939fe431d2b7a68aed714b55ea74c61d43cd4cc35d60ea6e1d06bc88d6ae"
+    },
+    "src/client/Vfx/Feel.luau": {
+      "preimageSha256": "def726a640bcea5d5222f9696f950a48989aa7f3bee3989aac173b0290fb78ce",
+      "postimageSha256": "ab384853f9e6fe293ddb50f8ee47ef53e1ecb2d4a8b0f109840c1f1832e6875f"
+    }
+  }
+}

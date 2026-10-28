@@ -1,0 +1,41 @@
+---
+tags: [roblox, starshard, mobile, review]
+created: 2026-10-22
+updated: 2026-10-22
+owner: "[[Agents/Codex]]"
+---
+# Phone HUD Audit
+
+Static geometry audit of hash-verified master 712150e, authored by Lead Dev's Codex. Sources: Mirror/src/client/UI/{Hud,CharacterSelect,Shop,Theme}.luau; [[Roblox/Battlegrounds/Starshard Battlegrounds/Design Doc]]; [[Roblox/Battlegrounds/Starshard Battlegrounds/Code/drops/2026-10-22-projectile-phone-check/Projectile Phone Check]]. No emulator or physical-phone run. Dimensions below are GUI content pixels, before device insets. Requested threshold is 44 px; Design Doc's preferred phone targets are >=64 px, so 56/62 px combat controls also fall short of that stronger preference.
+
+## Coverage and fixes
+
+| Element | Source geometry / portrait 390×844 | Landscape 844×390 | Fix / pass condition |
+|---|---|---|---|
+| HEROES, Shards, SHOP | Top container 440×50 at (12,8); SHOP x332..432 extends beyond width 390. HEROES 150×44; SHOP 100×44; Shards 150×40 is informational. | Fits alone, but overlaps feed in narrow widths. | Two responsive rows in portrait; counter may truncate with full accessible value. Interactive targets >=44, preferably 64. |
+| Hero name, HP, guard, evasive, Surge | Touch bottom panel 460×100 at (14,H-110): right edge 474, 84 px outside 390. HP 460×24; guard/evasive each 226×12; Surge 460×14. | Fits width, but occupies bottom-left movement thumb area. | Fit available width; reserve joystick and action regions first, put compact status above them. These bars are not touch targets. Keep labels readable without shrinking all UI. |
+| Skill row / cooldown covers / glyphs / key chips | Five 104×80 cards + 4×8 gaps =552 px, hidden on Touch. Touch buttons do not receive card timer/cover updates. | Also hidden on Touch. | Render cooldown/ready state on actual four skill touch buttons and Surge; do not rely on a hidden row. Distinguish disabled from ready beyond color. |
+| Break Free stun hint | 260×36 centered above bottom panel; can intersect action controls and joystick area. | Hint y=236..272 for H390, near upper edge of action cluster. | Dock just above status strip or next to FREE; avoid covering controls. Informational 36 px height isn't a target failure. |
+| Touch cluster | 330×300 at (W-344,H-314); at W390 starts x46. HIT 104, BLOCK70, skills/DASH/SURGE62, FREE56. No combat button below44. | At W844 starts x500; starts at x500, beyond the status right edge474; native jump still needs checking. | Preserve >=64 preferred sizes via reflow; allocate separate joystick/jump/control exclusion rectangles. No uniform downscale below44. |
+| HIT vs Skill1 | HIT local x198..302; Skill1 x119..181: 17px horizontal gap, no overlap. | Same local geometry in both orientations. | Preserve >=8px gap after reflow; test simultaneous hit+skill touch ownership. |
+| HIT vs Skill2 | HIT local x198..302; Skill2 x129..191: 7px horizontal gap, no overlap. | Same. | Increase gap to proposed8px minimum when reflowing; verify actual touch rectangles. |
+| KO feed | Frame 300×200 at xW-312,y8; portrait overlaps top-left actions/counter. Each line 290×30. | Feed overlaps top-left controls for W<744; full-width banners can intersect feed vertically. | Limit portrait to 1–2 short lines below top actions, wrap/truncate names; never obscure modal controls. |
+| Toast / no-hero notice | 420×40 centered y70: x=-15..405 at390. | Fits width; shares top region with feed. | Width min(420,W-safeInsets-24), wrap and auto-height; serialize noncritical notices. |
+| District / boss / Surge banner, title/subtitle, 8 streaks | Full width, height96, y=.22H. Large46px heading can clip long district strings. | y85.8..181.8 consumes about25% of390 height. | Compact phone banner with bounded text and duration, preserve fight silhouette and input visibility. Cosmetic streaks disabled under Reduced Effects. |
+| Picker title / hint | Title48px in60px area at y10; hint y68..92. Card list starts y80: vertical overlap12px with hint. | Same y overlap. | Separate header, hint and scroll content with layout padding. Wrap title at phone width. |
+| Picker card grid / lock labels / previews | Frame width280, two132×168 cards with10px gap; nine heroes =5 rows, total880px. Plain Frame, no scrolling. List heightH-100=744 at844, rows overflow. | Height290: only first row fits fully. | ScrollingFrame with canvas from grid content size; virtualize previews or use static thumbnails on Low. Cards already >=44. Lock22px is a label. |
+| Picker details / role / tagline / moves / PLAY |330×420 right anchored xW-346..W-16; at390 x44..374, overlapping grid x16..296 by252px. PLAY56 high meets44 but not64 preference. | Width fits alongside grid at844; details y4.5..424.5 at390 (bottom clipped). | Portrait one-column list/details navigation, sticky PLAY>=64 and BACK>=44, no center showcase behind actionable text. Landscape fit vertical safe space with independently scrolling text. |
+| Picker BACK |110×40: below44. | Same. | Increase to>=44 (prefer64); keep in top safe area and outside title. |
+| Shop panel / header / disclosure / list |640×500 centered: portrait x=-125..515; max-size and aspect constraint do not supply a responsive viewport width. | y=-55..445 at390. | Responsive inset modal, scroll body, sticky close. Preserve price and explanation together without purchases during validation. |
+| Shop X |44×40: below44 height. | Same. | >=44×44, preferably64; test exit without tapping price/action behind it. |
+| Shop BUY / OWNED / NOT ON SALE |Row width600, button(.36*600-100)×40 =116×40: below44 high. At hypothetical responsive row326, formula gives17.36px width. | Fixed current sizes clip vertically. | Dedicated button column with minimum44/64; wrap disabled text. Do not retain subtractive width formula on phone. |
+| Shop pass name / blurb / price |54px row, name24/blurb30; price84×34. Informational. | Body exceeds modal: four54px rows + two58px style rows + five8px gaps =372px, fits410px body alone but modal is off-screen. | Phone stacked rows with content-driven heights, full price readable. No target minimum for informational price. |
+| Aura/KO style buttons |92×32 /130×32: all below44 high. Horizontal rows may overflow when responsive. | Same. | Wrap/grid inside scroll body, >=44 preferably64; retain lock text and selection indicator. |
+| Native topbar, chat, joystick, jump | Engine UI not built by these modules; content defaults alone do not prove notch/home-indicator avoidance. | Native jump likely shares right-bottom area; verify actual device settings. | Explicit safe content rect, orientation listener, reserve native controls. Recheck after rotation, respawn and chat expansion. |
+| World damage text / KO text / nameplates | CombatFx popText and overhead labels are world/projected UI, not fixed HUD. Existing v14 image shows a large Standing Dummy heading through picker. | Must check projected labels at phone camera distances. | Hide unrelated world labels behind modal picker; distance/size cap and max count for damage labels. Treat captures as visual evidence, not source of pixel bounds. |
+
+HUD geometry example at390×844: touch HIT bounds x244..348,y698..802; status x14..474,y734..834. These overlap across104×68 px. The camera world behind these regions is not enough clearance for readable health and action labels. At844×390 status x14..474 and touch cluster x500..830 are horizontally separate; portrait needs a distinct layout.
+
+## Acceptance run for Claude / CRD
+
+Run portrait390×844,360×800 and landscape844×390,800×360; use each device's actual safe content rectangle and record it. Capture join picker, last hero row, locked hero, PLAY pending/refused/timeout, BACK, combat with all cooldowns, low HP/FREE ready, simultaneous banner/KO feed/toast, and Shop browsing only. Rotate while modal is open, then respawn. All actionable bounds must be on-screen, >=44px and nonoverlapping; aim64px for frequent combat. Tap four corners of each touch target, hold BLOCK while dashing, drag finger off BLOCK, and confirm release. No purchase clicks. Verify native jump and joystick remain usable. Test text at largest supported UI scale and long localized strings. Record failures instead of declaring phone support from desktop captures.

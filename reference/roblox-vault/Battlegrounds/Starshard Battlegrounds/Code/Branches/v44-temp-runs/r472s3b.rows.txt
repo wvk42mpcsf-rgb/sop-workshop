@@ -1,0 +1,28 @@
+P EDIT-LOADED place=starshard-v44-tmp-r472s3b-on-d4d6b3c.rbxlx version=0.744.0.7441077
+S KIT-LOADED build=v44-d4d6b3c-s3b-on
+P SERVER-LOADED
+P server args ok=true mark=starshard-v44-tmp device=nil
+S PLUGIN-SERVER-MARKER present=true
+S CLIENT-KIT-LOADED client
+S CLIENT-KIT-LOADED client
+P CLIENT-LOADED
+P CLIENT-LOADED
+S BOOT players=2 NetAtomic=true AjuRagdoll=true netProbe=true atomicLoaded=true listeners=[true,true,true,true,true,true,true,true,false,true,true] build=v44-d4d6b3c-s3b-on
+S S3 V1b-control-M1-4.5 start dist=4.50
+S S3-ROW V1b-control-M1-4.5 A.hpDelta=0.0 B.hpDelta=0.0
+S S3 V2b-stance-M1-4.5 start dist=4.50
+S S3-ROW V2b-stance-M1-4.5 A.hpDelta=0.0 B.hpDelta=0.0
+S S3 V5-control-M1-3.5 start dist=3.50
+S S3-ROW V5-control-M1-3.5 A.hpDelta=0.0 B.hpDelta=0.0
+S S3 V4b-stance-M1x4-4.5 start dist=4.50
+S S3-ROW V4b-stance-M1x4-4.5 A.hpDelta=0.0 B.hpDelta=0.0
+S FPS role=A frames=75 window=5.00s medianDt=0.0666 fps=15.0 p95Dt=0.0678
+S FPS role=B frames=75 window=5.02s medianDt=0.0667 fps=15.0 p95Dt=0.0679
+S CLIENT-END role=A clientErrors=1 samples=Players.Player2.PlayerScripts.ChatScript:116: Error calling SetCore CoreGuiChatConnections: SetCore: CoreGuiChatConnections has not been registered by the CoreS
+S CLIENT-END role=B clientErrors=14 samples=Players.Player1.PlayerScripts.ChatScript:116: Error calling SetCore CoreGuiChatConnections: SetCore: CoreGuiChatConnections has not been registered by the CoreS | [Roblox][CoreGui.RobloxGui.Modules.PlayerPermissionsModule] Invalid value for enum CreatorType | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.Thunks.MakePlayerInfoRequests] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.Components.Connection.PlayerServiceConnector] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.Components.Connection.EventConnections] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.Components.Presentation.PlayerListApp] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.PlayerListSwitcher] Requested
+S CLIENT-ENDS A=true B=true
+S END reason=ok serverErrors=0 samples=
+P server EndTest ok
+P edit: multiplayer(2) returned true ok
+P server EndTest called ok=true nil
+P ALLDONE

@@ -1,0 +1,5 @@
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -315 +315 @@
+-		HitStopResume = { Enabled = false },
++		HitStopResume = { Enabled = true },

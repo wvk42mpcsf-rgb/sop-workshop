@@ -1,0 +1,27 @@
+# v44-feel-v40 (codex/v44-feel-v40)
+
+- **Branch:** `codex/v44-feel-v40`.
+  - Head `832551726b93d9ebb2e97332600267c18b0be8fe` (12:22 AM 2026-10-25 local: ShakeEnder kept at 3). Earlier head `8ee0e70` = candidate only.
+  - Base `codex/v43-assets` 99d554a. v43 is now 872a0a1; this branch is not rebased onto it.
+  - Local only: not pushed, not merged.
+  - Audio/presentation only. It is kept separate from the R472 baseline (d4d6b3c), per R480.
+- **Change (one commit):** Feel v40 presentation numbers in `src/shared/Config.luau`, plus the spec pins they move (6 files, +40/−34).
+  - HitStop 0.05/0.15/0.15.
+  - **ShakeEnder default = 3** (the previous kid-safe cap; owner decision 12:20 AM 2026-10-25). Not raised.
+  - *Optional candidate (NOT shipped, not default):* ShakeEnder 3.5 from Feel v40. It only exists in candidate commit `8ee0e70` / build `v44a-feel-v40-8ee0e70.rbxlx`. Do not ship that build.
+  - Ender punch +5 FOV for 0.24 s.
+  - Finisher launch held at 55/18 (R480).
+  - The zero-ID BlockFeel fallback is kept. Only the 7 PendingIds are cleared.
+- **R480 note (required):** the ordinary 4th M1 is **Heavy**, not the Ender. So Ender tuning alone does not give the 4th M1 +5 FOV or a 0.15 s stop. On the common chain the victim stop is **0.20111 s**.
+- **check.sh:** ALL GREEN 803 passed / 251 scenarios at `8325517` (`check-8325517.log`). (Candidate `8ee0e70` was also green: `check-8ee0e70.log`.)
+- **Build (default, ShakeEnder 3):** `/workspace/builds/starshard-battlegrounds-v44b-feel-v40-shake3-8325517.rbxlx`, sha256 `d7ea2cffd837154dc5d8b232e113545edb4e93a62ad69ef2afc3e5c2032d07af`. Flags OFF.
+- **Build (OPTIONAL CANDIDATE ONLY, ShakeEnder 3.5, do not ship):** `/workspace/builds/starshard-battlegrounds-v44a-feel-v40-8ee0e70.rbxlx`, sha256 `67b735cdc48b07a9343475688e1b17df4cefe01f0594eebff0e96dd3d11cc55f`.
+- **Sounds:** TEMP run sndb (place sha256 69fbbafc…41f9), VALID.
+  - All 7 load and play: Parry 1.323 s, BlockThud 0.423, Uppercut 1.536, GuardBreak 2.656, Ragdoll 1.995, BreakFree 3.829, Surge 1.760.
+  - All are ProSoundEffects, public domain, not for sale. None is moderated and none failed.
+  - **I make no claim about how they sound.** Nobody has auditioned them.
+  - Rows: [[Roblox/Battlegrounds/Starshard Battlegrounds/Code/Branches/v44-temp-runs/ROWS]].
+- **Not tested:**
+  - Feel numbers in a felt playtest (hit-stop, shake and FOV were checked by spec pins only).
+  - Touch input and real-phone FPS.
+- **Promotion:** none. Needs an owner's go and a felt playtest. Ship default is ShakeEnder 3; 3.5 needs its own separate owner OK.

@@ -1,0 +1,509 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index ebe7b28..4d2f4e8 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -501,8 +501,8 @@ function CombatFx.start()
+ 			then { hero = hero, move = move, chainIndex = FeelLogic.chainIndexOf(hero, move), at = os.clock() }
+ 			else nil
+ 		moveStarts[model] = ref
+-		-- One wind-up per move start, timed from the move data: the hero's own (Rubblefist heavy M1s, Cinderstreak's
+-		-- Comet Dive) or the generic glow cue on slow startups (R138).
++		-- One wind-up per move start, timed from the move data: the hero's own (FeelLogic.HeroFeel, one entry per hero id,
++		-- R142) or the generic glow cue on slow startups (R138).
+ 		MoveFeel.windup(model, hero, move, if ref then ref.chainIndex else nil, glow)
+ 		if move.kind == "Melee" or move.kind == "Grab" then
+ 			swingArc(model, data.Aim, glow, (move.box and move.box.x or 5) > 7)
+diff --git a/src/client/Vfx/Feel.luau b/src/client/Vfx/Feel.luau
+index d487170..a29fb18 100644
+--- a/src/client/Vfx/Feel.luau
++++ b/src/client/Vfx/Feel.luau
+@@ -324,7 +324,7 @@ function Feel.setReducedShake(on: boolean)
+ 	reducedShake = on
+ end
+ 
+--- One Reduced Effects toggle (R139: owned by VfxBudget; HitAudio listens to it and mutes, R137).
++-- One Reduced Effects toggle (R139: owned by VfxBudget). Visual only: hit audio is not muted by it (R142).
+ function Feel.setReducedEffects(on: boolean)
+ 	VfxBudget.setReducedEffects(on)
+ end
+diff --git a/src/client/Vfx/HitAudio.luau b/src/client/Vfx/HitAudio.luau
+index 027d394..5e4a9a6 100644
+--- a/src/client/Vfx/HitAudio.luau
++++ b/src/client/Vfx/HitAudio.luau
+@@ -6,8 +6,8 @@
+ -- silently (no Part, no Sound, no voice), so this is a no-op until real ids are chosen.
+ --
+ --   HitAudio.play(position, weight, kind)  CombatFx calls it from Net.HitFx with data.Weight / data.Kind
+---   Reduced Effects                        R139: owned by VfxBudget (Feel.setReducedEffects); HitAudio listens,
+---                                          mutes the group and stops new sounds. Voice caps follow VfxBudget.tier().
++--   Reduced Effects                        R142 (R171 follow-up): visual only, so it never mutes hit audio. The
++--                                          voice cap still follows the quality tier (VfxBudget.tier()).
+ local DebrisService = game:GetService("Debris")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local SoundService = game:GetService("SoundService")
+@@ -36,7 +36,7 @@ local function soundGroup(): SoundGroup
+ 	end
+ 	local made = Instance.new("SoundGroup")
+ 	made.Name = "StarshardHitSfx"
+-	made.Volume = if VfxBudget.reducedEffects() then 0 else 1
++	made.Volume = 1
+ 	made.Parent = SoundService
+ 	group = made
+ 	return made
+@@ -51,21 +51,11 @@ local function holdVoice(life: number)
+ 	end)
+ end
+ 
+-VfxBudget.onChanged(function(enabled: boolean)
+-	local existing = group
+-	if existing and existing.Parent then
+-		existing.Volume = if enabled then 0 else 1
+-	end
+-end)
+-
+ function HitAudio.activeVoices(): number
+ 	return activeVoices
+ end
+ 
+ function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number)
+-	if VfxBudget.reducedEffects() then
+-		return
+-	end
+ 	local voices = HitAudioLogic.plan(weight, kind, activeVoices, VfxBudget.tier(), roll, audio, feel)
+ 	if #voices == 0 then
+ 		return -- placeholders (id 0) or the voice cap: silently nothing
+@@ -101,7 +91,7 @@ function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number
+ 		DebrisService:AddItem(sound, voice.life)
+ 		if voice.delay > 0 then
+ 			task.delay(voice.delay, function()
+-				if sound.Parent and not VfxBudget.reducedEffects() then
++				if sound.Parent then
+ 					sound:Play()
+ 				end
+ 			end)
+diff --git a/src/client/Vfx/MoveFeel.luau b/src/client/Vfx/MoveFeel.luau
+index b8a51be..ecd0606 100644
+--- a/src/client/Vfx/MoveFeel.luau
++++ b/src/client/Vfx/MoveFeel.luau
+@@ -4,6 +4,8 @@
+ --   * Rubblefist (R135, Lead Dev's Codex `client/Vfx/MoveFx.luau`): heavy-M1 wind-up, mossy debris and a jade ring.
+ --   * Cinderstreak (R138, Lead Dev's Codex `client/Vfx/CinderstreakFeel.luau`): Comet Dive anticipation in ember
+ --     orange, replacing (not stacking on) the generic slow-startup cue.
++--   * R142 roster (Lead Dev's Codex HeroFeel roster drop): Shieldwright, Prismshade, Jadewind, Talonix, Ferrovane,
++--     Hexcharge and Skipstep, each a wind-up on named skills in a colour from the hero's own palette.
+ -- Wind-up timing comes from the move data (`MoveLookup.firstImpact`), never hard-coded startups; hit-stop and
+ -- shake come from Feel.onHit with the server's HitFx.Weight (§7 tiers, R136), never a call here. Debris is dust,
+ -- the cues are lights and particles on the hero; no Neon parts in the world, no asset ids. Every effect goes through
+@@ -19,7 +21,7 @@ local Feel = require(script.Parent.Feel)
+ 
+ local MoveFeel = {}
+ 
+-local SLOW_STARTUP = 0.25 -- generic anticipation threshold (s) for moves without a hero entry
++local SLOW_STARTUP = FeelLogic.SLOW_STARTUP -- generic anticipation threshold (s) for moves without a hero entry
+ 
+ export type MoveRef = {
+ 	hero: Types.Hero,
+diff --git a/src/client/Vfx/VfxBudget.luau b/src/client/Vfx/VfxBudget.luau
+index f4a49f1..75a0f19 100644
+--- a/src/client/Vfx/VfxBudget.luau
++++ b/src/client/Vfx/VfxBudget.luau
+@@ -1,13 +1,14 @@
+ --!strict
+ -- The one client VFX budget owner (Lead Dev's Codex vfx-budget drop, R139; ported on branch feel-integration, not
+--- main). Every cosmetic effect in Feel, MoveFeel (through Feel), CombatFx, Auras and HitAudio asks here for its
++-- main). Every cosmetic effect in Feel, MoveFeel (through Feel), CombatFx and Auras asks here for its
+ -- tier, Reduced Effects, emitter rates, burst sizes, the shadow gate and concurrent-effect slots; Beams/Trails come
+ -- from its pool and Highlights from its slots. Decisions are pure (Shared/Logic/VfxBudgetLogic, specced); tiers are
+ -- Controllers/Quality's. Client-only: never touches physics, input, damage, remotes or the server. No asset ids.
+ --
+ --   VfxBudget.start()                              Quality / leave / distance hooks (idempotent)
+ --   VfxBudget.tier() / budget() / reducedEffects() / shadowsEnabled()
+---   VfxBudget.setReducedEffects(on) / onChanged(fn)  Feel.setReducedEffects forwards here; HitAudio listens
++--   VfxBudget.setReducedEffects(on) / onChanged(fn)  Feel.setReducedEffects forwards here (visual only;
++--                                                  HitAudio reads only tier() for its voice cap, R142)
+ --   VfxBudget.emitterRate(rate) / burst(count, floor?) / configureEmitter(emitter, rate)
+ --   VfxBudget.claim(seconds)                       one concurrent-effect slot (GraphicsTier.maxActiveFx)
+ --   VfxBudget.acquire(template, parent, life, a0?, a1?) -> (effect?, token) / release(effect, token?)
+diff --git a/src/shared/Logic/FeelLogic.luau b/src/shared/Logic/FeelLogic.luau
+index ca2e963..7c29b21 100644
+--- a/src/shared/Logic/FeelLogic.luau
++++ b/src/shared/Logic/FeelLogic.luau
+@@ -109,11 +109,13 @@ function FeelLogic.chainIndexOf(hero: Types.Hero, move: Types.Move): number?
+ end
+ 
+ -- R138: per-hero move feel, one entry per stable hero id (not per motif: Ferrovane shares Rubblefist's "Stone"
+--- motif, Hexcharge shares Cinderstreak's "Ember"). Presentation only: an entry picks which of the hero's moves get
+--- a wind-up cue and/or a ground crack, and their colours (a palette key or an RGB triple). Wind-up timing always
+--- comes from the move data (MoveLookup.firstImpact) and hit-stop always from the server's HitFx.Weight, so no
+--- entry carries a startup time or a freeze of its own.
+-export type FeelColor = string | { number }
++-- motif, Hexcharge shares Cinderstreak's "Ember", and Talonix and Skipstep (Hopscotch) share Prismshade's "Prism").
++-- Presentation only: an entry picks which of the hero's moves get a wind-up cue and/or a ground crack, and their
++-- colours, always a key of that hero's own palette (R142). Wind-up timing always comes from the move data
++-- (MoveLookup.firstImpact) and hit-stop always from the server's HitFx.Weight, so no entry carries a startup time
++-- or a freeze of its own. An entry replaces the generic cue for its moves (windupSource picks one cue per start).
++export type PaletteKey = "primary" | "secondary" | "trim" | "glow" | "skin" | "aura"
++export type FeelColor = PaletteKey
+ export type HeroFeel = {
+ 	heavyM1: boolean?, -- the chain finisher, the launcher and the slam
+ 	moves: { [string]: boolean }?, -- other move ids (skills) that get the wind-up only
+@@ -121,19 +123,84 @@ export type HeroFeel = {
+ 	crack: { debris: FeelColor, ring: FeelColor }?, -- heavy M1 clean hits / guard breaks crack the ground
+ }
+ 
++-- Generic anticipation threshold (s): moves without a hero entry get the generic cue from this startup on, and a
++-- hero entry only binds skills at least this slow (Lead Dev's Codex HeroFeel roster rule), so every cue can be read.
++FeelLogic.SLOW_STARTUP = 0.25
++
++-- Freezes an entry; the parameter type checks its palette keys at the call site.
++local function feelEntry(feel: HeroFeel): HeroFeel
++	if feel.crack then
++		table.freeze(feel.crack)
++	end
++	return table.freeze(feel)
++end
++
++local function moveSet(ids: { string }): { [string]: boolean }
++	local set: { [string]: boolean } = {}
++	for _, id in ids do
++		set[id] = true
++	end
++	return table.freeze(set)
++end
++
+ FeelLogic.HeroFeel = table.freeze({
+ 	-- Rubblefist (R135, Lead Dev's Codex MoveFx drop): jade wind-up on heavy M1s, mossy debris + jade ring on impact.
+-	Stone = table.freeze({
++	Stone = feelEntry({
+ 		heavyM1 = true,
+ 		windup = "glow",
+-		crack = table.freeze({ debris = "trim", ring = "glow" }),
++		crack = { debris = "trim", ring = "glow" },
++	}),
++	-- Cinderstreak (R138, Lead Dev's Codex cinderstreak-feel drop): Comet Dive anticipation in ember orange. Comet Dive
++	-- is slow enough (0.45 s) that the generic cue already fired for it, so this entry replaces that cue rather than
++	-- adding a second one. Its hits stay on the shared server tier (Heavy, 90 ms). R142: the drop's literal
++	-- (255, 153, 54) is not in Cinderstreak's palette, so the cue now uses its palette glow (ember orange).
++	Ember = feelEntry({
++		moves = moveSet({ "Ember.CometDive" }),
++		windup = "glow",
++	}),
++	-- R142, Lead Dev's Codex HeroFeel roster drop (design only), bound to the real registry. Colour = the hero's palette
++	-- key nearest the design's cue hex; moves = the design's named wind-up moves that exist and start >= 0.25 s.
++	-- Shieldwright: sunrise buckler glint, design #FFD45C = palette glow exactly. Shield Charge and the Surge
++	-- finisher Daybreak Drop (Rally Stance, the "shield raise", has no hit, so it has no first impact).
++	Shield = feelEntry({
++		moves = moveSet({ "Shield.ShieldCharge", "Shield.DaybreakDrop" }),
++		windup = "glow",
++	}),
++	-- Prismshade: refraction facets, design pale aqua #8FF5F0 -> glow. Prism Burst (Bubble / Dome have no hit).
++	Prism = feelEntry({
++		moves = moveSet({ "Prism.PrismBurst" }),
++		windup = "glow",
++	}),
++	-- Jadewind (id Tenfold): cyclone spear ribbons, design teal #4FE3D0 -> glow (teal wind). Rising Cyclone and the
++	-- Surge ender Spiral Gale; the Spear Thrust M1s are too fast to read (0.114 s).
++	Tenfold = feelEntry({
++		moves = moveSet({ "Tenfold.RisingCyclone", "Tenfold.SpiralGale" }),
++		windup = "glow",
+ 	}),
+-	-- Cinderstreak (R138, Lead Dev's Codex cinderstreak-feel drop): Comet Dive anticipation in the drop's warm ember
+-	-- orange. Comet Dive is slow enough (0.45 s) that the generic cue already fired for it, so this entry replaces
+-	-- that cue rather than adding a second one. Its hits stay on the shared server tier (Heavy, 90 ms).
+-	Ember = table.freeze({
+-		moves = table.freeze({ ["Ember.CometDive"] = true }),
+-		windup = table.freeze({ 255, 153, 54 }),
++	-- Talonix: hex-tech drone marks, design indigo-violet #7A6BFF is not in the palette; nearest key is trim
++	-- (silver). Drone Swarm Cage (the design's "drone cage"); Tag Drone and Chain Dash start too fast to read.
++	Talonix = feelEntry({
++		moves = moveSet({ "Talonix.DroneSwarmCage" }),
++		windup = "trim",
++	}),
++	-- Ferrovane: magnetic filings + floating plate, design iron-blue #5F8FFF -> glow (magnetic blue). Surf Plate (plate
++	-- draw) and Scrap Storm (metal throw). Never Rubblefist's heavy-M1 cue or crack, though both share the Stone motif.
++	Ferrovane = feelEntry({
++		moves = moveSet({ "Ferrovane.SurfPlate", "Ferrovane.ScrapStorm" }),
++		windup = "glow",
++	}),
++	-- Hexcharge: hex tokens + kinetic spark, design hot pink #FF4FB8 is not in the palette; nearest key is trim
++	-- (lilac), which also keeps it apart from Cinderstreak's orange (shared Ember motif). The Surge finisher Grand
++	-- Hex (Hexcharge.SurgeDetonate); the token throws start too fast and there is no staff move.
++	Hexcharge = feelEntry({
++		moves = moveSet({ "Hexcharge.SurgeDetonate" }),
++		windup = "trim",
++	}),
++	-- Skipstep (id Hopscotch): blue star confetti, design #4F8BFF -> trim (star blue). The acrobatic drop
++	-- Constellation Crash; the teleport (Blink Chain) is too fast and CombatFx gives it confetti instead.
++	Hopscotch = feelEntry({
++		moves = moveSet({ "Hopscotch.ConstellationCrash" }),
++		windup = "trim",
+ 	}),
+ } :: { [string]: HeroFeel })
+ 
+@@ -144,11 +211,8 @@ local function isHeavyM1(hero: Types.Hero, move: Types.Move, chainIndex: number?
+ 	return move.id == hero.m1.launcher.id or move.id == hero.m1.slam.id
+ end
+ 
+--- RGB of a feel colour: a palette key of the hero, or a literal triple. Unknown keys are white.
++-- RGB of a feel colour: a key of the hero's own palette. Unknown keys are white.
+ function FeelLogic.feelRgb(hero: Types.Hero, color: FeelColor): { number }
+-	if type(color) == "table" then
+-		return color
+-	end
+ 	local rgb = (hero.palette :: any)[color]
+ 	return if rgb then rgb else { 255, 255, 255 }
+ end
+diff --git a/tests/Feel.spec.luau b/tests/Feel.spec.luau
+index ede2813..f9a6a36 100644
+--- a/tests/Feel.spec.luau
++++ b/tests/Feel.spec.luau
+@@ -136,11 +136,8 @@ cases["R138: Cinderstreak's Comet Dive wind-up is timed from its move data and r
+ 	assert(impact, "Comet Dive has a hit")
+ 	expect.equal(impact, (dive.hits :: { any })[1].at) -- 0.45 s today; follows the data if it changes
+ 	expect.equal(FeelLogic.windupSource(ember, dive, nil, impact, 0.25), "hero") -- one cue, not generic + hero
+-	local rgb = FeelLogic.heroWindup(ember, dive, nil)
+-	assert(rgb, "ember wind-up colour")
+-	expect.equal(rgb[1], 255)
+-	expect.equal(rgb[2], 153)
+-	expect.equal(rgb[3], 54)
++	-- R142: the colour is Cinderstreak's own palette glow (ember orange), not the drop's off-palette literal.
++	expect.equal(FeelLogic.heroWindup(ember, dive, nil), ember.palette.glow)
+ 	-- Presentation only: no crack, and its hit stays on the shared server tier (Heavy 90 ms), no extra freeze.
+ 	expect.equal(FeelLogic.heroCrack(ember, dive, nil, 0), nil)
+ 	expect.equal(FeelLogic.serverWeight(ember, dive, (dive.hits :: { any })[1]), "Heavy")
+@@ -181,9 +178,15 @@ cases["R138: per-hero entries are keyed by hero id, so motif-sharing heroes get
+ 	expect.equal(FeelLogic.heroWindup(stone, stone.m1.chain[1], 1), nil) -- light M1s: no cue
+ 	expect.equal(FeelLogic.heroCrack(stone, finisher, #stone.m1.chain, 1), nil) -- blocked: no crack
+ 	expect.equal(FeelLogic.heroCrack(stone, finisher, #stone.m1.chain, 3), stone.palette.trim) -- guard break
++	-- R142: Ferrovane and Hexcharge now have entries of their own, but never Rubblefist's heavy-M1 cue or crack.
+ 	for _, hero in { ferro, hex } do
++		local own = FeelLogic.HeroFeel[hero.id]
++		assert(own, `{hero.id} has its own entry`)
+ 		for _, move in MoveLookup.all(hero) do
+-			expect.equal(FeelLogic.heroWindup(hero, move, FeelLogic.chainIndexOf(hero, move)), nil, move.id)
++			local chainIndex = FeelLogic.chainIndexOf(hero, move)
++			local want = if (own.moves :: any)[move.id] then FeelLogic.feelRgb(hero, own.windup) else nil
++			expect.equal(FeelLogic.heroWindup(hero, move, chainIndex), want, move.id)
++			expect.equal(FeelLogic.heroCrack(hero, move, chainIndex, 0), nil, move.id)
+ 		end
+ 	end
+ end
+@@ -205,13 +208,144 @@ cases["R138: every HeroFeel entry names a real hero, real moves and real palette
+ 			table.insert(colors, entry.crack.ring)
+ 		end
+ 		for _, color in colors do
+-			if type(color) == "string" then
+-				expect.truthy((hero.palette :: any)[color], `{id}: unknown palette key {color}`)
++			expect.equal(type(color), "string", `{id}: colours are palette keys, never literals`)
++			expect.truthy((hero.palette :: any)[color], `{id}: unknown palette key {color}`)
++		end
++	end
++end
++
++-- ───────── R142: Lead Dev's Codex HeroFeel roster, bound to the real registry ─────────
++
++-- Expected bindings: hero id -> (palette key, namespaced move ids). Kept here so a data rename fails loudly.
++local ROSTER: { [string]: { windup: string, moves: { string } } } = {
++	Shield = { windup = "glow", moves = { "Shield.ShieldCharge", "Shield.DaybreakDrop" } },
++	Prism = { windup = "glow", moves = { "Prism.PrismBurst" } },
++	Tenfold = { windup = "glow", moves = { "Tenfold.RisingCyclone", "Tenfold.SpiralGale" } },
++	Talonix = { windup = "trim", moves = { "Talonix.DroneSwarmCage" } },
++	Ferrovane = { windup = "glow", moves = { "Ferrovane.SurfPlate", "Ferrovane.ScrapStorm" } },
++	Hexcharge = { windup = "trim", moves = { "Hexcharge.SurgeDetonate" } },
++	Hopscotch = { windup = "trim", moves = { "Hopscotch.ConstellationCrash" } },
++}
++
++local function moveOf(hero: any, id: string): any
++	for _, move in MoveLookup.all(hero) do
++		if move.id == id then
++			return move
++		end
++	end
++	return nil
++end
++
++cases["R142: every registered hero has exactly one HeroFeel entry, keyed by its hero id"] = function()
++	local count = 0
++	for id in FeelLogic.HeroFeel do
++		count += 1
++		assert(HeroRegistry.get(id), `{id} is a registered hero id (not a motif or display name)`)
++	end
++	expect.equal(count, #HeroRegistry.order)
++	for _, hero in HeroRegistry.order do
++		expect.truthy(FeelLogic.HeroFeel[hero.id], `{hero.id} has an entry`)
++	end
++	for id, want in ROSTER do
++		local entry = FeelLogic.HeroFeel[id]
++		assert(entry, `{id} bound`)
++		expect.equal(entry.windup, want.windup, id)
++		expect.equal(entry.heavyM1, nil, `{id}: only Rubblefist cues heavy M1s`)
++		expect.equal(entry.crack, nil, `{id}: only Rubblefist cracks the ground`)
++		local bound = 0
++		for _ in entry.moves or {} do
++			bound += 1
++		end
++		expect.equal(bound, #want.moves, id)
++		for _, moveId in want.moves do
++			expect.truthy((entry.moves :: any)[moveId], `{id}: {moveId}`)
++		end
++	end
++end
++
++cases["R142: every bound move is the hero's own, namespaced, and timed only by MoveLookup.firstImpact"] = function()
++	for id, entry in FeelLogic.HeroFeel do
++		local hero = HeroRegistry.get(id)
++		assert(hero, id)
++		for moveId in entry.moves or {} do
++			expect.equal(string.sub(moveId, 1, #id + 1), `{id}.`, `{moveId} is namespaced by {id}`)
++			local move = moveOf(hero, moveId)
++			assert(move, `{moveId} exists in {id}'s move data`)
++			local impact = MoveLookup.firstImpact(move)
++			assert(impact, `{moveId} has a first impact (a move with no hit cannot be cued)`)
++			expect.truthy(impact >= FeelLogic.SLOW_STARTUP, `{moveId} starts at {impact} s, too fast to read`)
++			local chainIndex = FeelLogic.chainIndexOf(hero, move)
++			expect.equal(FeelLogic.windupSource(hero, move, chainIndex, impact, FeelLogic.SLOW_STARTUP), "hero", moveId)
++			expect.equal(FeelLogic.heroWindup(hero, move, chainIndex), (hero.palette :: any)[entry.windup], moveId)
++		end
++		-- No entry carries a time, a freeze or a tier of its own: only these presentation fields exist.
++		for key in entry :: any do
++			expect.truthy(key == "heavyM1" or key == "moves" or key == "windup" or key == "crack", `{id}: field {key}`)
++		end
++	end
++end
++
++cases["R142: one wind-up per move start: an entry replaces the generic cue and unbound moves keep the generic rule"] = function()
++	for _, hero in HeroRegistry.order do
++		local entry = FeelLogic.HeroFeel[hero.id]
++		for _, move in MoveLookup.all(hero) do
++			local chainIndex = FeelLogic.chainIndexOf(hero, move)
++			local impact = MoveLookup.firstImpact(move)
++			local source = FeelLogic.windupSource(hero, move, chainIndex, impact, FeelLogic.SLOW_STARTUP)
++			local own = FeelLogic.heroWindup(hero, move, chainIndex)
++			if own then
++				expect.equal(source, "hero", move.id) -- never "generic" as well: windupSource returns one source
++			elseif impact and impact > 0 and impact >= FeelLogic.SLOW_STARTUP and move.kind ~= "Projectile" then
++				expect.equal(source, "generic", move.id)
+ 			else
+-				expect.equal(#color, 3)
++				expect.equal(source, nil, move.id)
++			end
++			if entry and entry.moves and entry.moves[move.id] then
++				expect.truthy(own, `{move.id} is bound`)
++			end
++		end
++	end
++end
++
++cases["R142: motif-sharing heroes never borrow each other's cue (keyed by hero id, move ids namespaced)"] = function()
++	local byMotif: { [string]: { any } } = {}
++	for _, hero in HeroRegistry.order do
++		local list = byMotif[hero.motif] or {}
++		table.insert(list, hero)
++		byMotif[hero.motif] = list
++	end
++	local shared = 0
++	for _, heroes in byMotif do
++		if #heroes > 1 then
++			shared += 1
++		end
++		for _, owner in heroes do
++			local entry = FeelLogic.HeroFeel[owner.id]
++			for _, other in heroes do
++				if other ~= owner then
++					-- None of the owner's bound ids is a move of the other hero, and the other hero's moves
++					-- only ever get the other hero's own palette colour.
++					for moveId in (entry and entry.moves) or {} do
++						expect.equal(moveOf(other, moveId), nil, `{moveId} leaks into {other.id}`)
++					end
++					for _, move in MoveLookup.all(other) do
++						local chainIndex = FeelLogic.chainIndexOf(other, move)
++						local rgb = FeelLogic.heroWindup(other, move, chainIndex)
++						if rgb then
++							local otherEntry = FeelLogic.HeroFeel[other.id]
++							assert(otherEntry, other.id)
++							expect.equal(rgb, (other.palette :: any)[otherEntry.windup], move.id)
++						end
++						local debris = FeelLogic.heroCrack(other, move, chainIndex, 0)
++						if debris then
++							expect.equal(other.id, "Stone", `{move.id}: only Rubblefist cracks`)
++						end
++					end
++				end
+ 			end
+ 		end
+ 	end
++	expect.truthy(shared >= 3, "Stone, Ember and Prism motifs are each shared today")
+ end
+ 
+ return cases
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+index 9b520f8..3a7d4fd 100644
+--- a/tests/HitAudio.spec.luau
++++ b/tests/HitAudio.spec.luau
+@@ -117,4 +117,21 @@ cases["review: blocked / parried / immune tails use the short tick; volumes scal
+ 	end
+ end
+ 
++-- R142 (R171 follow-up): Reduced Effects is a visual setting only. The client hit audio never reads it, never
++-- listens for it and never mutes its SoundGroup; the per-tier voice cap (VfxBudget.tier -> MaxVoices) stays.
++cases["R142: Reduced Effects never mutes hit audio; the tier voice cap stays"] = function()
++	local fs = require("@lune/fs")
++	local source = fs.readFile("src/client/Vfx/HitAudio.luau")
++	local code = string.gsub(source, "%-%-[^\n]*", "") -- comments may mention the setting
++	expect.equal(string.find(code, "reducedEffects", 1, true), nil, "HitAudio does not read Reduced Effects")
++	expect.equal(string.find(code, "onChanged", 1, true), nil, "HitAudio does not listen for Reduced Effects")
++	expect.truthy(string.find(code, "made.Volume = 1", 1, true), "the hit SoundGroup always plays at full volume")
++	expect.truthy(string.find(code, "VfxBudget.tier()", 1, true), "the voice cap still follows the quality tier")
++	-- The cap itself is per tier and the plan has no Reduced Effects input at all.
++	expect.truthy(HitAudioLogic.voiceCap("Low", audio) < HitAudioLogic.voiceCap("High", audio))
++	local full = withIds({ 111, 222, 333 })
++	expect.equal(#HitAudioLogic.plan("Heavy", 0, 0, "High", half, full, feel), 3)
++	expect.equal(#HitAudioLogic.plan("Heavy", 0, HitAudioLogic.voiceCap("Low", audio), "Low", half, full, feel), 0)
++end
++
+ return cases
+diff --git a/tests/VfxBudget.spec.luau b/tests/VfxBudget.spec.luau
+index 3f3378c..e92f5a3 100644
+--- a/tests/VfxBudget.spec.luau
++++ b/tests/VfxBudget.spec.luau
+@@ -175,4 +175,40 @@ cases["review: Reduced Effects and the tier cap both refuse new effect slots"] =
+ 	expect.equal(Logic.canClaim(tier.Low.maxActiveFx, tier.Low.maxActiveFx, false), false)
+ end
+ 
++-- R142 (R171 follow-up): combat Highlights never show through walls. VfxBudget.highlight is the only place src/
++-- creates a Highlight, it sets DepthMode Occluded, and no Highlight anywhere uses DepthMode AlwaysOnTop.
++-- (BillboardGui.AlwaysOnTop on the damage numbers is unrelated.)
++cases["R142: combat Highlights are created only by VfxBudget.highlight, with DepthMode Occluded"] = function()
++	local fs = require("@lune/fs")
++	local function walk(dir: string, out: { string }): { string }
++		for _, name in fs.readDir(dir) do
++			local path = `{dir}/{name}`
++			if fs.isDir(path) then
++				walk(path, out)
++			elseif string.match(name, "%.luau$") then
++				table.insert(out, path)
++			end
++		end
++		return out
++	end
++	local creators = {}
++	for _, path in walk("src", {}) do
++		local code = string.gsub(fs.readFile(path), "%-%-[^\n]*", "")
++		if string.find(code, 'Instance.new("Highlight")', 1, true) then
++			table.insert(creators, path)
++		end
++		expect.equal(
++			string.find(code, "HighlightDepthMode.AlwaysOnTop", 1, true),
++			nil,
++			`{path} draws a Highlight through walls`
++		)
++	end
++	expect.equal(#creators, 1, `Highlight creators: {table.concat(creators, ", ")}`)
++	expect.equal(creators[1], "src/client/Vfx/VfxBudget.luau")
++	local budget = fs.readFile("src/client/Vfx/VfxBudget.luau")
++	local body = string.match(budget, "function VfxBudget%.highlight%(.-\nend\n")
++	assert(body, "VfxBudget.highlight exists")
++	expect.truthy(string.find(body, "DepthMode = Enum.HighlightDepthMode.Occluded", 1, true), "Occluded")
++end
++
+ return cases

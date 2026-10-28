@@ -1,0 +1,20 @@
+ src/client/Main.client.luau         |   2 +
+ src/client/State.luau               |   1 +
+ src/client/UI/CharacterSelect.luau  | 235 ++++++++++++----
+ src/client/UI/Hud.luau              | 539 ++++++++++++++++++++++++------------
+ src/client/UI/Settings.luau         | 171 ++++++++++++
+ src/client/UI/Shop.luau             |  40 ++-
+ src/client/UI/Theme.luau            | 340 ++++++++++++++---------
+ src/client/Vfx/Auras.luau           | 135 ++++-----
+ src/shared/Logic/HeroCard.luau      |  14 +
+ src/shared/Logic/HudLayout.luau     |  86 +++++-
+ src/shared/Logic/HudMeters.luau     | 140 ++++++++++
+ src/shared/Logic/SettingsModel.luau | 105 +++++++
+ src/shared/Visual/UiTheme.luau      |  99 +++++++
+ tests/HeroCard.spec.luau            |  12 +
+ tests/HudLayout.spec.luau           |  61 ++++
+ tests/HudMeters.spec.luau           | 121 ++++++++
+ tests/SettingsModel.spec.luau       |  57 ++++
+ tests/UiOverhaul.spec.luau          |  80 ++++++
+ tests/UiTheme.spec.luau             |  86 ++++++
+ 19 files changed, 1845 insertions(+), 479 deletions(-)

@@ -1,0 +1,291 @@
+-- Starshard Battlegrounds network schema (Blink). Edit, then ./check.sh regenerates the Net modules.
+-- Rule: clients only send INTENTS (buttons + aim). The server decides hits, damage, cooldowns and rewards.
+option ServerOutput = "../src/server/Net.luau"
+option ClientOutput = "../src/client/Net.luau"
+option TypesOutput = "../src/shared/Net/Types.luau"
+option Casing = Pascal
+
+-- ───────────── client → server (intents) ─────────────
+
+-- Slot 0 = M1, 1..4 = skills (Surge skills while Surge is active). Aim is a unit direction.
+event UseMove {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Slot: u8,
+        Aim: vector,
+        Jump: boolean,
+    }
+}
+
+event SetBlock {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Down: boolean,
+    }
+}
+
+-- 0 forward, 1 back, 2 left, 3 right (relative to the camera/character facing).
+event Dash {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Direction: u8,
+        Aim: vector,
+    }
+}
+
+event BreakFree {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: boolean
+}
+
+event ActivateSurge {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: boolean
+}
+
+-- R178: RequestId is the client's own counter (nonzero u32, new per PLAY). The server only echoes it back in
+-- HeroSelected; it is never trusted for anything else.
+event SelectHero {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Hero: string(..24),
+        RequestId: u32,
+    }
+}
+
+-- R177: the server's answer to the owner's SelectHero. Ok = now (or already) playing Hero; false = refused (locked,
+-- unknown, mid-fight, still loading, or the new rig failed to load). The picker closes only on Ok. Rate-limited
+-- spam gets no answer (the client times out). R178: RequestId echoes the request it answers, so the client ignores
+-- stale replies (one message type: this replaces the ChatGPT patch's parallel SelectHeroResult).
+event HeroSelected {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Hero: string(..24),
+        RequestId: u32,
+        Ok: boolean,
+    }
+}
+
+-- Shop (R047). Sent only from the player's own click in the Shop menu. The server validates the key, refuses
+-- placeholder (0) ids and mid-fight prompts, and rate-limits. Kind 0 = game pass (Key = pass key).
+event ShopBuy {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Kind: u8,
+        Key: string(..32),
+    }
+}
+
+-- Slot "Aura" or "KoEffect"; the server checks the choice exists and the pass that unlocks it is owned.
+event SetCosmetic {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Slot: string(..16),
+        Choice: string(..24),
+    }
+}
+
+-- ───────────── server → client ─────────────
+
+-- The owner's own combat state (~12 Hz while it changes).
+event FighterState {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Hero: string(..24),
+        Hp: f32,
+        Guard: f32,
+        Evasive: f32,
+        Surge: f32,
+        SurgeActive: boolean,
+        SurgeLeft: f32,
+        Phase: u8,
+        Combo: u8,
+        Cooldowns: map { [string(..16)]: f32 },
+        Statuses: string(..12)[..12],
+    }
+}
+
+-- Someone started a move: everyone plays the pose/VFX.
+event MoveFx {
+    From: Server,
+    Type: Unreliable,
+    Call: SingleAsync,
+    Data: struct {
+        Fighter: Instance?,
+        Move: string(..48),
+        Aim: vector,
+    }
+}
+
+-- Feel tier of a hit (Visual Direction Plan §7), always set by the server from its own move data:
+-- Light = M1 1..n-1, Heavy = the chain's last M1, launcher, slam, skills and counters, Ender = `ender` finishers.
+enum HitWeight = { Light, Heavy, Ender }
+
+-- 0 hit, 1 blocked, 2 parried, 3 guard broken, 4 countered, 5 immune
+-- Attacker is whoever landed it (for a counter, the defender who countered; Victim is then the original attacker).
+event HitFx {
+    From: Server,
+    Type: Unreliable,
+    Call: SingleAsync,
+    Data: struct {
+        Victim: Instance?,
+        Attacker: Instance?,
+        Weight: HitWeight,
+        Position: vector,
+        Kind: u8,
+        Damage: f32,
+        Combo: u8,
+        -- Gap 8: a landed Surge-skill ender (server move data only); presentation flag, nil otherwise.
+        Finisher: boolean?,
+    }
+}
+
+-- Sent to the owner of a knocked-back character (their client owns its physics).
+event Knockback {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Velocity: vector,
+        Ragdoll: f32,
+        Stun: f32,
+    }
+}
+
+-- Approved dash/rush movement for the owner to perform.
+event Lunge {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Velocity: vector,
+        Duration: f32,
+    }
+}
+
+event ProjectileSpawn {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Id: u16,
+        Move: string(..48),
+        Origin: vector,
+        Velocity: vector,
+        Radius: f32,
+        Color: vector,
+        ServerTime: f64, -- workspace:GetServerTimeNow() at launch; clients extrapolate (no per-frame sync)
+        Owner: f64, -- R178: the thrower's UserId, set by the server only (0 = dummy / unknown). Cosmetic: VFX priority
+    }
+}
+
+event ProjectileEnd {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Id: u16,
+        Position: vector,
+    }
+}
+
+event ProjectileRedirect {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Id: u16,
+        Origin: vector,
+        Velocity: vector,
+        ServerTime: f64,
+        Owner: f64, -- R178: the current owner's UserId (a reflection changes it; 0 = dummy / unknown). Cosmetic only
+    }
+}
+
+event KoFeed {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Attacker: string(..40),
+        Victim: string(..40),
+    }
+}
+
+event Poof {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Position: vector,
+        Color: vector,
+        Effect: string(..16), -- the KO-ing player's chosen KO effect (cosmetic)
+    }
+}
+
+event SurgeCinematic {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Fighter: Instance?,
+        Hero: string(..24),
+    }
+}
+
+event Profile {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Shards: u32,
+        Equipped: string(..24),
+        Owned: string(..24)[..32],
+        Kos: u32,
+        Bonked: u32,
+    }
+}
+
+-- 0 info, 1 warning, 2 reward
+event Notice {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Text: string(..120),
+        Kind: u8,
+    }
+}
+
+-- The player's shop state: owned passes (live checks), owned skins and current cosmetic choices.
+event Shop {
+    From: Server,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: struct {
+        Passes: string(..16)[..8],
+        Skins: string(..32)[..64],
+        Aura: string(..16),
+        KoEffect: string(..16),
+    }
+}

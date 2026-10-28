@@ -1,0 +1,196 @@
+P EDIT ready place=starshard-v43-temp-872a0a1.rbxlx version=0.744.0.7441077
+P edit: device desktop res=nil
+S up placeId=0 heroes=15
+P server device=desktop
+C desktop picker open=true tier=High rm=false vp=2972, 935
+C desktop SOUND Ragdoll id=9113524242 preload=true loaded=true len=1.99 playing=true pos=0.34
+C desktop SOUND BreakFree id=9114314399 preload=true loaded=true len=3.83 playing=true pos=0.36
+C desktop SOUND Surge id=9125973433 preload=true loaded=true len=1.76 playing=true pos=0.36
+C desktop SOUND Uppercut id=9113530386 preload=true loaded=true len=1.54 playing=true pos=0.34
+C desktop SOUND BlockThud id=9113516030 preload=true loaded=true len=0.42 playing=true pos=0.36
+C desktop SOUND GuardBreak id=9119913393 preload=true loaded=true len=2.66 playing=true pos=0.38
+C desktop SOUND Parry id=9119747138 preload=true loaded=true len=1.32 playing=true pos=0.34
+S granted ok=true
+C desktop PICK Shield parts=30 neon=1 welded=14
+S SHOT desktop_picker_Shield
+C desktop PICK Ember parts=28 neon=2 welded=12
+S SHOT desktop_picker_Ember
+C desktop PICK Stone parts=33 neon=2 welded=17
+S SHOT desktop_picker_Stone
+C desktop PICK Prism parts=29 neon=2 welded=13
+S SHOT desktop_picker_Prism
+C desktop PICK Tenfold parts=23 neon=1 welded=7
+S SHOT desktop_picker_Tenfold
+C desktop PICK Talonix parts=26 neon=2 welded=10
+S SHOT desktop_picker_Talonix
+C desktop picker closed=true
+S fight Shield spawn ok=true res=true dummy=true
+C HITSITE victim=Standing Dummy attacker=[removed] hero=Shield kind=0 weight=Light visible=true curve=true knocks=false limp=false mid=false m1=false
+C REACTHIT Standing Dummy Light side=2.4528121948242188 ragdolled=false active=true
+C HITSITE victim=Standing Dummy attacker=[removed] hero=Shield kind=0 weight=Light visible=true curve=true knocks=false limp=false mid=false m1=false
+C REACTHIT Standing Dummy Light side=1.8581390380859375 ragdolled=false active=true
+C HITSITE victim=Standing Dummy attacker=[removed] hero=Shield kind=0 weight=Light visible=true curve=true knocks=false limp=false mid=false m1=false
+C REACTHIT Standing Dummy Light side=1.8606948852539062 ragdolled=false active=true
+C HITSITE victim=Standing Dummy attacker=[removed] hero=Shield kind=0 weight=Heavy visible=true curve=true knocks=true limp=true mid=false m1=false
+C desktop REACT Shield _Light_FromLeft=0 _Light_FromRight=3 _Heavy_Stagger=0 _KneelRise=1
+C desktop FIGHT Shield ack=true char=[removed] parts=30 neon=1 welded=14
+S SHOT desktop_fight_Shield
+S fight Ember spawn ok=true res=true dummy=true
+C desktop REACT Ember _Light_FromLeft=0 _Light_FromRight=3 _Heavy_Stagger=0 _KneelRise=1
+C desktop FIGHT Ember ack=true char=[removed] parts=28 neon=2 welded=12
+S SHOT desktop_fight_Ember
+S fight Stone spawn ok=true res=true dummy=true
+C desktop REACT Stone _Light_FromLeft=0 _Light_FromRight=3 _Heavy_Stagger=0 _KneelRise=1
+C desktop FIGHT Stone ack=true char=[removed] parts=33 neon=2 welded=17
+S SHOT desktop_fight_Stone
+S fight Prism spawn ok=true res=true dummy=true
+C desktop REACT Prism _Light_FromLeft=0 _Light_FromRight=3 _Heavy_Stagger=0 _KneelRise=1
+C desktop FIGHT Prism ack=true char=[removed] parts=29 neon=2 welded=13
+S SHOT desktop_fight_Prism
+C desktop GETUP dummy=Blocking Dummy plays=2
+S SHOT desktop_getup
+C REACTHIT Blocking Dummy Light side=-1 ragdolled=false active=true
+C desktop DIRECT SSB_React_Light_FromLeft side=-1 ok=true playing=true id=rbxassetid://116840277578387 len=0.270 tp=0.117 count=0->1
+S SHOT desktop_direct__Light_FromLeft
+C REACTHIT Blocking Dummy Light side=1 ragdolled=false active=true
+C desktop DIRECT SSB_React_Light_FromRight side=1 ok=true playing=true id=rbxassetid://127308753279462 len=0.270 tp=0.113 count=3->4
+S SHOT desktop_direct__Light_FromRight
+C REACTHIT Blocking Dummy Heavy side=1 ragdolled=false active=true
+C desktop DIRECT SSB_React_Heavy_Stagger side=1 ok=true playing=true id=rbxassetid://99232881840563 len=0.417 tp=0.113 count=0->1
+S SHOT desktop_direct__Heavy_Stagger
+S SHOT desktop_toe_v3_old
+C desktop TOE v3_old id=rbxassetid://73103642872982 len=0.500 rest=0.000 worstBelowRest=-0.171 at=0.22
+S SHOT desktop_toe_v3_1_new
+C desktop TOE v3_1_new id=rbxassetid://119088272875640 len=0.500 rest=0.000 worstBelowRest=-0.163 at=0.16
+C desktop LOWRM tier=Low rm=true
+S fight Shield spawn ok=true res=true dummy=true
+C desktop REACTLowRM Shield _Light_FromLeft=1 _Light_FromRight=4 _Heavy_Stagger=1 _KneelRise=2
+C desktop FIGHTLowRM Shield ack=true char=[removed] parts=30 neon=1 welded=14
+S SHOT desktop_fightLowRM_Shield
+S fight Ember spawn ok=true res=true dummy=true
+C desktop REACTLowRM Ember _Light_FromLeft=1 _Light_FromRight=4 _Heavy_Stagger=1 _KneelRise=2
+C desktop FIGHTLowRM Ember ack=true char=[removed] parts=28 neon=2 welded=12
+S SHOT desktop_fightLowRM_Ember
+S fight Stone spawn ok=true res=true dummy=true
+C desktop REACTLowRM Stone _Light_FromLeft=1 _Light_FromRight=4 _Heavy_Stagger=1 _KneelRise=2
+C desktop FIGHTLowRM Stone ack=true char=[removed] parts=33 neon=2 welded=17
+S SHOT desktop_fightLowRM_Stone
+S fight Prism spawn ok=true res=true dummy=true
+C desktop REACTLowRM Prism _Light_FromLeft=1 _Light_FromRight=4 _Heavy_Stagger=1 _KneelRise=2
+C desktop FIGHTLowRM Prism ack=true char=[removed] parts=29 neon=2 welded=13
+S SHOT desktop_fightLowRM_Prism
+C desktop PICKLowRM Shield parts=30 neon=1 welded=14
+S SHOT desktop_pickerLowRM_Shield
+C desktop PICKLowRM Ember parts=28 neon=2 welded=12
+S SHOT desktop_pickerLowRM_Ember
+C desktop PICKLowRM Stone parts=33 neon=2 welded=17
+S SHOT desktop_pickerLowRM_Stone
+S END client=clientErrors=0 samples= serverErrors=0 samples=
+P server EndTest done serverErrors=0
+P edit: desktop returned true done serverErrors=0
+P edit: device se res=568, 320
+S up placeId=0 heroes=15
+P server device=se
+C se picker open=true tier=Low rm=false vp=568, 320
+C se SOUND Ragdoll id=9113524242 preload=true loaded=true len=1.99 playing=true pos=0.34
+C se SOUND BreakFree id=9114314399 preload=true loaded=true len=3.83 playing=true pos=0.34
+C se SOUND Surge id=9125973433 preload=true loaded=true len=1.76 playing=true pos=0.36
+C se SOUND Uppercut id=9113530386 preload=true loaded=true len=1.54 playing=true pos=0.34
+C se SOUND BlockThud id=9113516030 preload=true loaded=true len=0.42 playing=true pos=0.34
+C se SOUND GuardBreak id=9119913393 preload=true loaded=true len=2.66 playing=true pos=0.36
+C se SOUND Parry id=9119747138 preload=true loaded=true len=1.32 playing=true pos=0.36
+S granted ok=true
+C se PICK Shield parts=30 neon=1 welded=14
+S SHOT se_picker_Shield
+C se PICK Ember parts=28 neon=2 welded=12
+S SHOT se_picker_Ember
+C se PICK Stone parts=33 neon=2 welded=17
+S SHOT se_picker_Stone
+C se picker closed=true
+S fight Shield spawn ok=true res=true dummy=true
+C se REACT Shield _Light_FromLeft=0 _Light_FromRight=0 _Heavy_Stagger=0 _KneelRise=0
+C se FIGHT Shield ack=true char=[removed] parts=30 neon=1 welded=14
+S SHOT se_fight_Shield
+S fight Ember spawn ok=true res=true dummy=true
+C se REACT Ember _Light_FromLeft=0 _Light_FromRight=0 _Heavy_Stagger=0 _KneelRise=0
+C se FIGHT Ember ack=true char=[removed] parts=28 neon=2 welded=12
+S SHOT se_fight_Ember
+S fight Stone spawn ok=true res=true dummy=true
+C se REACT Stone _Light_FromLeft=0 _Light_FromRight=0 _Heavy_Stagger=0 _KneelRise=0
+C se FIGHT Stone ack=true char=[removed] parts=33 neon=2 welded=17
+S SHOT se_fight_Stone
+S fight Prism spawn ok=true res=true dummy=true
+C se REACT Prism _Light_FromLeft=0 _Light_FromRight=0 _Heavy_Stagger=0 _KneelRise=0
+C se FIGHT Prism ack=true char=[removed] parts=29 neon=2 welded=13
+S SHOT se_fight_Prism
+C se GETUP dummy=Parry Dummy plays=1
+S SHOT se_getup
+C REACTHIT Parry Dummy Light side=-1 ragdolled=false active=true
+C se DIRECT SSB_React_Light_FromLeft side=-1 ok=true playing=true id=rbxassetid://116840277578387 len=0.270 tp=0.104 count=0->1
+S SHOT se_direct__Light_FromLeft
+C REACTHIT Parry Dummy Light side=1 ragdolled=false active=true
+C se DIRECT SSB_React_Light_FromRight side=1 ok=true playing=true id=rbxassetid://127308753279462 len=0.270 tp=0.096 count=0->1
+S SHOT se_direct__Light_FromRight
+C REACTHIT Parry Dummy Heavy side=1 ragdolled=false active=true
+C se DIRECT SSB_React_Heavy_Stagger side=1 ok=true playing=true id=rbxassetid://99232881840563 len=0.417 tp=0.113 count=0->1
+S SHOT se_direct__Heavy_Stagger
+S END client=clientErrors=0 samples= serverErrors=0 samples=
+P server EndTest done serverErrors=0
+P edit: se returned true done serverErrors=0
+P edit: device a06 res=800, 360
+S up placeId=0 heroes=15
+P server device=a06
+C a06 picker open=true tier=Low rm=false vp=706, 339
+C a06 SOUND Ragdoll id=9113524242 preload=true loaded=true len=1.99 playing=true pos=0.34
+C a06 SOUND BreakFree id=9114314399 preload=true loaded=true len=3.83 playing=true pos=0.34
+C a06 SOUND Surge id=9125973433 preload=true loaded=true len=1.76 playing=true pos=0.34
+C a06 SOUND Uppercut id=9113530386 preload=true loaded=true len=1.54 playing=true pos=0.36
+C a06 SOUND BlockThud id=9113516030 preload=true loaded=true len=0.42 playing=true pos=0.36
+C a06 SOUND GuardBreak id=9119913393 preload=true loaded=true len=2.66 playing=true pos=0.36
+C a06 SOUND Parry id=9119747138 preload=true loaded=true len=1.32 playing=true pos=0.34
+S granted ok=true
+C a06 PICK Shield parts=30 neon=1 welded=14
+S SHOT a06_picker_Shield
+C a06 PICK Ember parts=28 neon=2 welded=12
+S SHOT a06_picker_Ember
+C a06 PICK Stone parts=33 neon=2 welded=17
+S SHOT a06_picker_Stone
+C a06 picker closed=true
+S fight Shield spawn ok=true res=true dummy=true
+C HITSITE victim=Standing Dummy attacker=[removed] hero=Shield kind=0 weight=Light visible=true curve=true knocks=false limp=false mid=false m1=false
+C REACTHIT Standing Dummy Light side=2.4489593505859375 ragdolled=false active=true
+C HITSITE victim=Standing Dummy attacker=[removed] hero=Shield kind=0 weight=Light visible=true curve=true knocks=false limp=false mid=false m1=false
+C REACTHIT Standing Dummy Light side=1.8511199951171875 ragdolled=false active=true
+C HITSITE victim=Standing Dummy attacker=[removed] hero=Shield kind=0 weight=Light visible=true curve=true knocks=false limp=false mid=false m1=false
+C REACTHIT Standing Dummy Light side=1.8503379821777344 ragdolled=false active=true
+C HITSITE victim=Standing Dummy attacker=[removed] hero=Shield kind=0 weight=Heavy visible=true curve=true knocks=true limp=true mid=false m1=false
+C a06 REACT Shield _Light_FromLeft=0 _Light_FromRight=3 _Heavy_Stagger=0 _KneelRise=1
+C a06 FIGHT Shield ack=true char=[removed] parts=30 neon=1 welded=14
+S SHOT a06_fight_Shield
+S fight Ember spawn ok=true res=true dummy=true
+C a06 REACT Ember _Light_FromLeft=0 _Light_FromRight=3 _Heavy_Stagger=0 _KneelRise=1
+C a06 FIGHT Ember ack=true char=[removed] parts=28 neon=2 welded=12
+S SHOT a06_fight_Ember
+S fight Stone spawn ok=true res=true dummy=true
+C a06 REACT Stone _Light_FromLeft=0 _Light_FromRight=3 _Heavy_Stagger=0 _KneelRise=1
+C a06 FIGHT Stone ack=true char=[removed] parts=33 neon=2 welded=17
+S SHOT a06_fight_Stone
+S fight Prism spawn ok=true res=true dummy=true
+C a06 REACT Prism _Light_FromLeft=0 _Light_FromRight=3 _Heavy_Stagger=0 _KneelRise=1
+C a06 FIGHT Prism ack=true char=[removed] parts=29 neon=2 welded=13
+S SHOT a06_fight_Prism
+C a06 GETUP dummy=Blocking Dummy plays=2
+S SHOT a06_getup
+C REACTHIT Blocking Dummy Light side=-1 ragdolled=false active=true
+C a06 DIRECT SSB_React_Light_FromLeft side=-1 ok=true playing=true id=rbxassetid://116840277578387 len=0.270 tp=0.121 count=0->1
+S SHOT a06_direct__Light_FromLeft
+C REACTHIT Blocking Dummy Light side=1 ragdolled=false active=true
+C a06 DIRECT SSB_React_Light_FromRight side=1 ok=true playing=true id=rbxassetid://127308753279462 len=0.270 tp=0.112 count=3->4
+S SHOT a06_direct__Light_FromRight
+C REACTHIT Blocking Dummy Heavy side=1 ragdolled=false active=true
+C a06 DIRECT SSB_React_Heavy_Stagger side=1 ok=true playing=true id=rbxassetid://99232881840563 len=0.417 tp=0.113 count=0->1
+S SHOT a06_direct__Heavy_Stagger
+S END client=clientErrors=0 samples= serverErrors=0 samples=
+P server EndTest done serverErrors=0
+P edit: a06 returned true done serverErrors=0
+P ALLDONE

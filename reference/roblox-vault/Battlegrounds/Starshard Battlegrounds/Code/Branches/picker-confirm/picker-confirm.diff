@@ -1,0 +1,1359 @@
+diff --git a/net/game.blink b/net/game.blink
+index ee12e91..e39f671 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -53,23 +53,29 @@ event ActivateSurge {
+     Data: boolean
+ }
+ 
++-- R178: RequestId is the client's own counter (nonzero u32, new per PLAY). The server only echoes it back in
++-- HeroSelected; it is never trusted for anything else.
+ event SelectHero {
+     From: Client,
+     Type: Reliable,
+     Call: SingleAsync,
+     Data: struct {
+         Hero: string(..24),
++        RequestId: u32,
+     }
+ }
+ 
+ -- R177: the server's answer to the owner's SelectHero. Ok = now (or already) playing Hero; false = refused (locked,
+--- unknown, mid-fight). The picker closes only on Ok. Rate-limited spam gets no answer (the client times out).
++-- unknown, mid-fight, still loading, or the new rig failed to load). The picker closes only on Ok. Rate-limited
++-- spam gets no answer (the client times out). R178: RequestId echoes the request it answers, so the client ignores
++-- stale replies (one message type: this replaces the ChatGPT patch's parallel SelectHeroResult).
+ event HeroSelected {
+     From: Server,
+     Type: Reliable,
+     Call: SingleAsync,
+     Data: struct {
+         Hero: string(..24),
++        RequestId: u32,
+         Ok: boolean,
+     }
+ }
+diff --git a/src/client/State.luau b/src/client/State.luau
+index e719883..6648e64 100644
+--- a/src/client/State.luau
++++ b/src/client/State.luau
+@@ -102,6 +102,8 @@ local State = {
+ 	profile = value(nil :: Profile?) :: Value<Profile?>,
+ 	device = value("Keyboard") :: Value<string>, -- "Keyboard" | "Gamepad" | "Touch"
+ 	selectOpen = value(false) :: Value<boolean>,
++	-- R178: the server has confirmed one of this session's picks (UI/CharacterSelect sets it; it survives respawns).
++	pickerConfirmed = value(false) :: Value<boolean>,
+ 	shopOpen = value(false) :: Value<boolean>, -- only the SHOP button opens it (UI/Shop)
+ 	shop = value({ passes = {}, skins = {}, aura = "Hero", koEffect = "Poof" } :: ShopState) :: Value<ShopState>,
+ 	notice = signal() :: Signal<string>,
+diff --git a/src/client/UI/CharacterSelect.luau b/src/client/UI/CharacterSelect.luau
+index 8fc2b3b..d6a2a80 100644
+--- a/src/client/UI/CharacterSelect.luau
++++ b/src/client/UI/CharacterSelect.luau
+@@ -4,7 +4,8 @@
+ -- (rotating rig on a neon ring). PLAY asks the server to switch; the server checks ownership.
+ -- R177 (picker-hint drop): "Pick a hero to fight" under the heading while the picker is open, and as a notice
+ -- when someone attacks with no hero. The picker closes only on the server's Net.HeroSelected Ok; a refusal or a
+--- timed-out request keeps it open (Shared/Logic/PickerFlow).
++-- timed-out request keeps it open (Shared/Logic/PickerFlow). R178: each PLAY carries a RequestId the server
++-- echoes, so only the answer to the request in flight counts; the hint stays until the first confirmed pick.
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+@@ -72,7 +73,8 @@ function CharacterSelect.start()
+ 	local flow = PickerFlow.new()
+ 
+ 	-- Cards on the left.
+-	local list = Theme.frame({ Size = UDim2.new(0, 280, 1, -100), Position = UDim2.fromOffset(16, 80) }, gui)
++	-- R178 review (Phone HUD Audit): the cards start below the hint (y 68..92), not across it.
++	local list = Theme.frame({ Size = UDim2.new(0, 280, 1, -116), Position = UDim2.fromOffset(16, 96) }, gui)
+ 	local grid = Instance.new("UIGridLayout")
+ 	grid.CellSize = UDim2.fromOffset(132, 168)
+ 	grid.CellPadding = UDim2.fromOffset(10, 10)
+@@ -113,7 +115,7 @@ function CharacterSelect.start()
+ 		TextSize = 30,
+ 	}, details, "gold")
+ 	local close = Theme.button({
+-		Size = UDim2.fromOffset(110, 40),
++		Size = UDim2.fromOffset(110, 44), -- R178 review (Phone HUD Audit): touch target >= 44 px
+ 		AnchorPoint = Vector2.new(1, 0),
+ 		Position = UDim2.new(1, -16, 0, 16),
+ 		Text = "BACK",
+@@ -174,6 +176,9 @@ function CharacterSelect.start()
+ 	end
+ 
+ 	local function choose(hero: Types.Hero)
++		if flow.pending ~= nil then
++			return -- R178: the shown hero stays the one being joined until the server answers
++		end
+ 		selected = hero
+ 		refreshDetails()
+ 		if gui.Enabled then
+@@ -245,24 +250,27 @@ function CharacterSelect.start()
+ 	end
+ 
+ 	play.Activated:Connect(function()
+-		local result = PickerFlow.requestPlay(flow, selected.id, owns(selected.id), os.clock())
++		local result, requestId = PickerFlow.requestPlay(flow, selected.id, owns(selected.id), os.clock())
+ 		if result == "locked" then
+ 			State.notice:fire("Earn Shards to unlock this hero!")
+ 			return
+-		elseif result == "pending" then
++		elseif result == "pending" or requestId == nil then
+ 			return
+ 		end
+-		Net.SelectHero.Fire({ Hero = selected.id })
++		Net.SelectHero.Fire({ Hero = selected.id, RequestId = requestId })
+ 		refreshDetails()
+ 		-- The picker stays open until the server answers (Net.HeroSelected below).
+ 		task.delay(PickerFlow.PendingTimeout + 0.1, function()
+-			if PickerFlow.expire(flow, os.clock()) then
++			if PickerFlow.expire(flow, requestId, os.clock()) then
+ 				refreshDetails()
++				State.notice:fire(PickerFlow.TIMEOUT_NOTICE)
+ 			end
+ 		end)
+ 	end)
+ 	Net.HeroSelected.On(function(data)
+-		local action = PickerFlow.onResult(flow, data.Hero, data.Ok)
++		local action = PickerFlow.onResult(flow, data.RequestId, data.Hero, data.Ok)
++		State.pickerConfirmed:set(flow.confirmed ~= nil)
++		hint.Visible = PickerFlow.hintVisible(flow)
+ 		refreshDetails()
+ 		if action == "close" then
+ 			State.selectOpen:set(false)
+@@ -271,6 +279,9 @@ function CharacterSelect.start()
+ 	State.attackBlocked:connect(function()
+ 		local action = PickerFlow.attackBlocked(flow, State.fighter:get() ~= nil, os.clock())
+ 		if action == "picker" then
++			if not hint.Visible then
++				return -- R178 review nit: no pulse on a hidden hint (onboarding already confirmed)
++			end
+ 			hint.TextColor3 = Theme.colors.gold
+ 			TweenService:Create(hint, TweenInfo.new(0.6), { TextColor3 = Color3.new(1, 1, 1) }):Play()
+ 		elseif action == "notice" then
+@@ -285,7 +296,7 @@ function CharacterSelect.start()
+ 		for id, card in cards do
+ 			card.lock.Visible = not owns(id)
+ 		end
+-		if profile and not gui.Enabled then
++		if profile and not gui.Enabled and flow.pending == nil then
+ 			local equipped = HeroRegistry.get(profile.Equipped)
+ 			if equipped then
+ 				selected = equipped
+@@ -296,10 +307,22 @@ function CharacterSelect.start()
+ 
+ 	-- Spin the card previews only while the menu is open.
+ 	local spin: RBXScriptConnection? = nil
++	-- R178 review fix (inherited from master): the open zoom is retained so a close (or a reopen) cancels it;
++	-- otherwise a close inside its 0.5 s would write BaseFov and then be overwritten by the still-running tween.
++	local fovTween: Tween? = nil
++	local function cancelFov()
++		local tween = fovTween
++		fovTween = nil
++		if tween then
++			tween:Cancel()
++		end
++	end
+ 	State.selectOpen:observe(function(open)
+-		PickerFlow.setOpen(flow, open)
++		PickerFlow.setOpen(flow, open) -- closing ends the picker session (a pending PLAY can't close a reopen)
+ 		hint.Visible = PickerFlow.hintVisible(flow)
+ 		gui.Enabled = open
++		refreshDetails()
++		cancelFov()
+ 		local camera = workspace.CurrentCamera
+ 		if open then
+ 			showcase()
+@@ -308,7 +331,10 @@ function CharacterSelect.start()
+ 				camera.CameraType = Enum.CameraType.Scriptable
+ 				local goal = STAGE * CFrame.new(-3.2, 4.2, -12)
+ 				camera.CFrame = CFrame.lookAt(goal.Position, (STAGE * CFrame.new(-1.6, 3.3, 0)).Position)
+-				TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = 50 }):Play()
++				local tween =
++					TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = 50 })
++				fovTween = tween
++				tween:Play()
+ 			end
+ 			spin = RunService.RenderStepped:Connect(function()
+ 				local t = os.clock()
+diff --git a/src/client/UI/Hud.luau b/src/client/UI/Hud.luau
+index 334acdd..dad2a81 100644
+--- a/src/client/UI/Hud.luau
++++ b/src/client/UI/Hud.luau
+@@ -14,6 +14,7 @@ local Input = require(script.Parent.Parent.Controllers.Input)
+ local Map = require(ReplicatedStorage.Shared.Data.Map)
+ local Shop = require(script.Parent.Shop)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
++local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
+ local State = require(script.Parent.Parent.State)
+ local Theme = require(script.Parent.Theme)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+@@ -139,6 +140,29 @@ function Hud.start()
+ 	heroButton.Activated:Connect(function()
+ 		Input.press("Select", true)
+ 	end)
++	-- R178 (from the ChatGPT picker patch): until the server confirms a pick, a reminder under HEROES while the
++	-- picker is closed. Non-interactive; at most 300 px wide so it fits phone portrait.
++	local pickerHint = Theme.text({
++		Name = "PickerHint",
++		Size = UDim2.new(1, -24, 0, 46),
++		Position = UDim2.fromOffset(12, 60),
++		Text = PickerFlow.REMINDER,
++		TextSize = 18,
++		TextWrapped = true,
++		BackgroundTransparency = 0,
++		BackgroundColor3 = Theme.colors.panel,
++		Active = false,
++	}, gui)
++	local hintSize = Instance.new("UISizeConstraint")
++	hintSize.MaxSize = Vector2.new(300, 46)
++	hintSize.Parent = pickerHint
++	Theme.corner(pickerHint, 8)
++	local function refreshPickerHint()
++		pickerHint.Visible = PickerFlow.reminderVisible(State.pickerConfirmed:get(), State.selectOpen:get())
++	end
++	State.pickerConfirmed:observe(refreshPickerHint)
++	State.selectOpen:observe(refreshPickerHint)
++	refreshPickerHint()
+ 	local shards = Theme.chip(
+ 		{ Size = UDim2.fromOffset(150, 40), Position = UDim2.fromOffset(160, 2), TextSize = 18 },
+ 		topLeft,
+diff --git a/src/server/Services/HeroService.luau b/src/server/Services/HeroService.luau
+index 8c940fb..ff0b8a3 100644
+--- a/src/server/Services/HeroService.luau
++++ b/src/server/Services/HeroService.luau
+@@ -25,7 +25,11 @@ local HeroService = {}
+ 
+ local selectBuckets: { [Player]: RateLimiter.Bucket } = {}
+ local firstSpawnDone: { [Player]: boolean } = {}
+-local spawning: { [Player]: boolean } = {}
++-- R178 review fix: the generation of the load in progress (nil = none). Held through EVERY yield of a spawn
++-- (stream, LoadCharacterAsync, the rig waits) until the fighter is registered or the spawn gave up, and released
++-- exactly once, only by the spawn that owns it.
++local spawning: { [Player]: number } = {}
++local spawnGeneration = 0
+ 
+ local function sendProfile(player: Player)
+ 	local data = DataService.get(player)
+@@ -58,11 +62,12 @@ local function spawnPoint(player: Player): Vector3
+ end
+ 
+ -- Loads (or reloads) the player's character as `heroId`. `at` keeps the position for hero swaps.
+-function HeroService.spawn(player: Player, at: CFrame?, keepHp: number?)
+-	if spawning[player] or player.Parent ~= Players then
+-		return
++-- R178: true only when the new fighter is registered (the picker's answer depends on it).
++local function load(player: Player, generation: number, at: CFrame?, keepHp: number?): boolean
++	-- Still this spawn's turn after a yield: the player is here and no newer spawn / departure took the gate.
++	local function current(): boolean
++		return spawning[player] == generation and player.Parent == Players
+ 	end
+-	spawning[player] = true
+ 	local data = DataService.get(player)
+ 	local hero = HeroRegistry.get(if data then data.Equipped else HeroRegistry.defaultId)
+ 		or HeroRegistry.byId[HeroRegistry.defaultId]
+@@ -76,21 +81,29 @@ function HeroService.spawn(player: Player, at: CFrame?, keepHp: number?)
+ 	pcall(function()
+ 		player:RequestStreamAroundAsync(target.Position, 2)
+ 	end)
++	if not current() then
++		return false
++	end
+ 	local ok = pcall(function()
+ 		player:LoadCharacterAsync()
+ 	end)
+-	spawning[player] = false
+-	if not ok then
+-		return
++	if not ok or not current() then
++		return false
+ 	end
+ 	local character = player.Character
+ 	if not character then
+-		return
++		return false
+ 	end
+ 	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
++	if not current() or player.Character ~= character then
++		return false -- left, or the character was replaced while we waited: never register an abandoned rig
++	end
+ 	local root = character:FindFirstChild("HumanoidRootPart") or character:WaitForChild("HumanoidRootPart", 5)
++	if not current() or player.Character ~= character or character.Parent == nil then
++		return false
++	end
+ 	if not (humanoid and humanoid:IsA("Humanoid") and root and root:IsA("BasePart")) then
+-		return
++		return false
+ 	end
+ 	HeroLook.apply(character, hero)
+ 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
+@@ -106,6 +119,25 @@ function HeroService.spawn(player: Player, at: CFrame?, keepHp: number?)
+ 	CombatService.register(fighter)
+ 	CombatService.resetMovementGuard(fighter)
+ 	sendProfile(player)
++	return true
++end
++
++function HeroService.spawn(player: Player, at: CFrame?, keepHp: number?): boolean
++	if spawning[player] ~= nil or player.Parent ~= Players then
++		return false
++	end
++	spawnGeneration += 1
++	local generation = spawnGeneration
++	spawning[player] = generation
++	local ok, loaded = pcall(load, player, generation, at, keepHp)
++	if spawning[player] == generation then
++		spawning[player] = nil -- released once, on every exit (an error included), and only by its owner
++	end
++	if not ok then
++		warn(`[HeroService] spawn failed for {player.Name}: {loaded}`)
++		return false
++	end
++	return loaded == true
+ end
+ 
+ local function inCombat(fighter: Fighter): boolean
+@@ -129,46 +161,65 @@ function HeroService.inCombat(fighter: Fighter): boolean
+ end
+ 
+ -- R177: every answered request ends in Net.HeroSelected (the picker closes only on Ok). Rate-limited spam gets
+--- no answer. `heroId` is echoed back cut to the event's 24 characters.
+-local function answer(player: Player, heroId: string, ok: boolean)
+-	Net.HeroSelected.Fire(player, { Hero = string.sub(heroId, 1, 24), Ok = ok })
++-- no answer. `heroId` is echoed back cut to the event's 24 characters. R178: `requestId` (the client's own
++-- counter) is echoed too, and a player who left while the swap loaded gets nothing.
++local function answer(player: Player, heroId: string, requestId: number, ok: boolean)
++	if player.Parent ~= Players then
++		return
++	end
++	Net.HeroSelected.Fire(player, { Hero = string.sub(heroId, 1, 24), RequestId = requestId, Ok = ok })
+ end
+ 
+-local function onSelect(player: Player, heroId: string)
++local function onSelect(player: Player, heroId: string, requestId: number)
+ 	local bucket = selectBuckets[player]
+ 	if not bucket or not RateLimiter.take(bucket, os.clock()) then
+ 		return
+ 	end
+ 	local data = DataService.get(player)
+ 	if not data then
+-		answer(player, heroId, false)
++		answer(player, heroId, requestId, false)
++		return
++	end
++	-- R178: a load already running would ignore this pick (HeroService.spawn refuses to overlap), so say so
++	-- instead of answering Ok for a swap that never happens.
++	if spawning[player] ~= nil then
++		Net.Notice.Fire(player, { Text = "Your hero is still loading. Try again in a moment.", Kind = 1 })
++		answer(player, heroId, requestId, false)
+ 		return
+ 	end
+ 	local ok, reason = Validate.heroId(heroId, HeroRegistry.byId, data.Owned)
+ 	if not ok then
+ 		Net.Notice.Fire(player, { Text = `Can't pick that hero ({reason}).`, Kind = 1 })
+-		answer(player, heroId, false)
++		answer(player, heroId, requestId, false)
+ 		return
+ 	end
+ 	local fighter = Registry.fromPlayer(player)
+-	if fighter and fighter.hero.id == heroId then
+-		answer(player, heroId, true)
++	-- Already playing this hero AND it is still the equipped one: a successful no-op (no respawn). R178: if a KO'd
++	-- player picked another hero for the next life, picking the current one again must re-equip it, so it falls
++	-- through to the KO branch below.
++	if fighter and fighter.hero.id == heroId and data.Equipped == heroId then
++		answer(player, heroId, requestId, true)
+ 		return
+ 	end
+ 	if fighter and not fighter.state.ko and inCombat(fighter) then
+ 		Net.Notice.Fire(player, { Text = "Finish the fight first! Swap in a few seconds.", Kind = 1 })
+-		answer(player, heroId, false)
++		answer(player, heroId, requestId, false)
+ 		return
+ 	end
+ 	DataService.setEquipped(player, heroId)
++	local loaded = true
+ 	if fighter and not fighter.state.ko then
+-		HeroService.spawn(player, fighter.root.CFrame, fighter.state.hp)
++		loaded = HeroService.spawn(player, fighter.root.CFrame, fighter.state.hp)
+ 	elseif not fighter then
+-		HeroService.spawn(player)
++		loaded = HeroService.spawn(player)
+ 	else
+ 		sendProfile(player) -- KO'd: the new hero is used on respawn
+ 	end
+-	answer(player, heroId, true)
++	if not loaded and player.Parent == Players then
++		-- Equipped stays the new pick (as before R178), so the next respawn or a retry still loads it.
++		Net.Notice.Fire(player, { Text = "Your hero couldn't load. Tap PLAY to try again.", Kind = 1 })
++	end
++	answer(player, heroId, requestId, loaded)
+ end
+ 
+ function HeroService.start()
+@@ -199,7 +250,7 @@ function HeroService.start()
+ 		sendProfile(player)
+ 	end)
+ 	Net.SelectHero.On(function(player, data)
+-		onSelect(player, data.Hero)
++		onSelect(player, data.Hero, data.RequestId)
+ 	end)
+ 	CombatService.knockedOut:Connect(function(fighter: Fighter)
+ 		local player = fighter.player
+diff --git a/src/shared/Logic/PickerFlow.luau b/src/shared/Logic/PickerFlow.luau
+index 5daa847..7ac785c 100644
+--- a/src/shared/Logic/PickerFlow.luau
++++ b/src/shared/Logic/PickerFlow.luau
+@@ -1,22 +1,44 @@
+ --!strict
+ -- The hero picker's flow (R177, Lead Dev's Codex picker-hint drop), pure so tests run it in Lune; UI/CharacterSelect
+ -- and Controllers/Input drive it.
+---   * "Pick a hero to fight" shows while the picker is open, and as a HUD notice when someone tries to attack
+---     with no hero (throttled to one per NudgeCooldown).
++--   * "Pick a hero to fight" shows while the picker is open until the server has confirmed a pick, and as a HUD
++--     notice when someone tries to attack with no hero (throttled to one per NudgeCooldown).
+ --   * PLAY only sends the request and marks it pending; the picker hides when the server answers Ok
+ --     (Net.HeroSelected), never on SelectHero itself. A refusal clears pending and keeps the picker open (the
+ --     server's Notice says why). A pending request with no answer times out after PendingTimeout, picker open.
++-- R178 (picker-confirm, ported from the ChatGPT/Codex picker patch that Jarvis test-ran):
++--   * Every PLAY gets a fresh nonzero u32 RequestId. Net.SelectHero carries it and the server echoes it in
++--     Net.HeroSelected; only the answer to the request in flight counts. Stale, duplicate or unsolicited answers
++--     are ignored, so a late reply can never close (or fail) a newer retry.
++--   * Onboarding: `confirmed` is set by the first matching server Ok and lives as long as the client session
++--     (CharacterSelect's flow is created once, outside the character), so it survives respawns. Until then the
++--     picker hint shows whenever the picker is open and the HUD keeps a reminder while it is closed
++--     (reminderVisible). A later refused swap never undoes it.
++--   * PendingTimeout is 8 s: the server answers only after HeroService.spawn returns, which yields on
++--     RequestStreamAroundAsync + LoadCharacterAsync and can wait up to 5 s per part for the new rig, so a slow
++--     phone or a cold server can need more than 5 s for a legitimate swap.
++-- R178 review fix (Picker Confirm Review should-fix): closing the picker (BACK) ends that picker session. The
++-- request in flight loses its right to close a later, reopened picker and PLAY works again at once, but a late Ok
++-- for it still completes onboarding (the server really did equip the hero). Recorded as closedId/closedHero.
+ local PickerFlow = {}
+ 
+ PickerFlow.HINT = "Pick a hero to fight"
+-PickerFlow.PendingTimeout = 5
++PickerFlow.REMINDER = "Pick a hero to fight · HEROES"
++PickerFlow.TIMEOUT_NOTICE = "No answer from the server yet. Tap PLAY to try again."
++PickerFlow.PendingTimeout = 8
+ PickerFlow.NudgeCooldown = 2.5
++PickerFlow.MaxRequestId = 4294967295 -- u32 on the wire; 0 is never used
+ 
+ export type Flow = {
+ 	open: boolean,
+ 	pending: string?,
++	pendingId: number?, -- RequestId of the request in flight
+ 	pendingAt: number,
+-	confirmed: string?, -- the last hero the server confirmed
++	serial: number, -- the last RequestId handed out
++	expiredId: number?, -- the last request that timed out with nothing newer sent since
++	closedId: number?, -- the request that was in flight when the picker was closed (BACK)
++	closedHero: string?,
++	confirmed: string?, -- the last hero the server confirmed for this picker (onboarding done when set)
+ 	nudgeAt: number,
+ }
+ 
+@@ -25,52 +47,93 @@ export type ResultAction = "close" | "stay" | "ignore"
+ export type AttackAction = "picker" | "notice" | "none"
+ 
+ function PickerFlow.new(): Flow
+-	return { open = false, pending = nil, pendingAt = -math.huge, confirmed = nil, nudgeAt = -math.huge }
++	return {
++		open = false,
++		pending = nil,
++		pendingId = nil,
++		pendingAt = -math.huge,
++		serial = 0,
++		expiredId = nil,
++		closedId = nil,
++		closedHero = nil,
++		confirmed = nil,
++		nudgeAt = -math.huge,
++	}
+ end
+ 
+ function PickerFlow.setOpen(flow: Flow, open: boolean)
++	if not open and flow.pending ~= nil then
++		flow.closedId = flow.pendingId
++		flow.closedHero = flow.pending
++		flow.pending = nil
++		flow.pendingId = nil
++	end
+ 	flow.open = open
+ end
+ 
++-- The hint inside the picker: only until the server has confirmed a pick.
+ function PickerFlow.hintVisible(flow: Flow): boolean
+-	return flow.open
++	return flow.open and flow.confirmed == nil
++end
++
++-- The HUD reminder: no confirmed pick yet and the picker is closed.
++function PickerFlow.reminderVisible(confirmed: boolean, pickerOpen: boolean): boolean
++	return not confirmed and not pickerOpen
+ end
+ 
+--- PLAY pressed for `hero`. "fire" = send SelectHero now (and keep the picker open until the answer).
+-function PickerFlow.requestPlay(flow: Flow, hero: string, owned: boolean, now: number): PlayResult
++-- PLAY pressed for `hero`. "fire" = send Net.SelectHero { Hero = hero, RequestId = <second value> } now (and keep
++-- the picker open until the answer). Repeated taps while a request is in flight send nothing.
++function PickerFlow.requestPlay(flow: Flow, hero: string, owned: boolean, now: number): (PlayResult, number?)
+ 	if not owned then
+-		return "locked"
++		return "locked", nil
+ 	end
+ 	if flow.pending ~= nil and now - flow.pendingAt < PickerFlow.PendingTimeout then
+-		return "pending"
++		return "pending", nil
+ 	end
++	flow.serial = flow.serial % PickerFlow.MaxRequestId + 1
+ 	flow.pending = hero
++	flow.pendingId = flow.serial
+ 	flow.pendingAt = now
+-	return "fire"
++	flow.expiredId = nil
++	return "fire", flow.serial
+ end
+ 
+ -- The server's Net.HeroSelected answer.
+-function PickerFlow.onResult(flow: Flow, hero: string, ok: boolean): ResultAction
+-	local wasPending = flow.pending
+-	if ok then
+-		flow.confirmed = hero
+-		if wasPending == hero then
+-			flow.pending = nil
++function PickerFlow.onResult(flow: Flow, requestId: number, hero: string, ok: boolean): ResultAction
++	if flow.pending ~= nil and flow.pendingId == requestId and flow.pending == hero then
++		flow.pending = nil
++		flow.pendingId = nil
++		if ok then
++			flow.confirmed = hero
+ 			return if flow.open then "close" else "ignore"
+ 		end
+-		return "ignore" -- an answer for something this picker didn't ask for: never closes it
+-	end
+-	if wasPending == hero then
+-		flow.pending = nil
+ 		return "stay"
+ 	end
+-	return "ignore"
++	-- A late Ok for the latest request, after it timed out and before any retry: the server really did equip the
++	-- hero, so onboarding is done, but the picker is left as the player has it now.
++	if ok and flow.pending == nil and flow.expiredId == requestId then
++		flow.expiredId = nil
++		flow.confirmed = hero
++	end
++	-- A late Ok for the request that was in flight when the picker was closed: onboarding is done, the picker
++	-- (closed, or reopened since) is left alone.
++	if flow.closedId ~= nil and flow.closedId == requestId and flow.closedHero == hero then
++		flow.closedId = nil
++		flow.closedHero = nil
++		if ok then
++			flow.confirmed = hero
++		end
++	end
++	return "ignore" -- stale, duplicate or unsolicited: never closes or fails the picker
+ end
+ 
+--- True when a pending request has gone unanswered too long (the picker stays open; PLAY works again).
+-function PickerFlow.expire(flow: Flow, now: number): boolean
+-	if flow.pending ~= nil and now - flow.pendingAt >= PickerFlow.PendingTimeout then
++-- True when request `requestId` is still the one in flight and has gone unanswered too long (the picker stays
++-- open; PLAY works again). A timer left over from an older request never cancels a newer one.
++function PickerFlow.expire(flow: Flow, requestId: number, now: number): boolean
++	if flow.pending ~= nil and flow.pendingId == requestId and now - flow.pendingAt >= PickerFlow.PendingTimeout then
+ 		flow.pending = nil
++		flow.pendingId = nil
++		flow.expiredId = requestId
+ 		return true
+ 	end
+ 	return false
+diff --git a/tests/PickerFlow.spec.luau b/tests/PickerFlow.spec.luau
+index f836cf0..59d73c2 100644
+--- a/tests/PickerFlow.spec.luau
++++ b/tests/PickerFlow.spec.luau
+@@ -1,5 +1,8 @@
+ -- R177 picker hint (Shared/Logic/PickerFlow): hint while open, close only on the server's Ok, stay open on a
+ -- refusal or timeout, and the no-hero attack nudge.
++-- R178 picker-confirm: RequestId correlation, onboarding that survives respawns, 8 s timeout. The cases marked
++-- [patch] are the ChatGPT/Codex patch's 10 pure selection-state tests (tests/Picker.spec.luau there), adapted to
++-- PickerFlow and its single Net.HeroSelected answer.
+ local Flow = require("../src/shared/Logic/PickerFlow")
+ local expect = require("./lib/expect")
+ 
+@@ -11,6 +14,14 @@ local function opened()
+ 	return flow
+ end
+ 
++-- PLAY at `now`; returns the RequestId it sent (asserts it was sent).
++local function play(flow, hero: string, now: number?): number
++	local result, id = Flow.requestPlay(flow, hero, true, now or 0)
++	expect.equal(result, "fire")
++	assert(id ~= nil, "a RequestId")
++	return id
++end
++
+ cases["hint: shows while the picker is open, says exactly 'Pick a hero to fight'"] = function()
+ 	local flow = Flow.new()
+ 	expect.truthy(not Flow.hintVisible(flow))
+@@ -21,7 +32,7 @@ end
+ 
+ cases["play: PLAY only marks pending; the picker stays open until the server answers"] = function()
+ 	local flow = opened()
+-	expect.equal(Flow.requestPlay(flow, "Ember", true, 0), "fire")
++	play(flow, "Ember", 0)
+ 	expect.truthy(flow.open)
+ 	expect.equal(flow.pending, "Ember")
+ 	expect.equal(Flow.requestPlay(flow, "Ember", true, 0.2), "pending", "no double send while waiting")
+@@ -29,43 +40,49 @@ end
+ 
+ cases["play: a locked hero never sends"] = function()
+ 	local flow = opened()
+-	expect.equal(Flow.requestPlay(flow, "Talonix", false, 0), "locked")
++	local result, id = Flow.requestPlay(flow, "Talonix", false, 0)
++	expect.equal(result, "locked")
++	expect.equal(id, nil)
+ 	expect.equal(flow.pending, nil)
+ end
+ 
+ cases["result: server Ok closes; refusal stays open with PLAY usable again"] = function()
+ 	local flow = opened()
+-	Flow.requestPlay(flow, "Ember", true, 0)
+-	expect.equal(Flow.onResult(flow, "Ember", false), "stay")
++	local first = play(flow, "Ember", 0)
++	expect.equal(Flow.onResult(flow, first, "Ember", false), "stay")
+ 	expect.equal(flow.pending, nil)
+-	expect.equal(Flow.requestPlay(flow, "Ember", true, 1), "fire")
+-	expect.equal(Flow.onResult(flow, "Ember", true), "close")
++	local second = play(flow, "Ember", 1)
++	expect.equal(Flow.onResult(flow, second, "Ember", true), "close")
+ 	expect.equal(flow.confirmed, "Ember")
+ end
+ 
+ cases["result: an answer for a hero this picker didn't ask for never closes it"] = function()
+ 	local flow = opened()
+-	Flow.requestPlay(flow, "Ember", true, 0)
+-	expect.equal(Flow.onResult(flow, "Stone", true), "ignore")
+-	expect.equal(Flow.onResult(flow, "Stone", false), "ignore")
++	local id = play(flow, "Ember", 0)
++	expect.equal(Flow.onResult(flow, id, "Stone", true), "ignore")
++	expect.equal(Flow.onResult(flow, id, "Stone", false), "ignore")
+ 	expect.equal(flow.pending, "Ember")
+ end
+ 
+ cases["result: Ok after BACK closed the picker does nothing to the UI but records the hero"] = function()
+ 	local flow = opened()
+-	Flow.requestPlay(flow, "Ember", true, 0)
++	local id = play(flow, "Ember", 0)
+ 	Flow.setOpen(flow, false)
+-	expect.equal(Flow.onResult(flow, "Ember", true), "ignore")
++	expect.equal(Flow.onResult(flow, id, "Ember", true), "ignore")
+ 	expect.equal(flow.confirmed, "Ember")
+ end
+ 
+ cases["timeout: no answer within PendingTimeout clears pending, picker stays open"] = function()
+ 	local flow = opened()
+-	Flow.requestPlay(flow, "Ember", true, 10)
+-	expect.truthy(not Flow.expire(flow, 10 + Flow.PendingTimeout - 0.1))
+-	expect.truthy(Flow.expire(flow, 10 + Flow.PendingTimeout))
++	local id = play(flow, "Ember", 10)
++	expect.truthy(not Flow.expire(flow, id, 10 + Flow.PendingTimeout - 0.1))
++	expect.truthy(Flow.expire(flow, id, 10 + Flow.PendingTimeout))
+ 	expect.truthy(flow.open and flow.pending == nil)
+-	expect.equal(Flow.requestPlay(flow, "Ember", true, 20), "fire")
++	play(flow, "Ember", 20)
++end
++
++cases["timeout: 8 s, longer than one 5 s rig wait in HeroService.spawn"] = function()
++	expect.equal(Flow.PendingTimeout, 8)
+ end
+ 
+ cases["attack: picker open -> hint pulse; no hero -> notice, throttled; with a hero -> nothing"] = function()
+@@ -78,4 +95,170 @@ cases["attack: picker open -> hint pulse; no hero -> notice, throttled; with a h
+ 	expect.equal(Flow.attackBlocked(flow, true, 10), "none")
+ end
+ 
++-- ── R178 [patch] cases ──
++
++cases["[patch] fresh join remains unconfirmed until the matching success"] = function()
++	local flow = opened()
++	expect.equal(flow.confirmed, nil)
++	local id = play(flow, "Shield")
++	expect.truthy(flow.confirmed == nil and flow.pendingId == id)
++	expect.equal(Flow.onResult(flow, id, "Shield", true), "close")
++	expect.truthy(flow.confirmed == "Shield" and flow.pending == nil)
++end
++
++cases["[patch] locked or combat-rejected picks remain unconfirmed and can retry"] = function()
++	local flow = opened()
++	local id = play(flow, "Talonix")
++	expect.equal(Flow.onResult(flow, id, "Talonix", false), "stay")
++	expect.truthy(flow.confirmed == nil and flow.pending == nil)
++	play(flow, "Shield")
++end
++
++cases["[patch] double taps cannot create concurrent requests"] = function()
++	local flow = opened()
++	local id = play(flow, "Shield", 0)
++	local result, second = Flow.requestPlay(flow, "Ember", true, 0.05)
++	expect.equal(result, "pending")
++	expect.equal(second, nil)
++	expect.truthy(flow.pending == "Shield" and flow.pendingId == id)
++end
++
++cases["[patch] mismatched request ids and heroes cannot dismiss the picker"] = function()
++	local flow = opened()
++	local id = play(flow, "Ember")
++	expect.equal(Flow.onResult(flow, id + 1, "Ember", true), "ignore")
++	expect.equal(Flow.onResult(flow, id, "Shield", true), "ignore")
++	expect.truthy(flow.pendingId == id and flow.confirmed == nil and flow.open)
++end
++
++cases["[patch] timeout permits retry without pretending the choice succeeded"] = function()
++	local flow = opened()
++	local id = play(flow, "Ember", 0)
++	expect.truthy(Flow.expire(flow, id, Flow.PendingTimeout))
++	expect.truthy(flow.confirmed == nil and flow.pending == nil)
++	play(flow, "Ember", Flow.PendingTimeout + 1)
++end
++
++cases["[patch] late success for a timed-out request cannot accept the retry"] = function()
++	local flow = opened()
++	local old = play(flow, "Ember", 0)
++	Flow.expire(flow, old, Flow.PendingTimeout)
++	local current = play(flow, "Ember", Flow.PendingTimeout + 1)
++	expect.truthy(old ~= current)
++	expect.equal(Flow.onResult(flow, old, "Ember", true), "ignore")
++	expect.truthy(flow.pendingId == current and flow.confirmed == nil and flow.open)
++	expect.equal(Flow.onResult(flow, current, "Ember", true), "close")
++end
++
++cases["[patch] old timeout does not cancel a new request"] = function()
++	local flow = opened()
++	local old = play(flow, "Shield", 0)
++	Flow.onResult(flow, old, "Shield", true)
++	local current = play(flow, "Ember", 1)
++	expect.truthy(not Flow.expire(flow, old, 100))
++	expect.equal(flow.pendingId, current)
++end
++
++cases["[patch] failed later swaps preserve the already completed onboarding"] = function()
++	local flow = opened()
++	local first = play(flow, "Shield")
++	Flow.onResult(flow, first, "Shield", true)
++	Flow.setOpen(flow, true)
++	local nextPick = play(flow, "Ember", 1)
++	expect.equal(Flow.onResult(flow, nextPick, "Ember", false), "stay")
++	expect.equal(flow.confirmed, "Shield")
++end
++
++cases["[patch] duplicate replies and unsolicited replies have no effect"] = function()
++	local flow = opened()
++	expect.equal(Flow.onResult(flow, 1, "Shield", true), "ignore")
++	expect.equal(flow.confirmed, nil, "an unsolicited Ok never confirms")
++	local id = play(flow, "Shield")
++	expect.equal(Flow.onResult(flow, id, "Shield", true), "close")
++	expect.equal(Flow.onResult(flow, id, "Shield", false), "ignore")
++	expect.equal(flow.confirmed, "Shield")
++end
++
++cases["[patch] request counter stays inside nonzero u32"] = function()
++	local flow = opened()
++	flow.serial = Flow.MaxRequestId
++	expect.equal(play(flow, "Shield"), 1)
++	expect.equal(Flow.MaxRequestId, 4294967295)
++end
++
++-- ── R178 additions ──
++
++cases["onboarding: the picker hint hides after the first confirmed pick, and stays hidden on reopen"] = function()
++	local flow = opened()
++	local id = play(flow, "Shield")
++	Flow.onResult(flow, id, "Shield", true)
++	Flow.setOpen(flow, false)
++	Flow.setOpen(flow, true)
++	expect.truthy(not Flow.hintVisible(flow))
++end
++
++cases["onboarding: HUD reminder only while unconfirmed and the picker is closed"] = function()
++	expect.truthy(Flow.reminderVisible(false, false))
++	expect.truthy(not Flow.reminderVisible(false, true), "the picker shows its own hint")
++	expect.truthy(not Flow.reminderVisible(true, false))
++	expect.equal(Flow.REMINDER, "Pick a hero to fight · HEROES")
++end
++
++cases["late Ok for the latest timed-out request (no retry yet) completes onboarding without closing"] = function()
++	local flow = opened()
++	local id = play(flow, "Ember", 0)
++	Flow.expire(flow, id, Flow.PendingTimeout)
++	expect.equal(Flow.onResult(flow, id, "Ember", true), "ignore")
++	expect.truthy(flow.confirmed == "Ember" and flow.open)
++	-- a late refusal never confirms
++	local flow2 = opened()
++	local id2 = play(flow2, "Ember", 0)
++	Flow.expire(flow2, id2, Flow.PendingTimeout)
++	expect.equal(Flow.onResult(flow2, id2, "Ember", false), "ignore")
++	expect.equal(flow2.confirmed, nil)
++end
++
++cases["R178 review: BACK then reopen, a late Ok for the old request never closes the reopened picker"] = function()
++	local flow = opened()
++	local id = play(flow, "Ember", 0)
++	Flow.setOpen(flow, false)
++	Flow.setOpen(flow, true)
++	expect.equal(flow.pending, nil, "the reopened picker has nothing in flight")
++	expect.equal(Flow.onResult(flow, id, "Ember", true), "ignore")
++	expect.truthy(flow.open and flow.confirmed == "Ember", "stays open, onboarding done")
++end
++
++cases["R178 review: BACK then reopen, browsing and PLAY again work at once"] = function()
++	local flow = opened()
++	local old = play(flow, "Ember", 0)
++	Flow.setOpen(flow, false)
++	Flow.setOpen(flow, true)
++	local current = play(flow, "Ember", 0.5) -- same hero, no 'pending' block
++	expect.truthy(current ~= old)
++	expect.equal(Flow.onResult(flow, old, "Ember", false), "ignore", "the old refusal is not this request's")
++	expect.equal(flow.pendingId, current)
++	expect.equal(Flow.onResult(flow, current, "Ember", true), "close")
++end
++
++cases["R178 review: a late Ok for the closed request after a retry marks onboarding, the retry still decides"] = function()
++	local flow = opened()
++	local old = play(flow, "Ember", 0)
++	Flow.setOpen(flow, false)
++	Flow.setOpen(flow, true)
++	local current = play(flow, "Stone", 1)
++	expect.equal(Flow.onResult(flow, old, "Ember", true), "ignore")
++	expect.truthy(flow.confirmed == "Ember" and flow.pendingId == current and flow.open)
++	expect.equal(Flow.onResult(flow, current, "Stone", false), "stay")
++end
++
++cases["R178 review: a late refusal for the closed request confirms nothing"] = function()
++	local flow = opened()
++	local id = play(flow, "Ember", 0)
++	Flow.setOpen(flow, false)
++	expect.equal(Flow.onResult(flow, id, "Ember", false), "ignore")
++	expect.equal(flow.confirmed, nil)
++	expect.equal(Flow.onResult(flow, id, "Ember", true), "ignore", "a duplicate after the refusal does nothing")
++	expect.equal(flow.confirmed, nil)
++end
++
+ return cases
+diff --git a/tests/runtime/harness/Boot.luau b/tests/runtime/harness/Boot.luau
+index 256d1fd..3317cb4 100644
+--- a/tests/runtime/harness/Boot.luau
++++ b/tests/runtime/harness/Boot.luau
+@@ -69,7 +69,7 @@ function Boot.player(s: any, name: string, userId: number, heroId: string?, posi
+ 		local data = s.DataService.get(player)
+ 		assert(data, `{name} has no profile`)
+ 		data.Owned[heroId] = true
+-		world.client("SelectHero", player, { Hero = heroId })
++		world.client("SelectHero", player, { Hero = heroId, RequestId = 1 })
+ 		world.advance(0.1)
+ 	end
+ 	local fighter = s.Registry.fromPlayer(player)
+diff --git a/tests/runtime/picker-confirm.scenario.luau b/tests/runtime/picker-confirm.scenario.luau
+new file mode 100644
+index 0000000..302a084
+--- /dev/null
++++ b/tests/runtime/picker-confirm.scenario.luau
+@@ -0,0 +1,337 @@
++-- R178 picker-confirm: the server half of the ChatGPT/Codex patch's 12 SelectionService tests
++-- (tests/picker/SelectionService.spec.luau there), ported onto the REAL HeroService in the fake world. Every
++-- answer is Net.HeroSelected { Hero, RequestId, Ok } (one message, not a parallel SelectHeroResult), and the
++-- RequestId is only echoed back, never trusted.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++
++local cases = {}
++
++local function answers(world, player): { any }
++	return world.sentOf("HeroSelected", player)
++end
++
++local function noticesSince(world, player, before: number): { string }
++	local out = {}
++	local list = world.sentOf("Notice", player)
++	for i = before + 1, #list do
++		table.insert(out, list[i].Text)
++	end
++	return out
++end
++
++-- Count every LoadCharacterAsync (a respawn) and let a case swap in its own behaviour.
++local function instrument(player): any
++	local props = rawget(player, "__").props
++	local real = props.LoadCharacterAsync
++	local probe: any = { loads = 0, impl = nil }
++	props.LoadCharacterAsync = function(self)
++		probe.loads += 1
++		if probe.impl then
++			return probe.impl(self, real)
++		end
++		return real(self)
++	end
++	return probe
++end
++
++local function select(world, player, hero: string, id: number): any?
++	local before = #answers(world, player)
++	world.client("SelectHero", player, { Hero = hero, RequestId = id })
++	world.advance(0.1)
++	local list = answers(world, player)
++	assert(#list <= before + 1, "one request, at most one answer")
++	return list[before + 1]
++end
++
++local function lockedHero(s): string
++	for _, hero in s.HeroRegistry.order do
++		if not table.find(s.HeroRegistry.starterIds, hero.id) then
++			return hero.id
++		end
++	end
++	error("no non-starter hero")
++end
++
++cases["[patch] same-hero PLAY is a correlated success without a respawn"] = function(world)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local probe = instrument(player)
++	local packet = select(world, player, s.HeroRegistry.defaultId, 41)
++	assert(packet and packet.Ok == true and packet.RequestId == 41, "Ok, id echoed")
++	assert(probe.loads == 0 and s.Registry.fromPlayer(player) == fighter, "no respawn")
++	world.assertClean("same hero")
++end
++
++cases["[patch] an owned swap is acknowledged only after the spawn finished"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local probe = instrument(player)
++	local profiles = #world.sentOf("Profile", player)
++	local packet = select(world, player, "Ember", 42)
++	assert(packet and packet.Ok == true and packet.Hero == "Ember" and packet.RequestId == 42, "Ok for Ember #42")
++	assert(probe.loads == 1, "one load")
++	assert(#world.sentOf("Profile", player) > profiles, "spawn's Profile went out")
++	-- ordering: the ack goes out after the spawn's Profile (HeroService.spawn returned before answering)
++	local profileAt, ackAt = 0, 0
++	for index, p in world.sent do
++		if p.to == player and p.event == "Profile" then
++			profileAt = index
++		elseif p.to == player and p.event == "HeroSelected" and p.data.RequestId == 42 then
++			ackAt = index
++		end
++	end
++	assert(profileAt > 0 and ackAt > profileAt, "ack after the spawn")
++	local fighter = s.Registry.fromPlayer(player)
++	assert(fighter and fighter.hero.id == "Ember", "really Ember")
++	world.assertClean("swap")
++end
++
++cases["[patch] an unowned hero is refused and changes nothing"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local probe = instrument(player)
++	local packet = select(world, player, lockedHero(s), 43)
++	assert(packet and packet.Ok == false and packet.RequestId == 43, "refused #43")
++	local data = s.DataService.get(player)
++	assert(data and data.Equipped == s.HeroRegistry.defaultId, "Equipped unchanged")
++	assert(probe.loads == 0, "no respawn")
++end
++
++cases["[patch] an invalid hero id is refused and changes nothing"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local packet = select(world, player, "NotAHero", 44)
++	assert(packet and packet.Ok == false and packet.RequestId == 44, "refused #44")
++	local data = s.DataService.get(player)
++	assert(data and data.Equipped == s.HeroRegistry.defaultId, "Equipped unchanged")
++end
++
++cases["[patch] the combat lock answers a negative ack and keeps the hero"] = function(world)
++	local s = Boot.server(world)
++	local player, ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	Boot.useMove(s, ben, 0, BACK)
++	world.advance(0.4)
++	assert(#Boot.hitsOn(s, ava) > 0, "Ava is in combat")
++	local packet = select(world, player, "Ember", 45)
++	assert(packet and packet.Ok == false and packet.RequestId == 45, "refused #45")
++	local data = s.DataService.get(player)
++	assert(data and data.Equipped == s.HeroRegistry.defaultId, "Equipped unchanged")
++end
++
++cases["[patch] the same equipped hero during combat is an Ok no-op"] = function(world)
++	local s = Boot.server(world)
++	local player, ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	Boot.useMove(s, ben, 0, BACK)
++	world.advance(0.4)
++	assert(#Boot.hitsOn(s, ava) > 0, "Ava is in combat")
++	local probe = instrument(player)
++	local packet = select(world, player, s.HeroRegistry.defaultId, 46)
++	assert(packet and packet.Ok == true and packet.RequestId == 46, "Ok #46")
++	assert(probe.loads == 0 and s.Registry.fromPlayer(player) == ava, "no respawn mid-fight")
++end
++
++cases["[patch] a KO'd pick is confirmed for the next life without a respawn"] = function(world)
++	local s = Boot.server(world)
++	local player, ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	ava.state.ko = true
++	local probe = instrument(player)
++	local packet = select(world, player, "Ember", 47)
++	assert(packet and packet.Ok == true and packet.RequestId == 47, "Ok #47")
++	assert(probe.loads == 0 and s.Registry.fromPlayer(player) == ava, "KO is not bypassed")
++	local data = s.DataService.get(player)
++	assert(data and data.Equipped == "Ember", "Ember next life")
++end
++
++cases["R178: a KO'd player who picked another hero can re-pick their current one"] = function(world)
++	local s = Boot.server(world)
++	local player, ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	ava.state.ko = true
++	select(world, player, "Ember", 1)
++	local packet = select(world, player, s.HeroRegistry.defaultId, 2)
++	assert(packet and packet.Ok == true and packet.RequestId == 2, "Ok #2")
++	local data = s.DataService.get(player)
++	assert(data and data.Equipped == s.HeroRegistry.defaultId, "the current hero is equipped again")
++end
++
++cases["[patch] a failed load answers Ok false with a notice, and a retry still works"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local probe = instrument(player)
++	probe.impl = function()
++		error("LoadCharacterAsync failed")
++	end
++	local notices = #world.sentOf("Notice", player)
++	local packet = select(world, player, "Ember", 48)
++	assert(packet and packet.Ok == false and packet.RequestId == 48, "Ok false #48, never a false success")
++	local texts = noticesSince(world, player, notices)
++	assert(texts[#texts] == "Your hero couldn't load. Tap PLAY to try again.", `notice: {texts[#texts]}`)
++	-- the spawning gate was released: the retry loads (not 'still loading')
++	probe.impl = nil
++	local retry = select(world, player, "Ember", 49)
++	assert(retry and retry.Ok == true and retry.RequestId == 49, "retry Ok #49")
++	local fighter = s.Registry.fromPlayer(player)
++	assert(fighter and fighter.hero.id == "Ember", "Ember after the retry")
++end
++
++cases["[patch] rate-limited requests never amplify replies"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local before = #answers(world, player)
++	for i = 1, 20 do
++		world.client("SelectHero", player, { Hero = "NotAHero", RequestId = i })
++	end
++	world.advance(0.1)
++	local got = #answers(world, player) - before
++	assert(got == s.Config.Rate.SelectBurst, `{got} answers for 20 requests (burst {s.Config.Rate.SelectBurst})`)
++end
++
++cases["[patch] a missing profile is refused"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local realGet = s.DataService.get
++	s.DataService.get = function()
++		return nil
++	end
++	local ok, packet = pcall(select, world, player, "Ember", 50)
++	s.DataService.get = realGet
++	assert(ok, tostring(packet))
++	assert(packet and packet.Ok == false and packet.RequestId == 50, "refused #50")
++end
++
++cases["[patch] a player who leaves during the load gets no late ack"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local probe = instrument(player)
++	probe.impl = function(self, real)
++		world.task.wait(1)
++		return real(self)
++	end
++	local before = #answers(world, player)
++	world.client("SelectHero", player, { Hero = "Ember", RequestId = 51 })
++	world.advance(0.2)
++	world.removePlayer(player)
++	world.advance(2)
++	assert(#answers(world, player) == before, "no ack to a departed player")
++end
++
++cases["R178: a pick while the hero is still loading is refused, not a false Ok"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local probe = instrument(player)
++	probe.impl = function(self, real)
++		world.task.wait(1)
++		return real(self)
++	end
++	local before = #answers(world, player)
++	world.client("SelectHero", player, { Hero = "Ember", RequestId = 52 })
++	world.advance(0.2)
++	local notices = #world.sentOf("Notice", player)
++	world.client("SelectHero", player, { Hero = "Stone", RequestId = 53 })
++	world.advance(0.1)
++	local list = answers(world, player)
++	assert(#list == before + 1 and list[#list].RequestId == 53 and list[#list].Ok == false, "#53 refused")
++	local texts = noticesSince(world, player, notices)
++	assert(texts[#texts] == "Your hero is still loading. Try again in a moment.", `notice: {texts[#texts]}`)
++	world.advance(1.5)
++	list = answers(world, player)
++	assert(list[#list].RequestId == 52 and list[#list].Ok == true, "#52 answered Ok after its load")
++	local fighter = s.Registry.fromPlayer(player)
++	assert(fighter and fighter.hero.id == "Ember", "the first pick won")
++end
++
++-- R178 review fix (Picker Confirm Review must-fix): LoadCharacterAsync returns a rig whose Humanoid has not
++-- arrived yet, so HeroService's WaitForChild yields. The gate must be held through that wait (and the root
++-- wait) until the fighter is registered. `gates` collects the parked waits so a case can release them in any
++-- order.
++local function lateHumanoid(world, probe, gates: { () -> () })
++	probe.impl = function(self, real)
++		real(self)
++		local character = self.Character
++		local humanoid = character:FindFirstChildOfClass("Humanoid")
++		humanoid.Parent = nil
++		local props = rawget(character, "__").props
++		props.WaitForChild = function(this, name)
++			if name ~= "Humanoid" then
++				return this:FindFirstChild(name)
++			end
++			local thread = coroutine.running()
++			table.insert(gates, function()
++				if character.Parent ~= nil then
++					humanoid.Parent = character
++				end
++				world.task.spawn(thread, if character.Parent ~= nil then humanoid else nil)
++			end)
++			return coroutine.yield()
++		end
++	end
++end
++
++cases["R178 review: a second pick during the rig waits is refused and only the current character registers"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local probe = instrument(player)
++	local gates = {}
++	lateHumanoid(world, probe, gates)
++	local before = #answers(world, player)
++	world.client("SelectHero", player, { Hero = "Ember", RequestId = 60 })
++	world.advance(0.1)
++	assert(#gates == 1, "the first load parked in WaitForChild")
++	local loadsAfterFirst = probe.loads
++	world.client("SelectHero", player, { Hero = "Stone", RequestId = 61 })
++	world.advance(0.1)
++	assert(probe.loads == loadsAfterFirst, "the second pick started no load while the first still waits")
++	-- release the parked waits in inverse order
++	for i = #gates, 1, -1 do
++		gates[i]()
++	end
++	world.advance(0.2)
++	local list = answers(world, player)
++	assert(#list == before + 2, `two answers, got {#list - before}`)
++	local byId = {}
++	for i = before + 1, #list do
++		byId[list[i].RequestId] = list[i].Ok
++	end
++	assert(byId[61] == false, "#61 refused while loading")
++	assert(byId[60] == true, "#60 Ok after the rig finished")
++	local registered = 0
++	for _, fighter in s.Registry.all() do
++		if fighter.player == player then
++			registered += 1
++			assert(fighter.model == player.Character, "the registered fighter is the current character")
++		end
++	end
++	assert(registered == 1, `one fighter for the player, got {registered}`)
++	local fighter = s.Registry.fromPlayer(player)
++	local profile = world.sentOf("Profile", player)
++	assert(fighter.hero.id == "Ember" and s.DataService.get(player).Equipped == "Ember", "the equipped hero plays")
++	assert(profile[#profile].Equipped == "Ember", "the last profile matches the equipped hero")
++end
++
++cases["R178 review: a player who leaves during the rig wait registers nothing and frees the gate"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local probe = instrument(player)
++	local gates = {}
++	lateHumanoid(world, probe, gates)
++	local before = #answers(world, player)
++	world.client("SelectHero", player, { Hero = "Ember", RequestId = 62 })
++	world.advance(0.1)
++	assert(#gates == 1, "parked in WaitForChild")
++	world.removePlayer(player)
++	gates[1]()
++	world.advance(0.5)
++	assert(#answers(world, player) == before, "no ack to a departed player")
++	for _, fighter in s.Registry.all() do
++		assert(fighter.player ~= player, "no fighter registered for the departed player")
++	end
++end
++
++return cases
+diff --git a/tests/runtime/picker-spawn-race.scenario.luau b/tests/runtime/picker-spawn-race.scenario.luau
+new file mode 100644
+index 0000000..355aba9
+--- /dev/null
++++ b/tests/runtime/picker-spawn-race.scenario.luau
+@@ -0,0 +1,89 @@
++-- R179 regression case for the picker-confirm branch's spawn initialization gate.
++-- Add this file to tests/runtime and run it with the repo runtime scenario runner.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++
++local cases = {}
++
++local function ack(world: any, player: any, requestId: number): any?
++	for _, packet in world.sentOf("HeroSelected", player) do
++		if packet.RequestId == requestId then
++			return packet
++		end
++	end
++	return nil
++end
++
++cases["R179: serialized picker spawn holds its gate through delayed rig initialization"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local props = rawget(player, "__").props
++	local realLoad = props.LoadCharacterAsync
++	local loads = 0
++	local waitEntered: { [number]: boolean } = {}
++
++	-- Keep the real harness character loading, but make each new rig omit its Humanoid temporarily.
++	-- The first load waits longer than the second so an unprotected implementation completes them
++	-- in inverse order, reproducing duplicate registration of a stale character.
++	props.LoadCharacterAsync = function(self)
++		loads += 1
++		local index = loads
++		realLoad(self)
++		local rig = self.Character
++		assert(rig, `load {index} did not set Character`)
++		local humanoid = rig:FindFirstChildOfClass("Humanoid")
++		assert(humanoid, `load {index} has no test Humanoid`)
++		humanoid.Parent = nil
++		rawget(rig, "__").props.WaitForChild = function(instance, name, _timeout)
++			if name == "Humanoid" then
++				waitEntered[index] = true
++				world.task.wait(if index == 1 then 0.8 else 0.2)
++				humanoid.Parent = rig
++				return humanoid
++			end
++			return instance:FindFirstChild(name)
++		end
++	end
++
++	local firstBefore = #world.sentOf("HeroSelected", player)
++	world.client("SelectHero", player, { Hero = "Ember", RequestId = 61 })
++	world.advance(0.1)
++	assert(loads == 1 and waitEntered[1], "first pick reached delayed Humanoid initialization")
++
++	-- A second owned selection must be rejected while the first rig is still initializing.
++	world.client("SelectHero", player, { Hero = "Stone", RequestId = 62 })
++	world.advance(0.1)
++	local loadsDuringOverlap = loads
++
++	-- Drain both gates before asserting, so the broken implementation is exercised in inverse completion order.
++	world.advance(1.0)
++	local first = ack(world, player, 61)
++	local second = ack(world, player, 62)
++	assert(loadsDuringOverlap == 1, `expected one load while initializing, got {loadsDuringOverlap}`)
++	assert(first and first.Ok == true and first.Hero == "Ember", "first request is the only successful pick")
++	assert(second and second.Ok == false and second.Hero == "Stone", "overlapping pick is refused")
++	assert(#world.sentOf("HeroSelected", player) == firstBefore + 2, "exactly one answer per request")
++
++	local data = s.DataService.get(player)
++	assert(data and data.Equipped == "Ember", "profile remains aligned with the accepted request")
++	local playerFighters = {}
++	for _, fighter in s.Registry.all() do
++		if fighter.player == player then
++			table.insert(playerFighters, fighter)
++		end
++	end
++	assert(#playerFighters == 1, `expected one registered fighter, got {#playerFighters}`)
++	assert(playerFighters[1].model == player.Character, "no abandoned rig is registered")
++	assert(playerFighters[1].hero.id == data.Equipped, "registered hero matches the equipped profile")
++
++	local profiles = world.sentOf("Profile", player)
++	assert(
++		#profiles > 0 and profiles[#profiles].Equipped == data.Equipped,
++		"latest profile packet matches accepted hero"
++	)
++	world.assertClean("delayed picker rig race")
++end
++
++return cases
+diff --git a/tests/runtime/picker.scenario.luau b/tests/runtime/picker.scenario.luau
+index fccd668..ce9f703 100644
+--- a/tests/runtime/picker.scenario.luau
++++ b/tests/runtime/picker.scenario.luau
+@@ -20,18 +20,18 @@ end
+ local function pick(s, flow, player, hero: string, owned: boolean): (string, any?)
+ 	local Flow = s.world.require("ReplicatedStorage.Shared.Logic.PickerFlow")
+ 	local before = #answers(s.world, player)
+-	local result = Flow.requestPlay(flow, hero, owned, s.world.now)
++	local result, requestId = Flow.requestPlay(flow, hero, owned, s.world.now)
+ 	if result ~= "fire" then
+ 		return result, nil
+ 	end
+-	s.world.client("SelectHero", player, { Hero = hero })
++	s.world.client("SelectHero", player, { Hero = hero, RequestId = requestId })
+ 	s.world.advance(0.1)
+ 	local list = answers(s.world, player)
+ 	if #list == before then
+ 		return "no answer", nil
+ 	end
+ 	local packet = last(list)
+-	return Flow.onResult(flow, packet.Hero, packet.Ok), packet
++	return Flow.onResult(flow, packet.RequestId, packet.Hero, packet.Ok), packet
+ end
+ 
+ local function newFlow(s)
+@@ -47,13 +47,15 @@ cases["picker: an owned hero is confirmed by the server and only then closes the
+ 	local Flow, flow = newFlow(s)
+ 	assert(Flow.hintVisible(flow), "the hint shows while the picker is open")
+ 	-- SelectHero alone never closes it: with no answer yet the picker is open and the request pending.
+-	assert(Flow.requestPlay(flow, "Ember", true, world.now) == "fire")
+-	world.client("SelectHero", player, { Hero = "Ember" })
++	local result, requestId = Flow.requestPlay(flow, "Ember", true, world.now)
++	assert(result == "fire")
++	world.client("SelectHero", player, { Hero = "Ember", RequestId = requestId })
+ 	assert(flow.open and flow.pending == "Ember", "pending, still open")
+ 	world.advance(0.1)
+ 	local packet = last(answers(world, player))
+-	local action = Flow.onResult(flow, packet.Hero, packet.Ok)
++	local action = Flow.onResult(flow, packet.RequestId, packet.Hero, packet.Ok)
+ 	assert(packet and packet.Ok == true and packet.Hero == "Ember", "server answered Ok for Ember")
++	assert(packet.RequestId == requestId, "the server echoed the RequestId")
+ 	assert(action == "close", `picker closes on the server Ok, got {action}`)
+ 	local now = s.Registry.fromPlayer(player)
+ 	assert(now and now.hero.id == "Ember", "the server really switched")
+@@ -126,15 +128,15 @@ cases["picker: a rate-limited flood gets no answers past the limit; the client t
+ 	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
+ 	local before = #answers(world, player)
+ 	for _ = 1, 40 do
+-		world.client("SelectHero", player, { Hero = "NotAHero" })
++		world.client("SelectHero", player, { Hero = "NotAHero", RequestId = 7 })
+ 	end
+ 	world.advance(0.1)
+ 	local got = #answers(world, player) - before
+ 	assert(got < 40, `the limiter drops some requests without an answer ({got} answers)`)
+ 	local Flow, flow = newFlow(s)
+-	Flow.requestPlay(flow, "Ember", true, world.now)
+-	assert(not Flow.expire(flow, world.now + 1), "still pending at 1 s")
+-	assert(Flow.expire(flow, world.now + Flow.PendingTimeout), "times out")
++	local _, requestId = Flow.requestPlay(flow, "Ember", true, world.now)
++	assert(not Flow.expire(flow, requestId, world.now + 1), "still pending at 1 s")
++	assert(Flow.expire(flow, requestId, world.now + Flow.PendingTimeout), "times out")
+ 	assert(flow.open and flow.pending == nil, "open, PLAY works again")
+ end
+ 

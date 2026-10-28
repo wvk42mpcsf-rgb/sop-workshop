@@ -1,0 +1,1336 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 920b743..17a0d46 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -20,6 +20,7 @@ local Feel = require(script.Parent.Parent.Vfx.Feel)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
+ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
++local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local Config = require(ReplicatedStorage.Shared.Config)
+@@ -32,6 +33,7 @@ local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
+ local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+ local State = require(script.Parent.Parent.State)
+ local SurgeCamera = require(script.Parent.SurgeCamera)
++local SurgeCameraLogic = require(ReplicatedStorage.Shared.Logic.SurgeCameraLogic)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
+@@ -730,6 +732,12 @@ function CombatFx.start()
+ 		local move = if hero then moveById(hero, data.Move) else nil
+ 		local glow = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
+ 		startPose(model, hero, move, data.Move)
++		-- codex/hit-vfx: your own dash kicks the FOV (SurgeCamera owns FOV; its gates decide if it moves at all).
++		local dashPunch: SurgeCameraLogic.PunchKind? =
++			SurgeCameraLogic.punchForMove(data.Move, model == player.Character)
++		if dashPunch then
++			SurgeCamera.punch(dashPunch)
++		end
+ 		if faded[model] and not (move and move.selfStatus and move.selfStatus.kind == "Fade") then
+ 			setFade(model, false)
+ 		end
+@@ -783,6 +791,14 @@ function CombatFx.start()
+ 				end
+ 			end)
+ 		end
++		-- codex/hit-vfx: the hand smear from SmearOn for this same move start (VfxBudget pooled Trail, gated there).
++		if ref and (move.kind == "Melee" or move.kind == "Grab") then
++			-- R-review: the same cancellation seam as the whoosh (any MoveFx, interrupting hits, KO cancel it)
++			HitVfx.smear(model, glow, ref.chainIndex, whooshAt, model == player.Character, function()
++				local humanoid = model:FindFirstChildOfClass("Humanoid")
++				return HitAudioLogic.swingLive(moveStarts, model, ref) and (humanoid == nil or humanoid.Health > 0)
++			end)
++		end
+ 		if move.kind == "Melee" or move.kind == "Grab" then
+ 			swingArc(model, data.Aim, glow, (move.box and move.box.x or 5) > 7)
+ 		elseif move.kind == "Self" then
+@@ -862,6 +878,15 @@ function CombatFx.start()
+ 			local shape = if hitWeight == "Light" then curveConfig.Flinch.Light else curveConfig.Flinch.Heavy
+ 			playFlinch(victim, PoseCurveLogic.flinchPose(hitWeight, side), shape)
+ 		end
++		-- codex/hit-vfx: victim flash (Highlight slot) and sparks in the attacker's glow on landed contact; your own
++		-- Heavy / Ender hit punches the FOV through SurgeCamera.
++		local attackerGlow = if attackerHero then HeroLook.paletteColor(attackerHero, "glow") else color
++		HitVfx.onHit(victim, attackerGlow, hitWeight, data.Kind, data.Position)
++		local hitPunch: SurgeCameraLogic.PunchKind? =
++			SurgeCameraLogic.punchForHit(hitWeight, data.Kind, mine ~= nil and attacker == mine)
++		if hitPunch then
++			SurgeCamera.punch(hitPunch)
++		end
+ 		-- R212 §2f: the attacker hero's tone and, for slams / ragdolling hits, a ground thud (voice-capped too).
+ 		HitAudio.cues(
+ 			data.Position,
+diff --git a/src/client/Controllers/SurgeCamera.luau b/src/client/Controllers/SurgeCamera.luau
+index 0b15d28..da92ce4 100644
+--- a/src/client/Controllers/SurgeCamera.luau
++++ b/src/client/Controllers/SurgeCamera.luau
+@@ -7,11 +7,24 @@
+ --
+ --   SurgeCamera.start()   interrupt hooks (idempotent)
+ --   SurgeCamera.play()    CombatFx calls it for the local character's SurgeCinematic
++--   SurgeCamera.punch(kind)  codex/hit-vfx FOV punch ("Heavy" | "Ender" | "Dash") for the local player's own
++--                            server-confirmed hit / dash; sums with a playing Surge, clamped +6 / -12, back to
++--                            exactly BaseFov. None while the picker / CameraFollow holds the camera, under Reduced
++--                            Motion / Reduced Effects or at Camera Motion 0; Low x0.5 (Config.Camera.Punch).
+ --   SurgeCamera.cancel() / active()
++--
++-- R-review 2026-10-23 (Hit VFX Review):
++--   * punches keep unscaled peaks; the CURRENT amplitude is applied every frame (Logic.liveScale: drops apply at
++--     once, rises never lift a playing punch / Surge above its starting scale), clamped, back to exactly BaseFov;
++--   * while another CameraFollow holder (or the picker) owns the view, nothing here writes FieldOfView: the Surge
++--     and punches are dropped once ("yield"), and the exact base is written only after ownership returns;
++--   * the Surge, its delayed reveal shake and the punches all follow the global motion policy (Reduced Motion or
++--     Camera Motion 0 = no FOV motion; Camera Motion scales it); a live change cancels what is now disallowed.
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ 
++local CameraFollow = require(script.Parent.CameraFollow)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local Feel = require(script.Parent.Parent.Vfx.Feel)
+ local Logic = require(ReplicatedStorage.Shared.Logic.SurgeCameraLogic)
+@@ -22,24 +35,46 @@ local SurgeCamera = {}
+ 
+ local STEP = "StarshardSurgeCamera"
+ local config = Config.Camera.Surge :: Logic.SurgeConfig
++local punchConfig = Config.Camera.Punch :: Logic.PunchConfig
+ local channel = Logic.newChannel()
++local punches = Logic.newPunches()
+ local owned: Camera? = nil
+ local bound = false
++local yielded = false -- another holder owns the view: write nothing until it comes back
++local surgeAdmitted = 0 -- the Surge amplitude when this cinematic started (the live no-jump cap)
+ local started = false
+ 
++local function punchPrefs(): Logic.PunchPrefs
++	return {
++		tier = VfxBudget.tier(),
++		reducedEffects = VfxBudget.reducedEffects(),
++		reducedMotion = VfxBudget.reducedMotion(),
++		cameraMotion = VfxBudget.cameraMotion(),
++		held = CameraFollow.held() or State.selectOpen:get(),
++	}
++end
++
+ local function settings(): Logic.Settings
+ 	return {
+ 		tier = VfxBudget.tier(),
+ 		reducedEffects = VfxBudget.reducedEffects(),
+ 		reducedShake = Feel.reducedShake(),
++		reducedMotion = VfxBudget.reducedMotion(),
++		cameraMotion = VfxBudget.cameraMotion(),
+ 	}
+ end
+ 
+--- Writes the base back to the camera this play owned and drops the render step.
++local function viewHeld(): boolean
++	return CameraFollow.held() or State.selectOpen:get()
++end
++
++-- Drops the render step; writes the base back to the camera this play owned unless another holder owns the view.
+ local function release()
+ 	local camera = owned
+ 	owned = nil
+-	if camera and camera.Parent then
++	local write = not yielded and not viewHeld()
++	yielded = false
++	if write and camera and camera.Parent then
+ 		camera.FieldOfView = Config.Camera.BaseFov
+ 	end
+ 	if bound then
+@@ -49,7 +84,16 @@ local function release()
+ end
+ 
+ function SurgeCamera.cancel()
+-	if Logic.cancel(channel) then
++	local surge = Logic.cancel(channel)
++	local punch = Logic.clearPunches(punches)
++	if surge or punch then
++		release()
++	end
++end
++
++-- Drops only the punches (Reduced Motion / Camera Motion 0 turned on mid-punch); a playing Surge keeps going.
++local function cancelPunches()
++	if Logic.clearPunches(punches) and not Logic.active(channel) then
+ 		release()
+ 	end
+ end
+@@ -64,32 +108,69 @@ local function step()
+ 		SurgeCamera.cancel()
+ 		return
+ 	end
+-	local fov, done =
+-		Logic.sample(channel, os.clock(), Config.Camera.BaseFov, Logic.amplitude(settings(), config), config)
+-	camera.FieldOfView = fov
+-	if done then
++	local own = Logic.ownership(viewHeld(), yielded)
++	if own == "yield" then
++		-- another holder took the view: drop the Surge and punches, write NOTHING into its view
++		yielded = true
++		Logic.cancel(channel)
++		Logic.clearPunches(punches)
++		return
++	elseif own == "wait" then
++		return
++	elseif own == "restore" then
++		yielded = false
++		release() -- ownership is back: the exact base, once
++		return
++	end
++	local now = os.clock()
++	local base = Config.Camera.BaseFov
++	local surgeAmp = Logic.liveScale(surgeAdmitted, Logic.amplitude(settings(), config))
++	local surgeFov, surgeDone = Logic.sample(channel, now, base, surgeAmp, config)
++	local punchAmp = Logic.punchAmplitude(punchPrefs(), punchConfig)
++	if punchAmp <= 0 then
++		Logic.clearPunches(punches) -- a motion setting turned on
++	end
++	local punch, punchDone = Logic.punchOffset(punches, now, punchConfig, punchAmp)
++	camera.FieldOfView = Logic.combine(surgeFov, punch, base, punchConfig)
++	if surgeDone and punchDone then
+ 		release()
+ 	end
+ end
+ 
+-function SurgeCamera.play()
++local function bind(camera: Camera)
++	owned = camera
++	if not bound then
++		bound = true
++		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 2, step)
++	end
++end
++
++function SurgeCamera.punch(kind: Logic.PunchKind)
+ 	local camera = workspace.CurrentCamera
+-	if not camera or State.selectOpen:get() then
++	if not camera or (owned and owned ~= camera) or yielded then
+ 		return
+ 	end
+-	local current = settings()
+-	if Logic.amplitude(current, config) <= 0 then
+-		return -- Reduced Effects: the camera stays put
++	local amp = Logic.punchAmplitude(punchPrefs(), punchConfig)
++	if Logic.addPunch(punches, os.clock(), kind, amp, punchConfig) then
++		bind(camera)
++	end
++end
++
++function SurgeCamera.play()
++	local camera = workspace.CurrentCamera
++	if not camera or viewHeld() or yielded then
++		return -- another holder owns the view
++	end
++	local amp = Logic.amplitude(settings(), config)
++	if amp <= 0 then
++		return -- Reduced Effects / Reduced Motion / Camera Motion 0: the camera stays put
+ 	end
+ 	local gen = Logic.start(channel, os.clock())
+ 	if not gen then
+ 		return -- a Surge cinematic is already playing: duplicate ignored, nothing queued
+ 	end
+-	owned = camera
+-	if not bound then
+-		bound = true
+-		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 2, step)
+-	end
++	surgeAdmitted = amp
++	bind(camera)
+ 	task.delay(config.RevealAt, function()
+ 		if Logic.isCurrent(channel, gen) then
+ 			local degrees = Logic.revealShake(settings(), config)
+@@ -127,9 +208,29 @@ function SurgeCamera.start()
+ 			SurgeCamera.cancel()
+ 		end
+ 	end)
++	VfxBudget.onMotionChanged(function()
++		if yielded then
++			return
++		end
++		-- R-review: the Surge follows the global motion policy too (not only the punches).
++		if Logic.amplitude(settings(), config) <= 0 and Logic.active(channel) then
++			Logic.cancel(channel)
++			if #punches.punches == 0 then
++				release()
++				return
++			end
++		end
++		if Logic.punchAmplitude(punchPrefs(), punchConfig) <= 0 then
++			cancelPunches()
++		end
++	end)
+ 	State.selectOpen:observe(function(open)
+-		if open then
+-			SurgeCamera.cancel()
++		-- the picker owns the view now: no write here (it could land after the picker's own snap to 50); the step
++		-- yields and restores the base only once the picker has let go
++		if open and bound then
++			yielded = true
++			Logic.cancel(channel)
++			Logic.clearPunches(punches)
+ 		end
+ 	end)
+ end
+diff --git a/src/client/UI/CharacterSelect.luau b/src/client/UI/CharacterSelect.luau
+index a3816cd..becab03 100644
+--- a/src/client/UI/CharacterSelect.luau
++++ b/src/client/UI/CharacterSelect.luau
+@@ -149,6 +149,7 @@ function CharacterSelect.start()
+ 		RichText = true,
+ 	}, details)
+ 	local play = Theme.button({
++		Name = "PickerPlay", -- stable Names for the Studio MCP smoke suite (R214)
+ 		Size = UDim2.new(1, 0, 0, 52),
+ 		AnchorPoint = Vector2.new(0, 1),
+ 		Position = UDim2.fromScale(0, 1),
+@@ -156,6 +157,7 @@ function CharacterSelect.start()
+ 		TextSize = 28,
+ 	}, details, "gold")
+ 	local close = Theme.button({
++		Name = "PickerBack",
+ 		Size = UDim2.fromOffset(110, 46), -- codex/ui-polish: >= 46 px (44 px after the 0.96 menu pop)
+ 		AnchorPoint = Vector2.new(1, 0),
+ 		Position = UDim2.new(1, -10, 0, 10),
+@@ -283,7 +285,11 @@ function CharacterSelect.start()
+ 	for index, hero in HeroRegistry.order do
+ 		local info = heroCards[hero.id]
+ 		local glow = HeroLook.paletteColor(hero, "glow")
+-		local button = Theme.button({ Text = "", LayoutOrder = index, AutoButtonColor = false }, list, "ghost")
++		local button = Theme.button(
++			{ Name = "HeroCard_" .. hero.id, Text = "", LayoutOrder = index, AutoButtonColor = false },
++			list,
++			"ghost"
++		)
+ 		local swatch = Theme.frame({
+ 			Size = UDim2.fromOffset(6, 0),
+ 			Position = UDim2.fromOffset(6, 8),
+diff --git a/src/client/Vfx/HitVfx.luau b/src/client/Vfx/HitVfx.luau
+new file mode 100644
+index 0000000..9b47480
+--- /dev/null
++++ b/src/client/Vfx/HitVfx.luau
+@@ -0,0 +1,162 @@
++--!strict
++-- Combat Feel Plan step 4 (codex/hit-vfx): the hit flash, hit sparks and the swing smear, client-only and cosmetic.
++-- Rules in Shared/Logic/HitVfxLogic, values in Config.Feel.HitVfx (PROPOSALS). Every piece goes through
++-- Vfx/VfxBudget: the flash takes a Highlight slot (VfxBudget.flash never replaces a target / Surge highlight),
++-- sparks take a claim() slot and VfxBudget.burst sizes (Low half, Reduced Effects 10%), the smear is a pooled Trail
++-- from VfxBudget.acquire (nil under Reduced Effects) and is skipped under Reduced Motion, on Low and, on a phone,
++-- for anyone but you. White flash only with Flashing Lights on, inside the ImpactFrames rate counter; otherwise
++-- an outline-only tint in the attacker hero's glow. No FOV here (SurgeCamera.punch owns that), no asset ids.
++--
++--   HitVfx.onHit(victim, attackerGlow, weight, kind, position)   CombatFx's HitFx handler
++--   HitVfx.smear(model, glow, chainIndex, smearOn, isLocal)       CombatFx's MoveFx handler (Melee / Grab)
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local DebrisService = game:GetService("Debris")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local ImpactFrames = require(script.Parent.ImpactFrames)
++local Logic = require(ReplicatedStorage.Shared.Logic.HitVfxLogic)
++local VfxBudget = require(script.Parent.VfxBudget)
++
++local HitVfx = {}
++
++local config = Config.Feel.HitVfx :: Logic.HitVfxConfig
++local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
++local WHITE = Color3.new(1, 1, 1)
++local HANDS = {
++	RightHand = { "RightHand", "Right Arm" },
++	LeftHand = { "LeftHand", "Left Arm" },
++}
++
++local function flash(victim: Model, glow: Color3, weight: Logic.Weight)
++	local reducedMotion = VfxBudget.reducedMotion()
++	local wantsWhite = VfxBudget.flashingLights() and not VfxBudget.reducedEffects() and not reducedMotion
++	-- Only a white flash spends a place in the shared flash counter (so impact frames keep theirs otherwise).
++	local mode =
++		Logic.flashMode(wantsWhite, VfxBudget.reducedEffects(), wantsWhite and ImpactFrames.claimFlash(), reducedMotion)
++	local options: VfxBudget.HighlightOptions = if mode == "white"
++		then { priority = config.FlashPriority, outline = WHITE, fill = WHITE }
++		else { priority = config.FlashPriority, outline = glow }
++	VfxBudget.flash(victim, options, Logic.flashLife(weight, config))
++end
++
++local function emitter(color: Color3, attachment: Attachment, count: number)
++	if count <= 0 then
++		return
++	end
++	local speed = config.SparkSpeed
++	local sparks = Instance.new("ParticleEmitter")
++	sparks.Texture = SPARKLE
++	sparks.Color = ColorSequence.new(color)
++	sparks.LightEmission = 1
++	sparks.LightInfluence = 0
++	sparks.Lifetime = NumberRange.new(config.SparkLife * 0.6, config.SparkLife)
++	sparks.Speed = NumberRange.new(speed[1], speed[2])
++	sparks.Drag = 6
++	sparks.SpreadAngle = Vector2.new(180, 180)
++	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
++	sparks.Rate = 0
++	sparks.Parent = attachment
++	sparks:Emit(count)
++end
++
++local function sparks(position: Vector3, glow: Color3, weight: Logic.Weight)
++	local life = config.SparkLife + 0.1
++	if not VfxBudget.claim(life) then
++		return -- the tier's concurrent-effect cap (or Reduced Effects at 0 slots) said no
++	end
++	local count, core = Logic.sparkCounts(weight, VfxBudget.reducedMotion(), config)
++	local attachment = Instance.new("Attachment")
++	attachment.Name = "LocalHitSparks"
++	attachment.WorldPosition = position
++	attachment.Parent = workspace.Terrain
++	emitter(glow, attachment, VfxBudget.burst(count, 1))
++	emitter(WHITE, attachment, VfxBudget.burst(core, 0))
++	DebrisService:AddItem(attachment, life)
++end
++
++function HitVfx.onHit(victim: Model?, glow: Color3, weight: Logic.Weight, kind: number, position: Vector3)
++	if not Logic.lands(kind) then
++		return
++	end
++	if victim then
++		flash(victim, glow, weight)
++	end
++	sparks(position, glow, weight)
++end
++
++-- ───────── smear ─────────
++
++local template = Instance.new("Trail")
++template.Name = "LocalSmear"
++template.FaceCamera = true
++template.LightEmission = 0.6
++template.LightInfluence = 0
++template.MinLength = 0.05
++template.Lifetime = config.SmearLife
++template.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) })
++template.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
++template.Enabled = false
++
++local function hand(model: Model, which: "RightHand" | "LeftHand"): BasePart?
++	for _, name in HANDS[which] do
++		local part = model:FindFirstChild(name)
++		if part and part:IsA("BasePart") then
++			return part
++		end
++	end
++	return nil
++end
++
++local function anchors(part: BasePart): (Attachment, Attachment)
++	local function get(name: string, y: number): Attachment
++		local existing = part:FindFirstChild(name)
++		if existing and existing:IsA("Attachment") then
++			return existing
++		end
++		local made = Instance.new("Attachment")
++		made.Name = name
++		made.Position = Vector3.new(0, y, 0)
++		made.Parent = part
++		return made
++	end
++	local half = config.SmearWidth / 2
++	return get("LocalSmear0", half), get("LocalSmear1", -half)
++end
++
++-- `stillCurrent` lets CombatFx drop the smear when a newer MoveFx replaced this swing before SmearOn.
++function HitVfx.smear(
++	model: Model,
++	glow: Color3,
++	chainIndex: number?,
++	smearOn: number?,
++	isLocal: boolean,
++	stillCurrent: () -> boolean
++)
++	local delay, life = Logic.smearWindow(smearOn, config)
++	if delay == nil then
++		return
++	end
++	task.delay(delay, function()
++		local prefs: Logic.SmearPrefs = {
++			tier = VfxBudget.tier(),
++			reducedEffects = VfxBudget.reducedEffects(),
++			reducedMotion = VfxBudget.reducedMotion(),
++			phone = VfxBudget.phone(),
++			isLocal = isLocal,
++		}
++		if not stillCurrent() or not model.Parent or not Logic.smearAllowed(prefs) then
++			return
++		end
++		local part = hand(model, Logic.smearHand(chainIndex))
++		if not part or not VfxBudget.claim(life) then
++			return
++		end
++		local a0, a1 = anchors(part)
++		local effect = VfxBudget.acquire(template, part, life, a0, a1)
++		if effect and effect:IsA("Trail") then
++			effect.Color = ColorSequence.new(glow, WHITE)
++		end
++	end)
++end
++
++return HitVfx
+diff --git a/src/client/Vfx/ImpactFrames.luau b/src/client/Vfx/ImpactFrames.luau
+index ff08f8d..3309aa0 100644
+--- a/src/client/Vfx/ImpactFrames.luau
++++ b/src/client/Vfx/ImpactFrames.luau
+@@ -8,6 +8,7 @@
+ --   ImpactFrames.start()                        settings / death hooks (idempotent; Feel.start calls it)
+ --   ImpactFrames.onHit(weight, kind, attacker)  HitFx.Weight, HitFx.Kind, HitFx.Attacker exactly as sent
+ --   ImpactFrames.flashingLights() / cancel()
++--   ImpactFrames.claimFlash() -> boolean        codex/hit-vfx: a white hit flash takes a place in the same rolling cap
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+@@ -40,6 +41,10 @@ function ImpactFrames.flashingLights(): boolean
+ 	return VfxBudget.flashingLights()
+ end
+ 
++function ImpactFrames.claimFlash(): boolean
++	return Logic.recordFlash(controller, os.clock(), config)
++end
++
+ function ImpactFrames.cancel()
+ 	if Logic.cancel(controller, budget) then
+ 		neutral()
+diff --git a/src/client/Vfx/VfxBudget.luau b/src/client/Vfx/VfxBudget.luau
+index 8b52bd3..b029319 100644
+--- a/src/client/Vfx/VfxBudget.luau
++++ b/src/client/Vfx/VfxBudget.luau
+@@ -15,6 +15,9 @@
+ --   VfxBudget.gradeEffect(create) -> ColorCorrectionEffect?  the one reusable impact-frame grade (R177)
+ --   VfxBudget.acquire(template, parent, life, a0?, a1?) -> (effect?, token) / release(effect, token?)
+ --   VfxBudget.highlight(model, opts?) / unhighlight(model)
++--   VfxBudget.flash(model, opts, seconds) -> boolean   codex/hit-vfx: a short hit flash in a Highlight slot; skipped
++--                                                  when the model already holds a highlight (target / Surge cue)
++--   VfxBudget.phone()                              the touch-capable "phone" test the flight caps use
+ --   VfxBudget.requestFlight(req) -> FlightHandle?    R178 projectile flight Trail + light, globally capped per tier
+ --   VfxBudget.flightCounts() -> (trails, lights, candidates) / flashingLights()
+ --   VfxBudget.popup(position, text, color, big, priority) -> boolean   codex/ui-polish: every billboard popup
+@@ -315,6 +318,27 @@ function VfxBudget.highlight(model: Model, options: HighlightOptions?)
+ 	rebalance()
+ end
+ 
++-- codex/hit-vfx: a timed highlight that never replaces another one (the local target or a Surge cue keep theirs).
++-- The usual slot cap and ordering apply; it ends after `seconds` unless something re-requested the model since.
++function VfxBudget.flash(model: Model, options: HighlightOptions, seconds: number): boolean
++	if highlights[model] then
++		return false
++	end
++	VfxBudget.highlight(model, options)
++	local entry = highlights[model]
++	if not entry then
++		return false
++	end
++	local stamp = entry.requestedAt
++	task.delay(seconds, function()
++		local current = highlights[model]
++		if current == entry and current.requestedAt == stamp then
++			VfxBudget.unhighlight(model)
++		end
++	end)
++	return true
++end
++
+ function VfxBudget.highlightCount(): number
+ 	return highlightCount
+ end
+@@ -373,6 +397,10 @@ local function isPhone(): boolean
+ 	return UserInputService.TouchEnabled -- touch-capable counts as phone for this cosmetic policy (the drop)
+ end
+ 
++function VfxBudget.phone(): boolean
++	return isPhone()
++end
++
+ local function flightCap(): Logic.FlightCap
+ 	return Logic.flightCap(
+ 		Quality.tier(),
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 8cc573c..b7801f7 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -316,6 +316,28 @@ local Config = {
+ 				Heavy = { snap = 0.05, hold = 0.08, recover = 0.28 },
+ 			},
+ 		},
++		-- Combat Feel Plan step 4 (codex/hit-vfx), PROPOSALS for Lead Dev; client-only (Shared/Logic/HitVfxLogic,
++		-- Vfx/HitVfx). Every cosmetic here goes through Vfx/VfxBudget.
++		-- Flash: the victim's Highlight (a VfxBudget Highlight slot) for FlashLife s on a landed hit / guard break /
++		-- counter. White fill only with Flashing Lights on (and Reduced Effects off), and then also inside the
++		-- ImpactFrames rate counter (2 per rolling second); otherwise an outline-only tint in the attacker hero's glow.
++		-- A model that already holds a highlight (target, Surge cue) is left alone. FlashPriority sits under the
++		-- Surge cue (Config.Ui.SurgeCuePriority 5).
++		-- Sparks: authored burst per weight in the attacker hero's glow plus a white core (CoreShare of it), sized by
++		-- VfxBudget.burst (Low half, Reduced Effects 10%); Reduced Motion x ReducedMotionSparkScale; one claim each.
++		-- Smear: one pooled Trail on the striking hand from SmearOn (the whoosh lead before first contact) for
++		-- SmearLife s; never under Reduced Effects / Reduced Motion or on Low; on a phone only your own swings.
++		HitVfx = {
++			FlashLife = { Light = 0.08, Heavy = 0.1, Ender = 0.12 },
++			FlashPriority = 1,
++			Sparks = { Light = 8, Heavy = 11, Ender = 14 },
++			CoreShare = 0.35,
++			ReducedMotionSparkScale = 0.5,
++			SparkLife = 0.2,
++			SparkSpeed = { 18, 30 },
++			SmearLife = 0.1,
++			SmearWidth = 1.1,
++		},
+ 	},
+ 	-- Client VFX budget (Lead Dev's Codex vfx-budget drop, R139; feel-integration branch). Tiers are Controllers/Quality's
+ 	-- (GraphicsTier: Low = graphics 1-3 or small touch screens, Medium = 4-6 or touch, High = 7-10); particle scale,
+@@ -339,6 +361,20 @@ local Config = {
+ 			LowScale = 0.5,
+ 			ReducedShakeScale = 0.5,
+ 		},
++		-- Combat Feel Plan step 4 (codex/hit-vfx), PROPOSALS for Lead Dev: FOV punch on the LOCAL player's own
++		-- server-confirmed Heavy / Ender hits and dashes, written only by Controllers/SurgeCamera
++		-- (Shared/Logic/SurgeCameraLogic). Degrees and seconds. Dash rise = Config.Dash.Duration (0.22).
++		-- Sum and Surge total clamped to Min..Max; Low x LowScale; none while the picker / CameraFollow holds the
++		-- camera, under Reduced Motion / Reduced Effects or at Camera Motion 0 (otherwise x Camera Motion).
++		Punch = {
++			Heavy = { peak = 2, rise = 0.05, fall = 0.15 },
++			Ender = { peak = 4, rise = 0.05, fall = 0.2 },
++			Dash = { peak = 3, rise = 0.22, fall = 0.18 },
++			Max = 6,
++			Min = -12,
++			LowScale = 0.5,
++			MaxActive = 4,
++		},
+ 	},
+ 	-- R177 impact frames (Lead Dev's Codex impact-frames drop, Claude's R171 rules; Shared/Logic/ImpactFrameLogic).
+ 	-- Only a server Ender or a guard break, at most PerSecond in any rolling Window (WCAG 2.3.1 allows < 3/s),
+diff --git a/src/shared/Logic/HitVfxLogic.luau b/src/shared/Logic/HitVfxLogic.luau
+new file mode 100644
+index 0000000..819bb30
+--- /dev/null
++++ b/src/shared/Logic/HitVfxLogic.luau
+@@ -0,0 +1,88 @@
++--!strict
++-- Combat Feel Plan step 4 (codex/hit-vfx), the pure half of Vfx/HitVfx: the hit flash mode, flash life, spark
++-- counts and the smear gate / hand / window. Values are Config.Feel.HitVfx (PROPOSALS); the FOV punch is
++-- Shared/Logic/SurgeCameraLogic's punch channel (SurgeCamera stays the only FOV writer). Client-only cosmetics.
++local HitVfxLogic = {}
++
++export type Weight = "Light" | "Heavy" | "Ender"
++export type HitVfxConfig = {
++	FlashLife: { Light: number, Heavy: number, Ender: number },
++	FlashPriority: number,
++	Sparks: { Light: number, Heavy: number, Ender: number },
++	CoreShare: number,
++	ReducedMotionSparkScale: number,
++	SparkLife: number,
++	SparkSpeed: { number },
++	SmearLife: number,
++	SmearWidth: number,
++}
++export type FlashMode = "white" | "outline"
++export type SmearPrefs = {
++	tier: string,
++	reducedEffects: boolean,
++	reducedMotion: boolean,
++	phone: boolean,
++	isLocal: boolean,
++}
++
++-- Landed contact only: a hit, a guard break or a counter (never blocked, parried or immune).
++function HitVfxLogic.lands(kind: number): boolean
++	return kind == 0 or kind == 3 or kind == 4
++end
++
++-- White fill only when Flashing Lights is on, Reduced Effects AND Reduced Motion are off and the shared flash rate
++-- counter has room; otherwise the hero-tint outline (R214: Reduced Motion wins over Flashing Lights, like the FOV punch).
++function HitVfxLogic.flashMode(
++	flashingLights: boolean,
++	reducedEffects: boolean,
++	underRate: boolean,
++	reducedMotion: boolean?
++): FlashMode
++	if flashingLights and not reducedEffects and not reducedMotion and underRate then
++		return "white"
++	end
++	return "outline"
++end
++
++function HitVfxLogic.flashLife(weight: Weight, config: HitVfxConfig): number
++	return config.FlashLife[weight]
++end
++
++-- Authored spark counts (colour, white core) BEFORE VfxBudget.burst scales them for tier / Reduced Effects.
++function HitVfxLogic.sparkCounts(weight: Weight, reducedMotion: boolean, config: HitVfxConfig): (number, number)
++	local count = config.Sparks[weight]
++	if reducedMotion then
++		count = math.max(1, math.floor(count * config.ReducedMotionSparkScale + 0.5))
++	end
++	local core = math.floor(count * config.CoreShare + 0.5)
++	return count, core
++end
++
++-- The smear Trail: never under Reduced Effects / Reduced Motion or on Low; a phone draws only your own swings.
++function HitVfxLogic.smearAllowed(prefs: SmearPrefs): boolean
++	if prefs.reducedEffects or prefs.reducedMotion or prefs.tier == "Low" then
++		return false
++	end
++	if prefs.phone and not prefs.isLocal then
++		return false
++	end
++	return true
++end
++
++-- The striking hand: odd chain steps (1, 3) jab right, even (2, 4) jab left; anything else swings right.
++function HitVfxLogic.smearHand(chainIndex: number?): "RightHand" | "LeftHand"
++	if chainIndex and chainIndex % 2 == 0 then
++		return "LeftHand"
++	end
++	return "RightHand"
++end
++
++-- Seconds from the move start until the smear turns on (the whoosh lead before first contact) and its life.
++function HitVfxLogic.smearWindow(smearOn: number?, config: HitVfxConfig): (number?, number)
++	if smearOn == nil then
++		return nil, 0
++	end
++	return math.max(0, smearOn), config.SmearLife
++end
++
++return HitVfxLogic
+diff --git a/src/shared/Logic/ImpactFrameLogic.luau b/src/shared/Logic/ImpactFrameLogic.luau
+index c6ed76b..6722d59 100644
+--- a/src/shared/Logic/ImpactFrameLogic.luau
++++ b/src/shared/Logic/ImpactFrameLogic.luau
+@@ -88,6 +88,16 @@ function ImpactFrameLogic.underCap(c: Controller, now: number, config: ImpactCon
+ 	return #c.times < config.PerSecond
+ end
+ 
++-- codex/hit-vfx: one white hit flash shares this rolling counter (so impact frames + white flashes together stay
++-- at PerSecond per Window). True = room, and the flash is recorded; never touches the dedupe / MinGap state.
++function ImpactFrameLogic.recordFlash(c: Controller, now: number, config: ImpactConfig): boolean
++	if not ImpactFrameLogic.underCap(c, now, config) then
++		return false
++	end
++	table.insert(c.times, now)
++	return true
++end
++
+ -- Decides one HitFx. On "play" the returned token is the cue's budget slot; a cue already on screen was replaced
+ -- and its slot handed back.
+ function ImpactFrameLogic.request(c: Controller, r: Request, budget: Budget, config: ImpactConfig): (number?, Reason)
+diff --git a/src/shared/Logic/SurgeCameraLogic.luau b/src/shared/Logic/SurgeCameraLogic.luau
+index 6a09d5b..f3017a4 100644
+--- a/src/shared/Logic/SurgeCameraLogic.luau
++++ b/src/shared/Logic/SurgeCameraLogic.luau
+@@ -20,7 +20,15 @@ export type SurgeConfig = {
+ 
+ export type Channel = { gen: number, startedAt: number? }
+ 
+-export type Settings = { tier: string, reducedEffects: boolean, reducedShake: boolean }
++-- R-review: reducedMotion / cameraMotion are the global camera motion policy (MotionPolicy.still: Reduced Motion
++-- or Camera Motion 0 = no FOV motion at all); optional so a caller without them keeps the R177 behaviour.
++export type Settings = {
++	tier: string,
++	reducedEffects: boolean,
++	reducedShake: boolean,
++	reducedMotion: boolean?,
++	cameraMotion: number?,
++}
+ 
+ local function smoothstep(x: number): number
+ 	local t = math.clamp(x, 0, 1)
+@@ -49,10 +57,11 @@ end
+ 
+ -- 0 = the camera never moves (Reduced Effects); 0.5 on Low or Reduced Shake; 1 otherwise.
+ function SurgeCameraLogic.amplitude(settings: Settings, config: SurgeConfig): number
+-	if settings.reducedEffects then
+-		return 0
++	local motion = math.clamp(settings.cameraMotion or 1, 0, 1)
++	if settings.reducedEffects or settings.reducedMotion == true or motion <= 0 then
++		return 0 -- R-review: the whole FOV owner follows the global motion policy, not only the punches
+ 	end
+-	local amp = 1
++	local amp = motion
+ 	if settings.tier == "Low" then
+ 		amp *= config.LowScale
+ 	end
+@@ -67,6 +76,9 @@ function SurgeCameraLogic.revealShake(settings: Settings, config: SurgeConfig):
+ 	if settings.reducedEffects or settings.reducedShake or settings.tier == "Low" then
+ 		return 0
+ 	end
++	if settings.reducedMotion == true or (settings.cameraMotion or 1) <= 0 then
++		return 0 -- R-review: the delayed reveal shake checks the same global policy when it fires
++	end
+ 	return math.clamp(config.RevealShake, 0, 0.6)
+ end
+ 
+@@ -112,6 +124,16 @@ function SurgeCameraLogic.sample(
+ 	return base + SurgeCameraLogic.offsetAt(config.Beats, elapsed) * amplitude, false
+ end
+ 
++-- R-review: who owns the view this frame. While another CameraFollow holder (the picker or any other) owns it,
++-- SurgeCamera drops its Surge and punches ONCE ("yield") and then writes nothing ("wait"); when ownership comes
++-- back it writes the exact base once ("restore") and goes idle. Otherwise it writes as usual ("write").
++function SurgeCameraLogic.ownership(held: boolean, yielded: boolean): "write" | "yield" | "wait" | "restore"
++	if held then
++		return if yielded then "wait" else "yield"
++	end
++	return if yielded then "restore" else "write"
++end
++
+ -- Stops the cinematic; true when one was playing (the owner then writes the base back).
+ function SurgeCameraLogic.cancel(channel: Channel): boolean
+ 	if channel.startedAt == nil then
+@@ -122,4 +144,156 @@ function SurgeCameraLogic.cancel(channel: Channel): boolean
+ 	return true
+ end
+ 
++-- ───────── FOV punch (Combat Feel Plan step 4, codex/hit-vfx) ─────────
++-- Short FOV kicks for the LOCAL player's own server-confirmed hits and dashes, through the same owner, so
++-- SurgeCamera stays the only FOV writer. Each punch rises over `rise` s to `peak` degrees then eases back over
++-- `fall` s to exactly 0. Overlapping punches sum; the punch sum and the punch + Surge total are both clamped to
++-- Min..Max (+6 / -12). Amplitude 0 (no punch at all) while the picker / CameraFollow holds the camera, under Reduced
++-- Motion, at Camera Motion 0 or under Reduced Effects; Low tier x LowScale; otherwise x Camera Motion (0-1).
++export type PunchShape = { peak: number, rise: number, fall: number }
++export type PunchConfig = {
++	Heavy: PunchShape,
++	Ender: PunchShape,
++	Dash: PunchShape,
++	Max: number,
++	Min: number,
++	LowScale: number,
++	MaxActive: number,
++}
++export type PunchKind = "Heavy" | "Ender" | "Dash"
++-- R-review: `peak` is the UNSCALED shape peak; `amp` is the amplitude when the punch was admitted. The live
++-- amplitude is applied per frame (liveScale), so nothing is ever multiplied into stored state (no drift).
++export type Punch = { at: number, peak: number, rise: number, fall: number, amp: number }
++export type PunchState = { punches: { Punch } }
++export type PunchPrefs = {
++	tier: string,
++	reducedEffects: boolean,
++	reducedMotion: boolean,
++	cameraMotion: number,
++	held: boolean,
++}
++
++function SurgeCameraLogic.newPunches(): PunchState
++	return { punches = {} }
++end
++
++function SurgeCameraLogic.punchAmplitude(prefs: PunchPrefs, config: PunchConfig): number
++	if prefs.held or prefs.reducedMotion or prefs.reducedEffects then
++		return 0
++	end
++	local motion = math.clamp(prefs.cameraMotion, 0, 1)
++	if motion <= 0 then
++		return 0
++	end
++	return motion * (if prefs.tier == "Low" then config.LowScale else 1)
++end
++
++-- Which punch a landed HitFx earns: only the local attacker's Heavy or Ender on a hit, guard break or counter.
++function SurgeCameraLogic.punchForHit(weight: string?, kind: number, mineAttacker: boolean): PunchKind?
++	if not mineAttacker or not (kind == 0 or kind == 3 or kind == 4) then
++		return nil
++	end
++	if weight == "Ender" then
++		return "Ender"
++	elseif weight == "Heavy" then
++		return "Heavy"
++	end
++	return nil
++end
++
++-- The server's dash MoveFx ids are "Dash.<direction>" (CombatService); a dash punches only for your own fighter.
++function SurgeCameraLogic.punchForMove(moveId: string, isLocal: boolean): PunchKind?
++	if isLocal and string.sub(moveId, 1, 5) == "Dash." then
++		return "Dash"
++	end
++	return nil
++end
++
++function SurgeCameraLogic.punchEnvelope(punch: Punch, elapsed: number): number
++	if elapsed <= 0 or elapsed >= punch.rise + punch.fall then
++		return 0
++	end
++	if elapsed < punch.rise then
++		return punch.peak * smoothstep(elapsed / punch.rise)
++	end
++	return punch.peak * (1 - smoothstep((elapsed - punch.rise) / punch.fall))
++end
++
++local function prunePunches(state: PunchState, now: number)
++	local kept = {}
++	for _, punch in state.punches do
++		if now - punch.at < punch.rise + punch.fall then
++			table.insert(kept, punch)
++		end
++	end
++	state.punches = kept
++end
++
++-- Adds one punch scaled by `amplitude`; false (nothing added) at amplitude 0. Oldest dropped past MaxActive.
++function SurgeCameraLogic.addPunch(
++	state: PunchState,
++	now: number,
++	kind: PunchKind,
++	amplitude: number,
++	config: PunchConfig
++): boolean
++	if amplitude <= 0 then
++		return false
++	end
++	prunePunches(state, now)
++	local shape = config[kind]
++	table.insert(state.punches, { at = now, peak = shape.peak, rise = shape.rise, fall = shape.fall, amp = amplitude })
++	while #state.punches > config.MaxActive do
++		table.remove(state.punches, 1)
++	end
++	return true
++end
++
++-- The clamped punch offset this frame and whether every punch is over (then the offset is exactly 0).
++-- R-review no-jump policy for a live setting change: a drop (High -> Low, Camera Motion 1 -> 0.25) applies at
++-- once; a rise (Low -> High) never lifts an effect that is already playing above the scale it started at, so
++-- the view never jumps out. The next punch / Surge starts at the new scale.
++function SurgeCameraLogic.liveScale(admitted: number, current: number): number
++	local a, c = admitted, current
++	if a ~= a or c ~= c then
++		return 0
++	end
++	return math.clamp(math.min(a, c), 0, 1)
++end
++
++-- `amplitude` = the CURRENT punch amplitude (punchAmplitude now); omitted = each punch's admitted amplitude.
++function SurgeCameraLogic.punchOffset(
++	state: PunchState,
++	now: number,
++	config: PunchConfig,
++	amplitude: number?
++): (number, boolean)
++	prunePunches(state, now)
++	if #state.punches == 0 then
++		return 0, true
++	end
++	local sum = 0
++	for _, punch in state.punches do
++		local scale = SurgeCameraLogic.liveScale(punch.amp, amplitude or punch.amp)
++		sum += SurgeCameraLogic.punchEnvelope(punch, now - punch.at) * scale
++	end
++	return math.clamp(sum, config.Min, config.Max), false
++end
++
++-- Drops every punch; true when any was live (the owner then writes the base back).
++function SurgeCameraLogic.clearPunches(state: PunchState): boolean
++	local had = #state.punches > 0
++	state.punches = {}
++	return had
++end
++
++-- One frame's FOV from the Surge sample (already base + offset) and the punch offset, clamped to Min..Max.
++function SurgeCameraLogic.combine(surgeFov: number, punch: number, base: number, config: PunchConfig): number
++	local offset = (surgeFov - base) + punch
++	if offset == 0 then
++		return base
++	end
++	return base + math.clamp(offset, config.Min, config.Max)
++end
++
+ return SurgeCameraLogic
+diff --git a/tests/HitVfx.spec.luau b/tests/HitVfx.spec.luau
+new file mode 100644
+index 0000000..3cd7551
+--- /dev/null
++++ b/tests/HitVfx.spec.luau
+@@ -0,0 +1,388 @@
++-- Combat Feel Plan step 4 (codex/hit-vfx): the FOV punch channel (Shared/Logic/SurgeCameraLogic, owner
++-- Controllers/SurgeCamera), the hit flash / sparks / smear rules (Shared/Logic/HitVfxLogic, Vfx/HitVfx) and the
++-- shared flash rate counter (Shared/Logic/ImpactFrameLogic.recordFlash). Values are PROPOSALS (Config).
++local fs = require("@lune/fs")
++local Config = require("../src/shared/Config")
++local Impact = require("../src/shared/Logic/ImpactFrameLogic")
++local Logic = require("../src/shared/Logic/HitVfxLogic")
++local Surge = require("../src/shared/Logic/SurgeCameraLogic")
++local expect = require("./lib/expect")
++
++local punch = Config.Camera.Punch :: Surge.PunchConfig
++local surgeConfig = Config.Camera.Surge :: Surge.SurgeConfig
++local vfx = Config.Feel.HitVfx :: Logic.HitVfxConfig
++local BASE = Config.Camera.BaseFov
++local EPS = 1e-6
++local cases = {}
++
++local function prefs(over: { [string]: any }?): Surge.PunchPrefs
++	local p: Surge.PunchPrefs =
++		{ tier = "High", reducedEffects = false, reducedMotion = false, cameraMotion = 1, held = false }
++	for k, v in over or {} do
++		(p :: any)[k] = v
++	end
++	return p
++end
++
++cases["punch: the plan's kicks (Heavy +2 50/150, Ender +4 50/200, Dash +3 over Dash.Duration / 180) and +6/-12"] = function()
++	expect.equal(punch.Heavy.peak, 2)
++	expect.equal(punch.Heavy.rise, 0.05)
++	expect.equal(punch.Heavy.fall, 0.15)
++	expect.equal(punch.Ender.peak, 4)
++	expect.equal(punch.Ender.fall, 0.2)
++	expect.equal(punch.Dash.peak, 3)
++	expect.equal(punch.Dash.rise, Config.Dash.Duration)
++	expect.equal(punch.Dash.fall, 0.18)
++	expect.equal(punch.Max, 6)
++	expect.equal(punch.Min, -12)
++	expect.equal(punch.LowScale, 0.5)
++end
++
++cases["punch gates: none while held / picker, Reduced Motion, Reduced Effects or Camera Motion 0; Low x0.5"] = function()
++	expect.equal(Surge.punchAmplitude(prefs(), punch), 1)
++	expect.equal(Surge.punchAmplitude(prefs({ held = true }), punch), 0)
++	expect.equal(Surge.punchAmplitude(prefs({ reducedMotion = true }), punch), 0)
++	expect.equal(Surge.punchAmplitude(prefs({ reducedEffects = true }), punch), 0)
++	expect.equal(Surge.punchAmplitude(prefs({ cameraMotion = 0 }), punch), 0)
++	expect.equal(Surge.punchAmplitude(prefs({ tier = "Low" }), punch), 0.5)
++	expect.equal(Surge.punchAmplitude(prefs({ tier = "Low", cameraMotion = 0.5 }), punch), 0.25)
++	expect.equal(Surge.punchAmplitude(prefs({ cameraMotion = 3 }), punch), 1, "Camera Motion is clamped to 0-1")
++	local state = Surge.newPunches()
++	expect.equal(Surge.addPunch(state, 0, "Ender", 0, punch), false, "amplitude 0 adds nothing")
++	expect.equal(#state.punches, 0)
++end
++
++cases["punch envelope: rises to the peak, eases back, exactly 0 at and after the end"] = function()
++	local p: Surge.Punch = { at = 0, peak = 2, rise = 0.05, fall = 0.15 }
++	expect.equal(Surge.punchEnvelope(p, 0), 0)
++	expect.truthy(math.abs(Surge.punchEnvelope(p, 0.05) - 2) < EPS, "peak at rise end")
++	local mid = Surge.punchEnvelope(p, 0.125)
++	expect.truthy(mid > 0 and mid < 2, "easing back")
++	expect.equal(Surge.punchEnvelope(p, 0.2), 0)
++	expect.equal(Surge.punchEnvelope(p, 5), 0)
++	for i = 0, 40 do
++		local v = Surge.punchEnvelope(p, i / 200)
++		expect.truthy(v >= 0 and v <= 2 + EPS, "inside 0..peak")
++	end
++end
++
++cases["punch sum: overlapping enders clamp at +6, Low halves, and the channel ends on exactly 0"] = function()
++	local state = Surge.newPunches()
++	for _ = 1, 3 do
++		Surge.addPunch(state, 0, "Ender", 1, punch)
++	end
++	local peak = Surge.punchOffset(state, 0.05, punch)
++	expect.equal(peak, 6, "3 x 4 = 12 clamps to +6")
++	local off, done = Surge.punchOffset(state, 0.26, punch)
++	expect.equal(off, 0)
++	expect.equal(done, true)
++	expect.equal(#state.punches, 0)
++	local low = Surge.newPunches()
++	Surge.addPunch(low, 0, "Heavy", Surge.punchAmplitude(prefs({ tier = "Low" }), punch), punch)
++	expect.truthy(math.abs(Surge.punchOffset(low, 0.05, punch) - 1) < EPS, "Low heavy peaks at +1")
++end
++
++cases["punch cap: past MaxActive the oldest punch drops; clearPunches reports live punches"] = function()
++	local state = Surge.newPunches()
++	for i = 1, punch.MaxActive + 2 do
++		Surge.addPunch(state, i * 0.001, "Heavy", 1, punch)
++	end
++	expect.equal(#state.punches, punch.MaxActive)
++	expect.equal(state.punches[1].at, 0.003)
++	expect.equal(Surge.clearPunches(state), true)
++	expect.equal(Surge.clearPunches(state), false)
++end
++
++cases["punch + Surge: summed then clamped to -12..+6, and the frame after both end is exactly BaseFov 70"] = function()
++	expect.equal(Surge.combine(BASE - 10, 4, BASE, punch), BASE - 6)
++	expect.equal(Surge.combine(BASE + 2, 6, BASE, punch), BASE + 6, "Release beat +2 plus +6 clamps at +6")
++	expect.equal(Surge.combine(BASE - 10, -5, BASE, punch), BASE - 12)
++	expect.equal(Surge.combine(BASE, 0, BASE, punch), BASE)
++	local channel = Surge.newChannel()
++	local state = Surge.newPunches()
++	Surge.start(channel, 0)
++	local t, last, done = 0, 0, false
++	while t < 3 do
++		if math.abs(t - 0.75) < 1 / 120 then
++			Surge.addPunch(state, t, "Ender", 1, punch)
++			Surge.addPunch(state, t, "Dash", 1, punch)
++		end
++		local fov, surgeDone = Surge.sample(channel, t, BASE, 1, surgeConfig)
++		local p, punchDone = Surge.punchOffset(state, t, punch)
++		last = Surge.combine(fov, p, BASE, punch)
++		expect.truthy(last >= BASE - 12 and last <= BASE + 6, `FOV {last} inside 58..76 at {t}`)
++		done = surgeDone and punchDone
++		t += 1 / 60
++	end
++	expect.equal(done, true)
++	expect.equal(last, BASE)
++end
++
++cases["punch triggers: only your own landed Heavy / Ender (hit, guard break, counter) and your own dashes"] = function()
++	expect.equal(Surge.punchForHit("Heavy", 0, true), "Heavy")
++	expect.equal(Surge.punchForHit("Ender", 3, true), "Ender")
++	expect.equal(Surge.punchForHit("Ender", 4, true), "Ender")
++	expect.equal(Surge.punchForHit("Light", 0, true), nil)
++	expect.equal(Surge.punchForHit("Ender", 1, true), nil, "blocked")
++	expect.equal(Surge.punchForHit("Ender", 2, true), nil, "parried")
++	expect.equal(Surge.punchForHit("Ender", 5, true), nil, "immune")
++	expect.equal(Surge.punchForHit("Ender", 0, false), nil, "someone else's hit")
++	expect.equal(Surge.punchForMove("Dash.Left", true), "Dash")
++	expect.equal(Surge.punchForMove("Dash.Forward", true), "Dash")
++	expect.equal(Surge.punchForMove("Dash.Left", false), nil)
++	expect.equal(Surge.punchForMove("StoneM1_1", true), nil)
++end
++
++cases["R214: Reduced Motion or Reduced Effects forces the outline even with Flashing Lights on and rate room"] = function()
++	expect.equal(Logic.flashMode(true, false, true, true), "outline", "Reduced Motion on: no white flash")
++	expect.equal(Logic.flashMode(true, true, true, false), "outline", "Reduced Effects on: no white flash")
++	expect.equal(Logic.flashMode(true, true, true, true), "outline", "both on: no white flash")
++	expect.equal(Logic.flashMode(true, false, true, false), "white", "both off, Flashing Lights on, room: white")
++	expect.equal(Logic.flashMode(false, false, true, true), "outline")
++	expect.equal(Logic.flashMode(true, false, false, true), "outline")
++end
++
++cases["flash: white only with Flashing Lights on, Reduced Effects off and room in the rate counter; else outline"] = function()
++	expect.equal(Logic.flashMode(true, false, true), "white")
++	expect.equal(Logic.flashMode(false, false, true), "outline")
++	expect.equal(Logic.flashMode(true, true, true), "outline")
++	expect.equal(Logic.flashMode(true, false, false), "outline")
++	expect.equal(Config.ImpactFrame.FlashingLightsDefault, false, "Flashing Lights defaults off: outline by default")
++	expect.equal(Logic.flashLife("Light", vfx), 0.08)
++	expect.equal(Logic.flashLife("Ender", vfx), 0.12)
++	expect.truthy(vfx.FlashPriority < Config.Ui.SurgeCuePriority, "a flash never outranks a Surge cue")
++	expect.equal(Logic.lands(0) and Logic.lands(3) and Logic.lands(4), true)
++	expect.equal(Logic.lands(1) or Logic.lands(2) or Logic.lands(5), false)
++end
++
++cases["flash rate: white flashes and impact frames share one rolling counter (2 per second together)"] = function()
++	local impact = Config.ImpactFrame :: Impact.ImpactConfig
++	local c = Impact.newController()
++	expect.equal(Impact.recordFlash(c, 0, impact), true)
++	expect.equal(Impact.recordFlash(c, 0.1, impact), true)
++	expect.equal(Impact.recordFlash(c, 0.2, impact), false, "third inside the window")
++	local budget: Impact.Budget = {
++		claim = function()
++			return 1
++		end,
++		release = function() end,
++	}
++	local token, reason = Impact.request(c, {
++		weight = "Ender",
++		kind = 0,
++		attacker = nil,
++		now = 0.3,
++		flashingLights = true,
++		reducedEffects = false,
++		tier = "High",
++	}, budget, impact)
++	expect.equal(token, nil)
++	expect.equal(reason, "rate")
++	expect.equal(Impact.recordFlash(c, 1.05, impact), true, "the window rolls on")
++end
++
++cases["sparks and smear: counts per weight, Reduced Motion halves, smear gates, hand and window"] = function()
++	local n, core = Logic.sparkCounts("Light", false, vfx)
++	expect.equal(n, 8)
++	expect.equal(core, 3)
++	n = Logic.sparkCounts("Ender", false, vfx)
++	expect.equal(n, 14)
++	n = Logic.sparkCounts("Ender", true, vfx)
++	expect.equal(n, 7)
++	local base: Logic.SmearPrefs =
++		{ tier = "High", reducedEffects = false, reducedMotion = false, phone = false, isLocal = false }
++	local function with(k: string, v: any): Logic.SmearPrefs
++		local p = table.clone(base) :: any
++		p[k] = v
++		return p
++	end
++	expect.equal(Logic.smearAllowed(base), true)
++	expect.equal(Logic.smearAllowed(with("reducedEffects", true)), false)
++	expect.equal(Logic.smearAllowed(with("reducedMotion", true)), false)
++	expect.equal(Logic.smearAllowed(with("tier", "Low")), false)
++	expect.equal(Logic.smearAllowed(with("phone", true)), false, "a phone skips other fighters' smears")
++	local mine = with("phone", true)
++	mine.isLocal = true
++	expect.equal(Logic.smearAllowed(mine), true)
++	expect.equal(Logic.smearHand(1), "RightHand")
++	expect.equal(Logic.smearHand(2), "LeftHand")
++	expect.equal(Logic.smearHand(nil), "RightHand")
++	local delay, life = Logic.smearWindow(0.1, vfx)
++	expect.equal(delay, 0.1)
++	expect.truthy(life >= 0.08 and life <= 0.12, "smear life 0.08-0.12 s")
++	expect.equal((Logic.smearWindow(nil, vfx)), nil)
++end
++
++cases["audit: SurgeCamera is the only FOV writer; HitVfx goes through VfxBudget; CombatFx wires both"] = function()
++	local writers = {}
++	local function walk(dir: string)
++		for _, name in fs.readDir(dir) do
++			local path = `{dir}/{name}`
++			if fs.isDir(path) then
++				walk(path)
++			else
++				for line in string.gmatch(fs.readFile(path), "[^\n]+") do
++					local code = string.gsub(line, "%-%-.*$", "") -- comments describe the owner; only code counts
++					if string.find(code, "FieldOfView%s*=[^=]") then
++						table.insert(writers, path)
++						break
++					end
++				end
++			end
++		end
++	end
++	walk("src/client/Vfx")
++	walk("src/client/Controllers")
++	walk("src/shared")
++	table.sort(writers)
++	expect.equal(table.concat(writers, ","), "src/client/Controllers/SurgeCamera.luau")
++	local hitvfx = fs.readFile("src/client/Vfx/HitVfx.luau")
++	expect.equal(string.find(hitvfx, 'Instance.new("Highlight")', 1, true), nil, "Highlights only via VfxBudget")
++	expect.equal(string.find(hitvfx, 'Instance.new("Trail")', 1, true) ~= nil, true, "the one smear template")
++	for _, call in { "VfxBudget.flash(", "VfxBudget.claim(", "VfxBudget.burst(", "VfxBudget.acquire(" } do
++		expect.truthy(string.find(hitvfx, call, 1, true), `HitVfx uses {call}`)
++	end
++	expect.truthy(string.find(hitvfx, "ImpactFrames.claimFlash()", 1, true), "white flash inside the rate counter")
++	expect.equal(string.find(hitvfx, "rbxassetid", 1, true), nil, "no asset ids")
++	local budget = fs.readFile("src/client/Vfx/VfxBudget.luau")
++	local at = string.find(budget, "function VfxBudget.flash(", 1, true) or 0
++	expect.truthy(
++		at > 0 and string.find(budget, "if highlights[model] then\n\t\treturn false", at, true),
++		"flash never replaces"
++	)
++	local camera = fs.readFile("src/client/Controllers/SurgeCamera.luau")
++	expect.truthy(string.find(camera, "CameraFollow.held() or State.selectOpen:get()", 1, true), "held / picker gate")
++	expect.truthy(string.find(camera, "VfxBudget.reducedMotion()", 1, true), "Reduced Motion gate")
++	expect.truthy(string.find(camera, "VfxBudget.cameraMotion()", 1, true), "Camera Motion gate")
++	local combat = fs.readFile("src/client/Controllers/CombatFx.luau")
++	expect.truthy(string.find(combat, "HitVfx.onHit(", 1, true), "CombatFx calls HitVfx.onHit")
++	expect.truthy(string.find(combat, "HitVfx.smear(", 1, true), "CombatFx calls HitVfx.smear")
++	expect.truthy(string.find(combat, "SurgeCamera.punch(hitPunch)", 1, true), "hit punch")
++	expect.truthy(string.find(combat, "SurgeCamera.punch(dashPunch)", 1, true), "dash punch")
++end
++
++-- ── R-review 2026-10-23 (Hit VFX Review) ──
++
++local function source(path: string): string
++	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++end
++
++cases["R-review 1: a live +4 Ender follows High->Low and motion 1->0.25 at once, clamped, back to exactly 70"] = function()
++	local state = Surge.newPunches()
++	local base = Config.Camera.BaseFov
++	expect.truthy(Surge.addPunch(state, 0, "Ender", Surge.punchAmplitude(prefs(), punch), punch))
++	expect.equal(state.punches[1].peak, 4, "the stored peak is unscaled")
++	local full = Surge.punchOffset(state, 0.05, punch, Surge.punchAmplitude(prefs(), punch))
++	expect.truthy(math.abs(full - 4) < EPS, `full +4, got {full}`)
++	local low = Surge.punchOffset(state, 0.05, punch, Surge.punchAmplitude(prefs({ tier = "Low" }), punch))
++	expect.truthy(math.abs(low - 2) < EPS, `High -> Low halves it now, got {low}`)
++	local calm = Surge.punchOffset(state, 0.05, punch, Surge.punchAmplitude(prefs({ cameraMotion = 0.25 }), punch))
++	expect.truthy(math.abs(calm - 1) < EPS, `motion 0.25 gives +1 now, got {calm}`)
++	expect.equal(state.punches[1].peak, 4, "rescaling never writes into the punch (no drift toward 0)")
++	for _ = 1, 50 do -- many live changes back and forth: the output is still the exact product, never decayed
++		Surge.punchOffset(state, 0.05, punch, 0.25)
++		Surge.punchOffset(state, 0.05, punch, 1)
++	end
++	expect.truthy(math.abs(Surge.punchOffset(state, 0.05, punch, 1) - 4) < EPS, "no accumulated drift")
++	local fov = Surge.combine(base, Surge.punchOffset(state, 0.05, punch, 1), base, punch)
++	expect.truthy(fov <= base + punch.Max, "clamped")
++	local off, done = Surge.punchOffset(state, 0.26, punch, 0.25)
++	expect.equal(off, 0)
++	expect.equal(done, true)
++	expect.equal(Surge.combine(base, off, base, punch), base, "exactly BaseFov after")
++end
++
++cases["R-review 1: Low->High never jumps a playing punch up (no-jump policy); the next punch is full"] = function()
++	local state = Surge.newPunches()
++	Surge.addPunch(state, 0, "Ender", Surge.punchAmplitude(prefs({ tier = "Low" }), punch), punch)
++	local after = Surge.punchOffset(state, 0.05, punch, Surge.punchAmplitude(prefs(), punch))
++	expect.truthy(math.abs(after - 2) < EPS, `stays at its Low +2, got {after}`)
++	Surge.addPunch(state, 1, "Ender", 1, punch)
++	local fresh = Surge.punchOffset(state, 1.05, punch, 1)
++	expect.truthy(math.abs(fresh - 4) < EPS, "a new punch starts at the new scale")
++	expect.equal(Surge.liveScale(1, 0.5), 0.5)
++	expect.equal(Surge.liveScale(0.5, 1), 0.5)
++	expect.equal(Surge.liveScale(0 / 0, 1), 0, "NaN-safe")
++end
++
++cases["R-review 2: no FOV write while another holder owns the view; exact base once it comes back"] = function()
++	-- a fake frame loop over the ownership rule: a non-picker holder takes over mid-punch / mid-Surge
++	local writes: { number } = {}
++	local yielded = false
++	local active = true
++	local base = Config.Camera.BaseFov
++	local heldFrames = { false, false, true, true, true, false, false }
++	for _, held in heldFrames do
++		local own = Surge.ownership(held, yielded)
++		if own == "yield" then
++			yielded, active = true, false
++		elseif own == "restore" then
++			yielded = false
++			table.insert(writes, base)
++		elseif own == "write" and active then
++			table.insert(writes, base + 2)
++		end
++	end
++	expect.equal(#writes, 3, "two frames before the hold, one restore after, nothing during")
++	expect.equal(writes[3], base, "the restore is exactly BaseFov")
++	expect.equal(Surge.ownership(true, false), "yield")
++	expect.equal(Surge.ownership(true, true), "wait")
++	expect.equal(Surge.ownership(false, true), "restore")
++	expect.equal(Surge.ownership(false, false), "write")
++end
++
++cases["R-review 2: SurgeCamera yields before writing, release skips the write while held, picker open writes nothing"] = function()
++	local code = source("src/client/Controllers/SurgeCamera.luau")
++	local _, s = string.find(code, "local function step()", 1, true)
++	assert(s)
++	local stepBody = string.sub(code, s, string.find(code, "\nend\n", s, true) :: number)
++	local ownAt = string.find(stepBody, "Logic.ownership(viewHeld(), yielded)", 1, true)
++	local writeAt = string.find(stepBody, "camera.FieldOfView =", 1, true)
++	assert(ownAt and writeAt)
++	expect.truthy(ownAt < writeAt, "ownership is decided before any FOV write")
++	local _, r = string.find(code, "local function release()", 1, true)
++	assert(r)
++	local releaseBody = string.sub(code, r, r + 300)
++	expect.truthy(string.find(releaseBody, "local write = not yielded and not viewHeld()", 1, true), "release")
++	local _, o = string.find(code, "State.selectOpen:observe(function(open)", 1, true)
++	assert(o)
++	expect.equal(string.find(string.sub(code, o, o + 300), "SurgeCamera.cancel()", 1, true), nil, "no write on open")
++end
++
++cases["R-review 3: the Surge and its reveal shake follow Reduced Motion and Camera Motion"] = function()
++	local surgeConfig = Config.Camera.Surge :: Surge.SurgeConfig
++	local function s(over: { [string]: any }): Surge.Settings
++		local t: any = { tier = "High", reducedEffects = false, reducedShake = false }
++		for k, v in over do
++			t[k] = v
++		end
++		return t
++	end
++	expect.equal(Surge.amplitude(s({}), surgeConfig), 1, "callers without the fields keep R177")
++	expect.equal(Surge.amplitude(s({ reducedMotion = true }), surgeConfig), 0)
++	expect.equal(Surge.amplitude(s({ cameraMotion = 0 }), surgeConfig), 0)
++	expect.equal(Surge.amplitude(s({ cameraMotion = 0.5 }), surgeConfig), 0.5)
++	expect.equal(Surge.amplitude(s({ cameraMotion = 0.5, tier = "Low" }), surgeConfig), 0.5 * surgeConfig.LowScale)
++	expect.equal(Surge.revealShake(s({ reducedMotion = true }), surgeConfig), 0, "reveal shake: RM")
++	expect.equal(Surge.revealShake(s({ cameraMotion = 0 }), surgeConfig), 0, "reveal shake: Camera Motion 0")
++	expect.truthy(Surge.revealShake(s({}), surgeConfig) > 0)
++	local code = source("src/client/Controllers/SurgeCamera.luau")
++	expect.truthy(string.find(code, "reducedMotion = VfxBudget.reducedMotion(),\n\t\tcameraMotion", 1, true) ~= nil)
++	local _, m = string.find(code, "VfxBudget.onMotionChanged(function()", 1, true)
++	assert(m)
++	expect.truthy(
++		string.find(string.sub(code, m, m + 400), "Logic.cancel(channel)", 1, true),
++		"live change cancels the Surge"
++	)
++end
++
++cases["R-review 4: the delayed smear uses the same cancellation seam as the whoosh"] = function()
++	local code = source("src/client/Controllers/CombatFx.luau")
++	local _, h = string.find(code, "HitVfx.smear(", 1, true)
++	assert(h)
++	local body = string.sub(code, h, h + 300)
++	expect.truthy(string.find(body, "HitAudioLogic.swingLive(moveStarts, model, ref)", 1, true), "seam")
++	expect.equal(string.find(code, "moveStarts[model] == ref", 1, true), nil, "no bare token compare left")
++end
++
++return cases

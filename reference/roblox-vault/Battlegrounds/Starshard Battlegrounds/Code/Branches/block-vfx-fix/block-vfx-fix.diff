@@ -1,0 +1,1499 @@
+diff --git a/net/game.blink b/net/game.blink
+index e8c821e..bf859da 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -155,6 +155,8 @@ event HitFx {
+         Kind: u8,
+         Damage: f32,
+         Combo: u8,
++        -- Gap 8: a landed Surge-skill ender (server move data only); presentation flag, nil otherwise.
++        Finisher: boolean?,
+     }
+ }
+ 
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 01061aa..b3496e1 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -25,6 +25,7 @@ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local Config = require(ReplicatedStorage.Shared.Config)
++local ConfirmBeat = require(script.Parent.Parent.Vfx.ConfirmBeat)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
+@@ -221,6 +222,18 @@ local POSES: { [string]: Pose } = {
+ 		RightShoulder = CFrame.Angles(math.rad(80), 0, math.rad(-40)),
+ 		LeftShoulder = CFrame.Angles(math.rad(80), 0, math.rad(40)),
+ 	},
++	-- Gap 4: a perfect block throws the attacker's arms back (Config.Feel.ParryFeel.RecoilDegrees) for the server's
++	-- own Config.Parry.AttackerStun, and the blocker shoves out of Guard for ParryFeel.PushOut. Visual only.
++	Recoil = {
++		RightShoulder = CFrame.Angles(math.rad(-Config.Feel.ParryFeel.RecoilDegrees), 0, 0),
++		LeftShoulder = CFrame.Angles(math.rad(-Config.Feel.ParryFeel.RecoilDegrees), 0, 0),
++		Waist = CFrame.Angles(math.rad(10), 0, 0),
++	},
++	PushOut = {
++		RightShoulder = CFrame.Angles(math.rad(100), 0, math.rad(-15)),
++		LeftShoulder = CFrame.Angles(math.rad(100), 0, math.rad(15)),
++		Waist = CFrame.Angles(math.rad(-8), 0, 0),
++	},
+ }
+ 
+ -- R213 pose curves (Combat Feel Plan step 3): the A/B heroes' attack poses, in degrees so the curve can scale
+@@ -412,7 +425,7 @@ local function poseFor(move: Types.Move?, id: string): string
+ 	return "Heavy"
+ end
+ 
+-local function playPose(model: Model, poseName: string, duration: number)
++local function playPose(model: Model, poseName: string, duration: number, exact: boolean?)
+ 	local pose = POSES[poseName]
+ 	if not pose then
+ 		return
+@@ -425,7 +438,12 @@ local function playPose(model: Model, poseName: string, duration: number)
+ 			motors[motor] = offset
+ 		end
+ 	end
+-	posing[model] = { motors = motors, startedAt = os.clock(), duration = math.max(duration, 0.2) }
++	-- gap 4: `exact` keeps a short pose (the 0.15 s push-out) its own length instead of the 0.2 s floor
++	posing[model] = {
++		motors = motors,
++		startedAt = os.clock(),
++		duration = if exact then math.max(duration, 0.05) else math.max(duration, 0.2),
++	}
+ end
+ 
+ -- The attack pose for a move start: the R213 curve for the A/B heroes (when the move has a contact inside its
+@@ -917,6 +935,7 @@ local HIT_WORDS: { [number]: string } =
+ 	{ [1] = "BLOCK", [2] = "PERFECT!", [3] = "GUARD BREAK!", [4] = "COUNTER!", [5] = "SAFE" }
+ 
+ function CombatFx.start()
++	ConfirmBeat.start() -- gap 8: cut hooks (death, respawn, swap, picker, Surge end)
+ 	RunService.Stepped:Connect(function(time: number, dt: number)
+ 		expirePrediction(os.clock()) -- gap 1: a refused press starts its blend-out before this frame's poses
+ 		Stance.apply(os.clock(), dt, isSuppressed) -- gaps 3 + 5: guard pose and idle stance UNDER the attack poses
+@@ -1079,9 +1098,30 @@ function CombatFx.start()
+ 		-- codex/hit-vfx: victim flash (Highlight slot) and sparks in the attacker's glow on landed contact; your own
+ 		-- Heavy / Ender hit punches the FOV through SurgeCamera.
+ 		local attackerGlow = if attackerHero then HeroLook.paletteColor(attackerHero, "glow") else color
+-		HitVfx.onHit(victim, attackerGlow, hitWeight, data.Kind, data.Position)
+-		local hitPunch: SurgeCameraLogic.PunchKind? =
+-			SurgeCameraLogic.punchForHit(hitWeight, data.Kind, mine ~= nil and attacker == mine)
++		HitVfx.onHit(victim, attackerGlow, hitWeight, data.Kind, data.Position, attacker)
++		-- Gap 4: a perfect block's poses, seen by everyone (attacker recoil for the server's stun, blocker push-out).
++		if data.Kind == 2 then
++			if attacker and not isLimp(attacker) then
++				playPose(attacker, "Recoil", Config.Parry.AttackerStun)
++			end
++			if victim and not isLimp(victim) then
++				playPose(victim, "PushOut", Config.Feel.ParryFeel.PushOut, true)
++			end
++		end
++		-- Gap 8: the Surge confirm beat for the local attacker / victim of a server Finisher (spectators: none).
++		ConfirmBeat.onHit(
++			data.Finisher,
++			data.Kind,
++			mine ~= nil and attacker == mine,
++			mine ~= nil and victim == mine,
++			attackerGlow
++		)
++		local hitPunch: SurgeCameraLogic.PunchKind? = SurgeCameraLogic.punchForHit(
++			hitWeight,
++			data.Kind,
++			mine ~= nil and attacker == mine,
++			mine ~= nil and victim == mine -- gap 4: the blocker's own perfect block
++		)
+ 		if hitPunch then
+ 			SurgeCamera.punch(hitPunch)
+ 		end
+diff --git a/src/client/Controllers/SurgeCamera.luau b/src/client/Controllers/SurgeCamera.luau
+index da92ce4..5cd27d0 100644
+--- a/src/client/Controllers/SurgeCamera.luau
++++ b/src/client/Controllers/SurgeCamera.luau
+@@ -11,6 +11,7 @@
+ --                            server-confirmed hit / dash; sums with a playing Surge, clamped +6 / -12, back to
+ --                            exactly BaseFov. None while the picker / CameraFollow holds the camera, under Reduced
+ --                            Motion / Reduced Effects or at Camera Motion 0; Low x0.5 (Config.Camera.Punch).
++--   SurgeCamera.cutConfirm()  gap 8: drop only the Surge confirm beat ("Confirm" punch), base back exactly
+ --   SurgeCamera.cancel() / active()
+ --
+ -- R-review 2026-10-23 (Hit VFX Review):
+@@ -98,6 +99,14 @@ local function cancelPunches()
+ 	end
+ end
+ 
++-- Gap 8: drops only the confirm beat (death, swap, picker or Surge end); the base goes back exactly once nothing
++-- else is playing. A playing Surge cinematic or other punches keep going.
++function SurgeCamera.cutConfirm()
++	if Logic.clearKind(punches, "Confirm") and #punches.punches == 0 and not Logic.active(channel) then
++		release()
++	end
++end
++
+ function SurgeCamera.active(): boolean
+ 	return Logic.active(channel)
+ end
+diff --git a/src/client/Vfx/ConfirmBeat.luau b/src/client/Vfx/ConfirmBeat.luau
+new file mode 100644
+index 0000000..7b9933a
+--- /dev/null
++++ b/src/client/Vfx/ConfirmBeat.luau
+@@ -0,0 +1,212 @@
++--!strict
++-- Gap 8 (Claude's Feel Gap Review 2026-10-23, codex/block-vfx-fix): the Surge confirm beat, client side.
++-- A server HitFx with Finisher = true (a landed Surge-skill ender) gives the LOCAL attacker or victim one 0.35 s
++-- beat: the camera curve through SurgeCamera's punch channel ("Confirm": -6 deg, +4 deg, exactly BaseFov; never a
++-- second FOV writer) and a hero-tint edge vignette at Config.Feel.Confirm.VignetteAlpha. The Ender hit-stop is
++-- Feel.onHit's existing slot (HitStopEnder). Spectators get nothing here (they keep the ring and the hit sound).
++-- Rules (Shared/Logic/ConfirmLogic): one beat per Dedupe window; Reduced Motion / Camera Motion 0 / Reduced
++-- Effects drop the camera part; Low and Reduced Effects drop the vignette. Death, respawn, hero swap, the picker
++-- opening and the Surge ending cut it cleanly (vignette hidden, FOV back to exactly BaseFov). Built-in UI only, no
++-- asset ids. Presentation only: no server wait, freeze or timing change.
++--
++--   ConfirmBeat.start()                      hooks (idempotent; CombatFx.start calls it)
++--   ConfirmBeat.onHit(finisher, kind, mineAttacker, mineVictim, tint)   CombatFx's HitFx handler
++--   ConfirmBeat.cut() / active()
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local Logic = require(ReplicatedStorage.Shared.Logic.ConfirmLogic)
++local State = require(script.Parent.Parent.State)
++local SurgeCamera = require(script.Parent.Parent.Controllers.SurgeCamera)
++local VfxBudget = require(script.Parent.VfxBudget)
++
++local ConfirmBeat = {}
++
++local config = Config.Feel.Confirm :: Logic.ConfirmConfig
++local state = Logic.newState()
++local started = false
++local playingAt: number? = nil
++local gui: ScreenGui? = nil
++local edges: { UIGradient } = {}
++local connection: RBXScriptConnection? = nil
++
++-- Four edge frames, each a gradient from the edge (alpha) to fully clear inward. Rotation points the opaque end out.
++local SIDES = {
++	{ anchor = Vector2.new(0, 0), position = UDim2.fromScale(0, 0), size = "x", rotation = 0 }, -- left
++	{ anchor = Vector2.new(1, 0), position = UDim2.fromScale(1, 0), size = "x", rotation = 180 }, -- right
++	{ anchor = Vector2.new(0, 0), position = UDim2.fromScale(0, 0), size = "y", rotation = 90 }, -- top
++	{ anchor = Vector2.new(0, 1), position = UDim2.fromScale(0, 1), size = "y", rotation = 270 }, -- bottom
++}
++
++local function build(): ScreenGui?
++	local existing = gui
++	if existing and existing.Parent then
++		return existing
++	end
++	local player = Players.LocalPlayer
++	local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
++	if not playerGui then
++		return nil
++	end
++	local screen = Instance.new("ScreenGui")
++	screen.Name = "StarshardConfirmVignette"
++	screen.IgnoreGuiInset = true
++	screen.ResetOnSpawn = false
++	screen.DisplayOrder = 5
++	screen.Enabled = false
++	edges = {}
++	local depth = math.clamp(config.VignetteDepth, 0.05, 0.5)
++	for _, side in SIDES do
++		local frame = Instance.new("Frame")
++		frame.Name = "Edge"
++		frame.BorderSizePixel = 0
++		frame.AnchorPoint = side.anchor
++		frame.Position = side.position
++		frame.Size = if side.size == "x" then UDim2.fromScale(depth, 1) else UDim2.fromScale(1, depth)
++		frame.BackgroundColor3 = Color3.new(1, 1, 1)
++		frame.BackgroundTransparency = 0
++		local gradient = Instance.new("UIGradient")
++		gradient.Rotation = side.rotation
++		gradient.Transparency = NumberSequence.new(1)
++		gradient.Parent = frame
++		frame.Parent = screen
++		table.insert(edges, gradient)
++	end
++	screen.Parent = playerGui
++	gui = screen
++	return screen
++end
++
++local function setAlpha(alpha: number)
++	local screen = gui
++	if not screen then
++		return
++	end
++	screen.Enabled = alpha > 0
++	local edge = 1 - math.clamp(alpha, 0, 1)
++	for _, gradient in edges do
++		gradient.Transparency =
++			NumberSequence.new({ NumberSequenceKeypoint.new(0, edge), NumberSequenceKeypoint.new(1, 1) })
++	end
++end
++
++local function stopVignette()
++	playingAt = nil
++	local c = connection
++	connection = nil
++	if c then
++		c:Disconnect()
++	end
++	setAlpha(0)
++end
++
++function ConfirmBeat.active(): boolean
++	return playingAt ~= nil
++end
++
++-- Cuts the beat now: vignette off, the Confirm punch dropped (SurgeCamera writes the exact base if nothing else plays).
++function ConfirmBeat.cut()
++	stopVignette()
++	SurgeCamera.cutConfirm()
++end
++
++local function playVignette(tint: Color3)
++	local screen = build()
++	if not screen then
++		return
++	end
++	for _, gradient in edges do
++		local frame = gradient.Parent
++		if frame and frame:IsA("Frame") then
++			frame.BackgroundColor3 = tint
++		end
++	end
++	local startedAt = os.clock()
++	playingAt = startedAt
++	if connection then
++		connection:Disconnect()
++	end
++	connection = RunService.RenderStepped:Connect(function()
++		if playingAt ~= startedAt then
++			return
++		end
++		if VfxBudget.reducedEffects() or VfxBudget.tier() == "Low" then
++			stopVignette() -- a setting changed mid-beat
++			return
++		end
++		local elapsed = os.clock() - startedAt
++		if elapsed >= config.Duration then
++			stopVignette()
++			return
++		end
++		setAlpha(Logic.vignetteAlpha(elapsed, config))
++	end)
++end
++
++function ConfirmBeat.onHit(finisher: boolean?, kind: number, mineAttacker: boolean, mineVictim: boolean, tint: Color3)
++	if not Logic.involved(finisher, kind, mineAttacker, mineVictim) then
++		return
++	end
++	if not Logic.accept(state, os.clock(), config) then
++		return -- a second confirm inside the Dedupe window: still one beat
++	end
++	local camera, vignette = Logic.parts({
++		tier = VfxBudget.tier(),
++		reducedEffects = VfxBudget.reducedEffects(),
++		reducedMotion = VfxBudget.reducedMotion(),
++		cameraMotion = VfxBudget.cameraMotion(),
++	})
++	if camera then
++		SurgeCamera.punch("Confirm")
++	end
++	if vignette then
++		playVignette(tint)
++	end
++end
++
++local function hookCharacter(character: Model)
++	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
++	if humanoid and humanoid:IsA("Humanoid") then
++		humanoid.Died:Connect(ConfirmBeat.cut)
++	end
++end
++
++function ConfirmBeat.start()
++	if started then
++		return
++	end
++	started = true
++	local player = Players.LocalPlayer
++	player.CharacterAdded:Connect(function(character)
++		ConfirmBeat.cut()
++		task.spawn(hookCharacter, character)
++	end)
++	player.CharacterRemoving:Connect(ConfirmBeat.cut)
++	if player.Character then
++		task.spawn(hookCharacter, player.Character)
++	end
++	local wasSurge: boolean? = nil
++	local wasHero: string? = nil
++	State.fighter:observe(function(fighter)
++		local isSurge = if fighter then fighter.SurgeActive else nil
++		local isHero = if fighter then fighter.Hero else nil
++		if Logic.cutOnFighter(wasSurge, isSurge, wasHero, isHero) then
++			ConfirmBeat.cut()
++		end
++		wasSurge, wasHero = isSurge, isHero
++	end)
++	State.selectOpen:observe(function(open)
++		if open then
++			ConfirmBeat.cut()
++		end
++	end)
++	VfxBudget.onChanged(function(reducedEffects)
++		if reducedEffects then
++			ConfirmBeat.cut()
++		end
++	end)
++end
++
++return ConfirmBeat
+diff --git a/src/client/Vfx/HitVfx.luau b/src/client/Vfx/HitVfx.luau
+index 9b47480..69df535 100644
+--- a/src/client/Vfx/HitVfx.luau
++++ b/src/client/Vfx/HitVfx.luau
+@@ -7,7 +7,8 @@
+ -- for anyone but you. White flash only with Flashing Lights on, inside the ImpactFrames rate counter; otherwise
+ -- an outline-only tint in the attacker hero's glow. No FOV here (SurgeCamera.punch owns that), no asset ids.
+ --
+---   HitVfx.onHit(victim, attackerGlow, weight, kind, position)   CombatFx's HitFx handler
++--   HitVfx.onHit(victim, attackerGlow, weight, kind, position, attacker?)   CombatFx's HitFx handler (gap 4: Kind 1
++--                                                                  guard-side sparks)
+ --   HitVfx.smear(model, glow, chainIndex, smearOn, isLocal)       CombatFx's MoveFx handler (Melee / Grab)
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local DebrisService = game:GetService("Debris")
+@@ -74,7 +75,46 @@ local function sparks(position: Vector3, glow: Color3, weight: Logic.Weight)
+ 	DebrisService:AddItem(attachment, life)
+ end
+ 
+-function HitVfx.onHit(victim: Model?, glow: Color3, weight: Logic.Weight, kind: number, position: Vector3)
++-- Gap 4: a plain block's few sparks, on the blocker's guard side (between them and the attacker), never behind.
++local function guardSparks(victim: Model, attacker: Model?, glow: Color3)
++	local root = victim.PrimaryPart or victim:FindFirstChild("HumanoidRootPart")
++	if not root or not root:IsA("BasePart") then
++		return
++	end
++	local from = root.Position
++	local toward = if attacker then attacker:GetPivot().Position - from else Vector3.zero
++	local look = root.CFrame.LookVector
++	local ox, oz = Logic.guardSide(toward.X, toward.Z, look.X, look.Z, config)
++	local life = config.SparkLife + 0.1
++	if not VfxBudget.claim(life) then
++		return
++	end
++	local attachment = Instance.new("Attachment")
++	attachment.Name = "LocalGuardSparks"
++	attachment.WorldPosition = from + Vector3.new(ox, 1, oz)
++	attachment.Parent = workspace.Terrain
++	emitter(
++		glow:Lerp(WHITE, 0.5),
++		attachment,
++		VfxBudget.burst(Logic.guardSparkCount(VfxBudget.reducedMotion(), config), 1)
++	)
++	DebrisService:AddItem(attachment, life)
++end
++
++function HitVfx.onHit(
++	victim: Model?,
++	glow: Color3,
++	weight: Logic.Weight,
++	kind: number,
++	position: Vector3,
++	attacker: Model?
++)
++	if Logic.guardSparks(kind) then
++		if victim then
++			guardSparks(victim, attacker, glow)
++		end
++		return
++	end
+ 	if not Logic.lands(kind) then
+ 		return
+ 	end
+diff --git a/src/client/Vfx/ImpactFrames.luau b/src/client/Vfx/ImpactFrames.luau
+index 3309aa0..d48e414 100644
+--- a/src/client/Vfx/ImpactFrames.luau
++++ b/src/client/Vfx/ImpactFrames.luau
+@@ -77,12 +77,14 @@ function ImpactFrames.onHit(weight: string?, kind: number, attacker: Model?)
+ 		Logic.finish(controller, token, budget)
+ 		return
+ 	end
+-	local peak = Logic.peak(
+-		Logic.accent(heroOf(attacker)),
+-		config,
+-		Config.Feel.ImpactFrameContrastMax,
+-		Config.Feel.ImpactFrameBrightnessMax
+-	)
++	local peak = if kind == 2
++		then Logic.parryPeak(config, Config.Feel.ImpactFrameContrastMax, Config.Feel.ImpactFrameBrightnessMax)
++		else Logic.peak(
++			Logic.accent(heroOf(attacker)),
++			config,
++			Config.Feel.ImpactFrameContrastMax,
++			Config.Feel.ImpactFrameBrightnessMax
++		)
+ 	effect.TintColor = Color3.fromRGB(peak.tint[1], peak.tint[2], peak.tint[3])
+ 	effect.Saturation = peak.saturation
+ 	effect.Contrast = peak.contrast
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index 81ead19..5000044 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -13,6 +13,7 @@ local Behaviors = require(script.Parent.Parent.Heroes.Behaviors)
+ local Cooldowns = require(ReplicatedStorage.Shared.Logic.Cooldowns)
+ local CombatRules = require(ReplicatedStorage.Shared.Logic.CombatRules)
+ local Config = require(ReplicatedStorage.Shared.Config)
++local ConfirmLogic = require(ReplicatedStorage.Shared.Logic.ConfirmLogic)
+ local CrowdGuard = require(ReplicatedStorage.Shared.Logic.CrowdGuard)
+ local DataService = require(script.Parent.DataService)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+@@ -304,6 +305,8 @@ function CombatService.applyHit(
+ 		Kind = HIT_KIND[report.result] or 0,
+ 		Damage = reported,
+ 		Combo = math.clamp(victim.state.stun.hits, 0, 255),
++		-- Gap 8: the Surge confirm beat's flag, from the server's own hero / move data (presentation only).
++		Finisher = if ConfirmLogic.serverFinisher(attacker.hero, move, hit, report.result) then true else nil,
+ 	})
+ 
+ 	if report.result == "Countered" or report.result == "Parried" then
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index f029d10..fd93b99 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -191,6 +191,10 @@ local Config = {
+ 		HitStopHeavy = 0.09,
+ 		HitStopEnder = 0.14,
+ 		HitStopMax = 0.14,
++		-- Gap 4 (codex/block-vfx-fix): client presentation only (the server never waits on these). A perfect block
++		-- (HitFx Kind 2) pauses both bodies for the Heavy slot; a plain block (Kind 1) gets a shorter 30 ms tick.
++		HitStopParry = 0.09,
++		HitStopBlock = 0.03,
+ 		HitStopDamageScale = 0.004,
+ 		HitStopHeavyDamage = 8,
+ 		HitStopEnderDamage = 14,
+@@ -291,10 +295,15 @@ local Config = {
+ 					pitchJitter = 0.05,
+ 					life = 0.9,
+ 				},
++				-- Gap 4 (codex/block-vfx-fix): a perfect block's own bright "ting" and a plain block's dull thud.
++				-- PENDING (0): Lead Dev picks both in Studio. While an id is 0 the hit plays the old light stack, so a
++				-- block never goes silent; once filled, that cue REPLACES the snap/body/tail layers for its kind.
++				Parry = { id = 0, volume = 0.55, pitch = 1.25, pitchJitter = 0.04, life = 0.8 },
++				BlockThud = { id = 0, volume = 0.45, pitch = 0.8, pitchJitter = 0.05, life = 0.6 },
+ 			},
+ 			-- Slots deliberately left 0 for a human to fill in Studio (free Creator Store / own upload only).
+ 			-- Empty since R213 (all ten hero tones filled); the gate still applies to any future 0.
+-			PendingIds = {},
++			PendingIds = { "BlockThud", "Parry" }, -- gap 4: Lead Dev's Studio pick
+ 		},
+ 		-- R213 pose-curves branch (Combat Feel Plan step 3, spec A2-A4): attack poses as anticipation -> snap ->
+ 		-- contact hold -> recover, plus hips / root / neck and a victim flinch. Client-side only; every phase comes from
+@@ -337,6 +346,32 @@ local Config = {
+ 			SparkSpeed = { 18, 30 },
+ 			SmearLife = 0.1,
+ 			SmearWidth = 1.1,
++			-- Gap 4: a plain block (Kind 1) throws a few sparks on the guard side only (between the blocker and the
++			-- attacker, GuardSideOffset studs out from the blocker's root), same budget rules as hit sparks.
++			BlockSparks = 4,
++			GuardSideOffset = 1.4,
++		},
++		-- Gap 4 (codex/block-vfx-fix), client presentation only: on a perfect block (HitFx Kind 2) the attacker's arms
++		-- are thrown back RecoilDegrees for Config.Parry.AttackerStun (the server's own stun, read, never changed)
++		-- and the blocker shoves out of Guard for PushOut s. The +2 deg FOV punch is Config.Camera.Punch.Parry.
++		ParryFeel = {
++			RecoilDegrees = 30,
++			PushOut = 0.15,
++		},
++		-- Gap 8 (codex/block-vfx-fix): the Surge confirm beat. A server HitFx with Finisher = true (a Surge skill's
++		-- ender that landed, Shared/Logic/ConfirmLogic.serverFinisher) gives the attacker and the victim ONLY a
++		-- Duration-s beat: the camera curve is Config.Camera.Punch.Confirm (SurgeCamera's offset channel, back to
++		-- exactly BaseFov), a hero-tint vignette at VignetteAlpha (off on Low and under Reduced Effects) and the
++		-- existing Ender hit-stop (HitStopEnder). Reduced Motion / Camera Motion 0 drop the camera part only.
++		-- Two confirms within Dedupe s = one beat. Death, respawn, hero swap, the picker or Surge ending cut it.
++		-- No server pause and no timing change: Finisher is a presentation flag only.
++		Confirm = {
++			Duration = 0.35,
++			Dedupe = 0.5,
++			VignetteAlpha = 0.25,
++			VignetteFadeIn = 0.05,
++			VignetteFadeOut = 0.1,
++			VignetteDepth = 0.22, -- share of the screen each edge gradient covers
+ 		},
+ 		-- Gap 1 (Claude's Feel Gap Review 2026-10-23, codex/predicted-pose): your OWN attack pose, whoosh and smear
+ 		-- start on the press (Shared/Logic/PredictLogic); the server's MoveFx adopts it (same age, no restart, no second
+@@ -413,6 +448,16 @@ local Config = {
+ 			Heavy = { peak = 2, rise = 0.05, fall = 0.15 },
+ 			Ender = { peak = 4, rise = 0.05, fall = 0.2 },
+ 			Dash = { peak = 3, rise = 0.22, fall = 0.18 },
++			-- Gap 4: the BLOCKER's own perfect block (never the attacker or a spectator).
++			Parry = { peak = 2, rise = 0.05, fall = 0.15 },
++			-- Gap 8: the Surge confirm beat, as {from, to, startOffset, endOffset} segments (0.35 s total):
++			-- -6 deg over 0.1 s, then +4, then exactly 0. peak / rise / fall are unused when `beats` is set.
++			Confirm = {
++				peak = 0,
++				rise = 0,
++				fall = 0.35,
++				beats = { { 0, 0.1, 0, -6 }, { 0.1, 0.22, -6, 4 }, { 0.22, 0.35, 4, 0 } },
++			},
+ 			Max = 6,
+ 			Min = -12,
+ 			LowScale = 0.5,
+@@ -436,6 +481,7 @@ local Config = {
+ 		Contrast = 0.1,
+ 		Brightness = 0,
+ 		FlashingLightsDefault = false,
++		ParryBrightness = 0.08, -- gap 4: perfect-block white flash (Flashing Lights on only; <= ImpactFrameBrightnessMax)
+ 	},
+ 	Vfx = {
+ 		EmitterRateMax = 100, -- particles per second per emitter
+diff --git a/src/shared/Logic/ConfirmLogic.luau b/src/shared/Logic/ConfirmLogic.luau
+new file mode 100644
+index 0000000..caafee4
+--- /dev/null
++++ b/src/shared/Logic/ConfirmLogic.luau
+@@ -0,0 +1,89 @@
++--!strict
++-- Gap 8 (Claude's Feel Gap Review 2026-10-23, codex/block-vfx-fix): the Surge confirm beat, the pure half.
++-- The server decides `Finisher` from its own move data (serverFinisher); the client never guesses from a move name.
++-- Client side (Vfx/ConfirmBeat): only the attacker and the victim get the beat, one per Dedupe window; the camera
++-- part goes through SurgeCamera's punch channel ("Confirm", Config.Camera.Punch.Confirm), the vignette is gated
++-- here. Presentation only: nothing on the server waits, slows or pauses for it.
++local Types = require("../Data/Types")
++
++local ConfirmLogic = {}
++
++export type ConfirmConfig = {
++	Duration: number,
++	Dedupe: number,
++	VignetteAlpha: number,
++	VignetteFadeIn: number,
++	VignetteFadeOut: number,
++	VignetteDepth: number,
++}
++export type State = { lastAt: number? }
++export type Prefs = {
++	tier: string,
++	reducedEffects: boolean,
++	reducedMotion: boolean,
++	cameraMotion: number,
++}
++
++-- SERVER: a landed Surge-skill ender. The move must be one of the hero's own Surge skills (by identity or id) and
++-- the hit must be flagged `ender`; only a clean Hit counts (never blocked, parried, countered or immune).
++function ConfirmLogic.serverFinisher(hero: Types.Hero, move: Types.Move, hit: Types.Hit, result: string): boolean
++	if result ~= "Hit" or hit.ender ~= true then
++		return false
++	end
++	for _, skill in hero.surge.skills do
++		if skill == move or skill.id == move.id then
++			return true
++		end
++	end
++	return false
++end
++
++-- CLIENT: does this HitFx give the local player a beat? Finisher + Kind 0 + you are the attacker or the victim.
++function ConfirmLogic.involved(finisher: boolean?, kind: number, mineAttacker: boolean, mineVictim: boolean): boolean
++	return finisher == true and kind == 0 and (mineAttacker or mineVictim)
++end
++
++function ConfirmLogic.newState(): State
++	return { lastAt = nil }
++end
++
++-- One beat per Dedupe window: true (and the window moves) for the first, false for a repeat inside it.
++function ConfirmLogic.accept(state: State, now: number, config: ConfirmConfig): boolean
++	local last = state.lastAt
++	if last ~= nil and now - last < config.Dedupe then
++		return false
++	end
++	state.lastAt = now
++	return true
++end
++
++-- Which parts play: the camera (none under Reduced Motion / Camera Motion 0 / Reduced Effects; SurgeCamera's own
++-- punch amplitude applies the same rule again) and the vignette (none on Low or under Reduced Effects).
++function ConfirmLogic.parts(prefs: Prefs): (boolean, boolean)
++	local camera = not prefs.reducedMotion and not prefs.reducedEffects and prefs.cameraMotion > 0
++	local vignette = prefs.tier ~= "Low" and not prefs.reducedEffects
++	return camera, vignette
++end
++
++-- Vignette opacity `elapsed` s into the beat: fades in, holds at VignetteAlpha, fades out, exactly 0 from Duration.
++function ConfirmLogic.vignetteAlpha(elapsed: number, config: ConfirmConfig): number
++	if elapsed ~= elapsed or elapsed <= 0 or elapsed >= config.Duration then
++		return 0
++	end
++	local peak = math.clamp(config.VignetteAlpha, 0, 1)
++	local fadeIn = if config.VignetteFadeIn > 0 then math.clamp(elapsed / config.VignetteFadeIn, 0, 1) else 1
++	local left = config.Duration - elapsed
++	local fadeOut = if config.VignetteFadeOut > 0 then math.clamp(left / config.VignetteFadeOut, 0, 1) else 1
++	return peak * math.min(fadeIn, fadeOut)
++end
++
++-- A cut is needed when the local fighter's Surge has just ended or its hero changed (respawn / death are hooked
++-- on the character directly).
++function ConfirmLogic.cutOnFighter(wasSurge: boolean?, isSurge: boolean?, wasHero: string?, isHero: string?): boolean
++	if wasSurge == true and isSurge ~= true then
++		return true
++	end
++	return wasHero ~= nil and isHero ~= wasHero
++end
++
++return ConfirmLogic
+diff --git a/src/shared/Logic/FeelLogic.luau b/src/shared/Logic/FeelLogic.luau
+index 68d00e4..bca88a1 100644
+--- a/src/shared/Logic/FeelLogic.luau
++++ b/src/shared/Logic/FeelLogic.luau
+@@ -12,6 +12,8 @@ export type FeelConfig = {
+ 	HitStopHeavy: number,
+ 	HitStopEnder: number,
+ 	HitStopMax: number,
++	HitStopParry: number?, -- gap 4: Kind 2 (perfect block); nil = the old light tick
++	HitStopBlock: number?, -- gap 4: Kind 1 (plain block); nil = the old light tick
+ 	HitStopDamageScale: number,
+ 	HitStopHeavyDamage: number,
+ 	HitStopEnderDamage: number,
+@@ -290,6 +292,14 @@ function FeelLogic.hitWeight(
+ end
+ 
+ function FeelLogic.hitStopForWeight(weight: Weight, kind: number, config: FeelConfig): number
++	-- Gap 4 (codex/block-vfx-fix): a perfect block earns the Heavy pause for both bodies; a plain block a shorter
++	-- tick than a light hit. Client presentation only: no server timer reads either value.
++	if kind == 2 and config.HitStopParry then
++		return math.clamp(config.HitStopParry, 0, config.HitStopMax)
++	end
++	if kind == 1 and config.HitStopBlock then
++		return math.clamp(config.HitStopBlock, 0, config.HitStopLight)
++	end
+ 	if SOFT_KINDS[kind] then
+ 		return config.HitStopLight
+ 	end
+diff --git a/src/shared/Logic/HitAudioLogic.luau b/src/shared/Logic/HitAudioLogic.luau
+index 42355e9..4519704 100644
+--- a/src/shared/Logic/HitAudioLogic.luau
++++ b/src/shared/Logic/HitAudioLogic.luau
+@@ -39,7 +39,13 @@ export type HeroToneCue = {
+ 
+ export type SimpleCue = { id: number, volume: number, pitch: number, pitchJitter: number, life: number }
+ 
+-export type Cues = { Whoosh: WhooshCue, HeroTone: HeroToneCue, GroundThud: SimpleCue }
++export type Cues = {
++	Whoosh: WhooshCue,
++	HeroTone: HeroToneCue,
++	GroundThud: SimpleCue,
++	Parry: SimpleCue?, -- gap 4: perfect-block "ting" (replaces the layers for Kind 2 once its id is filled)
++	BlockThud: SimpleCue?, -- gap 4: plain-block thud (replaces the layers for Kind 1 once its id is filled)
++}
+ 
+ export type AudioConfig = {
+ 	Layers: { Layer }, -- snap, body, tail (the last layer waits for the hit-stop)
+@@ -115,6 +121,12 @@ function HitAudioLogic.zeroRoles(audio: AudioConfig): { string }
+ 	if not isPlayable(audio.Cues.GroundThud.id) then
+ 		table.insert(zeros, "GroundThud")
+ 	end
++	for _, name in { "Parry", "BlockThud" } do
++		local cue = (audio.Cues :: any)[name]
++		if cue and not isPlayable(cue.id) then
++			table.insert(zeros, name)
++		end
++	end
+ 	for hero, id in audio.Cues.HeroTone.ids do
+ 		if not isPlayable(id) then
+ 			table.insert(zeros, `HeroTone.{hero}`)
+@@ -302,6 +314,16 @@ function HitAudioLogic.interrupts(kind: number): (boolean, boolean)
+ 	return kind == 0 or kind == 3, kind == 2 or kind == 4
+ end
+ 
++-- Gap 4: the playable cue that replaces the hit layers for a block (Kind 2 Parry, Kind 1 BlockThud), or nil while
++-- its id is pending (0): then the old light stack plays, so a block is never silent before Lead Dev's pick.
++function HitAudioLogic.blockCue(kind: number, audio: AudioConfig): SimpleCue?
++	local cue = if kind == 2 then audio.Cues.Parry elseif kind == 1 then audio.Cues.BlockThud else nil
++	if cue and isPlayable(cue.id) then
++		return cue
++	end
++	return nil
++end
++
+ -- Everything one hit should play, given the voices already sounding. Placeholder layers (id 0 or not a positive
+ -- number) are dropped first, so an all-placeholder config returns {} and the client creates nothing at all.
+ -- `roll` supplies 0..1 randoms (injected so specs are deterministic).
+@@ -314,6 +336,23 @@ function HitAudioLogic.plan(
+ 	audio: AudioConfig,
+ 	feel: FeelLogic.FeelConfig
+ ): { Voice }
++	-- Gap 4: a block's own cue (Kind 2 ting, Kind 1 thud) instead of the light hit stack, once its id is filled.
++	local own = HitAudioLogic.blockCue(kind, audio)
++	if own then
++		if HitAudioLogic.voiceCap(tier, audio) - activeVoices <= 0 then
++			return {}
++		end
++		return {
++			{
++				name = if kind == 2 then "Parry" else "BlockThud",
++				id = own.id,
++				volume = math.clamp(own.volume, 0, 1),
++				pitch = jitter(own.pitch, own.pitchJitter, roll()),
++				delay = 0,
++				life = own.life,
++			},
++		}
++	end
+ 	local scales = HitAudioLogic.layerScales(weight, audio)
+ 	local playable: { number } = {}
+ 	for index, layer in audio.Layers do
+diff --git a/src/shared/Logic/HitVfxLogic.luau b/src/shared/Logic/HitVfxLogic.luau
+index 819bb30..4613df8 100644
+--- a/src/shared/Logic/HitVfxLogic.luau
++++ b/src/shared/Logic/HitVfxLogic.luau
+@@ -15,6 +15,8 @@ export type HitVfxConfig = {
+ 	SparkSpeed: { number },
+ 	SmearLife: number,
+ 	SmearWidth: number,
++	BlockSparks: number?, -- gap 4
++	GuardSideOffset: number?, -- gap 4
+ }
+ export type FlashMode = "white" | "outline"
+ export type SmearPrefs = {
+@@ -30,6 +32,35 @@ function HitVfxLogic.lands(kind: number): boolean
+ 	return kind == 0 or kind == 3 or kind == 4
+ end
+ 
++-- Gap 4: a plain block (Kind 1) shows sparks on the guard side only; nothing else does (a perfect block has its
++-- own flash / ting / poses, an immune hit stays quiet).
++function HitVfxLogic.guardSparks(kind: number): boolean
++	return kind == 1
++end
++
++-- Gap 4: where the guard sparks go, as a flat offset from the blocker toward the attacker (dx, dz unit * offset).
++-- No attacker or the same spot: straight out of the blocker's look (lx, lz).
++function HitVfxLogic.guardSide(dx: number, dz: number, lx: number, lz: number, config: HitVfxConfig): (number, number)
++	local offset = config.GuardSideOffset or 1.4
++	local length = math.sqrt(dx * dx + dz * dz)
++	if length ~= length or length < 1e-3 then
++		dx, dz, length = lx, lz, math.sqrt(lx * lx + lz * lz)
++	end
++	if length ~= length or length < 1e-3 then
++		return 0, 0
++	end
++	return dx / length * offset, dz / length * offset
++end
++
++-- Authored guard-spark counts (before VfxBudget.burst), halved under Reduced Motion like hit sparks.
++function HitVfxLogic.guardSparkCount(reducedMotion: boolean, config: HitVfxConfig): number
++	local count = config.BlockSparks or 0
++	if reducedMotion and count > 0 then
++		count = math.max(1, math.floor(count * config.ReducedMotionSparkScale + 0.5))
++	end
++	return count
++end
++
+ -- White fill only when Flashing Lights is on, Reduced Effects AND Reduced Motion are off and the shared flash rate
+ -- counter has room; otherwise the hero-tint outline (R214: Reduced Motion wins over Flashing Lights, like the FOV punch).
+ function HitVfxLogic.flashMode(
+diff --git a/src/shared/Logic/ImpactFrameLogic.luau b/src/shared/Logic/ImpactFrameLogic.luau
+index 6722d59..a62b16a 100644
+--- a/src/shared/Logic/ImpactFrameLogic.luau
++++ b/src/shared/Logic/ImpactFrameLogic.luau
+@@ -26,6 +26,7 @@ export type ImpactConfig = {
+ 	Contrast: number,
+ 	Brightness: number,
+ 	FlashingLightsDefault: boolean,
++	ParryBrightness: number?, -- gap 4: the perfect-block cue's white lift (still capped by ImpactFrameBrightnessMax)
+ }
+ 
+ -- What the budget owner offers: a slot token (nil = denied) and its release.
+@@ -57,8 +58,8 @@ export type Peak = { tint: { number }, saturation: number, contrast: number, bri
+ 
+ -- HitFx.Kind: 0 hit, 1 blocked, 2 parried, 3 guard broken, 4 countered, 5 immune.
+ function ImpactFrameLogic.eligible(weight: string?, kind: number): boolean
+-	if kind == 3 then
+-		return true
++	if kind == 3 or kind == 2 then
++		return true -- gap 4 (codex/block-vfx-fix): a perfect block earns one cue too (same caps and switch)
+ 	end
+ 	return (kind == 0 or kind == 4) and weight == "Ender"
+ end
+@@ -164,6 +165,14 @@ function ImpactFrameLogic.accent(hero: Types.Hero?): { number }?
+ 	return FeelLogic.feelRgb(hero, entry.windup)
+ end
+ 
++-- Gap 4: a perfect block's cue is a neutral WHITE flash (no hero tint) with a small brightness lift, inside the
++-- same Flashing Lights switch, MinGap 0.5 s and PerSecond caps as every other cue.
++function ImpactFrameLogic.parryPeak(config: ImpactConfig, contrastMax: number, brightnessMax: number): Peak
++	local peak = ImpactFrameLogic.peak(nil, config, contrastMax, brightnessMax)
++	peak.brightness = math.clamp(config.ParryBrightness or 0, 0, brightnessMax)
++	return peak
++end
++
+ -- Peak ColorCorrection values: the accent blended `NeutralBlend` toward neutral (white tint = no tint), capped
+ -- contrast and saturation, Brightness never above the cap (0 by default: no white flash, never inverted).
+ function ImpactFrameLogic.peak(
+diff --git a/src/shared/Logic/SurgeCameraLogic.luau b/src/shared/Logic/SurgeCameraLogic.luau
+index f3017a4..4eac20b 100644
+--- a/src/shared/Logic/SurgeCameraLogic.luau
++++ b/src/shared/Logic/SurgeCameraLogic.luau
+@@ -151,19 +151,30 @@ end
+ -- Min..Max (+6 / -12). Amplitude 0 (no punch at all) while the picker / CameraFollow holds the camera, under Reduced
+ -- Motion, at Camera Motion 0 or under Reduced Effects; Low tier x LowScale; otherwise x Camera Motion (0-1).
+ export type PunchShape = { peak: number, rise: number, fall: number }
++export type BeatShape = { peak: number, rise: number, fall: number, beats: { Beat } } -- gap 8: a multi-beat curve
+ export type PunchConfig = {
+ 	Heavy: PunchShape,
+ 	Ender: PunchShape,
+ 	Dash: PunchShape,
++	Parry: PunchShape, -- gap 4: the blocker's own perfect block
++	Confirm: BeatShape, -- gap 8: the Surge confirm beat (a `beats` curve)
+ 	Max: number,
+ 	Min: number,
+ 	LowScale: number,
+ 	MaxActive: number,
+ }
+-export type PunchKind = "Heavy" | "Ender" | "Dash"
++export type PunchKind = "Heavy" | "Ender" | "Dash" | "Parry" | "Confirm"
+ -- R-review: `peak` is the UNSCALED shape peak; `amp` is the amplitude when the punch was admitted. The live
+ -- amplitude is applied per frame (liveScale), so nothing is ever multiplied into stored state (no drift).
+-export type Punch = { at: number, peak: number, rise: number, fall: number, amp: number }
++export type Punch = {
++	at: number,
++	peak: number,
++	rise: number,
++	fall: number,
++	amp: number,
++	kind: PunchKind?,
++	beats: { Beat }?,
++}
+ export type PunchState = { punches: { Punch } }
+ export type PunchPrefs = {
+ 	tier: string,
+@@ -189,7 +200,16 @@ function SurgeCameraLogic.punchAmplitude(prefs: PunchPrefs, config: PunchConfig)
+ end
+ 
+ -- Which punch a landed HitFx earns: only the local attacker's Heavy or Ender on a hit, guard break or counter.
+-function SurgeCameraLogic.punchForHit(weight: string?, kind: number, mineAttacker: boolean): PunchKind?
++-- Gap 4: a perfect block (Kind 2) punches +2 deg for the BLOCKER only (`mineVictim`: the HitFx Victim is you).
++function SurgeCameraLogic.punchForHit(
++	weight: string?,
++	kind: number,
++	mineAttacker: boolean,
++	mineVictim: boolean?
++): PunchKind?
++	if kind == 2 then
++		return if mineVictim == true then "Parry" else nil
++	end
+ 	if not mineAttacker or not (kind == 0 or kind == 3 or kind == 4) then
+ 		return nil
+ 	end
+@@ -209,7 +229,17 @@ function SurgeCameraLogic.punchForMove(moveId: string, isLocal: boolean): PunchK
+ 	return nil
+ end
+ 
++local function punchLength(punch: Punch): number
++	local beats = punch.beats
++	return if beats then SurgeCameraLogic.total(beats) else punch.rise + punch.fall
++end
++SurgeCameraLogic.punchLength = punchLength
++
+ function SurgeCameraLogic.punchEnvelope(punch: Punch, elapsed: number): number
++	local beats = punch.beats
++	if beats then
++		return SurgeCameraLogic.offsetAt(beats, elapsed) -- gap 8: a multi-beat curve, exactly 0 at its end
++	end
+ 	if elapsed <= 0 or elapsed >= punch.rise + punch.fall then
+ 		return 0
+ 	end
+@@ -222,7 +252,7 @@ end
+ local function prunePunches(state: PunchState, now: number)
+ 	local kept = {}
+ 	for _, punch in state.punches do
+-		if now - punch.at < punch.rise + punch.fall then
++		if now - punch.at < punchLength(punch) then
+ 			table.insert(kept, punch)
+ 		end
+ 	end
+@@ -241,8 +271,19 @@ function SurgeCameraLogic.addPunch(
+ 		return false
+ 	end
+ 	prunePunches(state, now)
+-	local shape = config[kind]
+-	table.insert(state.punches, { at = now, peak = shape.peak, rise = shape.rise, fall = shape.fall, amp = amplitude })
++	local shape = (config :: any)[kind] :: BeatShape?
++	if not shape then
++		return false
++	end
++	table.insert(state.punches, {
++		at = now,
++		peak = shape.peak,
++		rise = shape.rise,
++		fall = shape.fall,
++		amp = amplitude,
++		kind = kind,
++		beats = shape.beats,
++	})
+ 	while #state.punches > config.MaxActive do
+ 		table.remove(state.punches, 1)
+ 	end
+@@ -287,6 +328,19 @@ function SurgeCameraLogic.clearPunches(state: PunchState): boolean
+ 	return had
+ end
+ 
++-- Gap 8: drops only the punches of one kind (the confirm beat cut on Surge end); true when any was dropped.
++function SurgeCameraLogic.clearKind(state: PunchState, kind: PunchKind): boolean
++	local kept = {}
++	for _, punch in state.punches do
++		if punch.kind ~= kind then
++			table.insert(kept, punch)
++		end
++	end
++	local dropped = #kept < #state.punches
++	state.punches = kept
++	return dropped
++end
++
+ -- One frame's FOV from the Surge sample (already base + offset) and the punch offset, clamped to Min..Max.
+ function SurgeCameraLogic.combine(surgeFov: number, punch: number, base: number, config: PunchConfig): number
+ 	local offset = (surgeFov - base) + punch
+diff --git a/tests/BlockFeel.spec.luau b/tests/BlockFeel.spec.luau
+new file mode 100644
+index 0000000..941ad5d
+--- /dev/null
++++ b/tests/BlockFeel.spec.luau
+@@ -0,0 +1,330 @@
++-- Gaps 4 + 8 (Claude's Starshard Feel Gap Review 2026-10-23, codex/block-vfx-fix): the perfect / plain block feel
++-- (hit-stop, ting / thud cues, flash, poses, blocker punch, guard sparks) and the Surge confirm beat (server
++-- Finisher flag, SurgeCamera "Confirm" curve, vignette, dedupe, cuts). Presentation only. Fake clock from 100.
++local fs = require("@lune/fs")
++local Config = require("../src/shared/Config")
++local ConfirmLogic = require("../src/shared/Logic/ConfirmLogic")
++local FeelLogic = require("../src/shared/Logic/FeelLogic")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local HitAudioLogic = require("../src/shared/Logic/HitAudioLogic")
++local HitVfxLogic = require("../src/shared/Logic/HitVfxLogic")
++local ImpactFrameLogic = require("../src/shared/Logic/ImpactFrameLogic")
++local SurgeCameraLogic = require("../src/shared/Logic/SurgeCameraLogic")
++local VfxLogic = require("../src/shared/Logic/VfxBudgetLogic")
++local expect = require("./lib/expect")
++
++local tune = Config.Feel :: FeelLogic.FeelConfig
++local audio = Config.Feel.Audio :: HitAudioLogic.AudioConfig
++local punchCfg = Config.Camera.Punch :: SurgeCameraLogic.PunchConfig
++local confirmCfg = Config.Feel.Confirm :: ConfirmLogic.ConfirmConfig
++local impactCfg = Config.ImpactFrame :: ImpactFrameLogic.ImpactConfig
++local hitVfxCfg = Config.Feel.HitVfx :: HitVfxLogic.HitVfxConfig
++local T0 = 100
++local cases = {}
++
++local function near(a: number, b: number, eps: number?): boolean
++	return math.abs(a - b) <= (eps or 1e-6)
++end
++
++local function half(): number
++	return 0.5
++end
++
++local function strip(source: string): string
++	return (string.gsub(source, "%-%-[^\n]*", ""))
++end
++
++-- ───────── gap 4 ─────────
++
++cases["gap 4: perfect block pauses both bodies for the Heavy slot, a plain block 30 ms, immune stays light"] = function()
++	expect.equal(tune.HitStopParry, 0.09)
++	expect.equal(tune.HitStopParry, tune.HitStopHeavy)
++	expect.equal(tune.HitStopBlock, 0.03)
++	for _, weight in { "Light", "Heavy", "Ender" } do
++		local w = weight :: FeelLogic.Weight
++		expect.equal(FeelLogic.hitStopForWeight(w, 2, tune), 0.09)
++		expect.equal(FeelLogic.hitStopForWeight(w, 1, tune), 0.03)
++		expect.equal(FeelLogic.hitStopForWeight(w, 5, tune), tune.HitStopLight)
++	end
++	-- landed hits are unchanged
++	expect.equal(FeelLogic.hitStopForWeight("Light", 0, tune), tune.HitStopLight)
++	expect.equal(FeelLogic.hitStopForWeight("Heavy", 0, tune), tune.HitStopHeavy)
++	expect.equal(FeelLogic.hitStopForWeight("Ender", 0, tune), tune.HitStopEnder)
++	-- the presentation weight (audio scales, flinch, sparks) of a block is still Light
++	expect.equal(FeelLogic.hitWeight(5, 2, true, "Ender", tune), "Light")
++	expect.equal(FeelLogic.hitWeight(5, 1, true, "Ender", tune), "Light")
++	-- Feel.onHit freezes both the attacker and the victim with the same value (client presentation only)
++	local feel = strip(fs.readFile("src/client/Vfx/Feel.luau"))
++	expect.truthy(string.find(feel, "Feel.hitStop(info.attacker, stop)", 1, true) ~= nil)
++	expect.truthy(string.find(feel, "Feel.hitStop(info.victim, stop)", 1, true) ~= nil)
++end
++
++cases["gap 4: ting / thud are pending 0 ids; pending = the old light stack, filled = the cue alone"] = function()
++	expect.equal(audio.Cues.Parry and audio.Cues.Parry.id, 0)
++	expect.equal(audio.Cues.BlockThud and audio.Cues.BlockThud.id, 0)
++	local pending = table.concat(audio.PendingIds, ",")
++	expect.truthy(string.find(pending, "Parry", 1, true) ~= nil and string.find(pending, "BlockThud", 1, true) ~= nil)
++	local zeros = HitAudioLogic.zeroRoles(audio)
++	expect.truthy(table.find(zeros, "Parry") ~= nil and table.find(zeros, "BlockThud") ~= nil)
++	-- pending: a block is never silent (the light stack plays as before)
++	expect.equal(HitAudioLogic.blockCue(2, audio), nil)
++	local stack = HitAudioLogic.plan("Light", 2, 0, "High", half, audio, tune)
++	expect.equal(#stack, 3)
++	expect.equal(stack[1].name, "Snap")
++	-- filled: the ting replaces Snap / Body / Tail for Kind 2, the thud for Kind 1
++	local filled = table.clone(audio)
++	filled.Cues = table.clone(audio.Cues)
++	filled.Cues.Parry = { id = 4242, volume = 0.55, pitch = 1.25, pitchJitter = 0.04, life = 0.8 }
++	filled.Cues.BlockThud = { id = 4343, volume = 0.45, pitch = 0.8, pitchJitter = 0.05, life = 0.6 }
++	local ting = HitAudioLogic.plan("Light", 2, 0, "High", half, filled, tune)
++	expect.equal(#ting, 1)
++	expect.equal(ting[1].name, "Parry")
++	expect.equal(ting[1].id, 4242)
++	local thud = HitAudioLogic.plan("Light", 1, 0, "High", half, filled, tune)
++	expect.equal(#thud, 1)
++	expect.equal(thud[1].name, "BlockThud")
++	-- a landed hit still gets the full stack; the cue counts toward MaxVoices like any voice
++	expect.equal(#HitAudioLogic.plan("Light", 0, 0, "High", half, filled, tune), 3)
++	expect.equal(#HitAudioLogic.plan("Light", 2, audio.MaxVoices.High, "High", half, filled, tune), 0)
++	-- the attacker's hero tone / ground thud stay off for blocks
++	expect.equal(#HitAudioLogic.hitCues("Stone", "Light", 2, true, 0, "High", half, filled, tune), 0)
++end
++
++local function fakeBudget()
++	local b = { active = 0, slots = VfxLogic.newSlots() }
++	local budget: ImpactFrameLogic.Budget = {
++		claim = function()
++			local token = VfxLogic.openSlot(b.slots, b.active, 8, false)
++			if token then
++				b.active += 1
++			end
++			return token
++		end,
++		release = function(token)
++			if VfxLogic.closeSlot(b.slots, token) then
++				b.active -= 1
++			end
++		end,
++	}
++	return b, budget
++end
++
++local function parry(now: number, lights: boolean, attacker: any?): ImpactFrameLogic.Request
++	return {
++		weight = "Light",
++		kind = 2,
++		attacker = attacker,
++		now = now,
++		flashingLights = lights,
++		reducedEffects = false,
++		tier = "High",
++	}
++end
++
++cases["gap 4: the white flash is one ImpactFrames cue, Flashing Lights only, at most one per 0.5 s"] = function()
++	expect.equal(impactCfg.FlashingLightsDefault, false)
++	local c = ImpactFrameLogic.newController()
++	local _, budget = fakeBudget()
++	local token, reason = ImpactFrameLogic.request(c, parry(T0, false, "a"), budget, impactCfg)
++	expect.equal(token, nil)
++	expect.equal(reason, "off")
++	token, reason = ImpactFrameLogic.request(c, parry(T0, true, "a"), budget, impactCfg)
++	expect.truthy(token ~= nil, reason)
++	-- back-to-back perfect blocks (another attacker) inside 0.5 s: refused by MinGap
++	local second, why = ImpactFrameLogic.request(c, parry(T0 + 0.3, true, "b"), budget, impactCfg)
++	expect.equal(second, nil)
++	expect.equal(why, "rate")
++	local third = ImpactFrameLogic.request(c, parry(T0 + 0.55, true, "b"), budget, impactCfg)
++	expect.truthy(third ~= nil, "after 0.5 s the next one may flash")
++	-- the cue is white (no hero tint) with a brightness lift inside the global cap
++	local peak = ImpactFrameLogic.parryPeak(impactCfg, tune.ImpactFrameContrastMax, tune.ImpactFrameBrightnessMax)
++	expect.equal(table.concat(peak.tint, ","), "255,255,255")
++	expect.truthy(peak.brightness > 0 and peak.brightness <= tune.ImpactFrameBrightnessMax)
++	expect.truthy(peak.contrast <= tune.ImpactFrameContrastMax)
++	-- the source picks parryPeak for Kind 2
++	local frames = strip(fs.readFile("src/client/Vfx/ImpactFrames.luau"))
++	expect.truthy(string.find(frames, "if kind == 2", 1, true) ~= nil and string.find(frames, "parryPeak", 1, true))
++end
++
++cases["gap 4: +2 deg FOV punch for the blocker only, through SurgeCamera's punch channel"] = function()
++	expect.equal(punchCfg.Parry.peak, 2)
++	expect.equal(SurgeCameraLogic.punchForHit("Light", 2, false, true), "Parry")
++	expect.equal(SurgeCameraLogic.punchForHit("Ender", 2, true, false), nil, "the parried attacker gets no punch")
++	expect.equal(SurgeCameraLogic.punchForHit("Ender", 2, false, false), nil, "spectators get no punch")
++	expect.equal(SurgeCameraLogic.punchForHit("Heavy", 1, false, true), nil, "a plain block has no punch")
++	expect.equal(SurgeCameraLogic.punchForHit("Heavy", 0, true), "Heavy", "landed hits unchanged")
++	local state = SurgeCameraLogic.newPunches()
++	expect.truthy(SurgeCameraLogic.addPunch(state, T0, "Parry", 1, punchCfg))
++	local top = SurgeCameraLogic.punchOffset(state, T0 + punchCfg.Parry.rise, punchCfg)
++	expect.truthy(near(top, 2, 1e-3), `peak {top}`)
++	local offset, done = SurgeCameraLogic.punchOffset(state, T0 + 0.25, punchCfg)
++	expect.equal(offset, 0)
++	expect.truthy(done)
++	expect.equal(SurgeCameraLogic.combine(70, offset, 70, punchCfg), 70, "back to exactly BaseFov")
++	-- Reduced Motion: amplitude 0, no punch at all
++	local amp = SurgeCameraLogic.punchAmplitude(
++		{ tier = "High", reducedEffects = false, reducedMotion = true, cameraMotion = 1, held = false },
++		punchCfg
++	)
++	expect.equal(SurgeCameraLogic.addPunch(SurgeCameraLogic.newPunches(), T0, "Parry", amp, punchCfg), false)
++end
++
++cases["gap 4: plain-block sparks sit on the guard side; recoil / push-out poses are wired"] = function()
++	expect.truthy(HitVfxLogic.guardSparks(1))
++	for _, kind in { 0, 2, 3, 4, 5 } do
++		expect.truthy(not HitVfxLogic.guardSparks(kind), `kind {kind}`)
++	end
++	local x, z = HitVfxLogic.guardSide(0, -10, 0, 1, hitVfxCfg)
++	expect.truthy(near(x, 0) and near(z, -hitVfxCfg.GuardSideOffset :: number), "toward the attacker")
++	x, z = HitVfxLogic.guardSide(0, 0, 1, 0, hitVfxCfg)
++	expect.truthy(near(x, hitVfxCfg.GuardSideOffset :: number) and near(z, 0), "no attacker: out of the look")
++	expect.equal(HitVfxLogic.guardSparkCount(false, hitVfxCfg), 4)
++	expect.equal(HitVfxLogic.guardSparkCount(true, hitVfxCfg), 2)
++	local fx = strip(fs.readFile("src/client/Controllers/CombatFx.luau"))
++	expect.truthy(string.find(fx, 'playPose(attacker, "Recoil", Config.Parry.AttackerStun)', 1, true) ~= nil)
++	expect.truthy(string.find(fx, 'playPose(victim, "PushOut", Config.Feel.ParryFeel.PushOut, true)', 1, true) ~= nil)
++	expect.equal(Config.Feel.ParryFeel.RecoilDegrees, 30)
++	expect.equal(Config.Feel.ParryFeel.PushOut, 0.15)
++	-- the gameplay numbers this branch reads stay exactly as on master
++	expect.equal(Config.Parry.AttackerStun, 0.6)
++	expect.equal(Config.Parry.Window, 0.18)
++	expect.equal(Config.Parry.Lockout, 1.5)
++end
++
++-- ───────── gap 8 ─────────
++
++cases["gap 8: the server Finisher flag is a landed Surge-skill ender only"] = function()
++	local stone = HeroRegistry.get("Stone")
++	assert(stone, "Stone")
++	local toss
++	for _, skill in stone.surge.skills do
++		if skill.id == "Stone.MountainToss" then
++			toss = skill
++		end
++	end
++	assert(toss and toss.hits, "Mountain Toss is a Stone Surge skill")
++	local hit = toss.hits[1]
++	expect.truthy(ConfirmLogic.serverFinisher(stone, toss, hit, "Hit"))
++	for _, result in { "Blocked", "Parried", "Countered", "Immune", "GuardBroken" } do
++		expect.truthy(not ConfirmLogic.serverFinisher(stone, toss, hit, result), result)
++	end
++	local nonEnder = table.clone(hit)
++	nonEnder.ender = false
++	expect.truthy(not ConfirmLogic.serverFinisher(stone, toss, nonEnder, "Hit"), "a non-ender Surge hit")
++	-- a normal M1 ender or a normal skill ender is never a finisher
++	local m1 = stone.m1.chain[#stone.m1.chain]
++	for _, h in m1.hits or {} do
++		expect.truthy(not ConfirmLogic.serverFinisher(stone, m1, h, "Hit"), "M1 ender")
++	end
++	for _, skill in stone.skills do
++		for _, h in skill.hits or {} do
++			expect.truthy(not ConfirmLogic.serverFinisher(stone, skill, h, "Hit"), skill.id)
++		end
++	end
++	-- every hero has at least one Surge skill whose ender can confirm
++	for _, hero in HeroRegistry.order do
++		local any = false
++		for _, skill in hero.surge.skills do
++			for _, h in skill.hits or {} do
++				any = any or ConfirmLogic.serverFinisher(hero, skill, h, "Hit")
++			end
++		end
++		expect.truthy(any, `{hero.id} has a Surge ender`)
++	end
++	local blink = fs.readFile("net/game.blink")
++	expect.truthy(string.find(blink, "Finisher: boolean?", 1, true) ~= nil, "HitFx carries an optional Finisher")
++	local server = strip(fs.readFile("src/server/Services/CombatService.luau"))
++	expect.truthy(string.find(server, "ConfirmLogic.serverFinisher(attacker.hero, move, hit, report.result)", 1, true))
++end
++
++cases["gap 8: confirm curve is -6 over 0.1 s, then +4, then exactly BaseFov at 0.35 s"] = function()
++	expect.equal(confirmCfg.Duration, 0.35)
++	expect.equal(SurgeCameraLogic.total(punchCfg.Confirm.beats), 0.35)
++	local state = SurgeCameraLogic.newPunches()
++	expect.truthy(SurgeCameraLogic.addPunch(state, T0, "Confirm", 1, punchCfg))
++	local low = SurgeCameraLogic.punchOffset(state, T0 + 0.1 - 1e-6, punchCfg)
++	expect.truthy(near(low, -6, 1e-3), `-6 at 0.1 s, got {low}`)
++	local high = SurgeCameraLogic.punchOffset(state, T0 + 0.22 - 1e-6, punchCfg)
++	expect.truthy(near(high, 4, 1e-3), `+4 at 0.22 s, got {high}`)
++	local minimum, maximum = 0, 0
++	for i = 0, 40 do
++		local o = SurgeCameraLogic.punchOffset(state, T0 + i * 0.01, punchCfg)
++		minimum, maximum = math.min(minimum, o), math.max(maximum, o)
++	end
++	expect.truthy(minimum >= -6 - 1e-6 and maximum <= 4 + 1e-6)
++	local offset, done = SurgeCameraLogic.punchOffset(state, T0 + 0.35, punchCfg)
++	expect.equal(offset, 0)
++	expect.truthy(done)
++	expect.equal(SurgeCameraLogic.combine(70, offset, 70, punchCfg), 70)
++	-- a cut drops only the confirm beat; a Parry punch already playing keeps going
++	local mixed = SurgeCameraLogic.newPunches()
++	SurgeCameraLogic.addPunch(mixed, T0, "Confirm", 1, punchCfg)
++	SurgeCameraLogic.addPunch(mixed, T0, "Parry", 1, punchCfg)
++	expect.truthy(SurgeCameraLogic.clearKind(mixed, "Confirm"))
++	expect.equal(#mixed.punches, 1)
++	expect.equal(mixed.punches[1].kind, "Parry")
++	expect.equal(SurgeCameraLogic.clearKind(mixed, "Confirm"), false)
++end
++
++cases["gap 8: attacker and victim only, one beat per 0.5 s, camera / vignette gates"] = function()
++	expect.truthy(ConfirmLogic.involved(true, 0, true, false))
++	expect.truthy(ConfirmLogic.involved(true, 0, false, true))
++	expect.truthy(not ConfirmLogic.involved(true, 0, false, false), "spectator")
++	expect.truthy(not ConfirmLogic.involved(nil, 0, true, false), "no flag")
++	expect.truthy(not ConfirmLogic.involved(false, 0, true, false), "flag false")
++	expect.truthy(not ConfirmLogic.involved(true, 2, true, false), "not a landed hit")
++	local state = ConfirmLogic.newState()
++	expect.truthy(ConfirmLogic.accept(state, T0, confirmCfg))
++	expect.truthy(not ConfirmLogic.accept(state, T0 + 0.2, confirmCfg), "second confirm inside 0.5 s")
++	expect.truthy(not ConfirmLogic.accept(state, T0 + 0.49, confirmCfg))
++	expect.truthy(ConfirmLogic.accept(state, T0 + 0.5, confirmCfg))
++	local function parts(tier, re, rm, cm)
++		return ConfirmLogic.parts({ tier = tier, reducedEffects = re, reducedMotion = rm, cameraMotion = cm })
++	end
++	local cam, vig = parts("High", false, false, 1)
++	expect.truthy(cam and vig)
++	cam, vig = parts("High", false, true, 1)
++	expect.truthy(not cam and vig, "Reduced Motion: camera part only removed")
++	cam, vig = parts("Medium", false, false, 0)
++	expect.truthy(not cam and vig, "Camera Motion 0: camera part only removed")
++	cam, vig = parts("Low", false, false, 1)
++	expect.truthy(cam and not vig, "Low: no vignette")
++	cam, vig = parts("High", true, false, 1)
++	expect.truthy(not cam and not vig, "Reduced Effects: neither")
++end
++
++cases["gap 8: vignette tops out at 0.25 and is exactly 0 from 0.35 s; cuts on Surge end and swap"] = function()
++	expect.equal(confirmCfg.VignetteAlpha, 0.25)
++	local top = 0
++	for i = 0, 50 do
++		local a = ConfirmLogic.vignetteAlpha(i * 0.01, confirmCfg)
++		expect.truthy(a >= 0 and a <= 0.25 + 1e-9)
++		top = math.max(top, a)
++	end
++	expect.truthy(near(top, 0.25))
++	expect.equal(ConfirmLogic.vignetteAlpha(0, confirmCfg), 0)
++	expect.equal(ConfirmLogic.vignetteAlpha(0.35, confirmCfg), 0)
++	expect.equal(ConfirmLogic.vignetteAlpha(0 / 0, confirmCfg), 0)
++	expect.truthy(ConfirmLogic.cutOnFighter(true, false, "Stone", "Stone"), "Surge ended")
++	expect.truthy(ConfirmLogic.cutOnFighter(true, nil, "Stone", nil), "fighter gone")
++	expect.truthy(ConfirmLogic.cutOnFighter(false, false, "Stone", "Ember"), "hero swap")
++	expect.truthy(not ConfirmLogic.cutOnFighter(true, true, "Stone", "Stone"), "still in Surge")
++	expect.truthy(not ConfirmLogic.cutOnFighter(nil, true, nil, "Stone"), "first snapshot")
++	-- ownership: ConfirmBeat never writes the FOV or CameraType itself; SurgeCamera stays the only FOV writer
++	local beat = strip(fs.readFile("src/client/Vfx/ConfirmBeat.luau"))
++	for _, banned in { "FieldOfView", "CameraType", "CameraSubject", "Net.", "task.wait" } do
++		expect.truthy(string.find(beat, banned, 1, true) == nil, `ConfirmBeat never touches {banned}`)
++	end
++	expect.truthy(string.find(beat, 'SurgeCamera.punch("Confirm")', 1, true) ~= nil)
++	expect.truthy(string.find(beat, "SurgeCamera.cutConfirm()", 1, true) ~= nil)
++	for _, hook in { "CharacterAdded", "CharacterRemoving", "Died", "State.fighter", "State.selectOpen" } do
++		expect.truthy(string.find(beat, hook, 1, true) ~= nil, `cut hook {hook}`)
++	end
++	local camera = strip(fs.readFile("src/client/Controllers/SurgeCamera.luau"))
++	expect.truthy(string.find(camera, 'Logic.clearKind(punches, "Confirm")', 1, true) ~= nil)
++	-- the Ender hit-stop slot is the existing one (no new freeze)
++	expect.equal(tune.HitStopEnder, 0.14)
++	expect.equal(FeelLogic.hitStopForWeight("Ender", 0, tune), 0.14)
++end
++
++return cases
+diff --git a/tests/Feel.spec.luau b/tests/Feel.spec.luau
+index f9a6a36..0867b29 100644
+--- a/tests/Feel.spec.luau
++++ b/tests/Feel.spec.luau
+@@ -84,7 +84,10 @@ cases["R136: the client presents the server's Weight as sent; soft kinds stay li
+ 	expect.equal(FeelLogic.hitWeight(5, 5, false, "Heavy", tune), "Light")
+ 	expect.equal(FeelLogic.hitWeight(5, 3, false, "Light", tune), "Ender")
+ 	expect.equal(FeelLogic.hitWeight(4, 0, false, nil, tune), FeelLogic.weight(4, 0, false, tune))
+-	expect.equal(FeelLogic.hitStopForWeight("Ender", 2, tune), tune.HitStopLight)
++	-- gap 4 (codex/block-vfx-fix): a perfect block pauses for the Heavy slot, a plain block for the 30 ms tick
++	expect.equal(FeelLogic.hitStopForWeight("Ender", 2, tune), tune.HitStopParry)
++	expect.equal(FeelLogic.hitStopForWeight("Ender", 1, tune), tune.HitStopBlock)
++	expect.equal(FeelLogic.hitStopForWeight("Ender", 5, tune), tune.HitStopLight)
+ 	expect.equal(FeelLogic.shakeForWeight("Heavy", 0, tune), tune.ShakeHeavy)
+ end
+ 
+@@ -143,8 +146,8 @@ cases["R138: Cinderstreak's Comet Dive wind-up is timed from its move data and r
+ 	expect.equal(FeelLogic.serverWeight(ember, dive, (dive.hits :: { any })[1]), "Heavy")
+ 	expect.equal(FeelLogic.hitStopForWeight("Heavy", 0, tune), tune.HitStopHeavy)
+ 	-- Blocked and parried hits stay at the light 40 ms tick.
+-	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.hitWeight(12, 1, true, "Heavy", tune), 1, tune), 0.04)
+-	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.hitWeight(12, 2, true, "Heavy", tune), 2, tune), 0.04)
++	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.hitWeight(12, 1, true, "Heavy", tune), 1, tune), 0.03) -- gap 4
++	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.hitWeight(12, 2, true, "Heavy", tune), 2, tune), 0.09) -- gap 4
+ end
+ 
+ cases["R138: other Cinderstreak moves keep the generic rule (slow non-projectile startups only)"] = function()
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+index f25149f..78f684d 100644
+--- a/tests/HitAudio.spec.luau
++++ b/tests/HitAudio.spec.luau
+@@ -212,9 +212,11 @@ end
+ 
+ cases["review: blocked / parried / immune tails use the short tick; volumes scale with weight"] = function()
+ 	local full = withIds({ 111, 222, 333 })
++	-- gap 4: with the block cues still pending (0) the light stack plays; its tail follows each kind's own pause
++	local tails = { [1] = feel.HitStopBlock, [2] = feel.HitStopParry, [5] = feel.HitStopLight }
+ 	for _, kind in { 1, 2, 5 } do
+ 		local plan = HitAudioLogic.plan("Ender", kind, 0, "High", half, full, feel)
+-		expect.equal(plan[3].delay, feel.HitStopLight)
++		expect.equal(plan[3].delay, tails[kind])
+ 	end
+ 	local light = HitAudioLogic.plan("Light", 0, 0, "High", half, full, feel)
+ 	local ender = HitAudioLogic.plan("Ender", 0, 0, "High", half, full, feel)
+diff --git a/tests/ImpactFrames.spec.luau b/tests/ImpactFrames.spec.luau
+index 417cd34..c7d4c92 100644
+--- a/tests/ImpactFrames.spec.luau
++++ b/tests/ImpactFrames.spec.luau
+@@ -54,9 +54,12 @@ cases["trigger: only a server Ender or a guard break, never Light/Heavy or soft
+ 	expect.truthy(not Logic.eligible("Heavy", 0), "Heavy")
+ 	expect.truthy(not Logic.eligible("Light", 0), "Light")
+ 	expect.truthy(not Logic.eligible(nil, 0), "missing Weight never infers from damage")
+-	for _, kind in { 1, 2, 5 } do
++	for _, kind in { 1, 5 } do
+ 		expect.truthy(not Logic.eligible("Ender", kind), `soft kind {kind} with Ender`)
+ 	end
++	-- gap 4 (codex/block-vfx-fix): a perfect block is one cue too, whatever the weight (same caps and switch)
++	expect.truthy(Logic.eligible("Light", 2), "perfect block")
++	expect.truthy(Logic.eligible(nil, 2), "perfect block with no weight")
+ end
+ 
+ cases["trigger: a big-damage Heavy (the old >= 8 damage trigger) plays nothing"] = function()
+diff --git a/tests/runtime/blockfeel.scenario.luau b/tests/runtime/blockfeel.scenario.luau
+new file mode 100644
+index 0000000..2d7776f
+--- /dev/null
++++ b/tests/runtime/blockfeel.scenario.luau
+@@ -0,0 +1,136 @@
++-- S14 / S16 · gaps 4 + 8 (Claude, Starshard Feel Gap Review 2026-10-23; branch codex/block-vfx-fix). The client's
++-- perfect-block moment and Surge confirm beat are presentation only; these cases pin what the REAL server sends
++-- (HitFx Kind / roles / the new optional Finisher flag) and that the parry / block gameplay is unchanged.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++
++local cases = {}
++
++local function surgeSkill(fighter: any, id: string): any
++	for _, skill in fighter.hero.surge.skills do
++		if skill.id == id then
++			return skill
++		end
++	end
++	error(`no Surge skill {id}`)
++end
++
++cases["S14 gap 4: a perfect block sends one Kind 2 HitFx (Victim = blocker) and the stun is the server's own"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local ava, attacker = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	Boot.useMove(s, ava, 0, FORWARD) -- lands 0.12 s later
++	world.advance(0.05)
++	world.client("SetBlock", ben, { Down = true }) -- inside Parry.Window
++	world.advance(0.07)
++	local fx = Boot.hitsOn(s, defender)
++	assert(#fx == 1 and fx[1].Kind == 2, `one Parried HitFx, got {#fx}`)
++	assert(fx[1].Victim == defender.model and fx[1].Attacker == attacker.model, "Victim = blocker, Attacker = attacker")
++	assert(fx[1].Finisher == nil, "a parry is never a Surge confirm")
++	-- the attacker recoil pose lasts Config.Parry.AttackerStun because that IS the server stun (read, not changed)
++	local left = attacker.state.stunUntil - world.now
++	assert(
++		Boot.near(left, s.Config.Parry.AttackerStun, 0.05),
++		`attacker stun {left} = Parry.AttackerStun {s.Config.Parry.AttackerStun}`
++	)
++	assert(s.Config.Parry.AttackerStun == 0.6, "unchanged from master")
++	world.client("SetBlock", ben, { Down = false })
++	world.advance(1)
++	world.assertClean("perfect block")
++end
++
++cases["S14 gap 4: a plain block sends Kind 1 (guard sparks / 30 ms tick) with chip and guard rules unchanged"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	world.client("SetBlock", ben, { Down = true })
++	world.advance(0.5)
++	local hp, guard = defender.state.hp, defender.state.guard
++	Boot.useMove(s, ava, 0, FORWARD)
++	world.advance(0.3)
++	local fx = Boot.hitsOn(s, defender)
++	assert(#fx == 1 and fx[1].Kind == 1, `one Blocked HitFx, got {#fx}`)
++	assert(fx[1].Finisher == nil, "no confirm on a block")
++	assert(Boot.near(hp - defender.state.hp, 3 * s.Config.Block.ChipFraction), "chip unchanged")
++	assert(Boot.near(guard - defender.state.guard, s.Config.Block.M1GuardDamage), "guard damage unchanged")
++	world.client("SetBlock", ben, { Down = false })
++	world.advance(0.5)
++	world.assertClean("plain block")
++end
++
++cases["S16 gap 8: a landed Surge-skill ender (Stone Mountain Toss) is the only HitFx with Finisher = true"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local _ava, stone = Boot.player(s, "Ava", 1001, "Stone", v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	world.advance(0.1)
++	stone.state.surgeActive = true
++	local toss = surgeSkill(stone, "Stone.MountainToss")
++	local function send(move: any, hit: any): any
++		local since = world.now
++		dummy.state.protectedUntil = 0
++		s.CombatService.applyHit(stone, dummy, hit, move, stone.root.Position, false)
++		local got = Boot.hitsOn(s, dummy, since)
++		world.advance(0.05)
++		assert(#got == 1, `one HitFx, got {#got}`)
++		return got[1]
++	end
++	local ender = send(toss, { at = 0, damage = 1, stun = 0, ender = true })
++	assert(ender.Finisher == true and ender.Kind == 0, "Surge ender: Finisher")
++	assert(ender.Weight == "Ender", "and it is still the server's Ender weight (existing 140 ms hit-stop)")
++	local mid = send(toss, { at = 0, damage = 1, stun = 0 })
++	assert(mid.Finisher == nil, "a non-ender Surge hit is not a confirm")
++	local m1 = stone.hero.m1.chain[#stone.hero.m1.chain]
++	local m1Fx = send(m1, { at = 0, damage = 1, stun = 0, ender = true })
++	assert(m1Fx.Finisher == nil, "a Surge-boosted M1 ender is not a confirm")
++	local skill = stone.hero.skills[1]
++	assert(send(skill, { at = 0, damage = 1, stun = 0, ender = true }).Finisher == nil, "a normal skill ender")
++	stone.state.surgeActive = false
++	world.advance(1)
++end
++
++cases["S16 gap 8: a guarded Surge ender carries no Finisher; the server never pauses for the beat"] = function(world)
++	local s = Boot.server(world)
++	local _ava, stone = Boot.player(s, "Ava", 1001, "Shield", v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	world.advance(0.1)
++	-- DummyService does not run here: hold the dummy's block like its Blocking mode does
++	table.insert(world.preStep, function()
++		if not dummy.state.blocking then
++			s.CombatService.setBlock(dummy, true)
++		end
++	end)
++	world.advance(0.5) -- past the perfect-block window: a plain block
++	stone.state.surgeActive = true
++	local toss = surgeSkill(stone, "Shield.DaybreakDrop") -- blockable (Mountain Toss is an unblockable grab)
++	local since = world.now
++	s.CombatService.applyHit(
++		stone,
++		dummy,
++		{ at = 0, damage = 1, stun = 0, ender = true },
++		toss,
++		stone.root.Position,
++		false
++	)
++	local fx = Boot.hitsOn(s, dummy, since)
++	-- a Surge ender on a guard breaks it (Kind 3) or is blocked (Kind 1); either way it did not land clean
++	assert(
++		#fx == 1 and (fx[1].Kind == 1 or fx[1].Kind == 3),
++		`one guarded HitFx, got {#fx} kind {fx[1] and fx[1].Kind}`
++	)
++	assert(fx[1].Finisher == nil, "guarded: no confirm")
++	-- no server-side freeze: the attacker's own state is untouched by the flag (no stun, no extra lock)
++	assert(stone.state.stunUntil <= world.now, "the attacker is never stunned by its own confirm")
++	stone.state.surgeActive = false
++	world.advance(1)
++end
++
++return cases

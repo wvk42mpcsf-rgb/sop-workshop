@@ -1,0 +1,90 @@
+commit bf5fe655a2ebe7493542ca1873f5d98877a968ef
+Author: Codex Roblox Developer <[removed]>
+Date:   Fri Oct 23 05:50:07 2026 -0700
+
+    R244 hit-audio test-only (S07 coverage): the replaced ref's delayed whoosh plays 0 after canceledAt and the newer ref's plays 1 (per-ref, real seam, positive + sensitivity controls); CombatFx whoosh timer gates on its scheduled ref
+
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+index 6489846..d762867 100644
+--- a/tests/HitAudio.spec.luau
++++ b/tests/HitAudio.spec.luau
+@@ -420,4 +420,79 @@ cases["R-review: CombatFx cancels before MoveFx early returns, on interrupting h
+ 	expect.equal(string.find(code, "moveStarts[model] = ref", 1, true), nil, "starts go through the seam")
+ end
+ 
++-- R244 MUST FIX (Codex R242 fix review 2026-10-23, smoke S07 coverage): the REPLACED ref's own delayed whoosh is
++-- silent. Per-ref accounting through the real seam (HitAudioLogic.swingStart / swingCancel / swingLive) with this
++-- move's real whoosh delay: a total of 1 could hide "the old ref played, the new one didn't".
++local function perRefWhoosh(events: { { at: number, ref: string } }, gate: ((any, any, any) -> boolean)?)
++	local live = gate or HitAudioLogic.swingLive
++	local starts: { [string]: any } = {}
++	local timers: { { at: number, ref: any } } = {}
++	local played: { [string]: number } = {}
++	local playedAfterCancel: { [string]: number } = {}
++	local canceledAt: { [string]: number } = {}
++	local move = { id = "S.Skill", kind = "Melee", hits = { { at = 0.6 } } } :: any
++	local delay = HitAudioLogic.whooshDelay(move, audio) :: number
++	local function advance(to: number)
++		table.sort(timers, function(a, b)
++			return a.at < b.at
++		end)
++		while timers[1] and timers[1].at <= to do
++			local timer = table.remove(timers, 1) :: any
++			if live(starts, "rig", timer.ref) then
++				played[timer.ref.name] = (played[timer.ref.name] or 0) + 1
++				local cut = canceledAt[timer.ref.name]
++				if cut and timer.at >= cut then
++					playedAfterCancel[timer.ref.name] = (playedAfterCancel[timer.ref.name] or 0) + 1
++				end
++			end
++		end
++	end
++	for _, event in events do
++		advance(event.at)
++		local old = starts["rig"]
++		if old then
++			canceledAt[old.name] = event.at -- what swingLog.canceledAt records (cancelReason "newer")
++		end
++		HitAudioLogic.swingCancel(starts, "rig") -- CombatFx: any MoveFx cancels before the early returns
++		local ref = { name = event.ref }
++		HitAudioLogic.swingStart(starts, "rig", ref)
++		table.insert(timers, { at = event.at + delay, ref = ref })
++	end
++	advance(math.huge)
++	return played, playedAfterCancel, delay
++end
++
++cases["R244: S07 replace: the replaced ref's delayed whoosh plays 0 (after canceledAt), the newer ref's plays 1"] = function()
++	-- positive control (S07 K1): an unreplaced swing's own whoosh plays exactly once
++	local control = perRefWhoosh({ { at = 0, ref = "control" } })
++	expect.equal(control.control, 1, "control: the probe sees a whoosh")
++	local played, afterCancel, delay = perRefWhoosh({ { at = 0, ref = "old" }, { at = 0.05, ref = "newer" } })
++	expect.truthy(delay > 0.05, "the newer MoveFx lands before the old ref's whoosh timer")
++	expect.equal(played.old, nil, "replaced ref: 0 whooshes")
++	expect.equal(afterCancel.old, nil, "replaced ref: 0 whooshes after canceledAt")
++	expect.equal(played.newer, 1, "the newer ref keeps its own whoosh")
++	-- sensitivity control: a gate that records the cancel but only asks "is anything live?" plays the replaced
++	-- ref's timer; this per-ref check catches it (a total count could not tell which ref played)
++	local mutant = function(starts: any, key: any, ref: any): boolean
++		return ref ~= nil and starts[key] ~= nil
++	end
++	local leaked, leakedAfter = perRefWhoosh({ { at = 0, ref = "old" }, { at = 0.05, ref = "newer" } }, mutant)
++	expect.equal(leaked.old, 1, "the mutant gate leaks the replaced ref's whoosh")
++	expect.equal(leakedAfter.old, 1, "...after its canceledAt")
++end
++
++cases["R244: CombatFx's whoosh timer gates on the ref it was scheduled for (captured before task.delay)"] = function()
++	local fs = require("@lune/fs")
++	local code = string.gsub(fs.readFile("src/client/Controllers/CombatFx.luau"), "%-%-[^\n]*", "")
++	local refAt = string.find(code, "HitAudioLogic.swingStart(moveStarts, model, ref)", 1, true)
++	local delayAt = string.find(code, "task.delay(whooshAt, function()", refAt or 1, true)
++	assert(refAt and delayAt, "swingStart(ref) then the whoosh timer")
++	local body = string.sub(code, delayAt, (string.find(code, "HitAudio.whoosh(", delayAt, true)))
++	expect.truthy(
++		string.find(body, "HitAudioLogic.swingLive(moveStarts, model, ref)", 1, true),
++		"the timer asks the seam about ITS ref before playing"
++	)
++	expect.equal(string.find(body, "moveStarts[model]", 1, true), nil, "never 'whatever is live now'")
++end
++
+ return cases

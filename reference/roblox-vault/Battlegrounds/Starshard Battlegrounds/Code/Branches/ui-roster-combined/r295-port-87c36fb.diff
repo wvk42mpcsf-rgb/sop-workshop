@@ -1,0 +1,295 @@
+commit 87c36fb9af65ca41d067021ce238f564a5e2e8b4
+Author:     Codex Roblox Developer <codex-roblox-dev@local>
+AuthorDate: Fri Oct 23 12:03:24 2026 -0700
+Commit:     Codex Roblox Developer <codex-roblox-dev@local>
+CommitDate: Fri Oct 23 12:06:06 2026 -0700
+
+    R295 fix 3 (port of 8de6972): deterministic contrast audit from UiTheme tokens (fg vs fill and vs backdrop, 4 states); +/- steppers as 4 px bars. ui-roster HUD SHOP/gear are opaque ghost buttons, audited as ghost labels (no icon chips here)
+
+diff --git a/src/client/UI/Settings.luau b/src/client/UI/Settings.luau
+index d92ac09..72d10b2 100644
+--- a/src/client/UI/Settings.luau
++++ b/src/client/UI/Settings.luau
+@@ -16,6 +16,7 @@ local Polish = require(script.Parent.Polish)
+ local SettingsModel = require(ReplicatedStorage.Shared.Logic.SettingsModel)
+ local State = require(script.Parent.Parent.State)
+ local Theme = require(script.Parent.Theme)
++local UiTheme = require(ReplicatedStorage.Shared.Visual.UiTheme)
+ 
+ local Settings = {}
+ 
+@@ -24,6 +25,27 @@ local player = Players.LocalPlayer
+ local ROW_H = 64
+ local TARGET = 46
+ 
++-- R295 MUST FIX 3: the steppers draw their - / + as solid bars (UiTheme.stepIcon, 4 px thick) in the ghost text
++-- colour; the "–" / "+" glyphs were hairlines on phones. The button keeps its accessible name in Name.
++local function stepBars(button: TextButton, plus: boolean)
++	local icon = UiTheme.stepIcon
++	local function bar(name: string, w: number, h: number)
++		local frame = Instance.new("Frame")
++		frame.Name = name
++		frame.BorderSizePixel = 0
++		frame.AnchorPoint = Vector2.new(0.5, 0.5)
++		frame.Position = UDim2.fromScale(0.5, 0.5)
++		frame.Size = UDim2.fromOffset(w, h)
++		frame.BackgroundColor3 = button.TextColor3
++		frame.Parent = button
++		Theme.corner(frame, 1)
++	end
++	bar("Horizontal", icon.length, icon.thickness)
++	if plus then
++		bar("Vertical", icon.thickness, icon.length)
++	end
++end
++
+ function Settings.toggle()
+ 	State.settingsOpen:set(not State.settingsOpen:get())
+ end
+@@ -137,8 +159,10 @@ function Settings.start()
+ 				Size = UDim2.fromOffset(TARGET, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -(9 + TARGET + 78), 0.5, 0),
+-				Text = "–",
++				Text = "",
+ 			}, controls, "ghost")
++			minus.Name = "StepMinus"
++			stepBars(minus, false)
+ 			local valueLabel = Theme.text({
+ 				Size = UDim2.fromOffset(74, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+@@ -150,8 +174,10 @@ function Settings.start()
+ 				Size = UDim2.fromOffset(TARGET, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -9, 0.5, 0),
+-				Text = "+",
++				Text = "",
+ 			}, controls, "ghost")
++			plus.Name = "StepPlus"
++			stepBars(plus, true)
+ 			local function nudge(direction: number)
+ 				local value = current()
+ 				local number = if type(value) == "number" then value else 0
+diff --git a/src/client/UI/Theme.luau b/src/client/UI/Theme.luau
+index 91a605e..2680f74 100644
+--- a/src/client/UI/Theme.luau
++++ b/src/client/UI/Theme.luau
+@@ -213,25 +213,19 @@ end
+ 
+ export type ButtonStyle = "primary" | "gold" | "coral" | "ghost"
+ 
+-local function styleColor(style: ButtonStyle): Color3
+-	return if style == "gold"
+-		then Theme.colors.gold
+-		elseif style == "coral" then Theme.colors.health
+-		elseif style == "ghost" then Theme.colors.panelLight
+-		else Theme.colors.accent
+-end
+-
+ -- Restyles a Theme.button: a flat fill with a slightly darker foot, a thin outline, no text outline on bright fills.
+ -- graphics-r1 MUST FIX: the colour lives in BackgroundColor3 and the UIGradient is a grey shade (UiTheme.buttonShade),
+ -- because a button's UIGradient also multiplies its text: v26's coloured gradient made ghost text dark-on-dark.
+ function Theme.buttonStyle(button: TextButton, style: ButtonStyle)
+ 	local ghost = style == "ghost"
+-	local color = if ghost then rgb(UiTheme.ghost.fill) else styleColor(style)
++	-- R295: the colours come from UiTheme.buttonColors, the same function the contrast spec checks.
++	local drawn = UiTheme.buttonColors(style)
++	local color = rgb(drawn.fill)
+ 	button:SetAttribute("Style", style)
+ 	button.BackgroundColor3 = color
+ 	-- Pale text only on ghost (raised slate); every bright fill carries slate text (Palette.buttonText).
+ 	local light = not ghost
+-	button.TextColor3 = if light then Theme.colors.textOnLight else Theme.colors.text
++	button.TextColor3 = rgb(drawn.text)
+ 	local outline = button:FindFirstChild("TextOutline")
+ 	if outline and outline:IsA("UIStroke") then
+ 		outline.Color = Theme.colors.ink
+diff --git a/src/shared/Visual/UiTheme.luau b/src/shared/Visual/UiTheme.luau
+index 33d996d..3a37aba 100644
+--- a/src/shared/Visual/UiTheme.luau
++++ b/src/shared/Visual/UiTheme.luau
+@@ -49,6 +49,9 @@ UiTheme.alpha = table.freeze({
+ 	track = 0.2,
+ 	cooldown = 0.35,
+ 	scrim = 0.35, -- picker side scrims
++	-- R295: Shop / Settings panels (and so their headers) are fully opaque: at 0.06 the HUD chip row showed faintly
++	-- through the SHOP header on 666x374 / 801x413 phones (R294 receipts).
++	menuPanel = 0,
+ })
+ 
+ -- Fonts: built-in Roblox families only (Enum.Font names; UI/Theme calls Font.fromEnum).
+@@ -127,6 +130,92 @@ function UiTheme.readable(fg: Rgb, bg: Rgb, large: boolean?): boolean
+ 	return Palette.contrast(fg, bg) >= (if large then 3 else 4.5)
+ end
+ 
++-- R295 MUST FIX 3 (deterministic contrast): the colours a button style draws, used by UI/Theme.buttonStyle AND the
++-- contrast spec, so the spec checks the exact tokens the renderer paints (not PNG samples).
++export type ButtonStyle = "primary" | "gold" | "coral" | "ghost"
++export type ButtonState = "normal" | "pressed" | "disabled" | "locked"
++function UiTheme.buttonColors(style: ButtonStyle): { fill: Rgb, text: Rgb, outline: Rgb }
++	if style == "ghost" then
++		return { fill = UiTheme.ghost.fill, text = UiTheme.colors.text, outline = UiTheme.ghost.stroke }
++	end
++	local fill = if style == "gold"
++		then UiTheme.colors.gold
++		elseif style == "coral" then UiTheme.colors.health
++		else UiTheme.colors.cyan
++	return { fill = fill, text = UiTheme.colors.textOnLight, outline = fill }
++end
++
++-- Button states. "pressed" keeps the normal colours (the press is a UIScale squash only, MotionPolicy.pressScale);
++-- "disabled" (NOT ON SALE YET, OWNED) and "locked" (the padlocked Shop choices) are drawn as ghost buttons too.
++UiTheme.BUTTON_STATES = table.freeze({ "normal", "pressed", "disabled", "locked" } :: { ButtonState })
++function UiTheme.stateStyle(base: ButtonStyle, state: ButtonState): ButtonStyle
++	if state == "disabled" or state == "locked" then
++		return "ghost"
++	end
++	return base
++end
++
++-- The HUD icon chips (Heroes / Shop / Settings): a slate fill at `alpha` transparency over the arena, pale icons.
++UiTheme.hudChip = table.freeze({
++	fill = UiTheme.colors.panel,
++	alpha = 0.2,
++	icon = UiTheme.colors.text,
++	stroke = UiTheme.colors.textDim,
++	strokeTransparency = 0.35,
++})
++
++-- The Settings +/- steppers are drawn bars (R295: the "–" / "+" glyphs were too thin to read on phones).
++UiTheme.stepIcon = table.freeze({ length = 18, thickness = 4 })
++
++-- What a colour drawn at `transparency` over `under` looks like (straight alpha blend, 0..255 channels).
++function UiTheme.over(color: Rgb, transparency: number, under: Rgb): Rgb
++	local a = 1 - transparency
++	return {
++		math.floor(color[1] * a + under[1] * (1 - a) + 0.5),
++		math.floor(color[2] * a + under[2] * (1 - a) + 0.5),
++		math.floor(color[3] * a + under[3] * (1 - a) + 0.5),
++	}
++end
++
++-- The arena extremes a translucent HUD element can sit over (sky glare to a black shadow).
++UiTheme.ARENA_EXTREMES = table.freeze({ table.freeze({ 255, 255, 255 }), table.freeze({ 0, 0, 0 }) })
++
++-- The picker header band (ink, UIGradient transparency 0.1 -> 0.35 at 70 % of 100 px): BACK sits in y 10..56,
++-- so the band behind it is at most this transparent.
++UiTheme.pickerHeaderAlpha = 0.1 + (56 / 100) / 0.7 * 0.25
++
++-- The R282 contrast audit: every ghost control the Acceptance matrix names, with the surface it sits on.
++-- `backdrops` are the Theme colours (or composites) directly around the button.
++export type AuditEntry = { id: string, style: ButtonStyle, backdrops: { Rgb } }
++function UiTheme.contrastAudit(): { AuditEntry }
++	local c = UiTheme.colors
++	local menu = { c.panel, c.raised } -- Shop / Settings: opaque panel (menuPanel = 0) and the raised row cards
++	-- ui-roster-combined: SHOP and the gear are opaque ghost Theme.buttons (text labels, not graphics-r1's
++	-- translucent icon chips), so the surface around each glyph is the button's own ghost fill; the arena never
++	-- touches the text. (The translucent chip composite lives on codex/graphics-r1 only.)
++	local hud = { UiTheme.buttonColors("ghost").fill }
++	local header = {}
++	for _, arena in UiTheme.ARENA_EXTREMES do
++		table.insert(header, UiTheme.over(c.ink, UiTheme.pickerHeaderAlpha, arena))
++	end
++	return {
++		{ id = "settings.close", style = "ghost", backdrops = { c.panel } },
++		{ id = "settings.off", style = "ghost", backdrops = menu },
++		{ id = "settings.minus", style = "ghost", backdrops = menu },
++		{ id = "settings.plus", style = "ghost", backdrops = menu },
++		{ id = "hud.shop", style = "ghost", backdrops = hud },
++		{ id = "hud.gear", style = "ghost", backdrops = hud },
++		{ id = "picker.back", style = "ghost", backdrops = header },
++		{ id = "shop.choice", style = "ghost", backdrops = menu },
++	}
++end
++
++-- The colours a control actually draws: buttonColors(style) for its state (ui-roster HUD buttons are ghost buttons).
++function UiTheme.drawn(entry: AuditEntry, state: ButtonState, _backdrop: Rgb): { fg: Rgb, fill: Rgb }
++	local colors = UiTheme.buttonColors(UiTheme.stateStyle(entry.style, state))
++	return { fg = colors.text, fill = colors.fill }
++end
++
+ UiTheme.hex = Palette.hex
+ 
+ return table.freeze(UiTheme)
+diff --git a/tests/R295Contrast.spec.luau b/tests/R295Contrast.spec.luau
+new file mode 100644
+index 0000000..2950110
+--- /dev/null
++++ b/tests/R295Contrast.spec.luau
+@@ -0,0 +1,76 @@
++--!strict
++-- R295 fix 3, contrast (Owner, after the R294 Studio receipts) MUST FIX closures on codex/graphics-r1:
++--   1. Shop and Settings hide the whole HUD (chip row + fight HUD) and block combat input like the picker; their
++--      panels (so their headers) are opaque.
++--   2. On phones the combo counter ("N HITS") leaves the screen centre for the top-left, under the chip row.
++--   3. Deterministic contrast: every audited control's text / icon against its own fill AND the surface around it,
++--      from the same UiTheme tokens UI/Theme paints, >= 4.5:1 in every state; the +/- steppers are 4 px bars.
++-- Sizes: the Acceptance spec sizes 360x640, 640x360, 812x375 and the R294 simulator sizes 666x374, 801x413.
++local Palette = require("../src/shared/Visual/Palette")
++local UiTheme = require("../src/shared/Visual/UiTheme")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cases = {}
++
++local function code(path: string): string
++	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++end
++
++local function pairsFor(entry: UiTheme.AuditEntry, state: UiTheme.ButtonState): { { label: string, ratio: number } }
++	local out = {}
++	for index, backdrop in entry.backdrops do
++		local drawn = UiTheme.drawn(entry, state, backdrop)
++		table.insert(out, { label = `fg/fill#{index}`, ratio = Palette.contrast(drawn.fg, drawn.fill) })
++		table.insert(out, { label = `fg/backdrop#{index}`, ratio = Palette.contrast(drawn.fg, backdrop) })
++	end
++	return out
++end
++
++cases["contrast audit: 8 controls x 4 states, text/icon vs own fill AND vs surrounding surface >= 4.5:1"] = function()
++	local audit = UiTheme.contrastAudit()
++	expect.equal(#audit, 8)
++	for _, entry in audit do
++		for _, state in UiTheme.BUTTON_STATES do
++			local list = pairsFor(entry, state)
++			expect.truthy(#list >= 2, entry.id)
++			for _, p in list do
++				expect.truthy(p.ratio >= 4.5, `{entry.id} {state} {p.label} = {string.format("%.2f", p.ratio)}`)
++			end
++		end
++	end
++end
++
++cases["bright fills (ON toggle, selected choice, BUY, PLAY) carry slate text >= 4.5 and an outline >= 3 vs the panel"] = function()
++	for _, style in { "gold", "primary", "coral" } :: { UiTheme.ButtonStyle } do
++		local colors = UiTheme.buttonColors(style)
++		expect.truthy(Palette.contrast(colors.text, colors.fill) >= 4.5, style)
++		expect.truthy(Palette.contrast(colors.fill, UiTheme.colors.panel) >= 3, `{style} fill vs panel`)
++	end
++	-- pressed keeps the colours, disabled / locked are ghost
++	expect.equal(UiTheme.stateStyle("gold", "pressed"), "gold")
++	expect.equal(UiTheme.stateStyle("gold", "disabled"), "ghost")
++	expect.equal(UiTheme.stateStyle("gold", "locked"), "ghost")
++end
++
++cases["Theme.buttonStyle paints UiTheme.buttonColors (the audited tokens), HUD chips use UiTheme.hudChip"] = function()
++	local theme = code("src/client/UI/Theme.luau")
++	expect.truthy(string.find(theme, "local drawn = UiTheme.buttonColors(style)", 1, true) ~= nil)
++	expect.truthy(string.find(theme, "button.TextColor3 = rgb(drawn.text)", 1, true) ~= nil)
++	-- ui-roster-combined: the HUD SHOP / gear are opaque ghost Theme.buttons (audited as ghost labels)
++	local hud = code("src/client/UI/Hud.luau")
++	expect.truthy(string.find(hud, 'Text = "SHOP" }, topLeft, "ghost")', 1, true) ~= nil, "SHOP is a ghost button")
++	expect.truthy(string.find(hud, 'Text = "⚙" }, topLeft, "ghost")', 1, true) ~= nil, "gear is a ghost button")
++end
++
++cases["+/- steppers are solid bars at least 3 px thick, no thin glyphs"] = function()
++	expect.truthy(UiTheme.stepIcon.thickness >= 3)
++	expect.truthy(UiTheme.stepIcon.length >= 14)
++	local settings = code("src/client/UI/Settings.luau")
++	expect.truthy(string.find(settings, 'Text = "–"', 1, true) == nil, "no en-dash glyph")
++	expect.truthy(string.find(settings, 'Text = "+"', 1, true) == nil, "no plus glyph")
++	expect.truthy(string.find(settings, "stepBars(minus, false)", 1, true) ~= nil)
++	expect.truthy(string.find(settings, "stepBars(plus, true)", 1, true) ~= nil)
++end
++
++return cases

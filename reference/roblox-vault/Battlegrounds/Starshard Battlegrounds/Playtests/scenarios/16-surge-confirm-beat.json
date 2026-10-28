@@ -1,0 +1,303 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "build": null,
+  "build_requires": "codex/block-vfx-fix 9b2f4ee (or later). a branch that adds a server Finisher flag on Surge-ender HitFx and the confirm beat on SurgeCamera's offset channel (Claude Feel Gap Review gap 8). On 28dd3dc, A1 fails by design.",
+  "place_sha256": null,
+  "evidence": [],
+  "id": "S16",
+  "file": "16-surge-confirm-beat.json",
+  "category": "camera",
+  "title": "Surge ender (Finisher = true): 0.35 s confirm beat for attacker and victim only, FOV -6 then +4 then exactly 70, one beat per 0.5 s, nothing stuck after death, hero swap or Surge end",
+  "covers": [
+    "Claude Feel Gap Review 2026-10-23 gap 8",
+    "Config.Camera.BaseFov 70; SurgeCamera is the only FOV writer",
+    "Config.Feel HitStopEnder 0.14",
+    "Stone.MountainToss (Surge grab, ender = true)"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the SmokeProbe harness has fovWrites, hitLog and vignetteLog",
+    "the player is Rubblefist (Stone), placed 4.5 studs from the Standing Dummy ('place' snippet)",
+    "StarshardDev.FillSurge exists ('fillSurge' snippet); if not, deal ~260 damage to dummies first and record input_path='manual-fill'"
+  ],
+  "tools": [
+    "start_stop_play",
+    "execute_luau",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Server: 'fillSurge'; Client: mark('S16-control')"
+    },
+    {
+      "n": 2,
+      "tool": "user_keyboard_input",
+      "do": "press G (Surge); wait for the 1.2 s activation cinematic to end (Config.Surge.CinematicTime)"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Client: report('S16-control') (positive control: the activation cinematic itself ends at FOV 70 and isn't counted as a confirm beat)"
+    },
+    {
+      "n": 4,
+      "tool": "execute_luau",
+      "do": "Client: mark('S16-beat'); wait Config.Surge.SharedLockout (2.5 s) if needed"
+    },
+    {
+      "n": 5,
+      "tool": "user_keyboard_input",
+      "do": "press 2 (Mountain Toss, the Surge grab ender) on the Standing Dummy"
+    },
+    {
+      "n": 6,
+      "tool": "screen_capture",
+      "do": "S16-01-confirm-beat (at the SHOT cue on the Finisher HitFx)"
+    },
+    {
+      "n": 7,
+      "tool": "execute_luau",
+      "do": "wait 1 s; Client: report('S16-beat')"
+    },
+    {
+      "n": 8,
+      "tool": "execute_luau",
+      "do": "Client: mark('S16-nonsurge'); end Surge or respawn; land the normal M1 4 finisher on the dummy; report('S16-nonsurge')"
+    },
+    {
+      "n": 9,
+      "tool": "execute_luau",
+      "do": "Client: 'attr' Set_CameraMotion = 0; 'fillSurge'; G; mark('S16-nomotion'); Mountain Toss; report('S16-nomotion'); restore Set_CameraMotion = nil"
+    },
+    {
+      "n": 10,
+      "tool": "execute_luau",
+      "do": "Client: mark('S16-cut'); 'fillSurge'; G; Mountain Toss; at +0.1 s after the Finisher HitFx: Server 'respawn' (humanoid.Health = 0); wait for CHARACTER n+1 and the picker to close; report('S16-cut')"
+    },
+    {
+      "n": 11,
+      "tool": "execute_luau",
+      "do": "repeat step 10 twice more, cutting the beat with (b) a hero swap through the S2 picker flow and (c) the Surge running out (if a Studio-only Surge-end hook exists; otherwise skip (c) and say so)"
+    },
+    {
+      "n": 12,
+      "tool": "get_console_output",
+      "do": "full dump into evidence"
+    },
+    {
+      "n": 13,
+      "tool": "start_stop_play",
+      "do": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "report S16-beat",
+      "rule": "the Mountain Toss HitFx carries Finisher = true (set by the server, not guessed from the move name); fovWrites show a dip to 64 +-0.5, then a peak of 74 +-0.5, then exactly 70 (+-0.01) within 0.35 s +-0.05 of the HitFx",
+      "kept_by": "r232",
+      "r240_note": "still decides; R1-R4 pin the composed values"
+    },
+    {
+      "id": "A2",
+      "source": "report S16-beat",
+      "rule": "every FOV write during the beat comes from SurgeCamera (holder/writer = SurgeCamera); no second writer (plan S9 rule)",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A3",
+      "source": "console HITSTOP",
+      "rule": "the Finisher hit uses the ender hit-stop slot: Config.Feel.HitStopEnder (140 ms now) +-15 on the attacker and the dummy",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A4",
+      "source": "vignetteLog",
+      "rule": "hero-tint vignette peaks at 0.25 alpha +-0.05 on Medium/High and is fully gone by the end of the beat; on Low or with Reduced Effects it never appears",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A5",
+      "source": "report S16-nonsurge",
+      "rule": "a normal M1 finisher (no Finisher flag) gets no confirm beat: no -6 dip and no vignette",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A6",
+      "source": "report S16-nomotion",
+      "rule": "Camera Motion 0: no FOV change at all (fovMin = fovMax = 70), but the hit-stop, ring and sound still happen",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A7",
+      "source": "report S16-beat",
+      "rule": "two Finisher HitFx inside 0.5 s (multi-hit enders, if any) give one beat only",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A8",
+      "source": "report S16-cut",
+      "rule": "after death, hero swap and Surge end mid-beat: FOV is exactly 70 once the camera follows the new character, no vignette instance is left, and no FOV write happens after the cut",
+      "superseded_by": "r232",
+      "replaced_by": "R6, R8",
+      "r240_note": "replaced, NOT evaluated: the vignette is retained hidden/transparent (never destroyed); R8 scopes the one post-cut base-reset write"
+    },
+    {
+      "id": "A9",
+      "source": "console",
+      "rule": "no game-script errors",
+      "superseded_by": "r232",
+      "replaced_by": "R7"
+    }
+  ],
+  "screenshots": [
+    "S16-01-confirm-beat",
+    "S16-02-after-beat"
+  ],
+  "pass_rule": "A1-A9 all true. The control in step 3 must pass first, or the run is 'probe blind' (blocked). Spectator view (ring and sound, no camera beat) needs a second client and stays a unit test. If the Standing Dummy is the victim, the 'victim also gets the beat' half can't be seen on one client; A1-A8 then cover the attacker only, and the victim side is a unit or runtime-harness test.",
+  "drafted_by": "Claude, 2026-10-23 (R218), from the Feel Gap Review gap 8",
+  "crd_branch": "codex/block-vfx-fix 9b2f4ee (or later)",
+  "crd_stack": "stack: master 28dd3dc <- ui-camera-integration-r1 6d2371c <- hit-audio 3878f8b <- pose-curves e3d7156 <- codex/hit-vfx 6904843 <- codex/predicted-pose 2f7d462 <- codex/guard-feedback 24ac1ac <- codex/block-vfx-fix 9b2f4ee <- codex/move-audio eacfbab",
+  "studio_only_harness_needed": [
+    "SmokeProbe vignetteLog",
+    "dev hook FillSurge",
+    "SmokeProbe fovWrites",
+    "SmokeProbe hitLog"
+  ],
+  "crd_notes": "Built as gap 8 on codex/block-vfx-fix: server Finisher flag on HitFx, SurgeCamera Confirm curve (SurgeCamera stays the only FOV / shake writer, ends on exactly 70), hero-tint vignette (off on Low / Reduced Effects), cuts. No damage, knockback or hit-stop change beyond reusing the existing ender slot. Adjusted by Codex Roblox Developer, 2026-10-23 ~4:19 AM MST; the Studio-only harness pieces are NOT built (they need Lead Dev's OK).",
+  "r232": {
+    "updated_by": "Codex Roblox Developer",
+    "updated_local": "2026-10-23 ~5:08 AM MST",
+    "build": "codex/morning-playtest-r1 5c825e1 = move-audio 5c825e1 on block-vfx-fix 15cbf64 on guard-feedback 02fe41c on predicted-pose 885cc37 on hit-vfx e8a1d03 on pose-curves b80186d on hit-audio 4b56233 on ui-camera-integration-r1 d1a4358",
+    "source_place": {
+      "file": "/workspace/roblox/starshard-morning/build/starshard-v22.rbxlx",
+      "sha256": "18bf9d1a0a87d5ccafca99e0d3c6593875b8eb643eb07e196e2e35dca2deaa99",
+      "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+    },
+    "harness": "blocked: needs the SmokeProbe / setter-instrumentation harness pieces, which wait on Lead Dev (not built in R232)",
+    "addresses": "R-review S12-S16: pin a build containing the feature heads; absent harnesses / missing listening evidence stay blocked or partial; S16 must test the composed attacker FOV (not Confirm alone); A8 vignette GUI disabled/transparent (reused, not destroyed); victim/spectator omissions in scope",
+    "steps_added": [],
+    "control": {
+      "trial": "normal M1 finisher (no Finisher flag)",
+      "expect": [
+        {
+          "id": "K1",
+          "source": "fovWrites[attacker]",
+          "metric": "min value",
+          "op": "==",
+          "value": 70,
+          "note": "no -6 dip"
+        },
+        {
+          "id": "K2",
+          "source": "fovWrites[attacker] Ender punch",
+          "metric": "peak",
+          "op": ">",
+          "value": 71
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "R1",
+        "source": "Finisher Ender, ATTACKER composed fovWrites at t=0.10 s",
+        "metric": "value",
+        "op": "==",
+        "value": 64,
+        "tol": 0.5,
+        "note": "ordinary Ender punch suppressed while Confirm plays (block-vfx-fix dd00d42)"
+      },
+      {
+        "id": "R2",
+        "source": "same at t=0.22 s",
+        "metric": "value",
+        "op": "==",
+        "value": 74,
+        "tol": 0.5
+      },
+      {
+        "id": "R3",
+        "source": "same",
+        "metric": "last write",
+        "op": "==",
+        "value": 70
+      },
+      {
+        "id": "R4",
+        "source": "victim fovWrites t=0.10/0.22",
+        "metric": "values",
+        "op": "==",
+        "value": [
+          64,
+          74
+        ],
+        "tol": 0.5
+      },
+      {
+        "id": "R5",
+        "source": "spectator",
+        "metric": "fovWrites during the beat",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R6",
+        "source": "vignette after beat / death / swap",
+        "metric": "Enabled==false or BackgroundTransparency==1",
+        "op": "==",
+        "value": true
+      },
+      {
+        "id": "R7",
+        "source": "console",
+        "metric": "game-script error lines",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R8",
+        "source": "fovWrites after the cut (death, hero swap, Surge end mid-beat)",
+        "metric": "writes after the cut other than ONE SurgeCamera base-reset write of exactly 70 within 2 frames of the cut",
+        "op": "==",
+        "value": 0,
+        "note": "R240: the base reset (SurgeCamera.luau line 78 'camera.FieldOfView = Config.Camera.BaseFov') is the only allowed post-cut write; replaces original A8's 'no FOV write after the cut'"
+      }
+    ],
+    "pass_rule": "K1-K2 first, then R1-R8 plus original A1-A7. Original A8 is superseded by R6 + R8 and A9 by R7 (not evaluated separately).",
+    "passes": false,
+    "superseded": {
+      "build": "codex/morning-playtest-r1 39d536e = move-audio 39d536e on block-vfx-fix dd00d42 on guard-feedback dd370f3 on predicted-pose c6c4576 on hit-vfx e8bcb8f on pose-curves fd0d833 on hit-audio b33bc3c on ui-camera-integration-r1 3a71537",
+      "source_place": {
+        "file": "/workspace/roblox/starshard-morning/build/starshard-v21.rbxlx",
+        "sha256": "2f5b87d6da795931fa30651444bd4a93812dacaf9939320da921a70337266b1c",
+        "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+      },
+      "pass_rule": "K1-K2 first, then R1-R7 plus the original A1-A9.",
+      "updated_local": "2026-10-23 ~5:08 AM MST"
+    },
+    "r240_updated_by": "Codex Roblox Developer",
+    "r240_updated_local": "2026-10-23 ~5:35 AM MST",
+    "r240_source": "[[Codex/Starshard R238 Fix Review 2026-10-23]]",
+    "effective": "r232 is the effective definition: the r232 control/checks/pass_rule decide; each original assertion says kept_by / superseded_by (replaced_by or blocked_as). The top-level build/place_sha256/pass_rule are history."
+  },
+  "build_superseded_by": "r232",
+  "pass_rule_superseded_by": "r232"
+}

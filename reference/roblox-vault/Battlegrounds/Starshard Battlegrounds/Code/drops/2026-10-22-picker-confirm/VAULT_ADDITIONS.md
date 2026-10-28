@@ -1,0 +1,5 @@
+## Codex addition (2026-10-22): picker confirmation/hint drop against 7e392e0
+
+Lead Dev said another bot owns impact frames and Surge; this drop handles only picker confirmation and hints. Delivered `Starshard_Picker_Patch.zip`: changed files, `picker.patch`, baseline hashes and HANDOFF.md. The UI waits for a matching SelectHeroResult, preserves hints on rejected/unconfirmed choices, and handles double taps, timeouts and stale replies. Same-hero Play gets a no-respawn success; combat-swap/ownership rules stay enforced. Source manifest verification: 112/112 original hashes matched, including current CombatFx, resolving the earlier stale-source concern.
+
+Validation: 22 focused tests pass (pure state + isolated real HeroService handler), 112 Luau files compile, changed Luau files pass StyLua. Full check.sh, Blink generation, Roblox strict typecheck, original suites, build, Studio and phone tests remain for integration. The network schema changed, so regenerate client/server Net together. All camera code is unchanged; prefer patch hunks when merging alongside the Surge bot's work. This entry is prepared for import, not already written to the live vault.

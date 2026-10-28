@@ -1,0 +1,217 @@
+commit d6dd3479a4d045281fcc5217be0746f93580235e
+Author:     Codex Roblox Developer <codex-roblox-dev@local>
+AuthorDate: Fri Oct 23 12:03:24 2026 -0700
+Commit:     Codex Roblox Developer <codex-roblox-dev@local>
+CommitDate: Fri Oct 23 12:03:24 2026 -0700
+
+    R295 fix 1: Shop and Settings hide the HUD and block combat input like the picker (PickerFlow.menuOpen/menuInput); opaque menu panels; tests at 360x640/640x360/812x375/666x374/801x413
+
+diff --git a/src/client/Controllers/Input.luau b/src/client/Controllers/Input.luau
+index bb5b221..017a57a 100644
+--- a/src/client/Controllers/Input.luau
++++ b/src/client/Controllers/Input.luau
+@@ -14,6 +14,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
++local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
+ 
+ local Motion = require(script.Parent.Motion)
+ local Net = require(script.Parent.Parent.Net)
+@@ -196,13 +197,21 @@ local ATTACKS: { [string]: boolean } =
+ 
+ function Input.press(action: Action, down: boolean)
+ 	local name: string = action
+-	local menuOpen = State.selectOpen:get() and not (name == "Select")
++	local pickerOpen = State.selectOpen:get() and not (name == "Select")
+ 	-- R177: an attack with the picker open or no hero yet shows "Pick a hero to fight" (UI/CharacterSelect).
+-	if down and ATTACKS[name] and (menuOpen or State.fighter:get() == nil) then
+-		State.attackBlocked:fire(menuOpen)
++	if down and ATTACKS[name] and (pickerOpen or State.fighter:get() == nil) then
++		State.attackBlocked:fire(pickerOpen)
+ 	end
+-	if menuOpen then
+-		return
++	-- R295: the Shop and Settings panels isolate input like the picker (PickerFlow.menuInput).
++	if PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get()) then
++		local verdict = PickerFlow.menuInput(name, down, blockHeld)
++		if verdict == "release" then
++			blockHeld = false
++			Net.SetBlock.Fire({ Down = false })
++			return
++		elseif verdict == "drop" then
++			return
++		end
+ 	end
+ 	if name == "Block" then
+ 		if down ~= blockHeld then
+diff --git a/src/client/UI/Hud.luau b/src/client/UI/Hud.luau
+index ad17a25..b8ff3da 100644
+--- a/src/client/UI/Hud.luau
++++ b/src/client/UI/Hud.luau
+@@ -288,10 +288,15 @@ function Hud.start()
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 	-- graphics-r1: the HUD (bars, skills, top row) hides while the hero picker is open, so it no longer shows through
+ 	-- the picker's open 3D stage. Toasts live in their own ScreenGui (below), so notices still show over the picker.
+-	State.selectOpen:observe(function(open)
+-		gui.Enabled = not open
+-	end)
+-	gui.Enabled = not State.selectOpen:get()
++	-- R295 MUST FIX 1: the Shop and Settings panels isolate the same way (on 666x374 / 801x413 phones they overlapped
++	-- the chip row and the fight HUD). PickerFlow.menuOpen is the one rule Input uses as well.
++	local function refreshHudEnabled()
++		gui.Enabled = not PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get())
++	end
++	State.selectOpen:observe(refreshHudEnabled)
++	State.shopOpen:observe(refreshHudEnabled)
++	State.settingsOpen:observe(refreshHudEnabled)
++	refreshHudEnabled()
+ 	local toastGui = Instance.new("ScreenGui")
+ 	toastGui.Name = "StarshardToast"
+ 	toastGui.ResetOnSpawn = false
+diff --git a/src/client/UI/Settings.luau b/src/client/UI/Settings.luau
+index 72d10b2..aa1990a 100644
+--- a/src/client/UI/Settings.luau
++++ b/src/client/UI/Settings.luau
+@@ -77,6 +77,7 @@ function Settings.start()
+ 		Size = UDim2.fromOffset(520, 380),
+ 		Active = true, -- taps on the panel don't fall through to the backdrop
+ 	}, gui)
++	panel.BackgroundTransparency = Theme.alpha.menuPanel -- R295: opaque, so nothing shows through the header
+ 	Theme.accentBar(panel, Theme.colors.accent)
+ 	Theme.text({
+ 		Size = UDim2.new(1, -90, 0, 40),
+diff --git a/src/client/UI/Shop.luau b/src/client/UI/Shop.luau
+index c568afd..21b99a1 100644
+--- a/src/client/UI/Shop.luau
++++ b/src/client/UI/Shop.luau
+@@ -54,6 +54,7 @@ function Shop.start()
+ 		AnchorPoint = Vector2.new(0.5, 0.5),
+ 		Position = UDim2.fromScale(0.5, 0.5),
+ 	}, gui)
++	panel.BackgroundTransparency = Theme.alpha.menuPanel -- R295: opaque, so nothing shows through the header
+ 
+ 	-- codex/ui-overhaul-r1: flat restyle only (left-aligned header, row cards, 46 px style buttons). Same items,
+ 	-- same exact prices, same server checks; no timers, rarity or "deal" wording.
+diff --git a/src/shared/Logic/PickerFlow.luau b/src/shared/Logic/PickerFlow.luau
+index 7ac785c..3964a77 100644
+--- a/src/shared/Logic/PickerFlow.luau
++++ b/src/shared/Logic/PickerFlow.luau
+@@ -152,4 +152,22 @@ function PickerFlow.attackBlocked(flow: Flow, hasHero: boolean, now: number): At
+ 	return "notice"
+ end
+ 
++-- R295 MUST FIX 1: any full menu (the hero picker, the Shop, Settings) hides the whole StarshardHud (top chip row,
++-- bars, hotbar, touch cluster, combo, feed) and blocks combat input, so nothing shows through or fires under it.
++function PickerFlow.menuOpen(selectOpen: boolean?, shopOpen: boolean?, settingsOpen: boolean?): boolean
++	return selectOpen == true or shopOpen == true or settingsOpen == true
++end
++
++-- What an input does while a menu is open: "Select" (H) still toggles the picker, a held Block may still be let go
++-- (so a guard never sticks on), everything else is swallowed.
++function PickerFlow.menuInput(action: string, down: boolean, blockHeld: boolean): "pass" | "release" | "drop"
++	if action == "Select" then
++		return "pass"
++	end
++	if action == "Block" and not down and blockHeld then
++		return "release"
++	end
++	return "drop"
++end
++
+ return PickerFlow
+diff --git a/tests/R295Menu.spec.luau b/tests/R295Menu.spec.luau
+new file mode 100644
+index 0000000..d4e7023
+--- /dev/null
++++ b/tests/R295Menu.spec.luau
+@@ -0,0 +1,89 @@
++--!strict
++-- R295 fix 1, menus (Owner, after the R294 Studio receipts) MUST FIX closures on codex/graphics-r1:
++--   1. Shop and Settings hide the whole HUD (chip row + fight HUD) and block combat input like the picker; their
++--      panels (so their headers) are opaque.
++--   2. On phones the combo counter ("N HITS") leaves the screen centre for the top-left, under the chip row.
++--   3. Deterministic contrast: every audited control's text / icon against its own fill AND the surface around it,
++--      from the same UiTheme tokens UI/Theme paints, >= 4.5:1 in every state; the +/- steppers are 4 px bars.
++-- Sizes: the Acceptance spec sizes 360x640, 640x360, 812x375 and the R294 simulator sizes 666x374, 801x413.
++local HudLayout = require("../src/shared/Logic/HudLayout")
++local PickerFlow = require("../src/shared/Logic/PickerFlow")
++local SettingsModel = require("../src/shared/Logic/SettingsModel")
++local UiTheme = require("../src/shared/Visual/UiTheme")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cases = {}
++
++local SIZES = { { 360, 640 }, { 640, 360 }, { 812, 375 }, { 666, 374 }, { 801, 413 } }
++
++local function code(path: string): string
++	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++end
++
++cases["menuOpen: picker, Shop or Settings each hide the HUD; nothing open shows it"] = function()
++	expect.equal(PickerFlow.menuOpen(false, false, false), false)
++	expect.equal(PickerFlow.menuOpen(true, false, false), true)
++	expect.equal(PickerFlow.menuOpen(false, true, false), true)
++	expect.equal(PickerFlow.menuOpen(false, false, true), true)
++	expect.equal(PickerFlow.menuOpen(nil, nil, nil), false)
++end
++
++cases["menuInput: attacks, skills, Surge and Dash are dropped; Select passes; a held Block is released"] = function()
++	for _, action in { "M1", "Skill1", "Skill2", "Skill3", "Skill4", "Surge", "Dash", "BreakFree" } do
++		expect.equal(PickerFlow.menuInput(action, true, false), "drop", action)
++	end
++	expect.equal(PickerFlow.menuInput("Block", true, false), "drop", "no new guard under a menu")
++	expect.equal(PickerFlow.menuInput("Block", false, true), "release", "a held guard is let go")
++	expect.equal(PickerFlow.menuInput("Block", false, false), "drop")
++	expect.equal(PickerFlow.menuInput("Select", true, false), "pass")
++end
++
++cases["Hud and Input use the one menuOpen rule for picker, Shop and Settings"] = function()
++	local hud = code("src/client/UI/Hud.luau")
++	expect.truthy(string.find(hud, "gui.Enabled =%s*not PickerFlow.menuOpen%(") ~= nil, "Hud gui.Enabled")
++	for _, signal in { "selectOpen", "shopOpen", "settingsOpen" } do
++		expect.truthy(string.find(hud, `State.{signal}:observe(refreshHudEnabled)`, 1, true) ~= nil, signal)
++	end
++	local input = code("src/client/Controllers/Input.luau")
++	expect.truthy(
++		string.find(
++			input,
++			"PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get())",
++			1,
++			true
++		) ~= nil
++	)
++	expect.truthy(string.find(input, "PickerFlow.menuInput(name, down, blockHeld)", 1, true) ~= nil)
++end
++
++cases["at every R295 size the open Shop / Settings panel covers chip-row or fight-HUD space (so isolation matters) and fits the safe area"] = function()
++	local rows = #SettingsModel.ROWS
++	for _, size in SIZES do
++		local w, h = size[1], size[2]
++		local label = `{w}x{h}`
++		local hud = HudLayout.hud(w, h, true, 44)
++		for name, panel in
++			{ shop = HudLayout.shopPanel(w, h).panel, settings = HudLayout.settingsPanel(w, h, rows).panel }
++		do
++			expect.truthy(HudLayout.inside(panel, w, h), `{label}: {name} panel inside`)
++			local covers = false
++			for _, r in { hud.topRow, hud.bars, hud.cluster, hud.feed, hud.hp, hud.combo } do
++				covers = covers or HudLayout.overlaps(panel, r)
++			end
++			expect.truthy(covers, `{label}: {name} panel overlaps HUD space`)
++		end
++	end
++end
++
++cases["Shop and Settings panels are opaque (menuPanel = 0)"] = function()
++	expect.equal(UiTheme.alpha.menuPanel, 0)
++	for _, path in { "src/client/UI/Shop.luau", "src/client/UI/Settings.luau" } do
++		expect.truthy(
++			string.find(code(path), "panel.BackgroundTransparency = Theme.alpha.menuPanel", 1, true) ~= nil,
++			path
++		)
++	end
++end
++
++return cases

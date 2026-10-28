@@ -1,0 +1,450 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "build": "codex/hit-vfx 6904843 (contains pose-curves e3d7156, hit-audio 3878f8b, ui-camera-integration-r1 6d2371c)",
+  "place_sha256": null,
+  "evidence": [],
+  "id": "S7",
+  "file": "07-canceled-swing-no-whoosh-no-smear.json",
+  "category": "combat-feel",
+  "title": "A swing canceled before its delayed whoosh/smear stays silent and draws nothing (stun, death, early-return MoveFx)",
+  "covers": [
+    "Codex Smoke Plan Review 2026-10-23 required addition 2",
+    "hit-audio 3878f8b swingStart/swingCancel/swingLive seam",
+    "hit-vfx 6904843 smear uses swingLive"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the build is codex/hit-vfx 6904843 (contains pose-curves e3d7156, hit-audio 3878f8b, ui-camera-integration-r1 6d2371c); status.build matches it and the place sha256 is written into evidence before step 1 (unknown until someone allowed to build makes the copy)",
+    "the SmokeProbe harness was compiled with chk.luau and validated against the live client modules (plan section 3, 'R214 probe additions')",
+    "the player is Rubblefist (Stone) placed 4.5 studs from the Standing Dummy ('place' snippet)",
+    "a second rig 'SmokeAttacker' (server dev dummy that can M1 on command) stands next to the player, so the player can be stunned mid-swing"
+  ],
+  "tools": [
+    "execute_luau",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture",
+    "start_stop_play"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('mark','S7-control') (starts swingLog: per MoveFx {model, moveId, ref, startAt, whooshDueAt, whooshPlayedAt?, smearDueAt, trailEnabledAt?, canceledAt?, cancelReason?}; and a Sound.Played/Playing watcher for whoosh-role sounds)"
+    },
+    {
+      "n": 2,
+      "tool": "user_mouse_input",
+      "do": "CONTROL: one Heavy M1 (4th chain hit) that is NOT interrupted"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('report','S7-control')",
+      "expect": "1 whoosh played within 0.02 s of whooshDueAt, 1 Trail enabled, no canceledAt"
+    },
+    {
+      "n": 4,
+      "tool": "execute_luau",
+      "do": "Client: mark('S7-stun'); then Server: SmokeAttacker lands a stunning Hit (kind 0) on the player inside the windup (before whooshDueAt; time it from swingLog.startAt + 0.05 s)"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "Client: report('S7-stun')",
+      "expect": "canceledAt < whooshDueAt, cancelReason='interrupt'"
+    },
+    {
+      "n": 6,
+      "tool": "execute_luau",
+      "do": "Client: mark('S7-replace'); start a Heavy M1, then within 0.05 s press the Blink/BreakFree key (an early-return / non-melee MoveFx)"
+    },
+    {
+      "n": 7,
+      "tool": "execute_luau",
+      "do": "Client: report('S7-replace')",
+      "expect": "the first swing's canceledAt is set by the newer MoveFx, cancelReason='newer'"
+    },
+    {
+      "n": 8,
+      "tool": "execute_luau",
+      "do": "Client: mark('S7-death'); start a Heavy M1, then Server: humanoid.Health = 0 inside the windup ('respawn' snippet)"
+    },
+    {
+      "n": 9,
+      "tool": "execute_luau",
+      "do": "Client: report('S7-death') before CHARACTER n+1",
+      "expect": "no whoosh played after death, no Trail enabled after death"
+    },
+    {
+      "n": 10,
+      "tool": "get_console_output",
+      "do": "full dump into evidence"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "report S7-control",
+      "rule": "positive control: exactly 1 whoosh actually played (Sound.Played or IsPlaying observed, not just DescendantAdded) and 1 Trail enabled",
+      "superseded_by": "r232",
+      "replaced_by": "K1-K3"
+    },
+    {
+      "id": "A2",
+      "source": "report S7-stun / S7-replace / S7-death",
+      "rule": "for the canceled swing: 0 whoosh-role sounds played after canceledAt and 0 Trails enabled after canceledAt (per-move ref, not per model)",
+      "superseded_by": "r232",
+      "replaced_by": "R1-R5, R8"
+    },
+    {
+      "id": "A3",
+      "source": "report S7-replace",
+      "rule": "the newer move's own whoosh (if it is melee) is still allowed; only the canceled ref is silent",
+      "superseded_by": "r232",
+      "replaced_by": "R6-R7"
+    },
+    {
+      "id": "A4",
+      "source": "console",
+      "rule": "no game-script errors (plan section 6)",
+      "superseded_by": "r232",
+      "replaced_by": "R9"
+    }
+  ],
+  "screenshots": [
+    "S7-01-control",
+    "S7-02-stun-canceled"
+  ],
+  "pass_rule": "A1-A4 all true. The control must pass first, or the run is 'probe blind' (blocked), not passed.",
+  "drafted_by": "Codex Roblox Developer, 2026-10-23 ~1:30 AM MST, from Codex's R214 smoke review (the Codex drafts note did not exist yet)",
+  "r232": {
+    "updated_by": "Codex Roblox Developer",
+    "updated_local": "2026-10-23 ~5:08 AM MST",
+    "build": "codex/morning-playtest-r1 5c825e1 = move-audio 5c825e1 on block-vfx-fix 15cbf64 on guard-feedback 02fe41c on predicted-pose 885cc37 on hit-vfx e8a1d03 on pose-curves b80186d on hit-audio 4b56233 on ui-camera-integration-r1 d1a4358",
+    "source_place": {
+      "file": "/workspace/roblox/starshard-morning/build/starshard-v22.rbxlx",
+      "sha256": "18bf9d1a0a87d5ccafca99e0d3c6593875b8eb643eb07e196e2e35dca2deaa99",
+      "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+    },
+    "harness": "blocked: needs the SmokeProbe / setter-instrumentation harness pieces, which wait on Lead Dev (not built in R232)",
+    "addresses": "R-review S7: start the stun swing explicitly, same ref alive before interrupt; a permitted harness driver for the early-return MoveFx path; a rejected keypress is not cancellation coverage",
+    "steps_added": [
+      "4a Server: SmokeAttacker:M1 is armed; Client: start a Heavy M1 and record ref R_stun; assert swingLog[R_stun].alive==true and canceledAt==nil BEFORE the stunning Hit is sent",
+      "6a replace: the harness calls the client MoveFx early-return path directly (SmokeProbe:Invoke('driveMoveFx', {model=player, moveId=<a non-melee move>, ref=new})) and records the real MoveFx event it observed; a Blink/BreakFree keypress that the client or server refuses is logged as 'rejected' and is NOT a replace trial"
+    ],
+    "control": {
+      "trial": "S7-control",
+      "expect": [
+        {
+          "id": "K1",
+          "source": "swingLog[control]",
+          "metric": "whooshPlayed count",
+          "op": "==",
+          "value": 1
+        },
+        {
+          "id": "K2",
+          "source": "swingLog[control]",
+          "metric": "trailEnabled count",
+          "op": "==",
+          "value": 1
+        },
+        {
+          "id": "K3",
+          "source": "swingLog[control]",
+          "metric": "canceledAt",
+          "op": "==",
+          "value": null
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "R1",
+        "source": "swingLog[R_stun] at stun send",
+        "metric": "alive",
+        "op": "==",
+        "value": true
+      },
+      {
+        "id": "R2",
+        "source": "swingLog[R_stun]",
+        "metric": "canceledAt - whooshDueAt",
+        "op": "<",
+        "value": 0
+      },
+      {
+        "id": "R3",
+        "source": "swingLog[R_stun]",
+        "metric": "cancelReason",
+        "op": "==",
+        "value": "interrupt"
+      },
+      {
+        "id": "R4",
+        "source": "sounds after canceledAt (ref R_stun)",
+        "metric": "whoosh-role Played count",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R5",
+        "source": "trails after canceledAt (ref R_stun)",
+        "metric": "Enabled count",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R6",
+        "source": "replace trial",
+        "metric": "observedMoveFxEvent",
+        "op": "==",
+        "value": true,
+        "note": "false => trial 'blocked', never 'passed'"
+      },
+      {
+        "id": "R7",
+        "source": "swingLog[first ref, replace]",
+        "metric": "cancelReason",
+        "op": "==",
+        "value": "newer"
+      },
+      {
+        "id": "R8",
+        "source": "death trial: sounds/trails after Health=0",
+        "metric": "count",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R9",
+        "source": "console",
+        "metric": "game-script error lines",
+        "op": "==",
+        "value": 0
+      }
+    ],
+    "pass_rule": "K1-K3 first (else 'probe blind'), then R1-R9 all true. Original A1-A4 are superseded (not evaluated). A rejected keypress or an unobserved replace event makes the replace trial blocked.",
+    "passes": false,
+    "superseded": {
+      "build": "codex/morning-playtest-r1 39d536e = move-audio 39d536e on block-vfx-fix dd00d42 on guard-feedback dd370f3 on predicted-pose c6c4576 on hit-vfx e8bcb8f on pose-curves fd0d833 on hit-audio b33bc3c on ui-camera-integration-r1 3a71537",
+      "source_place": {
+        "file": "/workspace/roblox/starshard-morning/build/starshard-v21.rbxlx",
+        "sha256": "2f5b87d6da795931fa30651444bd4a93812dacaf9939320da921a70337266b1c",
+        "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+      },
+      "pass_rule": "K1-K3 first (else 'probe blind'), then R1-R9 all true. A rejected keypress or an unobserved replace event makes the replace trial blocked.",
+      "updated_local": "2026-10-23 ~5:08 AM MST"
+    },
+    "r240_updated_by": "Codex Roblox Developer",
+    "r240_updated_local": "2026-10-23 ~5:35 AM MST",
+    "r240_source": "[[Codex/Starshard R238 Fix Review 2026-10-23]]",
+    "effective": "r232 is the effective definition: the r232 control/checks/pass_rule decide; each original assertion says kept_by / superseded_by (replaced_by or blocked_as). The top-level build/place_sha256/pass_rule are history.",
+    "r244_updated_by": "Codex Roblox Developer",
+    "r244_updated_local": "2026-10-23 ~5:55 AM MST",
+    "r244_source": "[[Codex/Starshard R242 Fix Review 2026-10-23]]",
+    "r244_addresses": "MUST FIX S07: R4/R5 only cover R_stun; R6/R7 prove delivery + cancelReason but not that the replaced ref's ALREADY scheduled whoosh/trail callback honors cancellation. Adds per-ref zero whoosh/trail after canceledAt for the replaced ref, with a same-trial positive control.",
+    "r244_build_note": "v22 stays the source build (R244 is test-only: new heads differ from the v22 heads only in tests/, src identical)",
+    "control_r244": {
+      "trial": "replace trial (same trial as R6/R7/R10/R11)",
+      "expect": [
+        {
+          "id": "K4",
+          "source": "swingLog[newer ref, replace]",
+          "metric": "whoosh-role Played count",
+          "op": "==",
+          "value": 1,
+          "note": "positive control in the replace trial: the newer swing's own whoosh still plays, so a silent probe cannot pass R10"
+        },
+        {
+          "id": "K5",
+          "source": "swingLog[newer ref, replace]",
+          "metric": "trail Enabled count",
+          "op": "==",
+          "value": 1,
+          "note": "positive control: the newer swing's smear still enables (melee newer move; for a non-melee newer move record 'n/a' and K5 does not count)"
+        },
+        {
+          "id": "K6",
+          "source": "swingLog[first ref, replace]",
+          "metric": "canceledAt - whooshDueAt",
+          "op": "<",
+          "value": 0,
+          "note": "the replacement landed BEFORE the old ref's scheduled whoosh/smear time, so R10/R11 test a pending callback and not one that already fired"
+        }
+      ]
+    },
+    "checks_r244": [
+      {
+        "id": "R10",
+        "source": "sounds after canceledAt (ref = first ref, replace trial)",
+        "metric": "whoosh-role Played count",
+        "op": "==",
+        "value": 0,
+        "note": "the replaced ref's delayed whoosh must not play"
+      },
+      {
+        "id": "R11",
+        "source": "trails after canceledAt (ref = first ref, replace trial)",
+        "metric": "Enabled count",
+        "op": "==",
+        "value": 0,
+        "note": "the replaced ref's delayed smear Trail must not enable"
+      }
+    ],
+    "pass_rule_r244": "K1-K3 first (else 'probe blind'), then in the replace trial K4 (and K5 when the newer move is melee) and K6 with R6 observedMoveFxEvent true (else the replace trial is 'blocked'), then R1-R11 all true. The stun (R1-R5) and death (R8) trials are kept. Extends r232.pass_rule; that field is kept as history.",
+    "effective_r244": "r232.control + control_r244, r232.checks + checks_r244 and pass_rule_r244 decide from R244 on.",
+    "r244_repo_coverage": "unit/source-audit (not a runtime smoke): hit-audio bf5fe65 'R244: S07 replace ... whoosh plays 0 (after canceledAt)' + CombatFx timer audit; hit-vfx 5237444 'R244: S07 replace ... smear enables 0 Trails after canceledAt' + HitVfx.smear gate audit; each with positive + sensitivity (mutant gate) controls, mutation-proved",
+    "r247_updated_by": "Codex Roblox Developer",
+    "r247_updated_local": "2026-10-23 ~6:08 AM MST",
+    "r247_source": "[[Codex/Starshard R246 Test Coverage Review 2026-10-23]]",
+    "r247_addresses": "MUST FIX S07: the effective replace step drives a NON-MELEE early-return MoveFx (BreakFree/Blink/unknown return before swingStart, so no newer swing is scheduled) while K4 required newer whoosh=1. Split into two mandatory trials: (a) early-return replacement, (b) valid newer-melee replacement. K4/K5 apply to (b) only; old-ref zero checks (R10/R11) and pre-due cancel (K6) apply to each trial's own old ref. Repo unit tests already model (b) only (hit-audio bf5fe65, hit-vfx 5237444) and the early-return cancel is covered by the existing source audit 'CombatFx cancels before MoveFx early returns', so no repo change.",
+    "steps_added_r247": [
+      "6a-early (trial S7-replace-early): Client: mark('S7-replace-early'); start a Heavy M1 and record ref R_old_a; assert swingLog[R_old_a].alive==true and canceledAt==nil; then, before swingLog[R_old_a].whooshDueAt, the harness calls the client MoveFx early-return path directly (SmokeProbe:Invoke('driveMoveFx', {model=player, moveId=<a non-melee early-return move: BreakFree or Blink>, ref=new})) and records the real MoveFx event it observed. A refused keypress is logged 'rejected' and is NOT this trial.",
+      "7a-early: Client: report('S7-replace-early'): R_old_a canceledAt set by that MoveFx (cancelReason 'newer'); no newer swing ref is expected (early return: nothing scheduled); 0 whoosh-role Played and 0 Trail Enabled for R_old_a after canceledAt.",
+      "6b-melee (trial S7-replace-melee): Client: mark('S7-replace-melee'); start a Heavy M1 and record ref R_old_b; assert alive and canceledAt==nil; then, before swingLog[R_old_b].whooshDueAt, the harness drives a VALID newer melee MoveFx (SmokeProbe:Invoke('driveMoveFx', {model=player, moveId=<a melee move of the player's hero, kind=='Melee', whooshDelay>0>, ref=new})) and records the observed MoveFx event and the newer ref R_new_b.",
+      "7b-melee: Client: report('S7-replace-melee'): R_old_b canceledAt set by the newer MoveFx (cancelReason 'newer'); R_old_b 0 whoosh / 0 Trail after canceledAt; R_new_b plays exactly 1 whoosh and enables exactly 1 Trail."
+    ],
+    "control_r247": {
+      "trials": [
+        "S7-control",
+        "S7-replace-early",
+        "S7-replace-melee"
+      ],
+      "expect": [
+        {
+          "id": "K1-K3",
+          "source": "S7-control (unchanged r232.control)",
+          "metric": "probe visibility: control whoosh 1, Trail 1, canceledAt null",
+          "op": "==",
+          "value": true,
+          "note": "proves the probe sees whoosh/Trail for BOTH replace trials; else both are 'probe blind'"
+        },
+        {
+          "id": "K4b",
+          "source": "swingLog[R_new_b], trial S7-replace-melee ONLY",
+          "metric": "whoosh-role Played count",
+          "op": "==",
+          "value": 1,
+          "note": "same-trial newer-swing positive control; NOT evaluated in S7-replace-early"
+        },
+        {
+          "id": "K5b",
+          "source": "swingLog[R_new_b], trial S7-replace-melee ONLY",
+          "metric": "trail Enabled count",
+          "op": "==",
+          "value": 1,
+          "note": "same-trial newer-swing positive control; NOT evaluated in S7-replace-early (no n/a exception: the newer move must be melee)"
+        },
+        {
+          "id": "K6a",
+          "source": "swingLog[R_old_a], trial S7-replace-early",
+          "metric": "canceledAt - whooshDueAt",
+          "op": "<",
+          "value": 0,
+          "note": "pre-due cancel: the early-return MoveFx arrived before the old callback was due"
+        },
+        {
+          "id": "K6b",
+          "source": "swingLog[R_old_b], trial S7-replace-melee",
+          "metric": "canceledAt - whooshDueAt",
+          "op": "<",
+          "value": 0,
+          "note": "pre-due cancel for the melee trial's old ref"
+        },
+        {
+          "id": "K7a",
+          "source": "trial S7-replace-early",
+          "metric": "newer swing refs started by the early-return MoveFx",
+          "op": "==",
+          "value": 0,
+          "note": "confirms the driven move really took the early-return path (else the trial is mis-driven: 'blocked')"
+        }
+      ]
+    },
+    "checks_r247": [
+      {
+        "id": "R6a",
+        "source": "trial S7-replace-early",
+        "metric": "observedMoveFxEvent",
+        "op": "==",
+        "value": true,
+        "note": "false => 'blocked', never 'passed'"
+      },
+      {
+        "id": "R7a",
+        "source": "swingLog[R_old_a]",
+        "metric": "cancelReason",
+        "op": "==",
+        "value": "newer"
+      },
+      {
+        "id": "R10a",
+        "source": "sounds after canceledAt (ref R_old_a)",
+        "metric": "whoosh-role Played count",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R11a",
+        "source": "trails after canceledAt (ref R_old_a)",
+        "metric": "Enabled count",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R6b",
+        "source": "trial S7-replace-melee",
+        "metric": "observedMoveFxEvent",
+        "op": "==",
+        "value": true,
+        "note": "false => 'blocked', never 'passed'"
+      },
+      {
+        "id": "R7b",
+        "source": "swingLog[R_old_b]",
+        "metric": "cancelReason",
+        "op": "==",
+        "value": "newer"
+      },
+      {
+        "id": "R10b",
+        "source": "sounds after canceledAt (ref R_old_b)",
+        "metric": "whoosh-role Played count",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R11b",
+        "source": "trails after canceledAt (ref R_old_b)",
+        "metric": "Enabled count",
+        "op": "==",
+        "value": 0
+      }
+    ],
+    "pass_rule_r247": "K1-K3 first (else 'probe blind'). Both replace trials are mandatory: S7-replace-early needs R6a (else 'blocked'), K6a, K7a, then R7a, R10a, R11a; S7-replace-melee needs R6b (else 'blocked'), K6b, K4b, K5b, then R7b, R10b, R11b. Plus the stun trial R1-R5, the death trial R8 and console R9. A blocked or probe-blind replace trial makes S07 blocked, not passed.",
+    "superseded_r247": {
+      "steps_added[1] (6a replace, single non-melee trial)": "replaced by steps_added_r247 6a-early/7a-early and 6b-melee/7b-melee",
+      "top-level steps n=6 and n=7 (S7-replace via Blink/BreakFree keypress)": "replaced by steps_added_r247 (harness-driven, split trials)",
+      "checks R6 and R7 (single replace trial)": "replaced by checks_r247 R6a/R7a and R6b/R7b",
+      "control_r244 K4, K5, K6 (unscoped; K4 contradicted the non-melee step)": "replaced by control_r247 K4b/K5b (melee trial only) and K6a/K6b",
+      "checks_r244 R10, R11 (single replace trial)": "replaced by checks_r247 R10a/R11a and R10b/R11b",
+      "pass_rule_r244": "replaced by pass_rule_r247",
+      "effective_r244": "replaced by effective_r247",
+      "note": "superseded fields are kept unchanged as history; they are not evaluated"
+    },
+    "effective_r247": "From R247: r232.control (K1-K3) + control_r247, r232.checks R1-R5, R8, R9 + checks_r247, steps_added[0] (4a stun) + steps_added_r247, and pass_rule_r247 decide. Everything listed in superseded_r247 is history.",
+    "r247_repo_coverage": "no repo change: hit-audio bf5fe65 and hit-vfx 5237444 per-ref models are trial (b) (old 0 / newer 1); trial (a)'s cancel-before-early-return is the existing hit-audio source audit 'R-review: CombatFx cancels before MoveFx early returns...'. Heads unchanged (morning-playtest-r1 dc581d8)."
+  },
+  "build_superseded_by": "r232",
+  "pass_rule_superseded_by": "r232"
+}

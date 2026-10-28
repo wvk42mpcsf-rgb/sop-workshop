@@ -1,0 +1,2084 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 12fb63b..01061aa 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -31,9 +31,11 @@ local Net = require(script.Parent.Parent.Net)
+ local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+ local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
+ local PredictLogic = require(ReplicatedStorage.Shared.Logic.PredictLogic)
++local StanceLogic = require(ReplicatedStorage.Shared.Logic.StanceLogic)
+ local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
+ local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+ local State = require(script.Parent.Parent.State)
++local Stance = require(script.Parent.Parent.Vfx.Stance)
+ local SurgeCamera = require(script.Parent.SurgeCamera)
+ local SurgeCameraLogic = require(ReplicatedStorage.Shared.Logic.SurgeCameraLogic)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+@@ -306,16 +308,28 @@ type Active = {
+ 	root: Motor6D?,
+ 	predicted: number?, -- gap 1: the PredictLogic generation of a pose started on our own press (nil once adopted)
+ 	fadeFrom: number?, -- gap 1: os.clock() the server refused that press; the pose blends out from here
++	last: { [Motor6D]: CFrame }?, -- gap 5: what this pose last wrote per joint (where the return to stance starts)
+ }
+ local posing: { [Model]: Active } = {}
+ 
+--- Clears the joints a replaced pose was driving, so a new pose on fewer joints never leaves one bent.
++-- Gap 5 (Stance Spec rule 3): a joint a finished / replaced attack pose drove blends back from that pose's last
++-- value to this frame's stance (Stance.target) over Config.Feel.Stance.Return, smoothstepped. Never a pop.
++local stanceConfig = Config.Feel.Stance :: StanceLogic.StanceConfig
++local returning: { [Motor6D]: { from: CFrame, at: number } } = {}
++
++local function handBack(active: Active, t: number)
++	local last = active.last or {}
++	for motor in active.motors do
++		returning[motor] = { from = last[motor] or motor.Transform, at = t }
++	end
++end
++
++-- Clears the joints a replaced pose was driving (they return to the stance), so a new pose on fewer joints never
++-- leaves one bent.
+ local function clearPose(model: Model)
+ 	local active = posing[model]
+ 	if active then
+-		for motor in active.motors do
+-			motor.Transform = CFrame.new()
+-		end
++		handBack(active, os.clock())
+ 		posing[model] = nil
+ 	end
+ end
+@@ -462,21 +476,49 @@ local function poseFade(active: Active, t: number): number
+ 	return if from then PredictLogic.fadeAlpha(t - from, predictConfig) else 1
+ end
+ 
++local function applyReturns(t: number)
++	for motor, back in returning do
++		local model = motor:FindFirstAncestorOfClass("Model")
++		if motor.Parent == nil or not model or isLimp(model) then
++			returning[motor] = nil
++			continue
++		end
++		local alpha = StanceLogic.returnAlpha(t - back.at, stanceConfig)
++		motor.Transform = back.from:Lerp(Stance.target(motor), alpha)
++		if alpha >= 1 then
++			returning[motor] = nil
++		end
++	end
++end
++
+ local function applyPoses(_time: number, dt: number)
+ 	local t = os.clock()
++	applyReturns(t) -- under this frame's poses: a joint a new pose drives is overwritten below
+ 	for model, active in posing do
+ 		if Feel.frozen(model) then
+ 			active.startedAt += dt -- hit-stop: hold the pose where it is
+ 		end
+ 		local age = t - active.startedAt
+ 		local fade = poseFade(active, t)
+-		if model.Parent == nil or age > active.duration or fade <= 0 or isLimp(model) then
++		if model.Parent == nil or isLimp(model) then
+ 			for motor in active.motors do
+-				motor.Transform = CFrame.new()
++				motor.Transform = CFrame.new() -- limp / gone: the ragdoll owns the joints, nothing to return to
++				returning[motor] = nil
+ 			end
+ 			posing[model] = nil
+ 			continue
+ 		end
++		if age > active.duration or fade <= 0 then
++			handBack(active, t) -- gap 5: back to the stance over Return s (smoothstep), this frame included
++			posing[model] = nil
++			local last = active.last or {}
++			for motor in active.motors do
++				motor.Transform = last[motor] or motor.Transform
++			end
++			continue
++		end
++		local last = active.last or {}
++		active.last = last
+ 		local angles = active.angles
+ 		local curve, flinch = active.curve, active.flinch
+ 		if angles and (curve or flinch) then
+@@ -491,7 +533,9 @@ local function applyPoses(_time: number, dt: number)
+ 			dip *= fade
+ 			for motor, value in angles do
+ 				local lift = if motor == active.root and dip ~= 0 then CFrame.new(0, -dip, 0) else CFrame.new()
+-				motor.Transform = lift * scaled(value, strike)
++				local pose = Stance.base(motor) * lift * scaled(value, strike) -- gap 5: over the stance
++				motor.Transform = pose
++				last[motor] = pose
+ 			end
+ 			continue
+ 		end
+@@ -500,9 +544,30 @@ local function applyPoses(_time: number, dt: number)
+ 		local alpha = math.min(blendIn, blendOut) * fade
+ 		for motor, offset in active.motors do
+ 			-- Override (not multiply) so poses never compound on joints the Animator is not driving.
+-			motor.Transform = CFrame.new():Lerp(offset, alpha)
++			-- Gap 5: from this frame's stance value (identity once the stance has faded), so the pose never pops.
++			local pose = Stance.base(motor):Lerp(offset, alpha)
++			motor.Transform = pose
++			last[motor] = pose
++		end
++	end
++end
++
++-- Gap 5 (Stance Spec rule 4): the stance and run weights go to 0 while stunned (a flinch is playing) or in the
++-- Surge activation cinematic. Attack poses do NOT suppress it: they blend from it and hand back to it.
++local cinematicUntil: { [Model]: number } = {}
++local function isSuppressed(model: Model): boolean
++	local active = posing[model]
++	if active and active.flinch ~= nil then
++		return true
++	end
++	local untilAt = cinematicUntil[model]
++	if untilAt then
++		if os.clock() < untilAt then
++			return true
+ 		end
++		cinematicUntil[model] = nil
+ 	end
++	return false
+ end
+ 
+ local function swingArc(model: Model, aim: Vector3, color: Color3, wide: boolean)
+@@ -854,7 +919,9 @@ local HIT_WORDS: { [number]: string } =
+ function CombatFx.start()
+ 	RunService.Stepped:Connect(function(time: number, dt: number)
+ 		expirePrediction(os.clock()) -- gap 1: a refused press starts its blend-out before this frame's poses
++		Stance.apply(os.clock(), dt, isSuppressed) -- gaps 3 + 5: guard pose and idle stance UNDER the attack poses
+ 		applyPoses(time, dt)
++		Stance.settle()
+ 	end)
+ 	RunService.RenderStepped:Connect(function()
+ 		updateShots()
+@@ -1077,6 +1144,7 @@ function CombatFx.start()
+ 		if not hero or not model or not model:IsA("Model") then
+ 			return
+ 		end
++		cinematicUntil[model] = os.clock() + Config.Surge.CinematicTime -- gap 5: no stance during the template
+ 		startAura(model, hero)
+ 		surgeCue(model, hero)
+ 		-- R178 review: the big world flash respects Reduced Effects (none) and Flashing Lights OFF (steady glow).
+diff --git a/src/client/Vfx/Stance.luau b/src/client/Vfx/Stance.luau
+new file mode 100644
+index 0000000..a1b5244
+--- /dev/null
++++ b/src/client/Vfx/Stance.luau
+@@ -0,0 +1,398 @@
++--!strict
++-- Gap 5 + gap 3 (Claude, Starshard Feel Gap Review 2026-10-23; branch codex/guard-feedback), client-only.
++--
++--   Stance.apply(t, dt, suppressed) each Stepped, BEFORE CombatFx's attack poses (CombatFx calls it, one writer):
++--     * gap 5 (Claude's Starshard Hero Stance Spec 2026-10-23): the per-hero idle stance (K1 / K2 loop, K3 accent,
++--       breathing) and the upper-body run style on every fighter rig in view. Weights follow speed / the hero's OWN
++--       walkSpeed (read only); 0 airborne, limp, stunned, in the Surge cinematic or guarding. Attack poses do not
++--       fade it: they blend from it (Stance.base) and hand back to it (Stance.target). LOD by camera distance.
++--     * gap 3: the Guard pose on any rig whose server attribute Guarding is true (snap in / out), and a hero-tint
++--       shimmer in front of it on Medium / High (one VfxBudget slot; off on Low and with Reduced Effects) that
++--       gets a cracked look while GuardLow
++--   Stance.base(motor)           this layer's own contribution on a joint this frame (identity if none): what
++--                                CombatFx's attack poses blend FROM, so an attack never pops the stance to neutral
++--   Stance.target(motor)         the joint's full value this frame (Animator + this layer): what a finished attack
++--                                pose returns TO over Config.Feel.Stance.Return (smoothstep)
++--
++-- Never touches physics, input, remotes, the camera or any timing. No asset ids (built-in materials only).
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
++local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
++local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
++local StanceLogic = require(ReplicatedStorage.Shared.Logic.StanceLogic)
++local VfxBudget = require(script.Parent.VfxBudget)
++
++local Stance = {}
++
++local stanceConfig = Config.Feel.Stance :: StanceLogic.StanceConfig
++local guardConfig = Config.Feel.Guard :: StanceLogic.GuardConfig
++
++type Rig = {
++	heroId: string?,
++	stance: StanceLogic.Stance,
++	weights: StanceLogic.Weights,
++	walkSpeed: number,
++	born: number?, -- the stance clock's 0 (set on the rig's second frame: after the first Animator step)
++	guard: number,
++	motors: { [string]: Motor6D },
++	root: Motor6D?,
++	shimmer: BasePart?,
++	crack: BasePart?,
++	slot: number?,
++}
++
++local rigs: { [Model]: Rig } = {}
++local written: { [Motor6D]: CFrame } = {} -- joints this layer is driving (value = what it wrote)
++local settled: { [Motor6D]: CFrame } = {} -- every rig joint's FINAL value last frame (after CombatFx's poses)
++local bases: { [Motor6D]: CFrame } = {} -- this frame's layer values, for CombatFx to compose over
++local targets: { [Motor6D]: CFrame } = {} -- this frame's full values, for CombatFx's return to stance
++
++local JOINTS = {
++	"LeftShoulder",
++	"RightShoulder",
++	"LeftElbow",
++	"RightElbow",
++	"LeftWrist",
++	"RightWrist",
++	"LeftHip",
++	"RightHip",
++	"LeftKnee",
++	"RightKnee",
++	"LeftAnkle",
++	"RightAnkle",
++	"Waist",
++	"Neck",
++}
++
++local function angles(v: StanceLogic.Angles): CFrame
++	return CFrame.new(0, v.lift or 0, 0) * CFrame.Angles(math.rad(v.x), math.rad(v.y), math.rad(v.z))
++end
++
++local function hipX(motor: Motor6D?, value: CFrame?): number
++	if not motor or not value then
++		return 0
++	end
++	local x = value:ToEulerAnglesXYZ()
++	return math.deg(x)
++end
++
++local function fighterModels(): { Model }
++	local list: { Model } = {}
++	for _, other in Players:GetPlayers() do
++		local character = other.Character
++		if character then
++			table.insert(list, character)
++		end
++	end
++	local dummies = workspace:FindFirstChild("Dummies")
++	if dummies then
++		for _, child in dummies:GetChildren() do
++			if child:IsA("Model") then
++				table.insert(list, child)
++			end
++		end
++	end
++	return list
++end
++
++local function dropShimmer(rig: Rig)
++	if rig.shimmer then
++		rig.shimmer:Destroy()
++		rig.shimmer = nil
++		rig.crack = nil
++	end
++	if rig.slot then
++		VfxBudget.releaseSlot(rig.slot)
++		rig.slot = nil
++	end
++end
++
++local function forget(model: Model, rig: Rig)
++	dropShimmer(rig)
++	for _, motor in rig.motors do
++		written[motor] = nil
++		bases[motor] = nil
++		targets[motor] = nil
++		settled[motor] = nil
++	end
++	local root = rig.root
++	if root then
++		written[root] = nil
++		bases[root] = nil
++		targets[root] = nil
++		settled[root] = nil
++	end
++	rigs[model] = nil
++end
++
++local function rigFor(model: Model): Rig
++	local heroId = model:GetAttribute("HeroId")
++	local id = if type(heroId) == "string" then heroId else nil
++	local rig = rigs[model]
++	if rig and rig.heroId == id then
++		return rig
++	end
++	if rig then
++		forget(model, rig) -- hero swap on the same model: start from identity again
++	end
++	local motors: { [string]: Motor6D } = {}
++	for _, name in JOINTS do
++		local motor = model:FindFirstChild(name, true)
++		if motor and motor:IsA("Motor6D") then
++			motors[name] = motor
++		end
++	end
++	local root = model:FindFirstChild("Root", true)
++	local hero = if id then HeroRegistry.get(id) else nil
++	local fresh: Rig = {
++		heroId = id,
++		stance = StanceLogic.forHero(id),
++		weights = StanceLogic.newWeights(),
++		walkSpeed = if hero then hero.walkSpeed else 16, -- read only (rule 4); never written
++		guard = 0,
++		motors = motors,
++		root = if root and root:IsA("Motor6D") then root else nil,
++	}
++	-- Rule 8: respawn / hero swap starts every joint from identity; the stance starts after the Animator's step.
++	for _, motor in motors do
++		motor.Transform = CFrame.new()
++	end
++	if fresh.root then
++		(fresh.root :: Motor6D).Transform = CFrame.new()
++	end
++	rigs[model] = fresh
++	return fresh
++end
++
++-- The Animator's value this frame, or identity on a joint the Animator does not drive (it still holds last
++-- frame's final value, ours or CombatFx's: building on that would compound).
++local function animated(motor: Motor6D): CFrame
++	local current = motor.Transform
++	local last = settled[motor]
++	if last and current == last then
++		return CFrame.new()
++	end
++	return current
++end
++
++-- `layer` is this layer's own contribution (no Animator value in it): what CombatFx composes its poses over, so
++-- with the stance faded out a pose is exactly what it was before this branch.
++local function write(motor: Motor6D, value: CFrame, layer: CFrame)
++	motor.Transform = value
++	written[motor] = value
++	bases[motor] = layer
++end
++
++local function updateShimmer(model: Model, rig: Rig, guarding: boolean)
++	local show = guarding
++		and rig.guard > 0.5
++		and VfxBudget.tier() ~= "Low"
++		and not VfxBudget.reducedEffects()
++		and not PoseCurveLogic.limp(model:GetAttribute("Ragdolled"), nil)
++	local rootPart = model:FindFirstChild("HumanoidRootPart")
++	if not show or not rootPart or not rootPart:IsA("BasePart") then
++		dropShimmer(rig)
++		return
++	end
++	if not rig.shimmer then
++		local slot = VfxBudget.claimSlot()
++		if not slot then
++			return -- over budget: the Guard pose alone still reads
++		end
++		local hero = if rig.heroId then HeroRegistry.get(rig.heroId) else nil
++		local shimmer = Instance.new("Part")
++		shimmer.Name = "GuardShimmer"
++		shimmer.Anchored = true
++		shimmer.CanCollide = false
++		shimmer.CanQuery = false
++		shimmer.CanTouch = false
++		shimmer.CastShadow = false
++		shimmer.Material = Enum.Material.ForceField
++		shimmer.Color = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
++		shimmer.Transparency = guardConfig.ShimmerTransparency
++		shimmer.Size = Vector3.new(3.2, 3.6, 0.1)
++		local crack = Instance.new("Part")
++		crack.Name = "GuardCrack"
++		crack.Anchored = true
++		crack.CanCollide = false
++		crack.CanQuery = false
++		crack.CanTouch = false
++		crack.CastShadow = false
++		crack.Material = Enum.Material.CrackedLava
++		crack.Color = shimmer.Color
++		crack.Transparency = 1
++		crack.Size = Vector3.new(3.0, 3.4, 0.05)
++		crack.Parent = shimmer
++		shimmer.Parent = workspace
++		rig.shimmer, rig.crack, rig.slot = shimmer, crack, slot
++	end
++	local shimmer = rig.shimmer :: BasePart
++	local front = rootPart.CFrame * CFrame.new(0, 0.4, -guardConfig.ShimmerForward)
++	shimmer.CFrame = front
++	local crack = rig.crack
++	if crack then
++		crack.CFrame = front * CFrame.new(0, 0, -0.06)
++		crack.Transparency = if model:GetAttribute("GuardLow") == true then 0.55 else 1
++	end
++end
++
++local function speedOf(model: Model): number
++	local rootPart = model:FindFirstChild("HumanoidRootPart")
++	if not rootPart or not rootPart:IsA("BasePart") then
++		return 0
++	end
++	local v = rootPart.AssemblyLinearVelocity
++	return Vector3.new(v.X, 0, v.Z).Magnitude
++end
++
++local function airborne(humanoid: Humanoid?): boolean
++	if not humanoid then
++		return false
++	end
++	local state = humanoid:GetState()
++	return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
++end
++
++local function cameraDistance(model: Model): number
++	local camera = workspace.CurrentCamera
++	local rootPart = model:FindFirstChild("HumanoidRootPart")
++	if not camera or not rootPart or not rootPart:IsA("BasePart") then
++		return 0
++	end
++	return (camera.CFrame.Position - rootPart.Position).Magnitude
++end
++
++-- Called after CombatFx's poses each Stepped: records each rig joint's final value for animated() next frame.
++function Stance.settle()
++	for _, rig in rigs do
++		for _, motor in rig.motors do
++			settled[motor] = motor.Transform
++		end
++		local root = rig.root
++		if root then
++			settled[root] = root.Transform
++		end
++	end
++end
++
++function Stance.base(motor: Motor6D): CFrame
++	return bases[motor] or CFrame.new()
++end
++
++function Stance.target(motor: Motor6D): CFrame
++	return targets[motor] or CFrame.new()
++end
++
++-- One joint: Animator -> stance (x stance weight) -> run (x run weight, upper body) -> Guard.
++local function drawJoint(
++	motor: Motor6D,
++	isRoot: boolean,
++	pose: StanceLogic.Angles?,
++	run: StanceLogic.Angles?,
++	guardAngles: StanceLogic.Angles?,
++	ws: number,
++	wr: number,
++	guard: number
++)
++	local anim = animated(motor)
++	local useStance = pose ~= nil and ws > 0
++	local useRun = run ~= nil and wr > 0
++	local useGuard = guardAngles ~= nil and guard > 0
++	if not useStance and not useRun and not useGuard then
++		if written[motor] then
++			write(motor, anim, CFrame.new()) -- hand the joint back once, then leave it alone
++			written[motor] = nil
++		end
++		targets[motor] = anim
++		return
++	end
++	local layer = CFrame.new()
++	if isRoot then
++		if useStance then
++			layer = layer:Lerp(angles(pose :: StanceLogic.Angles), ws)
++		end
++		if useRun then
++			layer = layer * CFrame.new():Lerp(angles(run :: StanceLogic.Angles), wr)
++		end
++		local value = anim * layer
++		write(motor, value, layer)
++		targets[motor] = value
++		return
++	end
++	local value = anim
++	if useStance then
++		value = value:Lerp(angles(pose :: StanceLogic.Angles), ws)
++		layer = layer:Lerp(angles(pose :: StanceLogic.Angles), ws)
++	end
++	if useRun then
++		value = value:Lerp(angles(run :: StanceLogic.Angles), wr)
++		layer = layer:Lerp(angles(run :: StanceLogic.Angles), wr)
++	end
++	if useGuard then
++		value = value:Lerp(angles(guardAngles :: StanceLogic.Angles), guard)
++		layer = layer:Lerp(angles(guardAngles :: StanceLogic.Angles), guard)
++	end
++	write(motor, value, layer)
++	targets[motor] = value
++end
++
++-- `suppressed(model)`: CombatFx's stun (a flinch playing) or Surge-cinematic window for that rig.
++function Stance.apply(t: number, dt: number, suppressed: (Model) -> boolean)
++	table.clear(bases)
++	table.clear(targets)
++	local seen: { [Model]: boolean } = {}
++	local mine = Players.LocalPlayer and Players.LocalPlayer.Character
++	for _, model in fighterModels() do
++		local humanoid = model:FindFirstChildOfClass("Humanoid")
++		if PoseCurveLogic.limp(model:GetAttribute("Ragdolled"), if humanoid then humanoid.Health else nil) then
++			continue -- limp: the ragdoll owns the joints; the sweep below forgets it, a stand-up blends in from 0
++		end
++		seen[model] = true
++		local rig = rigFor(model)
++		if not rig.born then
++			rig.born = t -- rule 8: identity this frame, the stance from the next
++			continue
++		end
++		local guarding = model:GetAttribute("Guarding") == true
++		local lod = StanceLogic.lod(cameraDistance(model), model == mine, stanceConfig)
++		local held = guarding or airborne(humanoid) or suppressed(model) or lod == "off"
++		local weights = StanceLogic.step(rig.weights, speedOf(model), rig.walkSpeed, held, dt, stanceConfig)
++		rig.guard = StanceLogic.guardStep(rig.guard, guarding, dt, guardConfig)
++		local stance = rig.stance
++		local pose = StanceLogic.sample(stance, t - (rig.born :: number), stanceConfig)
++		local hipsRight, hipsLeft = rig.motors.RightHip, rig.motors.LeftHip
++		local run = StanceLogic.runPose(
++			stance,
++			hipX(hipsRight, if hipsRight then animated(hipsRight) else nil),
++			hipX(hipsLeft, if hipsLeft then animated(hipsLeft) else nil)
++		)
++		for name, motor in rig.motors do
++			local core = lod == "full" or StanceLogic.CORE[name] == true
++			drawJoint(
++				motor,
++				false,
++				if core then pose[name] else nil,
++				if core and StanceLogic.UPPER[name] then run[name] else nil,
++				(StanceLogic.GUARD :: { [string]: StanceLogic.Angles })[name],
++				weights.stance,
++				weights.run,
++				rig.guard
++			)
++		end
++		local root = rig.root
++		if root then
++			drawJoint(root, true, pose.Root, run.Root, nil, weights.stance, weights.run, 0)
++		end
++		updateShimmer(model, rig, guarding)
++	end
++	for model, rig in rigs do
++		if not seen[model] or model.Parent == nil then
++			forget(model, rig)
++		end
++	end
++end
++
++return Stance
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index 4497b24..81ead19 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -31,6 +31,7 @@ local RateLimiter = require(ReplicatedStorage.Shared.Logic.RateLimiter)
+ local Registry = require(script.Parent.Parent.Combat.Registry)
+ local Rewards = require(ReplicatedStorage.Shared.Logic.Rewards)
+ local Signal = require(ReplicatedStorage.Packages.Signal)
++local StanceLogic = require(ReplicatedStorage.Shared.Logic.StanceLogic)
+ local Traverse = require(ReplicatedStorage.Shared.Logic.Traverse)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ local Validate = require(ReplicatedStorage.Shared.Logic.Validate)
+@@ -191,12 +192,32 @@ local function lastAttacker(victim: Fighter): Fighter?
+ 	return if best then Registry.fromPlayer(best) else nil
+ end
+ 
++-- Gap 3 (codex/guard-feedback): mirrors "is blocking" onto the model so every client can show it (Guarding) and
++-- the low-guard crack (GuardLow). Written only on change; presentation only, no rule reads these attributes back.
++local function syncGuard(fighter: Fighter)
++	local s = fighter.state
++	local guarding, low = StanceLogic.guardAttributes(
++		FighterState.phase(s, now()),
++		s.guard,
++		Config.Block.GuardMax,
++		Config.Feel.Guard :: StanceLogic.GuardConfig
++	)
++	local model = fighter.model
++	if model:GetAttribute("Guarding") ~= guarding then
++		model:SetAttribute("Guarding", guarding)
++	end
++	if model:GetAttribute("GuardLow") ~= low then
++		model:SetAttribute("GuardLow", low)
++	end
++end
++
+ local function handleKo(victim: Fighter, killer: Fighter?)
+ 	if victim.koHandled then
+ 		return
+ 	end
+ 	victim.koHandled = true
+ 	FighterState.knockOut(victim.state)
++	syncGuard(victim)
+ 	interrupt(victim)
+ 	victim.dirty = true
+ 	Projectiles.clearOwner(victim)
+@@ -259,6 +280,8 @@ function CombatService.applyHit(
+ 	})
+ 	attacker.dirty = true
+ 	victim.dirty = true
++	syncGuard(victim) -- gap 3: a guard break / stun drops Guarding in the same step as this hit's HitFx
++	syncGuard(attacker)
+ 
+ 	local position = victimAt + Vector3.new(0, 1.5, 0)
+ 	local reported = report.damage
+@@ -628,6 +651,7 @@ function CombatService.setBlock(fighter: Fighter, down: boolean)
+ 		FighterState.endBlock(fighter.state, now())
+ 	end
+ 	fighter.dirty = true
++	syncGuard(fighter)
+ end
+ 
+ local DASH_STRIKE: Types.Move = {
+@@ -857,6 +881,7 @@ local function step(dt: number)
+ 			if fighter.player then Fighter.trustedPosition(fighter, t) else fighter.root.Position
+ 		)
+ 		if fighter.state.ko then
++			syncGuard(fighter)
+ 			continue
+ 		end
+ 		local wasHeld = math.max(fighter.state.stunUntil, fighter.state.ragdollUntil) > t
+@@ -878,6 +903,7 @@ local function step(dt: number)
+ 			continue
+ 		end
+ 		guardMovement(fighter, t)
++		syncGuard(fighter)
+ 		syncState(fighter, t)
+ 	end
+ 	Projectiles.step(dt, t)
+@@ -947,6 +973,7 @@ function CombatService.start()
+ 			local owned = Registry.fromPlayer(player)
+ 			if owned then
+ 				FighterState.endBlock(owned.state, now())
++				syncGuard(owned)
+ 			end
+ 		end
+ 	end)
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index e4612f1..f029d10 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -349,6 +349,38 @@ local Config = {
+ 			RejectPingCap = 0.3,
+ 			BlendOut = 0.08,
+ 		},
++		-- Gap 3 (codex/guard-feedback): the server mirrors "is blocking" onto the model as the replicated attributes
++		-- Guarding / GuardLow (guard below LowFraction of Block.GuardMax) so everyone sees a block. Clients snap into
++		-- the Guard pose over SnapIn and out over Release; the hero-tint shimmer (Medium / High, VfxBudget slot) gets
++		-- its crack overlay while GuardLow. Presentation only: no block, guard or timing rule reads these.
++		Guard = {
++			LowFraction = 0.30,
++			SnapIn = 0.06,
++			Release = 0.06,
++			ShimmerTransparency = 0.82,
++			ShimmerForward = 1.6,
++		},
++		-- Gap 5 (codex/guard-feedback, Claude's Starshard Hero Stance Spec 2026-10-23): the procedural per-hero idle
++		-- stance + upper-body run style (Shared/Logic/StanceLogic, client Vfx/Stance), until Lead Dev publishes real idle /
++		-- run clips for the Animate ids. Presentation only: WalkSpeed is READ (v = speed / hero walkSpeed), never set.
++		-- Stance weight = 1 - smoothstep(StanceFrom, StanceTo, v), run weight = smoothstep(RunFrom, RunTo, v), each
++		-- moving at most 1 per WeightRate s; both 0 airborne / ragdolled / stunned / Surge cinematic / guarding.
++		-- Attack poses blend FROM the stance and hand back to it over Return s (smoothstep). Breathing adds
++		-- BreathAmp studs on Root and BreathWaist degrees on Waist over each hero's loop. LOD: beyond LodCore studs
++		-- only Root / Waist / shoulders, beyond LodOff none (your own fighter always full).
++		Stance = {
++			Enabled = true,
++			BreathAmp = 0.05,
++			BreathWaist = 2,
++			StanceFrom = 0.25,
++			StanceTo = 0.55,
++			RunFrom = 0.35,
++			RunTo = 0.65,
++			WeightRate = 0.2,
++			Return = 0.25,
++			LodCore = 60,
++			LodOff = 120,
++		},
+ 	},
+ 	-- Client VFX budget (Lead Dev's Codex vfx-budget drop, R139; feel-integration branch). Tiers are Controllers/Quality's
+ 	-- (GraphicsTier: Low = graphics 1-3 or small touch screens, Medium = 4-6 or touch, High = 7-10); particle scale,
+diff --git a/src/shared/Logic/StanceLogic.luau b/src/shared/Logic/StanceLogic.luau
+new file mode 100644
+index 0000000..8b59899
+--- /dev/null
++++ b/src/shared/Logic/StanceLogic.luau
+@@ -0,0 +1,830 @@
++--!strict
++-- Gap 5 (Claude, Starshard Feel Gap Review + Starshard Hero Stance Spec 2026-10-23; branch codex/guard-feedback):
++-- per-hero idle stances (K1 / K2 loop + an occasional K3 accent) and an upper-body run style, plus the gap 3 Guard
++-- pose weight. Procedural Motor6D.Transform values drawn by client Vfx/Stance, UNDER CombatFx's attack poses: an
++-- attack pose blends FROM this frame's stance value and hands back to it over Config.Feel.Stance.Return
++-- (smoothstep). Presentation only: a hero's walkSpeed is read to normalise speed, never written. Pure: every
++-- time is passed in, so the Lune specs run it.
++--
++-- Angles are degrees on R15 joint names (the spec's §1 sign conventions); "Root" also carries `lift` in studs
++-- (negative = lower). Every value is a STARTING value for Lead Dev to tune in Studio, not a final key.
++
++export type StanceConfig = {
++	Enabled: boolean,
++	BreathAmp: number,
++	BreathWaist: number,
++	StanceFrom: number,
++	StanceTo: number,
++	RunFrom: number,
++	RunTo: number,
++	WeightRate: number,
++	Return: number,
++	LodCore: number,
++	LodOff: number,
++}
++
++export type GuardConfig = {
++	LowFraction: number,
++	SnapIn: number,
++	Release: number,
++	ShimmerTransparency: number,
++	ShimmerForward: number,
++}
++
++export type Angles = { x: number, y: number, z: number, lift: number? } -- degrees (+ studs on Root)
++export type Key = { [string]: Angles }
++
++export type Run = {
++	joints: Key, -- upper body only (Waist, Neck, shoulders, elbows, wrists)
++	gainRight: number, -- RightShoulder X -= gainRight x LeftHip X (as the Animator wrote it)
++	gainLeft: number, -- LeftShoulder X -= gainLeft x RightHip X
++	rootRoll: number, -- Root Z = rootRoll x RightHip X (Rubblefist's lumber)
++	bounce: number, -- studs of Root lift on every second step (Skipstep's skip)
++}
++
++export type Stance = {
++	id: string,
++	loop: number, -- s for one pass of `keys`
++	keys: { Key }, -- cyclic, equal spacing, sine-eased (K1, K2 for most; K1, K2, K1', K2 for Skipstep)
++	accent: { Key }, -- K3 key sequence (base -> each -> base), empty = none
++	accentEvery: number, -- every Nth loop (1 = every loop)
++	accentAt: number, -- s into that loop
++	accentLength: number,
++	breath: boolean, -- false: the hero's own bounce IS the breathing
++	run: Run,
++}
++
++export type Weights = { stance: number, run: number }
++export type Lod = "full" | "core" | "off"
++
++local StanceLogic = {}
++
++local function a(x: number, y: number?, z: number?): Angles
++	return table.freeze({ x = x, y = y or 0, z = z or 0 })
++end
++
++local function root(lift: number, x: number?, y: number?, z: number?): Angles
++	return table.freeze({ x = x or 0, y = y or 0, z = z or 0, lift = lift })
++end
++
++-- `over` on top of `base` (the spec's "as K1" / "as K2").
++local function merge(base: Key, over: Key?): Key
++	local out = table.clone(base)
++	for joint, value in (over or {}) :: Key do
++		out[joint] = value
++	end
++	return table.freeze(out)
++end
++
++type Spec = {
++	loop: number,
++	k1: Key,
++	k2: Key, -- overrides on k1
++	k1m: Key?, -- Skipstep: a full mirrored K1 (4-beat loop)
++	k3: { Key }?, -- overrides on k3From
++	k3From: "k1" | "k2"?,
++	accentEvery: number?,
++	accentAt: number?,
++	accentLength: number?,
++	breath: boolean?,
++	run: Key,
++	gainRight: number,
++	gainLeft: number,
++	rootRoll: number?,
++	bounce: number?,
++}
++
++local function stance(id: string, spec: Spec): Stance
++	local k1 = merge(spec.k1)
++	local k2 = merge(k1, spec.k2)
++	local keys = if spec.k1m then { k1, k2, merge(spec.k1m), k2 } else { k1, k2 }
++	local from = if spec.k3From == "k2" then k2 else k1
++	local accent = {}
++	for _, over in (spec.k3 or {}) :: { Key } do
++		table.insert(accent, merge(from, over))
++	end
++	return table.freeze({
++		id = id,
++		loop = spec.loop,
++		keys = table.freeze(keys),
++		accent = table.freeze(accent),
++		accentEvery = spec.accentEvery or 0,
++		accentAt = spec.accentAt or 0,
++		accentLength = spec.accentLength or 0,
++		breath = spec.breath ~= false,
++		run = table.freeze({
++			joints = merge(spec.run),
++			gainRight = spec.gainRight,
++			gainLeft = spec.gainLeft,
++			rootRoll = spec.rootRoll or 0,
++			bounce = spec.bounce or 0,
++		}),
++	})
++end
++
++-- Code ids (display names in the comments), §3 of the stance spec.
++StanceLogic.STANCES = table.freeze({
++	-- 3.1 Rubblefist: widest and lowest, ball fists low in front of the thighs. Loop 2.8 s; K3 knuckle bump.
++	Stone = stance("Stance.Stone", {
++		loop = 2.8,
++		k1 = {
++			Root = root(-0.25),
++			Waist = a(-12),
++			Neck = a(8),
++			RightShoulder = a(25, 0, 18),
++			LeftShoulder = a(25, 0, -18),
++			RightElbow = a(35),
++			LeftElbow = a(35),
++			RightHip = a(30, 0, 10),
++			LeftHip = a(30, 0, -10),
++			RightKnee = a(-60),
++			LeftKnee = a(-60),
++			RightAnkle = a(30),
++			LeftAnkle = a(30),
++		},
++		k2 = {
++			Root = root(-0.21),
++			Waist = a(-8),
++			Neck = a(5),
++			RightShoulder = a(22, 0, 24),
++			LeftShoulder = a(22, 0, -24),
++			RightElbow = a(32),
++			LeftElbow = a(32),
++			RightHip = a(28, 0, 10),
++			LeftHip = a(28, 0, -10),
++			RightKnee = a(-56),
++			LeftKnee = a(-56),
++			RightAnkle = a(28),
++			LeftAnkle = a(28),
++		},
++		k3 = {
++			{
++				Waist = a(-10),
++				Neck = a(2),
++				RightShoulder = a(60, 0, -10),
++				LeftShoulder = a(60, 0, 10),
++				RightElbow = a(60),
++				LeftElbow = a(60),
++			},
++		},
++		accentEvery = 3,
++		accentLength = 0.6,
++		run = {
++			Waist = a(-15),
++			Neck = a(8),
++			RightShoulder = a(10, 0, 20),
++			LeftShoulder = a(10, 0, -20),
++			RightElbow = a(40),
++			LeftElbow = a(40),
++		},
++		gainRight = 0.5,
++		gainLeft = 0.5,
++		rootRoll = -0.15,
++	}),
++	-- 3.2 Cinderstreak: bladed, on the toes, fists by the chin. A 0.5 s bounce is the breathing; K3 shakes out.
++	Ember = stance("Stance.Ember", {
++		loop = 0.5,
++		k1 = {
++			Root = root(-0.16, 0, -25, 0),
++			Waist = a(-6),
++			Neck = a(0, 22, 0),
++			LeftShoulder = a(55, 0, 6),
++			LeftElbow = a(110),
++			RightShoulder = a(40, 0, -6),
++			RightElbow = a(125),
++			LeftHip = a(35),
++			LeftKnee = a(-40),
++			LeftAnkle = a(5),
++			RightHip = a(5, 0, 4),
++			RightKnee = a(-45),
++			RightAnkle = a(25),
++		},
++		k2 = {
++			Root = root(-0.04, 0, -25, 0),
++			Waist = a(-4),
++			LeftShoulder = a(50, 0, 6),
++			RightShoulder = a(35, 0, -6),
++			LeftHip = a(15),
++			LeftKnee = a(-15),
++			LeftAnkle = a(-12),
++			RightHip = a(-5, 0, 4),
++			RightKnee = a(-20),
++			RightAnkle = a(-12),
++		},
++		k3From = "k2",
++		k3 = { -- the right hand shaken loose at the side: RW Z +-20 (4 swings in 0.4 s, the spec's 8 Hz shake)
++			{
++				Waist = a(-4),
++				Neck = a(0, 22, 10),
++				RightShoulder = a(20, 0, 15),
++				RightElbow = a(30),
++				RightWrist = a(0, 0, 20),
++			},
++			{
++				Waist = a(-4),
++				Neck = a(0, 22, 10),
++				RightShoulder = a(20, 0, 15),
++				RightElbow = a(30),
++				RightWrist = a(0, 0, -20),
++			},
++			{
++				Waist = a(-4),
++				Neck = a(0, 22, 10),
++				RightShoulder = a(20, 0, 15),
++				RightElbow = a(30),
++				RightWrist = a(0, 0, 20),
++			},
++			{
++				Waist = a(-4),
++				Neck = a(0, 22, 10),
++				RightShoulder = a(20, 0, 15),
++				RightElbow = a(30),
++				RightWrist = a(0, 0, -20),
++			},
++		},
++		accentEvery = 4,
++		accentLength = 0.4,
++		breath = false,
++		run = { -- sprinter lean, knife-hand arms at 90 degrees (shoulder base unstated in the spec: 0, 0, +-6)
++			Waist = a(-20),
++			Neck = a(12),
++			RightShoulder = a(0, 0, 6),
++			LeftShoulder = a(0, 0, -6),
++			RightElbow = a(90),
++			LeftElbow = a(90),
++		},
++		gainRight = 1.0,
++		gainLeft = 1.0,
++	}),
++	-- 3.3 Shieldwright: buckler up and forward at chest height, right fist low behind it. Loop 2.2 s; K3 rim tap.
++	Shield = stance("Stance.Shield", {
++		loop = 2.2,
++		k1 = {
++			Root = root(-0.10, 0, -15, 0),
++			Waist = a(-5),
++			Neck = a(0, 12, 0),
++			LeftShoulder = a(65, -90, -12),
++			LeftElbow = a(20),
++			RightShoulder = a(-10, 0, 10),
++			RightElbow = a(80),
++			LeftHip = a(28, 0, -4),
++			LeftKnee = a(-40),
++			LeftAnkle = a(15),
++			RightHip = a(-5, 0, 4),
++			RightKnee = a(-30),
++			RightAnkle = a(20),
++		},
++		k2 = { Root = root(-0.08, 0, -15, 0), Waist = a(-3), LeftShoulder = a(70, -90, -12) },
++		k3 = {
++			{
++				Neck = a(-6, 12, 0),
++				LeftShoulder = a(55, -90, -18),
++				RightShoulder = a(45, 0, -30),
++				RightElbow = a(95),
++			},
++		},
++		accentEvery = 3,
++		accentLength = 0.7,
++		run = { -- shield-first: buckler stays up (gain 0); the right arm swings (base unstated: 0, 0, 8 / elbow 60)
++			Waist = a(-10),
++			LeftShoulder = a(50, -90, -10),
++			LeftElbow = a(20),
++			RightShoulder = a(0, 0, 8),
++			RightElbow = a(60),
++		},
++		gainRight = 0.7,
++		gainLeft = 0,
++	}),
++	-- 3.4 Prismshade: tallest and calmest, elbows-out diamond, palms open. Loop 3.0 s; K3 turns the pane.
++	Prism = stance("Stance.Prism", {
++		loop = 3.0,
++		k1 = {
++			Root = root(-0.01),
++			Waist = a(2),
++			Neck = a(-3),
++			RightShoulder = a(50, 0, 25),
++			LeftShoulder = a(50, 0, -25),
++			RightElbow = a(70),
++			LeftElbow = a(70),
++			RightWrist = a(-30),
++			LeftWrist = a(-30),
++			RightHip = a(0, 0, 3),
++			LeftHip = a(0, 0, -3),
++			RightKnee = a(-6),
++			LeftKnee = a(-6),
++		},
++		k2 = {
++			Root = root(0),
++			Waist = a(4),
++			RightShoulder = a(52, 0, 30),
++			LeftShoulder = a(52, 0, -30),
++			RightElbow = a(68),
++			LeftElbow = a(68),
++			RightKnee = a(-4),
++			LeftKnee = a(-4),
++		},
++		k3 = {
++			{
++				Waist = a(2, 8, 0),
++				Neck = a(-3, -6, 0),
++				RightShoulder = a(60, 0, 15),
++				LeftShoulder = a(40, 0, -35),
++				RightElbow = a(75),
++				LeftElbow = a(60),
++				RightWrist = a(-30, 0, 15),
++				LeftWrist = a(-30, 0, -15),
++			},
++		},
++		accentEvery = 2,
++		accentLength = 1.0,
++		run = { -- a glide: torso upright, arms low and back (never past -25 + swing: gain 0.2)
++			Waist = a(0),
++			RightShoulder = a(-25, 0, 15),
++			LeftShoulder = a(-25, 0, -15),
++			RightElbow = a(10),
++			LeftElbow = a(10),
++		},
++		gainRight = 0.2,
++		gainLeft = 0.2,
++	}),
++	-- 3.5 Jadewind: the spear diagonal from a wide front stance, left hand open in front. Loop 2.4 s; K3 wind check.
++	Tenfold = stance("Stance.Tenfold", {
++		loop = 2.4,
++		k1 = {
++			Root = root(-0.15, 0, -20, 0),
++			Waist = a(-5),
++			Neck = a(0, 18, 0),
++			RightShoulder = a(5, 0, 12),
++			RightElbow = a(25),
++			RightWrist = a(0),
++			LeftShoulder = a(65, 0, 8),
++			LeftElbow = a(30),
++			LeftHip = a(30, 0, -6),
++			LeftKnee = a(-35),
++			LeftAnkle = a(5),
++			RightHip = a(-15, 0, 8),
++			RightKnee = a(-35),
++			RightAnkle = a(25),
++		},
++		k2 = { Root = root(-0.13, 0, -20, 0), Waist = a(-3), RightWrist = a(4, 0, 3), LeftShoulder = a(62, 0, 8) },
++		k3 = { { Waist = a(-3, 6, 0), Neck = a(-4, 45, 0), LeftShoulder = a(40, 0, -30), LeftElbow = a(20) } },
++		accentEvery = 3,
++		accentLength = 0.9,
++		run = { -- spear charge: spear level at the hip (gain 0); the left arm swings (base unstated: 0, 0, -8)
++			Waist = a(-18),
++			RightShoulder = a(0, 0, 10),
++			RightElbow = a(10),
++			LeftShoulder = a(0, 0, -8),
++			LeftElbow = a(30),
++		},
++		gainRight = 0,
++		gainLeft = 0.8,
++	}),
++	-- 3.6 Talonix: the shortest, a deep predator crouch, head up. Loop 1.6 s; K3 head scan + a wrist flick.
++	Talonix = stance("Stance.Talonix", {
++		loop = 1.6,
++		k1 = {
++			Root = root(-0.40),
++			Waist = a(-25),
++			Neck = a(20),
++			RightShoulder = a(35, 0, -10),
++			LeftShoulder = a(35, 0, 10),
++			RightElbow = a(70),
++			LeftElbow = a(70),
++			RightHip = a(40, 0, 12),
++			LeftHip = a(40, 0, -12),
++			RightKnee = a(-80),
++			LeftKnee = a(-80),
++			RightAnkle = a(25),
++			LeftAnkle = a(25),
++		},
++		k2 = {
++			Root = root(-0.36),
++			Waist = a(-22),
++			Neck = a(18),
++			RightShoulder = a(33, 0, -10),
++			LeftShoulder = a(33, 0, 10),
++			RightElbow = a(68),
++			LeftElbow = a(68),
++			RightHip = a(37, 0, 12),
++			LeftHip = a(37, 0, -12),
++			RightKnee = a(-74),
++			LeftKnee = a(-74),
++			RightAnkle = a(22),
++			LeftAnkle = a(22),
++		},
++		k3 = {
++			{ Neck = a(20, 25, 0), RightWrist = a(0, 0, 20) },
++			{ Neck = a(20, -25, 0) } :: Key,
++		},
++		accentEvery = 3,
++		accentLength = 0.8,
++		run = {
++			Waist = a(-28),
++			Neck = a(20),
++			RightShoulder = a(-30, 0, 10),
++			LeftShoulder = a(-30, 0, -10),
++			RightElbow = a(20),
++			LeftElbow = a(20),
++		},
++		gainRight = 0.4,
++		gainLeft = 0.4,
++	}),
++	-- 3.7 Ferrovane: tall and still, arms out and down, palms down. Loop 3.2 s (slowest); K3 polarity flip.
++	Ferrovane = stance("Stance.Ferrovane", {
++		loop = 3.2,
++		k1 = {
++			Root = root(0),
++			Waist = a(3),
++			Neck = a(-4),
++			RightShoulder = a(0, 90, 20),
++			LeftShoulder = a(0, -90, -20),
++			RightElbow = a(15),
++			LeftElbow = a(15),
++			RightHip = a(0, 0, 6),
++			LeftHip = a(0, 0, -6),
++			RightKnee = a(-5),
++			LeftKnee = a(-5),
++		},
++		k2 = {
++			Waist = a(5),
++			RightShoulder = a(0, 90, 26),
++			LeftShoulder = a(0, -90, -26),
++			RightElbow = a(12),
++			LeftElbow = a(12),
++		},
++		k3 = { { Neck = a(-8), RightShoulder = a(0, -90, 22), LeftShoulder = a(0, 90, -22) } },
++		accentEvery = 2,
++		accentLength = 1.2,
++		run = { -- a deliberate glide: no swing, arms slightly out and back, no roll
++			Waist = a(-5),
++			RightShoulder = a(-15, 90, 20),
++			LeftShoulder = a(-15, -90, -20),
++			RightElbow = a(15),
++			LeftElbow = a(15),
++		},
++		gainRight = 0,
++		gainLeft = 0,
++	}),
++	-- 3.8 Hexcharge: lopsided, weight on the right hip, left hand on the hip, right hand up with a chip.
++	-- Loop 1.8 s; K3 chip flick every loop at 0.35 s, a 0.12 s snap, no flash.
++	Hexcharge = stance("Stance.Hexcharge", {
++		loop = 1.8,
++		k1 = {
++			Root = root(-0.04, 0, 10, -4),
++			Waist = a(0, -6, 4),
++			Neck = a(0, 0, -6),
++			LeftShoulder = a(-10, 0, -35),
++			LeftElbow = a(100),
++			RightShoulder = a(40, 0, 10),
++			RightElbow = a(120),
++			RightWrist = a(0),
++			RightHip = a(0, 0, 4),
++			RightKnee = a(-5),
++			LeftHip = a(12, 0, -8),
++			LeftKnee = a(-25),
++			LeftAnkle = a(10),
++		},
++		k2 = { Root = root(-0.03, 0, 10, -2), Waist = a(0, -6, 3), Neck = a(0, 0, -4), RightElbow = a(125) },
++		k3 = {
++			{ Neck = a(-6, 0, -6), RightWrist = a(-40) },
++			{ Neck = a(-6, 0, -6), RightWrist = a(20) },
++		},
++		accentEvery = 1,
++		accentAt = 0.35,
++		accentLength = 0.12,
++		run = { -- cocky jog: chip hand stays at the shoulder (gain 0); the left arm swings (base unstated)
++			Waist = a(-12),
++			RightShoulder = a(40, 0, 10),
++			RightElbow = a(120),
++			LeftShoulder = a(0, 0, -8),
++			LeftElbow = a(30),
++		},
++		gainRight = 0,
++		gainLeft = 0.8,
++	}),
++	-- 3.9 Skipstep: a hop in place on alternate feet, arms out, tail swishing. 1.33 s = two hops (1.5 Hz);
++	-- K2 lifts Root 0.05 (cosmetic airtime on Root.Transform only). K3 looks back over the shoulder.
++	Hopscotch = stance("Stance.Hopscotch", {
++		loop = 1.33,
++		k1 = {
++			Root = root(-0.12, 0, 6, 0),
++			Waist = a(-4, 0, 3),
++			Neck = a(0),
++			RightShoulder = a(10, 0, 30),
++			LeftShoulder = a(-10, 0, -20),
++			RightElbow = a(40),
++			LeftElbow = a(40),
++			LeftHip = a(15, 0, -4),
++			LeftKnee = a(-40),
++			LeftAnkle = a(25),
++			RightHip = a(-8, 0, 4),
++			RightKnee = a(-50),
++			RightAnkle = a(10),
++		},
++		k2 = {
++			Root = root(0.05),
++			Waist = a(0),
++			Neck = a(5),
++			RightShoulder = a(0, 0, 35),
++			LeftShoulder = a(0, 0, -35),
++			RightElbow = a(30),
++			LeftElbow = a(30),
++			LeftHip = a(5, 0, -4),
++			LeftKnee = a(-10),
++			LeftAnkle = a(-25),
++			RightHip = a(5, 0, 4),
++			RightKnee = a(-10),
++			RightAnkle = a(-25),
++		},
++		k1m = {
++			Root = root(-0.12, 0, -6, 0),
++			Waist = a(-4, 0, -3),
++			Neck = a(0),
++			RightShoulder = a(-10, 0, 20),
++			LeftShoulder = a(10, 0, -30),
++			RightElbow = a(40),
++			LeftElbow = a(40),
++			LeftHip = a(-8, 0, -4),
++			LeftKnee = a(-50),
++			LeftAnkle = a(10),
++			RightHip = a(15, 0, 4),
++			RightKnee = a(-40),
++			RightAnkle = a(25),
++		},
++		k3From = "k2",
++		k3 = { -- "as K2, but feet on the floor"
++			{
++				Root = root(-0.04),
++				Waist = a(0, 10, 0),
++				Neck = a(0, 45, 0),
++				RightShoulder = a(0, 0, 25),
++				LeftShoulder = a(0, 0, -25),
++				LeftAnkle = a(5),
++				RightAnkle = a(5),
++			},
++		},
++		accentEvery = 4,
++		accentLength = 0.8,
++		breath = false,
++		run = {
++			Waist = a(-8),
++			RightShoulder = a(0, 0, 12),
++			LeftShoulder = a(0, 0, -12),
++			RightElbow = a(30),
++			LeftElbow = a(30),
++		},
++		gainRight = 1.2,
++		gainLeft = 1.2,
++		bounce = 0.12,
++	}),
++})
++
++-- An unknown or future hero: a neutral ready stance (still never the default Animate idle).
++StanceLogic.DEFAULT = stance("Stance.Default", {
++	loop = 2.4,
++	k1 = { Root = root(0), RightShoulder = a(20, 0, 8), LeftShoulder = a(20, 0, -8) },
++	k2 = { RightShoulder = a(18, 0, 10), LeftShoulder = a(18, 0, -10) },
++	run = { Waist = a(-10) },
++	gainRight = 0.6,
++	gainLeft = 0.6,
++})
++
++-- Gap 3: the Guard pose (CombatFx's POSES.Guard: both forearms up across the chest).
++StanceLogic.GUARD = table.freeze({
++	LeftShoulder = a(80, 0, 40),
++	RightShoulder = a(80, 0, -40),
++})
++
++-- Rule 5: the run layer never touches hips, knees or ankles (Animate keeps the real step cadence).
++StanceLogic.UPPER = table.freeze({
++	Waist = true,
++	Neck = true,
++	LeftShoulder = true,
++	RightShoulder = true,
++	LeftElbow = true,
++	RightElbow = true,
++	LeftWrist = true,
++	RightWrist = true,
++})
++
++-- Rule 9: beyond LodCore only these are written.
++StanceLogic.CORE = table.freeze({ Root = true, Waist = true, LeftShoulder = true, RightShoulder = true })
++
++function StanceLogic.forHero(heroId: string?): Stance
++	local found = if heroId then (StanceLogic.STANCES :: { [string]: Stance })[heroId] else nil
++	return found or StanceLogic.DEFAULT
++end
++
++-- Every joint a stance's keys / accent / run name (what the rig must have).
++function StanceLogic.joints(s: Stance): { [string]: boolean }
++	local out: { [string]: boolean } = {}
++	for _, key in s.keys do
++		for joint in key do
++			out[joint] = true
++		end
++	end
++	for _, key in s.accent do
++		for joint in key do
++			out[joint] = true
++		end
++	end
++	for joint in s.run.joints do
++		out[joint] = true
++	end
++	return out
++end
++
++function StanceLogic.maxAngle(s: Stance): number
++	local most = 0
++	for _, key in s.keys do
++		for _, v in key do
++			most = math.max(most, math.abs(v.x), math.abs(v.y), math.abs(v.z))
++		end
++	end
++	return most
++end
++
++function StanceLogic.smoothstep(e0: number, e1: number, x: number): number
++	if x ~= x then
++		return 0
++	end
++	if e1 <= e0 then
++		return if x >= e1 then 1 else 0
++	end
++	local t = math.clamp((x - e0) / (e1 - e0), 0, 1)
++	return t * t * (3 - 2 * t)
++end
++
++local function sine(t: number): number
++	return (1 - math.cos(math.pi * math.clamp(t, 0, 1))) / 2
++end
++
++local ZERO = a(0)
++
++function StanceLogic.lerpAngles(p: Angles?, q: Angles?, t: number): Angles
++	local u, w = p or ZERO, q or ZERO
++	local lift = if u.lift ~= nil or w.lift ~= nil then (u.lift or 0) + ((w.lift or 0) - (u.lift or 0)) * t else nil
++	return { x = u.x + (w.x - u.x) * t, y = u.y + (w.y - u.y) * t, z = u.z + (w.z - u.z) * t, lift = lift }
++end
++
++local function blendKeys(p: Key, q: Key, t: number): Key
++	local out: Key = {}
++	for joint, value in p do
++		out[joint] = StanceLogic.lerpAngles(value, q[joint], t)
++	end
++	for joint, value in q do
++		if not p[joint] then
++			out[joint] = StanceLogic.lerpAngles(nil, value, t)
++		end
++	end
++	return out
++end
++
++-- The K3 envelope at `local` s into the accent window: base -> accent[1] -> ... -> base, each leg sine-eased.
++local function accentPose(s: Stance, base: Key, at: number): Key
++	local seq = { base }
++	for _, key in s.accent do
++		table.insert(seq, key)
++	end
++	table.insert(seq, base)
++	local legs = #seq - 1
++	local p = math.clamp(at / s.accentLength, 0, 1) * legs
++	local leg = math.min(math.floor(p), legs - 1)
++	return blendKeys(seq[leg + 1], seq[leg + 2], sine(p - leg))
++end
++
++-- True while `t` (s since the rig's stance started) is inside an accent window.
++function StanceLogic.inAccent(s: Stance, t: number): (boolean, number)
++	if #s.accent == 0 or s.accentEvery <= 0 or s.accentLength <= 0 or s.loop <= 0 then
++		return false, 0
++	end
++	local loopIndex = math.floor(t / s.loop)
++	if loopIndex % s.accentEvery ~= s.accentEvery - 1 then
++		return false, 0
++	end
++	local at = (t - loopIndex * s.loop) - s.accentAt
++	return at >= 0 and at <= s.accentLength, at
++end
++
++-- The idle stance at `t` s since it started (K1 at 0): keys sine-eased in a cycle, the accent on its loops, plus
++-- breathing (Root +-BreathAmp studs, Waist X +-BreathWaist degrees over the loop).
++function StanceLogic.sample(s: Stance, t: number, cfg: StanceConfig): Key
++	local n = #s.keys
++	local phase = if s.loop > 0 then (t % s.loop) / s.loop else 0
++	local p = phase * n
++	local index = math.min(math.floor(p), n - 1)
++	local pose = blendKeys(s.keys[index + 1], s.keys[(index + 1) % n + 1], sine(p - index))
++	local accent, at = StanceLogic.inAccent(s, t)
++	if accent then
++		pose = accentPose(s, pose, at)
++	end
++	if s.breath then
++		local wave = math.sin(2 * math.pi * phase)
++		local r = pose.Root or ZERO
++		pose.Root = { x = r.x, y = r.y, z = r.z, lift = (r.lift or 0) + cfg.BreathAmp * wave }
++		local w = pose.Waist or ZERO
++		pose.Waist = { x = w.x + cfg.BreathWaist * wave, y = w.y, z = w.z }
++	end
++	return pose
++end
++
++-- Rule 5: the run style. `rightHip` / `leftHip` are the hips' X in degrees as the Animator wrote them this frame;
++-- each arm swings against the opposite leg, so arms stay in step at any speed with no clock of their own.
++function StanceLogic.runPose(s: Stance, rightHip: number, leftHip: number): Key
++	local run = s.run
++	local out: Key = {}
++	for joint, value in run.joints do
++		out[joint] = { x = value.x, y = value.y, z = value.z }
++	end
++	local rs, ls = out.RightShoulder, out.LeftShoulder
++	if rs then
++		rs.x -= run.gainRight * leftHip
++	end
++	if ls then
++		ls.x -= run.gainLeft * rightHip
++	end
++	if run.rootRoll ~= 0 or run.bounce ~= 0 then
++		local step = math.clamp(rightHip / 30, 0, 1) -- right leg forward: every second step
++		out.Root = { x = 0, y = 0, z = run.rootRoll * rightHip, lift = run.bounce * step }
++	end
++	return out
++end
++
++function StanceLogic.newWeights(): Weights
++	return { stance = 0, run = 0 } -- a new rig starts from identity and blends in (respawn, swap)
++end
++
++-- Moves `current` toward `target` at a full sweep per `seconds` (linear: a bounded per-frame step, no pop).
++function StanceLogic.approach(current: number, target: number, dt: number, seconds: number): number
++	if seconds <= 0 or dt ~= dt then
++		return target
++	end
++	local stepSize = math.max(dt, 0) / seconds
++	if current < target then
++		return math.min(target, current + stepSize)
++	end
++	return math.max(target, current - stepSize)
++end
++
++-- Rule 4 targets for v = horizontal speed / the hero's own walkSpeed (never a fixed 14).
++function StanceLogic.targets(speed: number, walkSpeed: number, suppressed: boolean, cfg: StanceConfig): (number, number)
++	if suppressed or not cfg.Enabled then
++		return 0, 0
++	end
++	local moving = if speed == speed then math.max(speed, 0) else 0
++	local v = if walkSpeed > 0 then moving / walkSpeed else 0
++	return 1 - StanceLogic.smoothstep(cfg.StanceFrom, cfg.StanceTo, v),
++		StanceLogic.smoothstep(cfg.RunFrom, cfg.RunTo, v)
++end
++
++-- One frame of the weights. `suppressed`: airborne, ragdolled, stunned (a flinch), the Surge cinematic or Guard.
++-- Attack poses do NOT suppress: they blend from the stance and hand back to it.
++function StanceLogic.step(
++	w: Weights,
++	speed: number,
++	walkSpeed: number,
++	suppressed: boolean,
++	dt: number,
++	cfg: StanceConfig
++): Weights
++	local stanceTarget, runTarget = StanceLogic.targets(speed, walkSpeed, suppressed, cfg)
++	w.stance = StanceLogic.approach(w.stance, stanceTarget, dt, cfg.WeightRate)
++	w.run = StanceLogic.approach(w.run, runTarget, dt, cfg.WeightRate)
++	return w
++end
++
++-- Rule 3: how far a joint is back from an attack pose's last value to the stance, `elapsed` s after the pose ended.
++function StanceLogic.returnAlpha(elapsed: number, cfg: StanceConfig): number
++	return StanceLogic.smoothstep(0, cfg.Return, elapsed)
++end
++
++-- Rule 9: what a rig `distance` studs from the camera gets (your own fighter is always "full").
++function StanceLogic.lod(distance: number, own: boolean, cfg: StanceConfig): Lod
++	if own then
++		return "full"
++	end
++	if distance ~= distance or distance > cfg.LodOff then
++		return "off"
++	end
++	return if distance > cfg.LodCore then "core" else "full"
++end
++
++-- Gap 3: one frame of the Guard pose weight (snap in over SnapIn, out over Release).
++function StanceLogic.guardStep(current: number, guarding: boolean, dt: number, cfg: GuardConfig): number
++	return StanceLogic.approach(current, if guarding then 1 else 0, dt, if guarding then cfg.SnapIn else cfg.Release)
++end
++
++-- Gap 3, server side: what the replicated attributes say for a fighter's phase and guard.
++function StanceLogic.guardAttributes(
++	phase: string,
++	guard: number,
++	guardMax: number,
++	cfg: GuardConfig
++): (boolean, boolean)
++	local guarding = phase == "Blocking"
++	local low = guarding and guardMax > 0 and guard / guardMax < cfg.LowFraction
++	return guarding, low
++end
++
++return StanceLogic
+diff --git a/tests/Stance.spec.luau b/tests/Stance.spec.luau
+new file mode 100644
+index 0000000..ce636aa
+--- /dev/null
++++ b/tests/Stance.spec.luau
+@@ -0,0 +1,343 @@
++-- Gaps 3 + 5 (Claude's Starshard Feel Gap Review + Starshard Hero Stance Spec 2026-10-23, codex/guard-feedback): the
++-- per-hero idle stance + run style and the Guard pose weight (Shared/Logic/StanceLogic, drawn by Vfx/Stance under
++-- CombatFx's attack poses), plus the server's Guarding / GuardLow attribute rule. Presentation only. Fake clock from
++-- 100; 60 Hz frames.
++local fs = require("@lune/fs")
++local Config = require("../src/shared/Config")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local StanceLogic = require("../src/shared/Logic/StanceLogic")
++local expect = require("./lib/expect")
++
++local cfg = Config.Feel.Stance :: StanceLogic.StanceConfig
++local guardCfg = Config.Feel.Guard :: StanceLogic.GuardConfig
++local FRAME = 1 / 60
++local cases = {}
++
++local function near(a: number, b: number, eps: number?): boolean
++	return math.abs(a - b) <= (eps or 1e-6)
++end
++
++-- Largest per-joint angle change (degrees) between two sampled keys.
++local function jump(p: StanceLogic.Key, q: StanceLogic.Key): number
++	local worst = 0
++	for joint, value in p do
++		local other = q[joint] or { x = 0, y = 0, z = 0 }
++		worst = math.max(worst, math.abs(value.x - other.x), math.abs(value.y - other.y), math.abs(value.z - other.z))
++	end
++	return worst
++end
++
++local function walkSpeed(id: string): number
++	for _, hero in HeroRegistry.order do
++		if hero.id == id then
++			return hero.walkSpeed
++		end
++	end
++	error(`no hero {id}`)
++end
++
++-- Runs the weights for `seconds` at 60 Hz; returns the largest per-frame change of either weight.
++local function run(w: StanceLogic.Weights, seconds: number, speed: number, walk: number, suppressed: boolean): number
++	local worst = 0
++	for _ = 1, math.ceil(seconds / FRAME - 1e-9) do
++		local s0, r0 = w.stance, w.run
++		StanceLogic.step(w, speed, walk, suppressed, FRAME, cfg)
++		worst = math.max(worst, math.abs(w.stance - s0), math.abs(w.run - r0))
++	end
++	return worst
++end
++
++cases["config: the stance spec's rule 4 bands, 0.2 s weight rate, 0.25 s return, LOD 60 / 120; guard snap 60 ms"] = function()
++	expect.equal(cfg.Enabled, true)
++	expect.equal(cfg.BreathAmp, 0.05)
++	expect.equal(cfg.BreathWaist, 2)
++	expect.equal(cfg.StanceFrom, 0.25)
++	expect.equal(cfg.StanceTo, 0.55)
++	expect.equal(cfg.RunFrom, 0.35)
++	expect.equal(cfg.RunTo, 0.65)
++	expect.equal(cfg.WeightRate, 0.2)
++	expect.equal(cfg.Return, 0.25)
++	expect.equal(cfg.LodCore, 60)
++	expect.equal(cfg.LodOff, 120)
++	expect.equal(guardCfg.SnapIn, 0.06)
++	expect.truthy(guardCfg.Release <= 0.1, "released within 0.1 s")
++	expect.equal(guardCfg.LowFraction, 0.30)
++end
++
++cases["stances: all 9 heroes have their own, distinct stance and run, never the default"] = function()
++	local seen: { [string]: string } = {}
++	local count = 0
++	for _, hero in HeroRegistry.order do
++		local stance = StanceLogic.forHero(hero.id)
++		expect.truthy(stance ~= StanceLogic.DEFAULT, `{hero.id} has a stance`)
++		expect.equal(stance.id, `Stance.{hero.id}`)
++		local parts = { `loop {stance.loop}` }
++		for name, v in stance.keys[1] do
++			table.insert(parts, `{name}:{v.x},{v.y},{v.z},{v.lift or 0}`)
++		end
++		table.sort(parts)
++		local key = table.concat(parts, ";")
++		expect.truthy(seen[key] == nil, `{hero.id} reads the same as {seen[key]}`)
++		seen[key] = hero.id
++		for joint in stance.run.joints do
++			expect.truthy(StanceLogic.UPPER[joint] == true, `{hero.id} run touches {joint}: upper body only (rule 5)`)
++		end
++		count += 1
++	end
++	expect.equal(count, 9)
++	expect.equal(StanceLogic.forHero("NoSuchHero"), StanceLogic.DEFAULT)
++	expect.equal(StanceLogic.forHero(nil), StanceLogic.DEFAULT)
++end
++
++cases["stances: the spec's K1 / K2 / K3 values, loops and accents (spot checks per hero)"] = function()
++	local stone = StanceLogic.forHero("Stone")
++	expect.equal(stone.loop, 2.8)
++	expect.equal(stone.keys[1].Root.lift, -0.25)
++	expect.equal(stone.keys[1].RightKnee.x, -60)
++	expect.equal(stone.keys[2].RightShoulder.z, 24)
++	expect.equal(stone.accentEvery, 3)
++	expect.equal(stone.accent[1].RightShoulder.x, 60)
++	expect.equal(stone.accent[1].RightHip.x, 30, "K3 legs as K1")
++	expect.equal(stone.run.rootRoll, -0.15)
++	local ember = StanceLogic.forHero("Ember")
++	expect.equal(ember.loop, 0.5)
++	expect.equal(ember.keys[1].Root.y, -25)
++	expect.truthy(near(ember.keys[2].Root.lift :: number - (ember.keys[1].Root.lift :: number), 0.12), "0.12 bounce")
++	expect.equal(ember.breath, false, "the bounce is the breathing")
++	expect.equal(ember.accent[1].LeftHip.x, 15, "K3 as K2")
++	expect.equal(ember.run.gainRight, 1.0)
++	local shield = StanceLogic.forHero("Shield")
++	local ls = shield.keys[1].LeftShoulder
++	expect.truthy(ls.x == 65 and ls.y == -90 and ls.z == -12, "buckler up, face forward")
++	expect.equal(shield.run.gainLeft, 0, "buckler stays up when running")
++	expect.equal(StanceLogic.forHero("Prism").keys[1].RightWrist.x, -30)
++	expect.equal(StanceLogic.forHero("Prism").loop, 3.0)
++	local tenfold = StanceLogic.forHero("Tenfold")
++	expect.equal(tenfold.keys[1].LeftShoulder.x, 65)
++	expect.equal(tenfold.accent[1].Neck.y, 45)
++	local talonix = StanceLogic.forHero("Talonix")
++	expect.equal(talonix.keys[1].Root.lift, -0.40, "the shortest")
++	expect.equal(#talonix.accent, 2, "head scan left then right")
++	local ferro = StanceLogic.forHero("Ferrovane")
++	expect.equal(ferro.loop, 3.2)
++	expect.equal(ferro.keys[1].RightShoulder.y, 90)
++	expect.equal(ferro.accent[1].RightShoulder.y, -90, "polarity flip")
++	local hex = StanceLogic.forHero("Hexcharge")
++	expect.equal(hex.accentEvery, 1)
++	expect.equal(hex.accentAt, 0.35)
++	expect.equal(hex.accentLength, 0.12)
++	local hop = StanceLogic.forHero("Hopscotch")
++	expect.equal(#hop.keys, 4, "K1, K2, K1', K2")
++	expect.equal(hop.loop, 1.33)
++	expect.equal(hop.keys[2].Root.lift, 0.05, "the 0.05 cosmetic airtime")
++	expect.equal(hop.keys[3].Root.y, -6, "mirrored landing")
++	expect.equal(hop.run.bounce, 0.12)
++	-- Longest loop / slowest is Ferrovane, quickest Cinderstreak.
++	for _, h in HeroRegistry.order do
++		local loop = StanceLogic.forHero(h.id).loop
++		expect.truthy(loop >= 0.5 and loop <= 3.2, `{h.id} loop {loop}`)
++	end
++end
++
++cases["sample: K1 at 0, K2 at mid-loop, eased loop never moves a joint 15 degrees a frame, accents start and end on the base"] = function()
++	for _, hero in HeroRegistry.order do
++		local stance = StanceLogic.forHero(hero.id)
++		local at0 = StanceLogic.sample(stance, 0, cfg)
++		expect.truthy(jump(at0, stance.keys[1]) < 1e-6, `{hero.id} starts on K1`)
++		local mid = StanceLogic.sample(stance, stance.loop / #stance.keys, cfg)
++		expect.truthy(jump(mid, stance.keys[2]) < 1e-6, `{hero.id} K2 one key in`)
++		local prev = at0
++		local worst, accentWorst = 0, 0
++		local loops = math.max(stance.accentEvery, 1) * 2
++		for i = 1, math.ceil(stance.loop * loops / FRAME) do
++			local t = i * FRAME
++			local now = StanceLogic.sample(stance, t, cfg)
++			local inside = StanceLogic.inAccent(stance, t)
++			local wasInside = StanceLogic.inAccent(stance, t - FRAME)
++			-- The K3 accents are deliberate quick moves (Cinderstreak's 8 Hz shake-out, Hexcharge's 0.12 s flick):
++			-- held to 45 degrees a frame. The loop itself (and every accent's entry and exit) stays under 15.
++			if inside or wasInside then
++				accentWorst = math.max(accentWorst, jump(prev, now))
++			else
++				worst = math.max(worst, jump(prev, now))
++			end
++			prev = now
++		end
++		expect.truthy(worst <= 15, `{hero.id}: {worst} degrees in one idle frame`)
++		expect.truthy(accentWorst <= 45, `{hero.id}: {accentWorst} degrees in one accent frame`)
++	end
++	-- Breathing adds Root +-0.05 and Waist +-2 at a quarter loop (Ferrovane's Root has no K1 / K2 change).
++	local ferro = StanceLogic.forHero("Ferrovane")
++	local q = StanceLogic.sample(ferro, ferro.loop / 4, cfg)
++	expect.truthy(near(q.Root.lift :: number, 0.05), `breath {q.Root.lift}`)
++end
++
++cases["rule 7: no idle accent pulls a shoulder back (no wind-up read)"] = function()
++	for _, hero in HeroRegistry.order do
++		for _, key in StanceLogic.forHero(hero.id).accent do
++			for _, joint in { "RightShoulder", "LeftShoulder" } do
++				local v = key[joint]
++				expect.truthy(v == nil or v.x >= -10, `{hero.id} accent {joint} X {v and v.x}`)
++			end
++		end
++	end
++end
++
++cases["weights: rule 4 bands on the hero's OWN walkSpeed; Rubblefist (14) reaches his run; 1 per 0.2 s at most"] = function()
++	expect.equal(walkSpeed("Stone"), 14, "the case the fixed-14 rule broke")
++	local w = { stance = 1, run = 0 }
++	local worst = run(w, 0.2, 14, walkSpeed("Stone"), false)
++	expect.equal(w.stance, 0, "stance arm weight 0 within 0.2 s at full walk speed")
++	expect.equal(w.run, 1, "Rubblefist's run style takes over")
++	expect.truthy(worst <= FRAME / 0.2 + 1e-9, "never faster than 1 per 0.2 s")
++	run(w, 0.5, 0, walkSpeed("Stone"), false)
++	expect.equal(w.stance, 1, "back within 0.5 s of stopping")
++	expect.equal(w.run, 0)
++	-- Above 0.55 x walkSpeed the stance target is 0 for every hero; a fast hero at 14 is still partly in stance.
++	for _, hero in HeroRegistry.order do
++		local s1, r1 = StanceLogic.targets(0.56 * hero.walkSpeed, hero.walkSpeed, false, cfg)
++		expect.equal(s1, 0, `{hero.id} stance 0 above 0.55 x walkSpeed`)
++		expect.truthy(r1 > 0.5, `{hero.id} run is in`)
++	end
++	local s2, r2 = StanceLogic.targets(0.4 * walkSpeed("Ember"), walkSpeed("Ember"), false, cfg)
++	expect.truthy(near(s2, 0.5) and r2 < 0.1, "block-walk (0.4 x walkSpeed) stays mostly in stance")
++	for _, suppressed in { true } do
++		local s3, r3 = StanceLogic.targets(0, 16, suppressed, cfg)
++		expect.truthy(s3 == 0 and r3 == 0, "airborne / ragdoll / stun / cinematic / guard: both 0")
++	end
++	local nan = StanceLogic.targets(0 / 0, 16, false, cfg)
++	expect.equal(nan, 1, "NaN speed reads as standing")
++	-- A new rig: identity, then fully in within 0.5 s (S15 A1 / A5).
++	local fresh = StanceLogic.newWeights()
++	expect.equal(fresh.stance + fresh.run, 0)
++	run(fresh, 0.5, 0, 16, false)
++	expect.equal(fresh.stance, 1)
++	-- Off switch.
++	local off = table.clone(cfg) :: any
++	off.Enabled = false
++	local o = { stance = 1, run = 1 }
++	for _ = 1, 60 do
++		StanceLogic.step(o, 0, 16, false, FRAME, off)
++	end
++	expect.equal(o.stance + o.run, 0)
++end
++
++cases["return: attack -> stance over 0.25 s smoothstep, the biggest swing stays under 15 degrees a frame"] = function()
++	expect.equal(StanceLogic.returnAlpha(0, cfg), 0)
++	expect.equal(StanceLogic.returnAlpha(0.25, cfg), 1)
++	expect.truthy(near(StanceLogic.returnAlpha(0.125, cfg), 0.5))
++	-- Heavy RightShoulder 120 against a stance near -10: 130 degrees.
++	local worst, prev = 0, 120
++	for i = 1, 20 do
++		local value = 120 + (-10 - 120) * StanceLogic.returnAlpha(i * FRAME, cfg)
++		worst = math.max(worst, math.abs(value - prev))
++		prev = value
++	end
++	expect.truthy(worst <= 15, `{worst} degrees in one frame`)
++	expect.truthy(near(prev, -10), "lands on the stance")
++end
++
++cases["run: arms swing against the opposite hip, upper body only; Rubblefist rolls, Skipstep skips"] = function()
++	local ember = StanceLogic.forHero("Ember")
++	local r = StanceLogic.runPose(ember, 30, -30)
++	expect.equal(r.RightShoulder.x, 0 + 30, "right arm forward when the left leg is back")
++	expect.equal(r.LeftShoulder.x, 0 - 30, "left arm back when the right leg is forward")
++	expect.equal(r.RightHip, nil, "hips stay with Animate")
++	expect.equal(r.Root, nil, "no root motion for Cinderstreak's run")
++	local stone = StanceLogic.runPose(StanceLogic.forHero("Stone"), 20, -20)
++	expect.truthy(near(stone.Root.z, -3), "+-3 degree roll per step")
++	local hop = StanceLogic.runPose(StanceLogic.forHero("Hopscotch"), 30, -30)
++	expect.truthy(near(hop.Root.lift :: number, 0.12), "0.12 bounce on the right step")
++	expect.equal(StanceLogic.runPose(StanceLogic.forHero("Hopscotch"), -30, 30).Root.lift, 0, "not on the left")
++	local shield = StanceLogic.runPose(StanceLogic.forHero("Shield"), 30, -30)
++	expect.equal(shield.LeftShoulder.x, 50, "buckler does not swing")
++end
++
++cases["lod: own fighter always full; beyond 60 studs Root / Waist / shoulders only; beyond 120 none"] = function()
++	expect.equal(StanceLogic.lod(500, true, cfg), "full")
++	expect.equal(StanceLogic.lod(59, false, cfg), "full")
++	expect.equal(StanceLogic.lod(61, false, cfg), "core")
++	expect.equal(StanceLogic.lod(121, false, cfg), "off")
++	expect.equal(StanceLogic.lod(0 / 0, false, cfg), "off")
++	local n = 0
++	for _ in StanceLogic.CORE do
++		n += 1
++	end
++	expect.equal(n, 4)
++	expect.truthy(StanceLogic.CORE.Root and StanceLogic.CORE.Waist and StanceLogic.CORE.LeftShoulder)
++end
++
++cases["guard: snaps in over 60 ms, out within 0.1 s; server attributes follow phase and guard"] = function()
++	local g = 0
++	for _ = 1, 4 do
++		g = StanceLogic.guardStep(g, true, FRAME, guardCfg)
++	end
++	expect.equal(g, 1, "in by the 4th frame (0.067 s)")
++	for _ = 1, 6 do
++		g = StanceLogic.guardStep(g, false, FRAME, guardCfg)
++	end
++	expect.equal(g, 0, "out within 0.1 s")
++	local max = Config.Block.GuardMax
++	local guarding, low = StanceLogic.guardAttributes("Blocking", max, max, guardCfg)
++	expect.truthy(guarding and not low)
++	guarding, low = StanceLogic.guardAttributes("Blocking", 0.29 * max, max, guardCfg)
++	expect.truthy(guarding and low, "below 30% is low")
++	guarding, low = StanceLogic.guardAttributes("Blocking", 0.30 * max, max, guardCfg)
++	expect.truthy(guarding and not low, "30% exactly is not")
++	for _, phase in { "Free", "Stunned", "Ragdolled", "KO", "Attacking", "SurgeCinematic" } do
++		guarding, low = StanceLogic.guardAttributes(phase, 0, max, guardCfg)
++		expect.truthy(not guarding and not low, `{phase} never shows a guard`)
++	end
++end
++
++cases["wiring: server syncs the attributes at every edge; client layers stance under poses that blend from it and return to it"] = function()
++	local strip = function(path: string): string
++		return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++	end
++	local server = strip("src/server/Services/CombatService.luau")
++	local _, calls = string.gsub(server, "syncGuard%(", "")
++	expect.truthy(calls >= 7, `syncGuard defined + called from every edge, found {calls}`)
++	local hitAt = string.find(server, "syncGuard%(victim%)%s*syncGuard%(attacker%)")
++	local fxAt = string.find(server, "Net%.HitFx%.FireAll")
++	expect.truthy(hitAt and fxAt and hitAt < fxAt, "the hit's guard sync happens before its HitFx")
++	local fx = strip("src/client/Controllers/CombatFx.luau")
++	local stanceAt = string.find(fx, "Stance%.apply%(")
++	local posesAt = string.find(fx, "applyPoses%(time, dt%)")
++	expect.truthy(stanceAt and posesAt and stanceAt < posesAt, "the stance is drawn before (under) the poses")
++	expect.truthy(string.find(fx, "Stance%.base%(motor%):Lerp%(offset, alpha%)") ~= nil, "legacy poses blend from it")
++	expect.truthy(string.find(fx, "Stance%.base%(motor%) %* lift") ~= nil, "curve poses compose over it")
++	expect.truthy(string.find(fx, "math%.clamp%(age / 0%.06, 0, 1%)") ~= nil, "a pose's first frame is the stance")
++	expect.truthy(
++		string.find(fx, "back%.from:Lerp%(Stance%.target%(motor%), alpha%)") ~= nil,
++		"finished poses return to the stance"
++	)
++	expect.truthy(string.find(fx, "StanceLogic%.returnAlpha%(") ~= nil, "over Return, smoothstep")
++	-- Identity is written only for limp / removed rigs now (the old pops at pose end and on replacement are gone).
++	local body = string.match(fx, "local function applyPoses.-\nend\n") or ""
++	local _, ids = string.gsub(body, "motor%.Transform = CFrame%.new%(%)", "")
++	expect.equal(ids, 1, "only the limp branch writes identity")
++	local clear = string.match(fx, "local function clearPose.-\nend\n") or ""
++	expect.truthy(
++		string.find(clear, "handBack%(") ~= nil and string.find(clear, "CFrame%.new%(%)") == nil,
++		"clearPose hands back"
++	)
++	expect.truthy(
++		string.find(fx, "Stance%.apply%(os%.clock%(%), dt, isSuppressed%)") ~= nil,
++		"stun / cinematic hold it"
++	)
++	expect.truthy(string.find(fx, "cinematicUntil%[model%] = os%.clock%(%) %+ Config%.Surge%.CinematicTime") ~= nil)
++	local client = strip("src/client/Vfx/Stance.luau")
++	expect.truthy(string.find(client, "VfxBudget%.claimSlot%(%)") ~= nil, "the shimmer takes a budget slot")
++	expect.truthy(string.find(client, '~= "Low"') ~= nil, "no shimmer on Low")
++	expect.truthy(string.find(client, "reducedEffects%(%)") ~= nil, "no shimmer with Reduced Effects")
++	expect.truthy(string.find(client, "rbxassetid") == nil, "no asset ids")
++	expect.truthy(string.find(client, "hero%.walkSpeed") ~= nil, "weights read the hero's own walkSpeed")
++	expect.truthy(string.find(client, "14") == nil, "no hard-coded 14")
++	expect.truthy(string.find(client, "airborne%(humanoid%)") ~= nil, "0 while airborne")
++	expect.truthy(string.find(client, "motor%.Transform = CFrame%.new%(%)") ~= nil, "respawn / swap from identity")
++	for _, banned in { "FieldOfView", "CameraType", "CameraSubject", "WalkSpeed", "FireServer", "JumpPower" } do
++		expect.truthy(string.find(client, banned) == nil, `Vfx/Stance never touches {banned}`)
++	end
++end
++
++return cases
+diff --git a/tests/runtime/guard.scenario.luau b/tests/runtime/guard.scenario.luau
+new file mode 100644
+index 0000000..2649028
+--- /dev/null
++++ b/tests/runtime/guard.scenario.luau
+@@ -0,0 +1,146 @@
++-- S13 · gap 3 (Claude, Starshard Feel Gap Review 2026-10-23; branch codex/guard-feedback): blocking is visible to
++-- everyone. The REAL server mirrors "is blocking" onto the fighter model as the replicated attributes Guarding and
++-- GuardLow (CombatService.syncGuard); every client's Vfx/Stance reads them for the Guard pose and the shimmer /
++-- crack. Presentation only: these cases also pin that the block, guard and hit rules are unchanged.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++
++local cases = {}
++
++-- Every change of one attribute on a model, stamped with the simulated time it happened.
++local function watch(world: any, model: any, name: string): { { at: number, value: any } }
++	local log = {}
++	model:GetAttributeChangedSignal(name):Connect(function()
++		table.insert(log, { at = world.now, value = model:GetAttribute(name) })
++	end)
++	return log
++end
++
++cases["S13 gap 3: SetBlock down sets Guarding the same frame, release clears it"] = function(world)
++	local s = Boot.server(world)
++	local _ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	world.advance(0.1)
++	assert(defender.model:GetAttribute("Guarding") == false, "not guarding before the press")
++	local log = watch(world, defender.model, "Guarding")
++	world.client("SetBlock", ben, { Down = true })
++	assert(defender.model:GetAttribute("Guarding") == true, "Guarding is set on the accepted press itself")
++	assert(defender.model:GetAttribute("GuardLow") == false, "a full guard is not low")
++	world.advance(0.5)
++	assert(#log == 1, `one change while held, got {#log}`)
++	world.client("SetBlock", ben, { Down = false })
++	assert(defender.model:GetAttribute("Guarding") == false, "release clears Guarding at once")
++	world.advance(0.2)
++	assert(#log == 2, `exactly on then off, got {#log}`)
++	world.assertClean("guard accept / release")
++end
++
++cases["S13 gap 3: guard break clears Guarding in the same step as its HitFx"] = function(world)
++	local s = Boot.server(world)
++	local ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	world.client("SetBlock", ben, { Down = true })
++	world.advance(0.5)
++	defender.state.guard = 20 -- two M1s (12 each) empty it
++	world.advance(1 / 60)
++	assert(defender.model:GetAttribute("GuardLow") == true, "guard 20 of 100 is below LowFraction 0.30")
++	local log = watch(world, defender.model, "Guarding")
++	Boot.useMove(s, ava, 0, FORWARD)
++	world.advance(0.36)
++	assert(defender.model:GetAttribute("Guarding") == true, "a blocked hit keeps Guarding")
++	Boot.useMove(s, ava, 0, FORWARD)
++	world.advance(0.15)
++	local fx = Boot.hitsOn(s, defender)
++	assert(#fx == 2 and fx[1].Kind == 1 and fx[2].Kind == 3, "Blocked then GuardBroken (rules unchanged)")
++	assert(#log == 1 and log[1].value == false, `one drop, got {#log}`)
++	local breakFx
++	for _, entry in world.sent do
++		if entry.event == "HitFx" and entry.data.Victim == defender.model and entry.data.Kind == 3 then
++			breakFx = entry
++		end
++	end
++	assert(breakFx, "the GuardBroken HitFx went out")
++	assert(log[1].at == breakFx.at, `Guarding dropped at {log[1].at}, the HitFx at {breakFx.at}: same step`)
++	assert(defender.model:GetAttribute("GuardLow") == false, "GuardLow clears with Guarding")
++	-- The break lockout still refuses a re-block, so Guarding stays off.
++	world.client("SetBlock", ben, { Down = true })
++	assert(defender.model:GetAttribute("Guarding") == false, "no Guarding during the guard-break lockout")
++	world.assertClean("guard break")
++end
++
++cases["S13 gap 3: stun, ragdoll and KO each clear Guarding even with the button held"] = function(world)
++	local s = Boot.server(world)
++	local _ava, attacker = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), FORWARD) -- facing away: hits land
++	local move = { id = "Shield.RuntimeProbe", name = "Probe", kind = "Melee", hint = "", duration = 0.1, cooldown = 0 }
++	world.client("SetBlock", ben, { Down = true })
++	world.advance(0.2)
++	assert(defender.model:GetAttribute("Guarding") == true, "guarding")
++	-- Stun: a hit from behind lands; Guarding drops in that call, before the next frame.
++	s.CombatService.applyHit(
++		attacker,
++		defender,
++		{ at = 0, damage = 2, stun = 0.4 },
++		move :: any,
++		attacker.root.Position,
++		false
++	)
++	assert(defender.model:GetAttribute("Guarding") == false, "a stun clears Guarding in the hit's own step")
++	world.advance(1.2)
++	world.client("SetBlock", ben, { Down = true })
++	world.advance(0.1)
++	assert(defender.model:GetAttribute("Guarding") == true, "guarding again once free")
++	-- Ragdoll (any source): the per-frame sync drops it within one frame.
++	defender.state.ragdollUntil = world.now + 0.5
++	world.advance(1 / 60)
++	assert(defender.model:GetAttribute("Guarding") == false, "a ragdoll clears Guarding within a frame")
++	world.advance(1.5)
++	world.client("SetBlock", ben, { Down = true })
++	world.advance(0.1)
++	assert(defender.model:GetAttribute("Guarding") == true, "guarding again after standing up")
++	-- KO (the last hit point goes).
++	world.advance(1.5) -- out of any combo immunity
++	defender.state.hp = 1
++	s.CombatService.applyHit(
++		attacker,
++		defender,
++		{ at = 0, damage = 5, stun = 0.4 },
++		move :: any,
++		attacker.root.Position,
++		false
++	)
++	world.advance(1 / 60)
++	assert(defender.state.ko, "knocked out")
++	assert(defender.model:GetAttribute("Guarding") == false, "a KO clears Guarding")
++end
++
++cases["S13 gap 3: a Blocking-mode dummy stays guarded through blocked hits"] = function(world)
++	local s = Boot.server(world)
++	local ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK, "Blocking")
++	-- DummyService.think's Blocking branch (the harness doesn't run DummyService): re-block whenever Free.
++	table.insert(world.preStep, function()
++		if s.FighterState.phase(dummy.state, world.now) == "Free" then
++			s.CombatService.setBlock(dummy, true)
++		end
++	end)
++	world.advance(0.5)
++	assert(dummy.model:GetAttribute("Guarding") == true, "the Blocking dummy shows its guard")
++	local log = watch(world, dummy.model, "Guarding")
++	for _ = 1, 3 do
++		Boot.useMove(s, ava, 0, FORWARD)
++		world.advance(0.36)
++	end
++	local fx = Boot.hitsOn(s, dummy)
++	assert(#fx == 3, `three hits, got {#fx}`)
++	for index, entry in fx do
++		assert(entry.Kind == 1, `hit {index} blocked, got kind {entry.Kind}`)
++	end
++	assert(#log == 0, `Guarding never flickers off through blocked hits, {#log} changes`)
++	assert(dummy.model:GetAttribute("Guarding") == true, "still guarded")
++end
++
++return cases
+diff --git a/tests/runtime/stance.scenario.luau b/tests/runtime/stance.scenario.luau
+new file mode 100644
+index 0000000..d614b04
+--- /dev/null
++++ b/tests/runtime/stance.scenario.luau
+@@ -0,0 +1,46 @@
++-- S15 · gap 5 (Claude, Starshard Feel Gap Review 2026-10-23; branch codex/guard-feedback): per-hero idle stances.
++-- The stance itself is client-only (Vfx/Stance over Shared/Logic/StanceLogic, specced in tests/Stance.spec); what
++-- the REAL server must give it is pinned here: every spawned hero's rig carries its HeroId and every joint its
++-- stance names, so Vfx/Stance can find them (a missing joint would silently drop part of the stance).
++local Boot = require("./harness/Boot")
++local StanceLogic = require("../../src/shared/Logic/StanceLogic")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++
++local cases = {}
++
++cases["S15 gap 5: every hero spawns with its HeroId and every joint its stance drives"] = function(world)
++	local s = Boot.server(world)
++	for index, hero in s.HeroRegistry.order do
++		local _player, fighter = Boot.player(s, `P{index}`, 2000 + index, hero.id, v(index * 8, 3, 0), FORWARD)
++		local model = fighter.model
++		assert(model:GetAttribute("HeroId") == hero.id, `{hero.id}: HeroId is {model:GetAttribute("HeroId")}`)
++		local stance = StanceLogic.forHero(model:GetAttribute("HeroId"))
++		assert(stance.id == `Stance.{hero.id}`, `{hero.id} reads its own stance`)
++		for name in StanceLogic.joints(stance) do
++			local motor = model:FindFirstChild(name, true)
++			assert(motor and motor:IsA("Motor6D"), `{hero.id}: no Motor6D {name}`)
++		end
++		for name in StanceLogic.GUARD do
++			assert(model:FindFirstChild(name, true), `{hero.id}: no guard joint {name}`)
++		end
++		assert(model:FindFirstChild("Root", true), `{hero.id}: no Root joint for breathing`)
++	end
++end
++
++cases["S15 gap 5: a hero swap gives a new HeroId (the client stance restarts from identity)"] = function(world)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, "Ava", 1001, "Stone", v(0, 3, 0), FORWARD)
++	assert(fighter.model:GetAttribute("HeroId") == "Stone", "Rubblefist first")
++	local data = s.DataService.get(player)
++	data.Owned.Hopscotch = true
++	world.client("SelectHero", player, { Hero = "Hopscotch", RequestId = 2 })
++	world.advance(1)
++	local now = s.Registry.fromPlayer(player)
++	assert(now and now.model:GetAttribute("HeroId") == "Hopscotch", "Skipstep after the swap")
++	local hop = StanceLogic.forHero(now.model:GetAttribute("HeroId"))
++	assert(#hop.keys == 4 and hop.keys[2].Root.lift == 0.05, "and it skips (K1, K2, K1', K2 with 0.05 airtime)")
++end
++
++return cases

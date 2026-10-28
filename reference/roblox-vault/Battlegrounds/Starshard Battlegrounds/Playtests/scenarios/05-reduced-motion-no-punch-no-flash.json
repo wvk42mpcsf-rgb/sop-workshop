@@ -1,0 +1,130 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "evidence": [],
+  "id": "S5",
+  "file": "05-reduced-motion-no-punch-no-flash.json",
+  "category": "accessibility",
+  "title": "Reduced Motion on: no FOV punch and no white hit flash",
+  "covers": [
+    "codex/hit-vfx d2dddca (needs a build that contains it)",
+    "Combat Feel step 4 gates",
+    "WCAG 2.3.1 (flash)",
+    "MotionPolicy"
+  ],
+  "build_requires": "A place built from codex/hit-vfx b381006 or later (R214: Reduced Motion or Reduced Effects forces the outline even with Flashing Lights on). Branch head 0675332.",
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the player is Rubblefist (Stone) next to the Standing Dummy"
+  ],
+  "tools": [
+    "execute_luau",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: LocalPlayer:SetAttribute('FlashingLights', true); SmokeProbe:Invoke('mark','S5-control') (starts the per-frame FOV min/max sampler and the Highlight watcher)"
+    },
+    {
+      "n": 2,
+      "tool": "user_mouse_input",
+      "do": "CONTROL, Reduced Motion OFF: a 4-hit chain (finisher = Heavy/Ender) + Dash (key Q via user_keyboard_input)"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('report','S5-control')",
+      "expect": "fovMax > 71 (the sampler can see a punch) and whiteFlashes >= 1"
+    },
+    {
+      "n": 4,
+      "tool": "screen_capture",
+      "do": "S5-01-control-punch"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "turn Reduced Motion ON (plan section 'Reduced Motion'); execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\")",
+      "expect": "reducedMotion=true"
+    },
+    {
+      "n": 6,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('mark','S5-reduced')"
+    },
+    {
+      "n": 7,
+      "tool": "user_mouse_input",
+      "do": "the same 4-hit chain + Dash"
+    },
+    {
+      "n": 8,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('report','S5-reduced')"
+    },
+    {
+      "n": 9,
+      "tool": "screen_capture",
+      "do": "S5-02-reduced-finisher"
+    },
+    {
+      "n": 10,
+      "tool": "execute_luau",
+      "do": "VARIANT: Reduced Motion off, LocalPlayer:SetAttribute('Set_CameraMotion', 0); mark/report 'S5-motion0' around the same chain + Dash"
+    },
+    {
+      "n": 11,
+      "tool": "execute_luau",
+      "do": "cleanup: Set_CameraMotion=nil, FlashingLights=nil, Reduced Motion back to its original value"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A0",
+      "source": "status",
+      "rule": "control run: fovMax > 71 and whiteFlashes >= 1 (otherwise the probe is blind and the run is INVALID, not PASS)"
+    },
+    {
+      "id": "A1",
+      "source": "status",
+      "rule": "S5-reduced: reducedMotion=true for the whole window"
+    },
+    {
+      "id": "A2",
+      "source": "status",
+      "rule": "S5-reduced: fovMin >= 69.99 and fovMax <= 70.01 on every frame (no punch, no dash punch)"
+    },
+    {
+      "id": "A3",
+      "source": "status",
+      "rule": "S5-reduced: whiteFlashes = 0 (no Highlight with a white fill and FillTransparency < 1 on the dummy); hero-tint outlines are allowed"
+    },
+    {
+      "id": "A4",
+      "source": "status",
+      "rule": "S5-motion0: fovMax <= 70.01 (Camera Motion 0 gate)"
+    },
+    {
+      "id": "A5",
+      "source": "console",
+      "rule": "no ERRLINE"
+    }
+  ],
+  "screenshots": [
+    "S5-01-control-punch",
+    "S5-02-reduced-finisher"
+  ],
+  "pass_rule": "A0-A5 all true. If Reduced Motion can't be switched on from MCP: run only the Camera Motion 0 variant, set status=partial and passes=false, and say so.",
+  "expectation": "On b381006 or later: A2 and A3 expected to pass. On d2dddca or older: A3 fails (the white flash ignored Reduced Motion)."
+}

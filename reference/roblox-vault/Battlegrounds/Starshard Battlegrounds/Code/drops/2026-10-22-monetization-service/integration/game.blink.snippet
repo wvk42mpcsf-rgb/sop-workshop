@@ -1,0 +1,17 @@
+-- Proposed addition to net/game.blink. Confirm naming/enum syntax against the repo's
+-- current schema and generated output before merging.
+enum ShopPassKey = { AuraPack, EmotePack, KoEffects, Supporter }
+
+event ShopPromptPass {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: ShopPassKey
+}
+
+event ShopPromptSkin {
+    From: Client,
+    Type: Reliable,
+    Call: SingleAsync,
+    Data: number
+}

@@ -1,0 +1,4 @@
+--!strict
+-- Gap 10 (codex/move-audio): an empty LocalScript named RbxCharacterSounds in StarterPlayerScripts replaces
+-- Roblox's default character sounds (plastic footstep loop, jump, land), so Vfx/MoveAudio's steps / jump / land
+-- never play twice. Intentionally empty. Studio check: walk 5 s -> only Starshard steps (smoke f).

@@ -1,0 +1,1909 @@
+diff --git a/src/server/Services/WorldService.luau b/src/server/Services/WorldService.luau
+index 36222e4..0341365 100644
+--- a/src/server/Services/WorldService.luau
++++ b/src/server/Services/WorldService.luau
+@@ -5,10 +5,14 @@
+ -- ground instead of the near-black slate, and NO Neon in the world (trims are painted SmoothPlastic; Neon stays on
+ -- heroes and VFX). Only colours and decor materials changed: every collidable part keeps its size, position,
+ -- collision and SmoothPlastic material (so friction and movement are unchanged).
++-- map-fill: cover, edge facades, landmarks and rubble-ramp rooftops from Shared.Data.MapFill go under
++-- NeonNexus.Fill.<group>, one atomic-streaming Model per prefab with Prefab/KitHook attributes for the kit swap.
++-- The Plaza's Starshard crystal is Glass with its PointLight (was painted SmoothPlastic).
+ 
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local Lighting = game:GetService("Lighting")
+ local Map = require(ReplicatedStorage.Shared.Data.Map)
++local MapFill = require(ReplicatedStorage.Shared.Data.MapFill)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ 
+ local WorldService = {}
+@@ -190,11 +194,26 @@ local function plaza(parent: Instance, district: Map.District, color: Color3)
+ 		)
+ 	end
+ 	neon(parent, Vector3.new(4, 83, 4), CFrame.new(center + Vector3.new(0, 44.5, 0)), color)
++	-- The Starshard crystal (Plaza landmark): Glass, lit from inside by its PointLight. Decor (no collision).
+ 	local star = center + Vector3.new(0, 94, 0)
+-	local core = neon(parent, Vector3.new(6, 6, 6), CFrame.new(star) * CFrame.Angles(0, 0, math.pi / 4), color)
++	local function crystal(size: Vector3, cf: CFrame): BasePart
++		local shard = part({
++			parent = parent,
++			name = "Starshard",
++			size = size,
++			cf = cf,
++			color = color,
++			material = Enum.Material.Glass,
++			transparency = 0.2,
++			decor = true,
++		})
++		return shard
++	end
++	local core = crystal(Vector3.new(7, 7, 7), CFrame.new(star) * CFrame.Angles(0, 0, math.pi / 4))
++	core:SetAttribute("KitHook", "Starshard/CrystalMesh")
+ 	for index = 0, 4 do
+ 		local angle = index * math.pi * 2 / 5
+-		neon(parent, Vector3.new(3, 12, 3), CFrame.new(star) * CFrame.Angles(0, 0, angle) * CFrame.new(0, 5, 0), color)
++		crystal(Vector3.new(3.4, 14, 3.4), CFrame.new(star) * CFrame.Angles(0, 0, angle) * CFrame.new(0, 6, 0))
+ 	end
+ 	local light = Instance.new("PointLight")
+ 	light.Color = color
+@@ -391,6 +410,109 @@ local function entrance(parent: Instance, district: Map.District, color: Color3)
+ 	end
+ end
+ 
++-- SmoothPlastic's physical properties (density, friction, elasticity), so fill cover in other materials feels the
++-- same underfoot and on knockback as the v0.14 collidables.
++local PLASTIC_FEEL = PhysicalProperties.new(0.7, 0.2, 0.5, 1, 1)
++
++local function accentFor(group: string): Color3
++	for _, district in Map.districts do
++		if district.id == group then
++			-- the district colour at ~60% strength over concrete: paint, not glow
++			local base = Color3.fromRGB(150, 144, 136)
++			return base:Lerp(Color3.fromRGB(district.color[1], district.color[2], district.color[3]), 0.6)
++		end
++	end
++	return Color3.fromRGB(206, 172, 74) -- streets and edges: hazard yellow
++end
++
++local function steam(parent: BasePart)
++	local emitter = Instance.new("ParticleEmitter")
++	emitter.Name = "Steam"
++	emitter.Rate = 3 -- slow and low (a phone-FPS check in Studio decides whether Low tier drops it)
++	emitter.Lifetime = NumberRange.new(6, 9)
++	emitter.Speed = NumberRange.new(4, 6)
++	emitter.SpreadAngle = Vector2.new(12, 12)
++	emitter.EmissionDirection = Enum.NormalId.Right -- a cylinder's +X is up once it stands on end
++	emitter.Size = NumberSequence.new(8, 22)
++	emitter.Transparency = NumberSequence.new(0.55, 1)
++	emitter.Color = ColorSequence.new(Color3.fromRGB(236, 232, 226))
++	emitter.LightEmission = 0
++	emitter.Parent = parent
++end
++
++local SHAPES: { [string]: Enum.PartType } = {
++	Block = Enum.PartType.Block,
++	Cylinder = Enum.PartType.Cylinder,
++	Ball = Enum.PartType.Ball,
++}
++
++-- Builds Shared.Data.MapFill's layout: NeonNexus.Fill.<group>.<prefab Model>. Each Model streams atomically (a
++-- crate never pops in half built) and carries Prefab + KitHook attributes: replace its parts with the named kit
++-- mesh at the same pivot (keep the collidable footprint; ./check.sh re-checks coverage and clearances).
++local function fill(root: Instance)
++	local folder = Instance.new("Folder")
++	folder.Name = "Fill"
++	folder.Parent = root
++	local groups: { [string]: Folder } = {}
++	local models: { [number]: Model } = {}
++	for index, placement in MapFill.layout.placements do
++		local group = groups[placement.group]
++		if not group then
++			local made = Instance.new("Folder")
++			made.Name = placement.group
++			made.Parent = folder
++			groups[placement.group] = made
++			group = made
++		end
++		local model = Instance.new("Model")
++		model.Name = placement.prefab
++		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
++		model:SetAttribute("Prefab", placement.prefab)
++		model:SetAttribute("KitHook", MapFill.PREFABS[placement.prefab].kitHook)
++		model.WorldPivot = CFrame.new(placement.x, placement.y, placement.z)
++			* CFrame.Angles(0, math.rad(placement.yaw), 0)
++		model.Parent = group
++		models[index] = model
++	end
++	for _, spec in MapFill.layout.parts do
++		local paint = MapFill.PAINTS[spec.paint]
++		local color = if spec.paint == "accent" then accentFor(spec.group) else rgb(paint.rgb)
++		local material = if spec.paint == "accent"
++			then Enum.Material.SmoothPlastic
++			else (Enum.Material :: any)[paint.material] :: Enum.Material
++		local p = spec.position
++		local r = spec.rotation
++		local cf = CFrame.new(p[1], p[2], p[3], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9])
++		local result: BasePart
++		if spec.shape == "Wedge" then
++			result = Instance.new("WedgePart")
++		else
++			local shaped = Instance.new("Part")
++			shaped.Shape = SHAPES[spec.shape]
++			result = shaped
++		end
++		result.Name = spec.prefab
++		result.Anchored = true
++		result.Size = Vector3.new(spec.size[1], spec.size[2], spec.size[3])
++		result.CFrame = cf
++		result.Color = color
++		result.Material = material
++		result.CanCollide = not spec.decor
++		result.CanQuery = not spec.decor
++		result.CanTouch = false
++		result.CastShadow = not spec.small
++		result.TopSurface = Enum.SurfaceType.Smooth
++		result.BottomSurface = Enum.SurfaceType.Smooth
++		if not spec.decor then
++			result.CustomPhysicalProperties = PLASTIC_FEEL
++		end
++		result.Parent = models[spec.placement]
++		if spec.steam then
++			steam(result)
++		end
++	end
++end
++
+ function WorldService.groundHeightAt(x: number, z: number): number
+ 	local folder = workspace:FindFirstChild("NeonNexus")
+ 	if not folder or not folder:IsA("Folder") then
+@@ -468,6 +590,7 @@ function WorldService.start(): ()
+ 		end
+ 		entrance(folder, district, color)
+ 	end
++	fill(root)
+ 	for _, point in Map.spawnPoints do
+ 		local y = WorldService.groundHeightAt(point.x, point.z)
+ 		disc(root, Vector3.new(point.x, y + 0.12, point.z), 3, 0.2, Color3.fromRGB(130, 220, 255), true)
+diff --git a/src/shared/Data/Map.luau b/src/shared/Data/Map.luau
+index 1ba5922..ded7baf 100644
+--- a/src/shared/Data/Map.luau
++++ b/src/shared/Data/Map.luau
+@@ -95,6 +95,32 @@ Map.dummyPads = table.freeze({
+ 	{ x = 48, z = 180, mode = "Moving", label = "Strafing Dummy" },
+ } :: { DummyPad })
+ 
++-- Map fill (roblox-dev/map-fill): one open fight circle per district (>= 60 studs across) that cover never enters.
++-- The Plaza's sits on the south-east diagonal past the benches and entrance posts (it spills onto the ring
++-- street, which is open anyway); Atomic's is south of the dome.
++export type Circle = { district: string, x: number, z: number, radius: number }
++Map.fightCircles = table.freeze({
++	{ district = "Plaza", x = 56, z = 41, radius = 31 },
++	{ district = "Skyline", x = -190, z = -40, radius = 31 },
++	{ district = "Atomic", x = 190, z = 25, radius = 31 },
++	{ district = "Academy", x = 0, z = -188, radius = 31 },
++	{ district = "Grove", x = 0, z = 205, radius = 31 },
++} :: { Circle })
++
++-- Fill clearances (studs). Cover keeps off the spoke roads and the street ring so dash-chases stay open, away
++-- from every spawn, and well away from the training dummies (the Grove stays flat for practice).
++Map.fillRules = table.freeze({
++	roadClear = 13, -- from each spoke road's centre line (roads are 24 wide)
++	ringInner = 77, -- the plaza street ring (tiles at r 75..99) stays clear between these radii
++	ringOuter = 97,
++	spawnClear = 14,
++	dummyClear = 30,
++	fightMargin = 2,
++	minGap = 5, -- two cover pieces either touch or leave a walkable gap (no wedge slots for knockback)
++	edgeBand = 16, -- the outer band reserved for the edge facades and containers
++	chestHeight = 3.25, -- "cover" = solid at this height (above the 3-stud plaza tiers and curbs)
++})
++
+ -- Which district a point is in (nearest center within its radius), or nil out in the streets.
+ function Map.districtAt(x: number, z: number): District?
+ 	local best: District? = nil
+diff --git a/src/shared/Data/MapFill.luau b/src/shared/Data/MapFill.luau
+new file mode 100644
+index 0000000..15702f7
+--- /dev/null
++++ b/src/shared/Data/MapFill.luau
+@@ -0,0 +1,914 @@
++--!strict
++-- Map fill pass (roblox-dev/map-fill): cover clusters, edge facades, district landmarks and rubble-ramp rooftops for
++-- Neon Nexus, as plain data. Keep 640 x 640 and fill it (Visual Direction/Map Size Comparison + Map Polish Ideas,
++-- 2026-10-22): chest-height cover goes from ~4% to ~12-15% of the floor, with an open fight circle per district.
++--
++-- Everything is built from a small set of reusable primitive prefabs (Parts and WedgeParts). Each prefab names a
++-- `kitHook`: the free kit piece (Roblox city packs / Quaternius CC0) that can replace it once Lead Dev inserts or
++-- uploads the kits in Studio. WorldService tags every prefab Model with the attributes `Prefab` and `KitHook`; to
++-- swap, drop the kit mesh into the Model at the same pivot and keep the collidable footprint (MapFill.spec checks
++-- the footprints, so re-run ./check.sh after any change here).
++--
++-- Deterministic: a fixed-seed integer LCG, no Random and no clock, so the server, the tests and the top-down
++-- render all see the same placements. Units are studs; +X east, -Z north; yaw in degrees about +Y.
++local Map = require("./Map")
++
++export type Shape = "Block" | "Wedge" | "Cylinder" | "Ball"
++
++-- A prefab piece in prefab space (origin on the ground). `rot` is degrees, applied like CFrame.Angles(x, y, z).
++-- Cylinders run along their local X like Roblox's. Wedges rise toward local +Z like Roblox's WedgePart.
++export type PrefabPart = {
++	shape: Shape,
++	size: { number },
++	pos: { number },
++	rot: { number }?,
++	paint: string,
++	decor: boolean?, -- no collision, no queries, no touch, no shadow
++	steam: boolean?, -- a slow, low-rate steam emitter (cooling tower)
++}
++
++export type Prefab = {
++	id: string,
++	kitHook: string,
++	parts: { PrefabPart },
++}
++
++export type Kind = "Landmark" | "Rooftop" | "District" | "Street" | "Edge"
++
++export type Placement = {
++	prefab: string,
++	x: number,
++	y: number,
++	z: number,
++	yaw: number,
++	group: string, -- streaming group / folder: a district id, "Streets" or "Edge"
++	kind: Kind,
++	tint: string?, -- replaces the prefab's "body" paint (car colours)
++	cluster: number?, -- street cluster index
++}
++
++-- A resolved world-space part. rotation is the row-major 3x3 matrix (CFrame.new(x, y, z, r00, ..., r22) order).
++export type WorldPart = {
++	placement: number,
++	prefab: string,
++	group: string,
++	kind: Kind,
++	shape: Shape,
++	size: { number },
++	position: { number },
++	rotation: { number },
++	paint: string,
++	decor: boolean,
++	small: boolean, -- CastShadow off
++	steam: boolean,
++}
++
++export type Point2 = { x: number, z: number }
++
++local MapFill = {}
++
++MapFill.SEED = 20261023
++
++-- RGB 0..255 and a stock material (no MaterialVariants or uploads yet). Nothing near-black, no Neon. Collidable
++-- fill parts keep SmoothPlastic's physical properties (WorldService) so footing and friction match v0.14.
++-- "accent" is the district colour at ~60% saturation (paint, not glow).
++MapFill.PAINTS = table.freeze({
++	concrete = { rgb = { 152, 146, 138 }, material = "Concrete" },
++	concreteDark = { rgb = { 122, 117, 112 }, material = "Concrete" },
++	rubble = { rgb = { 140, 132, 122 }, material = "Slate" },
++	asphalt = { rgb = { 106, 102, 100 }, material = "Asphalt" },
++	steel = { rgb = { 126, 132, 140 }, material = "Metal" },
++	rust = { rgb = { 150, 98, 72 }, material = "CorrodedMetal" },
++	hazard = { rgb = { 206, 172, 74 }, material = "SmoothPlastic" },
++	white = { rgb = { 212, 208, 200 }, material = "SmoothPlastic" },
++	tire = { rgb = { 92, 90, 94 }, material = "SmoothPlastic" },
++	window = { rgb = { 150, 170, 184 }, material = "Glass" },
++	bark = { rgb = { 114, 88, 74 }, material = "Wood" },
++	leaf = { rgb = { 76, 132, 84 }, material = "Grass" },
++	leafLight = { rgb = { 98, 152, 92 }, material = "Grass" },
++	steamTower = { rgb = { 176, 172, 166 }, material = "Concrete" },
++	carRed = { rgb = { 164, 86, 74 }, material = "SmoothPlastic" },
++	carBlue = { rgb = { 82, 112, 152 }, material = "SmoothPlastic" },
++	carCream = { rgb = { 204, 192, 160 }, material = "SmoothPlastic" },
++	carTeal = { rgb = { 82, 142, 132 }, material = "SmoothPlastic" },
++	containerRed = { rgb = { 156, 84, 70 }, material = "Metal" },
++	containerBlue = { rgb = { 76, 108, 140 }, material = "Metal" },
++	containerGreen = { rgb = { 92, 130, 96 }, material = "Metal" },
++	containerOrange = { rgb = { 186, 120, 64 }, material = "Metal" },
++} :: { [string]: { rgb: { number }, material: string } })
++
++local CAR_TINTS = { "carRed", "carBlue", "carCream", "carTeal" }
++local CONTAINER_TINTS = { "containerRed", "containerBlue", "containerGreen", "containerOrange" }
++
++-- ───────── prefabs ─────────
++
++local function piece(
++	shape: Shape,
++	size: { number },
++	pos: { number },
++	paint: string,
++	rot: { number }?,
++	decor: boolean?
++): PrefabPart
++	return { shape = shape, size = size, pos = pos, rot = rot, paint = paint, decor = decor }
++end
++
++local PREFABS: { [string]: Prefab } = {}
++local function prefab(id: string, kitHook: string, parts: { PrefabPart })
++	PREFABS[id] = { id = id, kitHook = kitHook, parts = parts }
++end
++
++-- Street cover (chest to head high, 4-9 studs). Few parts each: the kit meshes bring the detail later.
++prefab("barrier", "CityPropsPack/ConcreteBarrier", {
++	piece("Block", { 12, 4.2, 2.8 }, { 0, 2.1, 0 }, "concrete"),
++	piece("Block", { 12.1, 0.5, 2.9 }, { 0, 3.2, 0 }, "hazard", nil, true),
++})
++prefab("car", "QuaterniusDowntownCity/CarHatchback", {
++	piece("Block", { 12, 3, 6 }, { 0, 2, 0 }, "body"),
++	piece("Block", { 6.5, 2.4, 5.6 }, { -0.5, 4.7, 0 }, "window"),
++	piece("Cylinder", { 6.4, 2.6, 2.6 }, { 3.8, 1.3, 0 }, "tire", { 0, 90, 0 }, true),
++	piece("Cylinder", { 6.4, 2.6, 2.6 }, { -3.8, 1.3, 0 }, "tire", { 0, 90, 0 }, true),
++})
++prefab("bus", "QuaterniusDowntownCity/BusWrecked", {
++	piece("Block", { 26, 8, 7.5 }, { 0, 5, 0 }, "body", { 0, 0, 4 }),
++	piece("Block", { 22, 2, 7.7 }, { 1, 7, 0 }, "window", { 0, 0, 4 }, true),
++	piece("Cylinder", { 8, 3, 3 }, { -8, 1.5, 0 }, "tire", { 0, 90, 0 }, true),
++})
++prefab("slab", "QuaterniusModularRuins/BrokenFloorSlab", {
++	piece("Block", { 16, 1.8, 10 }, { 0, 3, 0 }, "concrete", { 0, 0, 18 }),
++	piece("Block", { 5, 4.4, 5 }, { 5.5, 2.2, 2 }, "rubble", { 0, 25, 0 }),
++})
++prefab("rubble", "QuaterniusModularRuins/RubblePile", {
++	piece("Block", { 9, 4.4, 8 }, { 0, 2.2, 0 }, "rubble", { 0, 15, 0 }),
++	piece("Wedge", { 8, 3, 4 }, { -6.2, 1.5, 0.6 }, "rubble", { 0, 90, 0 }),
++})
++prefab("container", "QuaterniusPostApocalypse/ShippingContainer", {
++	piece("Block", { 20, 8.6, 8 }, { 0, 4.3, 0 }, "body"),
++	piece("Block", { 0.6, 8.8, 8.3 }, { -7, 4.3, 0 }, "steel", nil, true),
++})
++prefab("spools", "QuaterniusPostApocalypse/CableSpool", {
++	piece("Cylinder", { 4, 8, 8 }, { 0, 4, 0 }, "bark"),
++	piece("Cylinder", { 4, 7, 7 }, { 0.6, 3.5, 10 }, "bark", { 0, 20, 0 }),
++})
++
++-- Edge lining. Local +Z is the boundary side: the back face sits on z = 0, so placing the origin on the +/-320 line
++-- leaves no gap behind it (no wedge slot between the cover and the invisible wall).
++prefab("facade", "RobloxModularBuildingKit/FacadeBroken", {
++	piece("Block", { 40, 26, 6 }, { 0, 13, -3 }, "concreteDark"),
++	piece("Block", { 16, 8, 6 }, { -8, 29, -3 }, "concrete", { 0, 0, 10 }, true),
++	piece("Wedge", { 40, 5, 8 }, { 0, 2.5, -10 }, "rubble"),
++})
++prefab("facadeLow", "RobloxModularBuildingKit/FacadeBrokenLow", {
++	piece("Block", { 32, 18, 6 }, { 0, 9, -3 }, "concrete"),
++	piece("Block", { 32.2, 1.2, 6.2 }, { 0, 7, -3.1 }, "accent", nil, true),
++	piece("Wedge", { 32, 4.5, 7 }, { 0, 2.25, -9.5 }, "rubble"),
++})
++prefab("containerStack", "QuaterniusPostApocalypse/ContainerStack", {
++	piece("Block", { 20, 8.6, 8 }, { 0, 4.3, -4 }, "body"),
++	piece("Block", { 19, 8.6, 7.6 }, { 0.4, 12.9, -3.9 }, "steel"),
++})
++
++-- Landmarks (one per district; the Plaza's Starshard crystal is rebuilt in WorldService's plaza as Glass + light).
++-- Skyline: a collapsed office tower leaning ~9 degrees toward local +X (onto its neighbours).
++local LEAN = 9
++local leanRad = math.rad(LEAN)
++local function leanAt(h: number): { number }
++	-- a point on the tower axis `h` studs above its centre, for the tilted window bands
++	return { math.sin(leanRad) * h, 58 + math.cos(leanRad) * h, 0 }
++end
++do
++	local parts = {
++		piece("Block", { 24, 120, 24 }, { 0, 58, 0 }, "concreteDark", { 0, 0, -LEAN }),
++		piece("Block", { 14, 10, 18 }, { leanAt(64)[1] - 3, leanAt(64)[2], 0 }, "concrete", { 0, 0, -LEAN - 14 }, true),
++	}
++	for _, h in { -30, -6, 18, 42 } do
++		table.insert(parts, piece("Block", { 24.6, 1.4, 24.6 }, leanAt(h), "accent", { 0, 0, -LEAN }, true))
++	end
++	prefab("leaningTower", "RobloxModularBuildingKit/OfficeTowerCollapsed", parts)
++end
++-- Atomic: substation cooling towers (stacked cylinders = a waisted hyperboloid). The big one steams.
++local function coolingTower(id: string, radii: { number }, steam: boolean)
++	local parts: { PrefabPart } = {}
++	local y = 0
++	for index, radius in radii do
++		local height = 12
++		table.insert(
++			parts,
++			piece("Cylinder", { height, radius * 2, radius * 2 }, { 0, y + height / 2, 0 }, "steamTower", { 0, 0, 90 })
++		)
++		y += height
++		if index == #radii then
++			local rim = piece(
++				"Cylinder",
++				{ 1.2, radius * 2 + 1, radius * 2 + 1 },
++				{ 0, y + 0.6, 0 },
++				"hazard",
++				{ 0, 0, 90 },
++				true
++			)
++			rim.steam = steam
++			table.insert(parts, rim)
++		end
++	end
++	table.insert(parts, piece("Block", { 1, 30, radii[2] * 2 + 0.6 }, { 0, 22, 0 }, "concreteDark", nil, true))
++	prefab(id, "QuaterniusPostApocalypse/CoolingTower", parts)
++end
++coolingTower("coolingTower", { 18, 15.5, 14, 15 }, true)
++coolingTower("coolingTowerSmall", { 13, 11, 10 }, false)
++-- Academy: crown for the existing stopped clock tower (61 studs) plus its fallen face panel. Origin = tower axis.
++prefab("clockCrown", "RobloxModularBuildingKit/ClockTowerSpire", {
++	piece("Block", { 13, 8, 13 }, { 0, 65, 0 }, "concrete", nil, true),
++	piece("Block", { 9, 6, 9 }, { 0, 72, 0 }, "accent", { 0, 45, 0 }, true),
++	piece("Cylinder", { 14, 2.4, 2.4 }, { 0, 82, 0 }, "steel", { 0, 0, 90 }, true),
++	-- the missing face panel's dark recess on the east face, and the stopped hands' crack line
++	piece("Block", { 0.6, 9, 9 }, { 8.6, 47, 0 }, "concreteDark", nil, true),
++	piece("Block", { 0.3, 7, 0.4 }, { 1.5, 47, 9.3 }, "concreteDark", { 0, 0, 35 }, true),
++})
++-- Grove: the one big (non-ruin) tree.
++prefab("bigTree", "QuaterniusNature/BigOak", {
++	piece("Cylinder", { 34, 9, 9 }, { 0, 17, 0 }, "bark", { 0, 0, 90 }),
++	piece("Block", { 12, 3, 3 }, { 5, 1.5, 0 }, "bark", { 0, 0, 12 }, true),
++	piece("Block", { 12, 3, 3 }, { -2.5, 1.5, 4.4 }, "bark", { 0, 120, 12 }, true),
++	piece("Block", { 12, 3, 3 }, { -2.5, 1.5, -4.4 }, "bark", { 0, -120, 12 }, true),
++	piece("Block", { 16, 2.6, 2.6 }, { 6, 27, 0 }, "bark", { 0, 0, 30 }, true),
++	piece("Ball", { 32, 32, 32 }, { 0, 40, 0 }, "leaf", nil, true),
++	piece("Ball", { 24, 24, 24 }, { 12, 36, 6 }, "leafLight", nil, true),
++	piece("Ball", { 22, 22, 22 }, { -11, 37, -7 }, "leaf", nil, true),
++	piece("Ball", { 20, 20, 20 }, { 2, 50, -2 }, "leafLight", nil, true),
++})
++prefab("fallenLog", "QuaterniusNature/FallenLog", {
++	piece("Cylinder", { 18, 3.8, 3.8 }, { 0, 1.9, 0 }, "bark"),
++	piece("Block", { 5, 1.4, 1.4 }, { 3, 3.6, 0.8 }, "bark", { 0, 40, 30 }, true),
++})
++prefab("hedge", "QuaterniusNature/HedgeLong", {
++	piece("Block", { 20, 5, 5 }, { 0, 2.5, 0 }, "leaf"),
++})
++prefab("statueBase", "QuaterniusModularRuins/PlinthToppled", {
++	piece("Block", { 10, 4, 10 }, { 0, 2, 0 }, "white"),
++	piece("Block", { 5, 3.6, 9 }, { 8, 1.8, 2 }, "white", { 0, 20, 0 }),
++	piece("Block", { 2.5, 2, 2.5 }, { -6.5, 1, -4 }, "white", { 0, 30, 0 }, true),
++})
++
++-- Rooftop with a rubble ramp (Skyline, Academy): a 24-stud roof with a 2-stud lip on every side and a 10-stud gap
++-- where the ramp lands, so knockback can't trap anyone up there and the way down is always open. The ramp climbs
++-- from local -Z (ground) to the roof's front face at z = -13 (28.6 degree slope).
++local function rooftop(id: string, height: number, kitHook: string)
++	local w, d = 30, 26
++	local top = height
++	local parts: { PrefabPart } = {
++		piece("Block", { w, height, d }, { 0, height / 2, 0 }, "concreteDark"),
++		piece("Block", { w, 0.4, d }, { 0, top + 0.2, 0 }, "asphalt", nil, true),
++		-- lip: back and sides, then the two front pieces either side of the ramp gap
++		piece("Block", { w, 2, 1.2 }, { 0, top + 1, d / 2 - 0.6 }, "concrete"),
++		piece("Block", { 1.2, 2, d - 2.4 }, { w / 2 - 0.6, top + 1, 0 }, "concrete"),
++		piece("Block", { 1.2, 2, d - 2.4 }, { -w / 2 + 0.6, top + 1, 0 }, "concrete"),
++		piece("Block", { 10, 2, 1.2 }, { -10, top + 1, -d / 2 + 0.6 }, "concrete"),
++		piece("Block", { 10, 2, 1.2 }, { 10, top + 1, -d / 2 + 0.6 }, "concrete"),
++		piece("Block", { w + 0.4, 1.4, d + 0.4 }, { 0, top - 4, 0 }, "accent", nil, true),
++		piece("Wedge", { 10, height, height / math.tan(math.rad(28.6)) }, {
++			0,
++			height / 2,
++			-d / 2 - height / math.tan(math.rad(28.6)) / 2,
++		}, "rubble"),
++		piece("Block", { 4, 3, 5 }, { 7.4, 1.5, -d / 2 - 8 }, "rubble", { 0, 20, 0 }, true),
++		piece("Block", { 3, 2.4, 4 }, { -7.2, 1.2, -d / 2 - 18 }, "concrete", { 0, -25, 6 }, true),
++	}
++	prefab(id, kitHook, parts)
++end
++rooftop("rooftop24", 24, "RobloxModularBuildingKit/LowRiseShellRamp")
++rooftop("rooftop28", 28, "RobloxModularBuildingKit/LowRiseShellRamp")
++
++MapFill.PREFABS = table.freeze(PREFABS)
++
++-- ───────── maths (plain numbers so Lune can run it) ─────────
++
++local function matmul(a: { number }, b: { number }): { number }
++	local out = table.create(9, 0)
++	for row = 0, 2 do
++		for col = 0, 2 do
++			local sum = 0
++			for k = 0, 2 do
++				sum += a[row * 3 + k + 1] * b[k * 3 + col + 1]
++			end
++			out[row * 3 + col + 1] = sum
++		end
++	end
++	return out
++end
++
++local function rx(deg: number): { number }
++	local c, s = math.cos(math.rad(deg)), math.sin(math.rad(deg))
++	return { 1, 0, 0, 0, c, -s, 0, s, c }
++end
++local function ry(deg: number): { number }
++	local c, s = math.cos(math.rad(deg)), math.sin(math.rad(deg))
++	return { c, 0, s, 0, 1, 0, -s, 0, c }
++end
++local function rz(deg: number): { number }
++	local c, s = math.cos(math.rad(deg)), math.sin(math.rad(deg))
++	return { c, -s, 0, s, c, 0, 0, 0, 1 }
++end
++
++-- Same matrix as CFrame.Angles(x, y, z) (= Rx * Ry * Rz), degrees.
++function MapFill.angles(x: number, y: number, z: number): { number }
++	return matmul(matmul(rx(x), ry(y)), rz(z))
++end
++
++local function apply(m: { number }, v: { number }): { number }
++	return {
++		m[1] * v[1] + m[2] * v[2] + m[3] * v[3],
++		m[4] * v[1] + m[5] * v[2] + m[6] * v[3],
++		m[7] * v[1] + m[8] * v[2] + m[9] * v[3],
++	}
++end
++
++-- World-space parts of one placement.
++function MapFill.resolve(placement: Placement, index: number): { WorldPart }
++	local def = PREFABS[placement.prefab]
++	assert(def, `unknown prefab {placement.prefab}`)
++	local yaw = ry(placement.yaw)
++	local out = {}
++	for _, p in def.parts do
++		local r = p.rot or { 0, 0, 0 }
++		local rotation = matmul(yaw, MapFill.angles(r[1], r[2], r[3]))
++		local offset = apply(yaw, p.pos)
++		local paint = p.paint
++		if paint == "body" then
++			paint = placement.tint or "concrete"
++		end
++		local largest = math.max(p.size[1], p.size[2], p.size[3])
++		table.insert(out, {
++			placement = index,
++			prefab = placement.prefab,
++			group = placement.group,
++			kind = placement.kind,
++			shape = p.shape,
++			size = p.size,
++			position = { placement.x + offset[1], placement.y + offset[2], placement.z + offset[3] },
++			rotation = rotation,
++			paint = paint,
++			decor = p.decor == true,
++			small = p.decor == true or largest < 6,
++			steam = p.steam == true,
++		})
++	end
++	return out
++end
++
++-- The 8 corners of a part's box.
++function MapFill.corners(part: WorldPart): { { number } }
++	local out = {}
++	for _, sx in { -1, 1 } do
++		for _, sy in { -1, 1 } do
++			for _, sz in { -1, 1 } do
++				local v = apply(part.rotation, { sx * part.size[1] / 2, sy * part.size[2] / 2, sz * part.size[3] / 2 })
++				table.insert(out, { part.position[1] + v[1], part.position[2] + v[2], part.position[3] + v[3] })
++			end
++		end
++	end
++	return out
++end
++
++-- Lowest and highest Y of a part's box.
++function MapFill.yRange(part: WorldPart): (number, number)
++	local low, high = math.huge, -math.huge
++	for _, c in MapFill.corners(part) do
++		low, high = math.min(low, c[2]), math.max(high, c[2])
++	end
++	return low, high
++end
++
++local function cross(o: Point2, a: Point2, b: Point2): number
++	return (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x)
++end
++
++-- Convex hull (counter-clockwise in x/z) of a part's top-down shadow.
++function MapFill.footprint(part: WorldPart): { Point2 }
++	local points: { Point2 } = {}
++	for _, c in MapFill.corners(part) do
++		table.insert(points, { x = c[1], z = c[3] })
++	end
++	table.sort(points, function(a, b)
++		return if a.x == b.x then a.z < b.z else a.x < b.x
++	end)
++	local hull: { Point2 } = {}
++	for _, p in points do
++		while #hull >= 2 and cross(hull[#hull - 1], hull[#hull], p) <= 1e-9 do
++			table.remove(hull)
++		end
++		table.insert(hull, p)
++	end
++	local lower = #hull + 1
++	for i = #points - 1, 1, -1 do
++		local p = points[i]
++		while #hull >= lower and cross(hull[#hull - 1], hull[#hull], p) <= 1e-9 do
++			table.remove(hull)
++		end
++		table.insert(hull, p)
++	end
++	table.remove(hull)
++	return hull
++end
++
++local function segmentDistance(p: Point2, a: Point2, b: Point2): number
++	local dx, dz = b.x - a.x, b.z - a.z
++	local len2 = dx * dx + dz * dz
++	local t = if len2 > 0 then math.clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / len2, 0, 1) else 0
++	local qx, qz = a.x + t * dx - p.x, a.z + t * dz - p.z
++	return math.sqrt(qx * qx + qz * qz)
++end
++
++function MapFill.pointInPolygon(p: Point2, poly: { Point2 }): boolean
++	for i = 1, #poly do
++		if cross(poly[i], poly[i % #poly + 1], p) < 0 then
++			return false
++		end
++	end
++	return true
++end
++
++-- Distance from a point to a convex polygon (0 inside).
++function MapFill.pointDistance(p: Point2, poly: { Point2 }): number
++	if MapFill.pointInPolygon(p, poly) then
++		return 0
++	end
++	local best = math.huge
++	for i = 1, #poly do
++		best = math.min(best, segmentDistance(p, poly[i], poly[i % #poly + 1]))
++	end
++	return best
++end
++
++-- Distance between a segment and a convex polygon (0 when they touch or cross).
++function MapFill.segmentPolygonDistance(a: Point2, b: Point2, poly: { Point2 }): number
++	if MapFill.pointInPolygon(a, poly) or MapFill.pointInPolygon(b, poly) then
++		return 0
++	end
++	local best = math.huge
++	for i = 1, #poly do
++		local c, d = poly[i], poly[i % #poly + 1]
++		local d1, d2 = cross(a, b, c), cross(a, b, d)
++		local d3, d4 = cross(c, d, a), cross(c, d, b)
++		if ((d1 > 0 and d2 < 0) or (d1 < 0 and d2 > 0)) and ((d3 > 0 and d4 < 0) or (d3 < 0 and d4 > 0)) then
++			return 0
++		end
++		best = math.min(best, segmentDistance(c, a, b), segmentDistance(a, c, d), segmentDistance(b, c, d))
++	end
++	return best
++end
++
++-- Distance between two convex polygons (0 when they overlap or touch).
++function MapFill.polygonDistance(a: { Point2 }, b: { Point2 }): number
++	local best = math.huge
++	for i = 1, #a do
++		local d = MapFill.segmentPolygonDistance(a[i], a[i % #a + 1], b)
++		if d == 0 then
++			return 0
++		end
++		best = math.min(best, d)
++	end
++	if MapFill.pointInPolygon(b[1], a) then
++		return 0
++	end
++	return best
++end
++
++-- Is world point (x, h, z) inside this part's solid? (Box, cylinder along local X, ball, Roblox wedge.)
++function MapFill.contains(part: WorldPart, x: number, h: number, z: number): boolean
++	local m = part.rotation
++	local gx, gy, gz = x - part.position[1], h - part.position[2], z - part.position[3]
++	-- local = R^T * g
++	local lx = m[1] * gx + m[4] * gy + m[7] * gz
++	local ly = m[2] * gx + m[5] * gy + m[8] * gz
++	local lz = m[3] * gx + m[6] * gy + m[9] * gz
++	local sx, sy, sz = part.size[1] / 2, part.size[2] / 2, part.size[3] / 2
++	if part.shape == "Ball" then
++		return lx * lx + ly * ly + lz * lz <= sx * sx
++	elseif part.shape == "Cylinder" then
++		local r = math.min(sy, sz)
++		return math.abs(lx) <= sx and ly * ly + lz * lz <= r * r
++	end
++	if math.abs(lx) > sx or math.abs(ly) > sy or math.abs(lz) > sz then
++		return false
++	end
++	if part.shape == "Wedge" then
++		-- solid under the slope that rises from the front (-Z, height 0) to the back (+Z, full height)
++		return (ly + sy) / (2 * sy) <= (lz + sz) / (2 * sz)
++	end
++	return true
++end
++
++-- ───────── layout ─────────
++
++local rules = Map.fillRules
++
++local function districtById(id: string): Map.District
++	for _, district in Map.districts do
++		if district.id == id then
++			return district
++		end
++	end
++	error(`no district {id}`)
++end
++
++local function spokes(): { { Point2 } }
++	local out = {}
++	for _, district in Map.districts do
++		if district.id ~= "Plaza" then
++			table.insert(out, { { x = 0, z = 0 }, { x = district.x, z = district.z } })
++		end
++	end
++	return out
++end
++local SPOKES = spokes()
++
++-- Hand-placed pieces, in district-local studs (x, z from the district centre), yaw in degrees.
++type Local = { prefab: string, x: number, z: number, yaw: number?, y: number?, tint: string? }
++local DISTRICT_PIECES: { [string]: { Local } } = {
++	-- Plaza (r70): the most open space. Broken monument chunks on the top tier (y = 3) on three diagonals (the
++	-- fourth holds the fight circle), plus low cover where the tiers meet the street.
++	Plaza = {
++		{ prefab = "rubble", x = -24, z = -30, yaw = 20, y = 3 },
++		{ prefab = "slab", x = -27, z = 27, yaw = -35, y = 3 },
++		{ prefab = "rubble", x = 24, z = -30, yaw = 70, y = 3 },
++		{ prefab = "barrier", x = -50, z = 50, yaw = 45 },
++		{ prefab = "car", x = -50.2, z = 29.0, yaw = -240, y = 1, tint = "carTeal" },
++		{ prefab = "car", x = -19.8, z = -54.5, yaw = 20, y = 1, tint = "carRed" },
++		{ prefab = "car", x = 19.8, z = -54.5, yaw = -20, y = 1, tint = "carCream" },
++		{ prefab = "barrier", x = -50, z = -50, yaw = -45 },
++		{ prefab = "barrier", x = 50, z = -50, yaw = 45 },
++		{ prefab = "barrier", x = -67.6, z = 18.1, yaw = -255 },
++		{ prefab = "barrier", x = -29.6, z = -63.4, yaw = 25 },
++		{ prefab = "barrier", x = 29.6, z = -63.4, yaw = -25 },
++		{ prefab = "barrier", x = 56.3, z = -32.5, yaw = -60 },
++	},
++	-- Skyline (already ~15% from the towers): the leaning tower on the west edge, two rubble-ramp rooftops and a
++	-- few wrecks between the towers.
++	Skyline = {
++		{ prefab = "leaningTower", x = -108.7, z = 0, yaw = 0 },
++		{ prefab = "rooftop24", x = -10, z = -110, yaw = 0 },
++		{ prefab = "rooftop28", x = -60, z = 98, yaw = 180 },
++		{ prefab = "car", x = 44, z = 30, yaw = 110, tint = "carBlue" },
++		{ prefab = "rubble", x = -44, z = 42, yaw = 0 },
++		{ prefab = "slab", x = 42, z = -38, yaw = 60 },
++		{ prefab = "barrier", x = -46, z = -36, yaw = -40 },
++	},
++	-- Atomic (substation yard): two cooling towers, a container maze either side of the fight circle and spools.
++	Atomic = {
++		{ prefab = "coolingTower", x = -82, z = -44, yaw = 0 },
++		{ prefab = "coolingTowerSmall", x = 86, z = -58, yaw = 0 },
++		{ prefab = "container", x = -60, z = 66, yaw = 90, tint = "containerOrange" },
++		{ prefab = "container", x = -72, z = 90, yaw = 0, tint = "containerBlue" },
++		{ prefab = "container", x = -46, z = 98, yaw = 20, tint = "containerGreen" },
++		{ prefab = "container", x = 60, z = 66, yaw = 90, tint = "containerRed" },
++		{ prefab = "container", x = 74, z = 88, yaw = 0, tint = "containerGreen" },
++		{ prefab = "container", x = 50, z = 100, yaw = -15, tint = "containerBlue" },
++		{ prefab = "spools", x = -96, z = -12, yaw = 30 },
++		{ prefab = "spools", x = 100, z = 22, yaw = -20 },
++		{ prefab = "barrier", x = -36, z = -86, yaw = 0 },
++		{ prefab = "barrier", x = 36, z = -86, yaw = 0 },
++	},
++	-- Academy (courtyard duel ring): the clock tower's crown, one rubble-ramp rooftop and courtyard rubble.
++	Academy = {
++		{ prefab = "clockCrown", x = 64, z = -32, yaw = 0 },
++		{ prefab = "rooftop24", x = -80, z = -50, yaw = 90 },
++		{ prefab = "statueBase", x = 86, z = 28, yaw = 15, y = 1 },
++		{ prefab = "rubble", x = -86, z = 22, yaw = 40, y = 1 },
++		{ prefab = "slab", x = 64, z = 40, yaw = -20, y = 1 },
++		{ prefab = "rubble", x = -64, z = 44, yaw = -30, y = 1 },
++		{ prefab = "car", x = 84, z = 64, yaw = 30, tint = "carCream" },
++		{ prefab = "barrier", x = -42, z = 76, yaw = 20 },
++		{ prefab = "barrier", x = 42, z = 76, yaw = -20 },
++	},
++	-- Grove (calm park, dummies stay on clean flat ground): the big tree, fallen logs and a toppled plinth.
++	Grove = {
++		{ prefab = "bigTree", x = 46, z = 32, yaw = 0 },
++		{ prefab = "fallenLog", x = -52, z = 44, yaw = 35 },
++		{ prefab = "fallenLog", x = 86, z = 10, yaw = 20 },
++		{ prefab = "statueBase", x = -46, z = 60, yaw = 10 },
++		{ prefab = "fallenLog", x = -84, z = 8, yaw = -70 },
++		{ prefab = "hedge", x = 62.2, z = 62.2, yaw = -135 },
++		{ prefab = "hedge", x = 62.2, z = -62.2, yaw = -45 },
++		{ prefab = "hedge", x = -62.2, z = -62.2, yaw = 45 },
++		{ prefab = "hedge", x = 85.0, z = -22.8, yaw = -75 },
++		{ prefab = "hedge", x = -85.0, z = -22.8, yaw = 75 },
++		{ prefab = "statueBase", x = 32.5, z = 56.3, yaw = -20 },
++	},
++}
++
++local LANDMARK_PREFABS = {
++	leaningTower = true,
++	coolingTower = true,
++	clockCrown = true,
++	bigTree = true,
++}
++local ROOFTOP_PREFABS = { rooftop24 = true, rooftop28 = true }
++
++local function lcg(seed: number): () -> number
++	local state = seed % 2147483647
++	if state <= 0 then
++		state += 2147483646
++	end
++	return function(): number
++		state = (state * 16807) % 2147483647
++		return state / 2147483647
++	end
++end
++
++type Poly = { points: { Point2 }, x0: number, x1: number, z0: number, z1: number }
++type Accepted = { placement: Placement, parts: { WorldPart }, polys: { Poly } }
++
++export type Layout = {
++	placements: { Placement },
++	parts: { WorldPart },
++	rejected: { { placement: Placement, reason: string } },
++	clusters: { Point2 },
++}
++
++local function boxed(points: { Point2 }): Poly
++	local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
++	for _, p in points do
++		x0, x1 = math.min(x0, p.x), math.max(x1, p.x)
++		z0, z1 = math.min(z0, p.z), math.max(z1, p.z)
++	end
++	return { points = points, x0 = x0, x1 = x1, z0 = z0, z1 = z1 }
++end
++
++-- Why a placement can't go here (nil = fine). `edge` pieces may touch each other; `street` pieces must also stay
++-- out of the districts (those are hand-placed) and out of the edge band.
++local function violation(parts: { WorldPart }, accepted: { Accepted }, kind: Kind): (string?, { Poly })
++	local half = Map.size / 2
++	local polys: { Poly } = {}
++	for _, part in parts do
++		local low = MapFill.yRange(part)
++		local foot = MapFill.footprint(part)
++		if not part.decor then
++			table.insert(polys, boxed(foot))
++		end
++		for _, p in foot do
++			if math.abs(p.x) > half + 1e-6 or math.abs(p.z) > half + 1e-6 then
++				return "out of bounds", polys
++			end
++		end
++		if low < 10 then -- decor up high (canopies, crowns) may hang over open ground
++			for _, circle in Map.fightCircles do
++				if MapFill.pointDistance({ x = circle.x, z = circle.z }, foot) < circle.radius + rules.fightMargin then
++					return `in the {circle.district} fight circle`, polys
++				end
++			end
++			for _, spawn in Map.spawnPoints do
++				if MapFill.pointDistance({ x = spawn.x, z = spawn.z }, foot) < rules.spawnClear then
++					return "too close to a spawn", polys
++				end
++			end
++			if MapFill.pointDistance({ x = Map.firstSpawn.x, z = Map.firstSpawn.z }, foot) < rules.spawnClear then
++				return "too close to the first spawn", polys
++			end
++			for _, pad in Map.dummyPads do
++				if MapFill.pointDistance({ x = pad.x, z = pad.z }, foot) < rules.dummyClear then
++					return "too close to a training dummy", polys
++				end
++			end
++			for _, road in SPOKES do
++				if MapFill.segmentPolygonDistance(road[1], road[2], foot) < rules.roadClear then
++					return "on a spoke road", polys
++				end
++			end
++			for _, p in foot do
++				local r = math.sqrt(p.x * p.x + p.z * p.z)
++				if r > rules.ringInner and r < rules.ringOuter then
++					return "on the street ring", polys
++				end
++			end
++		end
++		if kind == "Street" then
++			for _, p in foot do
++				if math.abs(p.x) > half - rules.edgeBand or math.abs(p.z) > half - rules.edgeBand then
++					return "in the edge band", polys
++				end
++				for _, district in Map.districts do
++					local dx, dz = p.x - district.x, p.z - district.z
++					if dx * dx + dz * dz < (district.radius + 12) ^ 2 then
++						return `inside {district.id} (hand-placed there)`, polys
++					end
++				end
++			end
++		end
++	end
++	local gapRule = rules.minGap
++	for _, other in accepted do
++		local touching = kind == "Edge" and other.placement.kind == "Edge"
++		for _, a in polys do
++			for _, b in other.polys do
++				if
++					a.x0 - b.x1 < gapRule
++					and b.x0 - a.x1 < gapRule
++					and a.z0 - b.z1 < gapRule
++					and b.z0 - a.z1 < gapRule
++					and not touching
++					and MapFill.polygonDistance(a.points, b.points) < gapRule
++				then
++					return `within {gapRule} studs of {other.placement.prefab}`, polys
++				end
++			end
++		end
++	end
++	return nil, polys
++end
++
++-- A cheap centre-only test for generated street pieces before resolving any geometry.
++local function streetCentreBlocked(x: number, z: number): boolean
++	local half = Map.size / 2
++	if math.abs(x) > half - rules.edgeBand - 4 or math.abs(z) > half - rules.edgeBand - 4 then
++		return true
++	end
++	for _, district in Map.districts do
++		local dx, dz = x - district.x, z - district.z
++		if dx * dx + dz * dz < (district.radius + 14) ^ 2 then
++			return true
++		end
++	end
++	return false
++end
++
++-- Builds the whole fill layout. Pure and deterministic.
++function MapFill.build(seed: number?): Layout
++	local random = lcg(seed or MapFill.SEED)
++	local accepted: { Accepted } = {}
++	local rejected = {}
++	local clusters: { Point2 } = {}
++
++	local function try(placement: Placement): boolean
++		if placement.kind == "Street" and streetCentreBlocked(placement.x, placement.z) then
++			table.insert(rejected, { placement = placement, reason = "centre outside the streets" })
++			return false
++		end
++		local parts = MapFill.resolve(placement, #accepted + 1)
++		local why, polys = violation(parts, accepted, placement.kind)
++		if why then
++			table.insert(rejected, { placement = placement, reason = why })
++			return false
++		end
++		table.insert(accepted, { placement = placement, parts = parts, polys = polys })
++		return true
++	end
++
++	-- 1. districts: landmarks, rooftops and hand-placed cover
++	for _, district in Map.districts do
++		local pieces: { Local } = DISTRICT_PIECES[district.id] or {}
++		for _, item in pieces do
++			try({
++				prefab = item.prefab,
++				x = district.x + item.x,
++				y = item.y or 0,
++				z = district.z + item.z,
++				yaw = item.yaw or 0,
++				group = district.id,
++				kind = if LANDMARK_PREFABS[item.prefab]
++					then "Landmark"
++					elseif ROOFTOP_PREFABS[item.prefab] then "Rooftop"
++					else "District",
++				tint = item.tint,
++			})
++		end
++	end
++
++	-- 2. edges: collapsed facades and container stacks flush against the invisible walls, corner to corner, with
++	-- either no gap or a walkable 7-10 stud notch between pieces.
++	local half = Map.size / 2
++	local edges = {
++		-- along-axis start/end, a function from (along) to the boundary point, and the yaw that faces local +Z out
++		{
++			name = "N",
++			point = function(t: number): (number, number)
++				return t, -half
++			end,
++			yaw = 180,
++		},
++		{
++			name = "S",
++			point = function(t: number): (number, number)
++				return t, half
++			end,
++			yaw = 0,
++		},
++		{
++			name = "E",
++			point = function(t: number): (number, number)
++				return half, t
++			end,
++			yaw = 90,
++		},
++		{
++			name = "W",
++			point = function(t: number): (number, number)
++				return -half, t
++			end,
++			yaw = -90,
++		},
++	}
++	local lengths = { facade = 40, facadeLow = 32, containerStack = 20 }
++	local order = { "facade", "containerStack", "facadeLow", "facade", "facadeLow", "containerStack" }
++	for _, edge in edges do
++		-- N/S run the full width; E/W start inside the N/S pieces' depth so the corners don't overlap
++		local inset = if edge.name == "N" or edge.name == "S" then 0 else 9
++		local t = -half + inset
++		local stop = half - inset
++		while t < stop - 12 do
++			local pick = order[math.floor(random() * #order) + 1]
++			local length = lengths[pick]
++			if t + length > stop then
++				pick = "containerStack"
++				length = lengths.containerStack
++				if t + length > stop then
++					break
++				end
++			end
++			local x, z = edge.point(t + length / 2)
++			local tint = CONTAINER_TINTS[math.floor(random() * #CONTAINER_TINTS) + 1]
++			local placed = try({
++				prefab = pick,
++				x = x,
++				y = 0,
++				z = z,
++				yaw = edge.yaw,
++				group = "Edge",
++				kind = "Edge",
++				tint = tint,
++			})
++			t += length
++			if not placed then
++				t += 4
++			elseif random() < 0.3 then
++				t += 7 + math.floor(random() * 4)
++			end
++		end
++	end
++
++	-- 3. streets: a cluster of 2-3 cover pieces every ~50 studs (jittered grid) wherever the rules allow
++	local street = { "car", "barrier", "slab", "rubble", "car", "container", "bus", "barrier" }
++	local index = 0
++	for gz = -275, 275, 50 do
++		for gx = -275, 275, 50 do
++			local cx = gx + (random() - 0.5) * 16
++			local cz = gz + (random() - 0.5) * 16
++			local placedHere = 0
++			index += 1
++			local count = 2 + (if random() < 0.45 then 1 else 0)
++			for n = 1, count do
++				local pick = street[math.floor(random() * #street) + 1]
++				for attempt = 0, 4 do
++					local angle = random() * math.pi * 2
++					local reach = if n == 1 and attempt == 0 then 0 else 9 + random() * 6
++					local placement: Placement = {
++						prefab = pick,
++						x = cx + math.cos(angle) * reach,
++						y = 0,
++						z = cz + math.sin(angle) * reach,
++						yaw = math.floor(random() * 36) * 10,
++						group = "Streets",
++						kind = "Street",
++						tint = if pick == "car" then CAR_TINTS[math.floor(random() * #CAR_TINTS) + 1] else nil,
++						cluster = index,
++					}
++					if try(placement) then
++						placedHere += 1
++						break
++					end
++				end
++			end
++			if placedHere > 0 then
++				table.insert(clusters, { x = cx, z = cz })
++			end
++		end
++	end
++
++	local placements, parts = {}, {}
++	for i, item in accepted do
++		placements[i] = item.placement
++		for _, part in item.parts do
++			table.insert(parts, part)
++		end
++	end
++	return { placements = placements, parts = parts, rejected = rejected, clusters = clusters }
++end
++
++MapFill.layout = MapFill.build()
++
++-- A hand-placed piece the rules refused (a typo would otherwise vanish silently); the spec asserts there are none.
++function MapFill.handRejects(layout: Layout): { string }
++	local out = {}
++	for _, item in layout.rejected do
++		if item.placement.kind ~= "Street" and item.placement.kind ~= "Edge" then
++			table.insert(
++				out,
++				`{item.placement.group} {item.placement.prefab} at ({item.placement.x}, {item.placement.z}): {item.reason}`
++			)
++		end
++	end
++	return out
++end
++
++MapFill.districtById = districtById
++
++return MapFill
+diff --git a/tests/MapFill.spec.luau b/tests/MapFill.spec.luau
+new file mode 100644
+index 0000000..439f393
+--- /dev/null
++++ b/tests/MapFill.spec.luau
+@@ -0,0 +1,213 @@
++-- Neon Nexus "fill the city" pass (roblox-dev/map-fill): the generated cover layout in src/shared/Data/MapFill.
++-- Pure data checks; tests/runtime/mapfill.scenario.luau checks the built map (coverage, flags, streaming).
++local Map = require("../src/shared/Data/Map")
++local MapFill = require("../src/shared/Data/MapFill")
++local expect = require("./lib/expect")
++
++local rules = Map.fillRules
++local layout = MapFill.layout
++local PART_BUDGET = 650
++
++local function solidLow(part): boolean
++	local low = MapFill.yRange(part)
++	return not part.decor and low < 10
++end
++
++local function nearestPoint(x: number, z: number, part): number
++	return MapFill.pointDistance({ x = x, z = z }, MapFill.footprint(part))
++end
++
++local cases = {}
++
++cases["map fill: build is deterministic (same seed, same parts in the same order)"] = function()
++	local again = MapFill.build()
++	expect.equal(#again.parts, #layout.parts, "part count")
++	expect.equal(#again.placements, #layout.placements, "placement count")
++	for i, part in layout.parts do
++		local other = again.parts[i]
++		expect.equal(other.prefab, part.prefab, `part {i} prefab`)
++		for k = 1, 3 do
++			expect.equal(other.position[k], part.position[k], `part {i} position`)
++			expect.equal(other.size[k], part.size[k], `part {i} size`)
++		end
++		for k = 1, 9 do
++			expect.equal(other.rotation[k], part.rotation[k], `part {i} rotation`)
++		end
++	end
++	-- A different seed moves the street clusters (the seed is really used).
++	local other = MapFill.build(MapFill.SEED + 1)
++	local moved = false
++	for i, placement in other.placements do
++		local mine = layout.placements[i]
++		if not mine or mine.x ~= placement.x or mine.z ~= placement.z then
++			moved = true
++			break
++		end
++	end
++	expect.truthy(moved, "another seed should give another street layout")
++end
++
++cases["map fill: part budget stays modest (<= 650 added parts)"] = function()
++	expect.truthy(#layout.parts > 300, `suspiciously few fill parts: {#layout.parts}`)
++	expect.truthy(#layout.parts <= PART_BUDGET, `fill adds {#layout.parts} parts, budget {PART_BUDGET}`)
++end
++
++cases["map fill: every part is inside the 640-stud map"] = function()
++	local half = Map.size / 2
++	for _, part in layout.parts do
++		for _, p in MapFill.footprint(part) do
++			expect.truthy(
++				math.abs(p.x) <= half + 1e-6 and math.abs(p.z) <= half + 1e-6,
++				`{part.prefab} pokes out of bounds at ({p.x}, {p.z})`
++			)
++		end
++		-- tilted pieces (the leaning tower) bury a corner in the 8-deep ground slab; nothing may dig past it
++		local low = MapFill.yRange(part)
++		expect.truthy(low >= -6, `{part.prefab} sinks through the ground slab ({low})`)
++	end
++end
++
++cases["map fill: every district keeps an open fight circle at least 60 studs across"] = function()
++	expect.equal(#Map.fightCircles, #Map.districts, "one fight circle per district")
++	for _, circle in Map.fightCircles do
++		expect.truthy(circle.radius * 2 >= 60, `{circle.district} circle is {circle.radius * 2} across`)
++		for _, part in layout.parts do
++			if solidLow(part) then
++				local d = nearestPoint(circle.x, circle.z, part)
++				expect.truthy(d >= circle.radius, `{part.prefab} intrudes {circle.district}'s fight circle ({d})`)
++			end
++		end
++	end
++end
++
++cases["map fill: spawns, the first spawn and the training dummies stay clear"] = function()
++	for _, part in layout.parts do
++		if solidLow(part) then
++			for _, spawn in Map.spawnPoints do
++				expect.truthy(nearestPoint(spawn.x, spawn.z, part) >= rules.spawnClear, `{part.prefab} by a spawn`)
++			end
++			expect.truthy(
++				nearestPoint(Map.firstSpawn.x, Map.firstSpawn.z, part) >= rules.spawnClear,
++				`{part.prefab} by the first spawn`
++			)
++			for _, pad in Map.dummyPads do
++				expect.truthy(nearestPoint(pad.x, pad.z, part) >= rules.dummyClear, `{part.prefab} by a dummy`)
++			end
++		end
++	end
++end
++
++cases["map fill: spoke roads and the street ring stay open (rush lanes)"] = function()
++	for _, part in layout.parts do
++		if solidLow(part) then
++			local foot = MapFill.footprint(part)
++			for _, district in Map.districts do
++				if district.id ~= "Plaza" then
++					local d = MapFill.segmentPolygonDistance({ x = 0, z = 0 }, { x = district.x, z = district.z }, foot)
++					expect.truthy(d >= rules.roadClear, `{part.prefab} on the {district.id} road ({d})`)
++				end
++			end
++			for _, p in foot do
++				local r = math.sqrt(p.x * p.x + p.z * p.z)
++				expect.truthy(r <= rules.ringInner or r >= rules.ringOuter, `{part.prefab} on the ring ({r})`)
++			end
++		end
++	end
++end
++
++cases["map fill: no hand-placed piece was silently dropped"] = function()
++	local rejects = MapFill.handRejects(layout)
++	expect.equal(#rejects, 0, `hand-placed pieces refused: {table.concat(rejects, "; ")}`)
++end
++
++cases["map fill: one landmark per district (Plaza's crystal lives in WorldService)"] = function()
++	local count: { [string]: number } = {}
++	for _, placement in layout.placements do
++		if placement.kind == "Landmark" then
++			count[placement.group] = (count[placement.group] or 0) + 1
++		end
++	end
++	for _, district in Map.districts do
++		if district.id ~= "Plaza" then
++			expect.equal(count[district.id], 1, `{district.id} landmarks`)
++		end
++	end
++	expect.equal(count.Plaza, nil, "Plaza's landmark is the WorldService crystal")
++end
++
++cases["map fill: Skyline and Academy have climbable 20-30 stud rooftops with a ramp"] = function()
++	local roofs: { [string]: number } = {}
++	for index, placement in layout.placements do
++		if placement.kind == "Rooftop" then
++			roofs[placement.group] = (roofs[placement.group] or 0) + 1
++			local top, ramp = 0, false
++			for _, part in layout.parts do
++				if part.placement == index and not part.decor then
++					local _, high = MapFill.yRange(part)
++					top = math.max(top, high)
++					ramp = ramp or part.shape == "Wedge"
++				end
++			end
++			expect.truthy(top >= 20 and top <= 30, `{placement.prefab} top is {top}`)
++			expect.truthy(ramp, `{placement.prefab} has no rubble ramp`)
++		end
++	end
++	expect.truthy((roofs.Skyline or 0) >= 1, "Skyline rooftop")
++	expect.truthy((roofs.Academy or 0) >= 1, "Academy rooftop")
++end
++
++cases["map fill: street cover comes in clusters every 40-60 studs"] = function()
++	local clusters = layout.clusters
++	expect.truthy(#clusters >= 40, `only {#clusters} street clusters`)
++	local good = 0
++	for i, a in clusters do
++		local best = math.huge
++		for j, b in clusters do
++			if i ~= j then
++				best = math.min(best, math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2))
++			end
++		end
++		if best >= 34 and best <= 66 then
++			good += 1
++		end
++	end
++	expect.truthy(good / #clusters >= 0.8, `{good}/{#clusters} clusters have a neighbour 34-66 studs away`)
++end
++
++cases["map fill: the ±320 edges are lined with facades and container stacks"] = function()
++	local half = Map.size / 2
++	local sides = { N = 0, S = 0, E = 0, W = 0 }
++	for _, placement in layout.placements do
++		if placement.kind == "Edge" then
++			if placement.z < -half + 30 then
++				sides.N += 1
++			elseif placement.z > half - 30 then
++				sides.S += 1
++			elseif placement.x > half - 30 then
++				sides.E += 1
++			elseif placement.x < -half + 30 then
++				sides.W += 1
++			end
++		end
++	end
++	for side, n in sides do
++		expect.truthy(n >= 8, `{side} edge has only {n} pieces`)
++	end
++end
++
++cases["map fill: decor flags, kit hooks and kid-safe paints"] = function()
++	for id, prefab in MapFill.PREFABS do
++		expect.truthy(type(prefab.kitHook) == "string" and #prefab.kitHook > 0, `{id} has no kit hook`)
++	end
++	for _, part in layout.parts do
++		if part.paint ~= "accent" and part.paint ~= "body" then
++			local paint = MapFill.PAINTS[part.paint]
++			expect.truthy(paint, `{part.prefab} uses unknown paint {part.paint}`)
++			expect.truthy(paint.material ~= "Neon", `{part.prefab} is Neon`)
++			local rgb = paint.rgb
++			expect.truthy(rgb[1] + rgb[2] + rgb[3] >= 90, `{part.prefab} paint {part.paint} is near-black`)
++		end
++	end
++end
++
++return cases
+diff --git a/tests/runtime/mapfill.scenario.luau b/tests/runtime/mapfill.scenario.luau
+new file mode 100644
+index 0000000..c22bd56
+--- /dev/null
++++ b/tests/runtime/mapfill.scenario.luau
+@@ -0,0 +1,210 @@
++-- Neon Nexus "fill the city" pass (roblox-dev/map-fill): the REAL WorldService map with the fill built in.
++-- Cover = floor where a collidable part occupies chest height (Map.fillRules.chestHeight), sampled on a 2-stud grid.
++local cases = {}
++
++local STEP = 2
++-- Measured on the branch (1-stud grid): Whole 12.7, Streets 11.7, Plaza 9.8, Skyline 19.4, Atomic 17.2,
++-- Academy 13.4, Grove 5.3 (before the fill: 4.2 whole, 0 streets). Bands leave room for kit swaps.
++local BANDS = {
++	Whole = { 12, 15 },
++	Streets = { 10.5, 16 },
++	Plaza = { 8.5, 13 },
++	Skyline = { 15, 21 },
++	Atomic = { 14, 19 },
++	Academy = { 12, 17 },
++	Grove = { 4.5, 9 },
++}
++
++local function build(world)
++	local WorldService = world.require("ServerScriptService.Server.Services.WorldService")
++	WorldService.start()
++	local Map = world.require("ReplicatedStorage.Shared.Data.Map")
++	local MapFill = world.require("ReplicatedStorage.Shared.Data.MapFill")
++	return world.workspace.NeonNexus, Map, MapFill
++end
++
++-- A BasePart as MapFill's WorldPart shape so MapFill.contains can test points against it.
++local function asWorldPart(part: any): any
++	local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = part.CFrame:GetComponents()
++	local shape = if part.ClassName == "WedgePart" then "Wedge" else part.Shape.Name
++	return {
++		shape = shape,
++		size = { part.Size.X, part.Size.Y, part.Size.Z },
++		position = { x, y, z },
++		rotation = { r00, r01, r02, r10, r11, r12, r20, r21, r22 },
++	}
++end
++
++-- Collidable cells at height h: a set keyed by "i,j" on the STEP grid.
++local function coverCells(root: any, h: number, MapFill: any): ({ [number]: boolean }, number)
++	local n = math.floor(640 / STEP)
++	local cells: { [number]: boolean } = {}
++	for _, item in root:GetDescendants() do
++		if item:IsA("BasePart") and item.CanCollide and item.Name ~= "Boundary" then
++			local spec = asWorldPart(item)
++			local m = spec.rotation
++			local ex = 0.5
++				* (math.abs(m[1]) * spec.size[1] + math.abs(m[2]) * spec.size[2] + math.abs(m[3]) * spec.size[3])
++			local ey = 0.5
++				* (math.abs(m[4]) * spec.size[1] + math.abs(m[5]) * spec.size[2] + math.abs(m[6]) * spec.size[3])
++			local ez = 0.5
++				* (math.abs(m[7]) * spec.size[1] + math.abs(m[8]) * spec.size[2] + math.abs(m[9]) * spec.size[3])
++			local px, py, pz = spec.position[1], spec.position[2], spec.position[3]
++			if h >= py - ey and h <= py + ey then
++				local i0 = math.max(0, math.floor((px - ex + 320) / STEP))
++				local i1 = math.min(n - 1, math.floor((px + ex + 320) / STEP))
++				local j0 = math.max(0, math.floor((pz - ez + 320) / STEP))
++				local j1 = math.min(n - 1, math.floor((pz + ez + 320) / STEP))
++				for i = i0, i1 do
++					local cx = -320 + (i + 0.5) * STEP
++					for j = j0, j1 do
++						local key = i * n + j
++						if not cells[key] and MapFill.contains(spec, cx, h, -320 + (j + 0.5) * STEP) then
++							cells[key] = true
++						end
++					end
++				end
++			end
++		end
++	end
++	return cells, n
++end
++
++cases["map fill: cover per district and in the streets lands in the planned bands (about 4% -> 12-15%)"] = function(
++	world
++)
++	local root, Map, MapFill = build(world)
++	local cells, n = coverCells(root, Map.fillRules.chestHeight, MapFill)
++	local total: { [string]: number } = {}
++	local hit: { [string]: number } = {}
++	local function add(region: string, covered: boolean)
++		total[region] = (total[region] or 0) + 1
++		hit[region] = (hit[region] or 0) + (if covered then 1 else 0)
++	end
++	for i = 0, n - 1 do
++		local x = -320 + (i + 0.5) * STEP
++		for j = 0, n - 1 do
++			local z = -320 + (j + 0.5) * STEP
++			local covered = cells[i * n + j] == true
++			add("Whole", covered)
++			local region = "Streets"
++			for _, district in Map.districts do
++				if (x - district.x) ^ 2 + (z - district.z) ^ 2 <= district.radius ^ 2 then
++					region = district.id
++					break
++				end
++			end
++			add(region, covered)
++		end
++	end
++	local report = {}
++	for region, band in BANDS do
++		local pct = 100 * (hit[region] or 0) / (total[region] or 1)
++		table.insert(report, `{region} {string.format("%.1f", pct)}%`)
++		assert(pct >= band[1] and pct <= band[2], `{region} cover {pct}% is outside {band[1]}-{band[2]}%`)
++	end
++end
++
++cases["map fill: fight circles have no collidable cover at chest height; the fill keeps spawns clear"] = function(world)
++	local root, Map, MapFill = build(world)
++	local cells, n = coverCells(root, Map.fillRules.chestHeight, MapFill)
++	local function covered(x: number, z: number): boolean
++		local i, j = math.floor((x + 320) / STEP), math.floor((z + 320) / STEP)
++		return cells[i * n + j] == true
++	end
++	for _, circle in Map.fightCircles do
++		for dx = -circle.radius, circle.radius, STEP do
++			for dz = -circle.radius, circle.radius, STEP do
++				if dx * dx + dz * dz <= (circle.radius - STEP) ^ 2 then
++					assert(
++						not covered(circle.x + dx, circle.z + dz),
++						`{circle.district} fight circle blocked at {dx},{dz}`
++					)
++				end
++			end
++		end
++	end
++	-- Spawns: the fill must keep 6 studs clear (Atomic's existing entrance post already stands 4 studs from the
++	-- (95, 0) spawn; that predates the fill and is listed for the Studio pass instead).
++	local fillCells = coverCells(root:FindFirstChild("Fill"), Map.fillRules.chestHeight, MapFill)
++	local function filled(x: number, z: number): boolean
++		local i, j = math.floor((x + 320) / STEP), math.floor((z + 320) / STEP)
++		return fillCells[i * n + j] == true
++	end
++	local spots = table.clone(Map.spawnPoints)
++	table.insert(spots, Map.firstSpawn)
++	for _, spawn in spots do
++		for dx = -6, 6, STEP do
++			for dz = -6, 6, STEP do
++				assert(not filled(spawn.x + dx, spawn.z + dz), `spawn at {spawn.x},{spawn.z} is covered`)
++			end
++		end
++	end
++end
++
++cases["map fill: fill parts are anchored, decor is untouchable and unqueryable, no Neon or near-black"] = function(
++	world
++)
++	local root = build(world)
++	local fill = root:FindFirstChild("Fill")
++	assert(fill, "NeonNexus.Fill exists")
++	local parts, decor = 0, 0
++	for _, item in fill:GetDescendants() do
++		if item:IsA("BasePart") then
++			parts += 1
++			assert(item.Anchored, `{item:GetFullName()} is not anchored`)
++			assert(item.CanTouch == false, `{item:GetFullName()} has CanTouch on (no traps)`)
++			assert(item.Material.Name ~= "Neon", `{item:GetFullName()} is Neon`)
++			local c = item.Color
++			assert(c.R + c.G + c.B >= 0.35, `{item:GetFullName()} is near-black`)
++			if not item.CanCollide then
++				decor += 1
++				assert(item.CanQuery == false, `decor {item:GetFullName()} still answers queries`)
++			end
++		end
++	end
++	assert(parts > 300 and parts <= 650, `fill parts {parts} outside 300-650`)
++	assert(decor > 0, "some decor exists")
++end
++
++cases["map fill: one atomic, kit-hooked Model per prefab placement; the cooling tower steams"] = function(world)
++	local root = build(world)
++	local fill = root:FindFirstChild("Fill")
++	local models, steam = 0, 0
++	for _, item in fill:GetDescendants() do
++		if item:IsA("Model") then
++			models += 1
++			assert(item.ModelStreamingMode.Name == "Atomic", `{item.Name} streams in pieces`)
++			local hook = item:GetAttribute("KitHook")
++			assert(type(hook) == "string" and #hook > 0, `{item.Name} has no KitHook`)
++			assert(item:GetAttribute("Prefab") == item.Name, `{item.Name} Prefab attribute`)
++		elseif item:IsA("ParticleEmitter") then
++			steam += 1
++			assert(item.Rate <= 5, "steam stays low-rate")
++		end
++	end
++	assert(models >= 150, `only {models} fill models`)
++	assert(steam >= 1, "the Atomic cooling tower has a steam emitter")
++end
++
++cases["map fill: Plaza's Starshard crystal is Glass with a PointLight, not Neon"] = function(world)
++	local root = build(world)
++	local found = false
++	for _, item in root:GetDescendants() do
++		if item:IsA("BasePart") and item:GetAttribute("KitHook") == "Starshard/CrystalMesh" then
++			found = true
++			assert(item.Material.Name == "Glass", "crystal core is Glass")
++			local light = false
++			for _, child in item:GetDescendants() do
++				light = light or child:IsA("PointLight")
++			end
++			for _, child in (item.Parent :: any):GetDescendants() do
++				light = light or child:IsA("PointLight")
++			end
++			assert(light, "the crystal keeps its PointLight")
++		end
++	end
++	assert(found, "the Plaza crystal core exists")
++end
++
++return cases
+diff --git a/tools/mapfill/README.md b/tools/mapfill/README.md
+new file mode 100644
+index 0000000..933be20
+--- /dev/null
++++ b/tools/mapfill/README.md
+@@ -0,0 +1,15 @@
++# tools/mapfill (dev only, not in check.sh)
++
++Regenerate the numbers and the top-down image for the Neon Nexus fill (`src/shared/Data/MapFill.luau`):
++
++```
++rojo sourcemap default.project.json -o sourcemap.json
++lune run tools/mapfill/dump.luau /tmp/after.json      # every BasePart of the real built map
++python3 tools/mapfill/coverage.py /tmp/after.json     # cover % at chest height per district / streets
++python3 tools/mapfill/overlap.py /tmp/after.json      # fill vs existing collidables
++lune run tools/mapfill/layout.luau /tmp/layout.json   # fight circles, spawns, clusters for the render
++python3 tools/mapfill/render.py /tmp/after.json out.png "title" /tmp/layout.json
++lune run tools/mapfill/rejects.luau                   # hand-placed pieces the rules refused
++```
++
++The "before" dump is the same dump.luau run on master (28dd3dc).
+diff --git a/tools/mapfill/coverage.py b/tools/mapfill/coverage.py
+new file mode 100644
+index 0000000..901feb2
+--- /dev/null
++++ b/tools/mapfill/coverage.py
+@@ -0,0 +1,71 @@
++"""Dev tool: cover coverage of a Neon Nexus dump (tools/mapfill/dump.luau).
++Cover = floor where a collidable part occupies chest height (y = 3.25, above the 3-stud plaza tiers)."""
++import json, sys, math
++import numpy as np
++
++H = 3.25
++STEP = 1.0
++DISTRICTS = [("Plaza", 0, 0, 70), ("Skyline", -190, -40, 120), ("Atomic", 190, -40, 120),
++             ("Academy", 0, -210, 110), ("Grove", 0, 200, 105)]
++
++def load(path):
++    return json.load(open(path))
++
++def cover_mask(parts, h=H, step=STEP):
++    xs = np.arange(-320 + step / 2, 320, step)
++    X, Z = np.meshgrid(xs, xs)
++    mask = np.zeros_like(X, dtype=bool)
++    for p in parts:
++        if not p["collide"]:
++            continue
++        sx, sy, sz = p["size"]
++        c = p["cf"]
++        px, py, pz = c[0], c[1], c[2]
++        R = np.array(c[3:12]).reshape(3, 3)  # columns are the local axes
++        ext = 0.5 * (abs(R) @ np.array([sx, sy, sz]))
++        if not (py - ext[1] <= h <= py + ext[1]):
++            continue
++        x0, x1, z0, z1 = px - ext[0], px + ext[0], pz - ext[2], pz + ext[2]
++        i0 = max(0, int((x0 + 320) / step)); i1 = min(len(xs), int((x1 + 320) / step) + 1)
++        j0 = max(0, int((z0 + 320) / step)); j1 = min(len(xs), int((z1 + 320) / step) + 1)
++        if i0 >= i1 or j0 >= j1:
++            continue
++        gx = X[j0:j1, i0:i1] - px; gy = h - py; gz = Z[j0:j1, i0:i1] - pz
++        lx = R[0, 0] * gx + R[1, 0] * gy + R[2, 0] * gz
++        ly = R[0, 1] * gx + R[1, 1] * gy + R[2, 1] * gz
++        lz = R[0, 2] * gx + R[1, 2] * gy + R[2, 2] * gz
++        shape = p["shape"]
++        if shape == "Ball":
++            r = sx / 2
++            inside = lx * lx + ly * ly + lz * lz <= r * r
++        elif shape == "Cylinder":
++            r = min(sy, sz) / 2
++            inside = (abs(lx) <= sx / 2) & (ly * ly + lz * lz <= r * r)
++        elif shape == "WedgePart":
++            # Roblox wedge: the slope rises toward local +Z (full height at +Z, zero at -Z)
++            inside = (abs(lx) <= sx / 2) & (abs(ly) <= sy / 2) & (abs(lz) <= sz / 2) & ((ly + sy / 2) / sy <= (lz + sz / 2) / sz)
++        else:
++            inside = (abs(lx) <= sx / 2) & (abs(ly) <= sy / 2) & (abs(lz) <= sz / 2)
++        mask[j0:j1, i0:i1] |= inside
++    return X, Z, mask
++
++def report(path):
++    parts = load(path)
++    X, Z, m = cover_mask(parts)
++    rows = {}
++    for name, cx, cz, r in DISTRICTS:
++        inside = (X - cx) ** 2 + (Z - cz) ** 2 <= r * r
++        rows[name] = 100 * m[inside].mean()
++    allin = np.zeros_like(m)
++    for name, cx, cz, r in DISTRICTS:
++        allin |= (X - cx) ** 2 + (Z - cz) ** 2 <= r * r
++    rows["Streets"] = 100 * m[~allin].mean()
++    rows["Whole map"] = 100 * m.mean()
++    return rows, len(parts)
++
++if __name__ == "__main__":
++    for path in sys.argv[1:]:
++        rows, n = report(path)
++        print(path, n, "parts")
++        for k, v in rows.items():
++            print(f"  {k:10s} {v:5.1f}%")
+diff --git a/tools/mapfill/dump.luau b/tools/mapfill/dump.luau
+new file mode 100644
+index 0000000..7e4b349
+--- /dev/null
++++ b/tools/mapfill/dump.luau
+@@ -0,0 +1,38 @@
++-- Dev tool (not part of the game or check.sh): builds the REAL Neon Nexus map with WorldService on the fake Roblox
++-- from tests/runtime/harness and writes every BasePart to JSON for the top-down render and coverage numbers.
++-- Run from the repo root: rojo sourcemap default.project.json -o sourcemap.json && lune run tools/mapfill/dump.luau <out.json>
++local fs = require("@lune/fs")
++local process = require("@lune/process")
++local serde = require("@lune/serde")
++local World = require("../../tests/runtime/harness/World")
++
++local world = World.new()
++local WorldService = world.require("ServerScriptService.Server.Services.WorldService")
++WorldService.start()
++local out = {}
++for _, item in world.workspace.NeonNexus:GetDescendants() do
++	if item:IsA("BasePart") then
++		local cf = item.CFrame
++		local rx, ry, rz = cf:ToEulerAnglesXYZ()
++		local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
++		table.insert(out, {
++			name = item.Name,
++			path = item:GetFullName(),
++			class = item.ClassName,
++			shape = if item.ClassName == "Part" then item.Shape.Name else item.ClassName,
++			size = { item.Size.X, item.Size.Y, item.Size.Z },
++			cf = { x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 },
++			euler = { rx, ry, rz },
++			collide = item.CanCollide,
++			query = item.CanQuery,
++			touch = item.CanTouch,
++			shadow = item.CastShadow,
++			anchored = item.Anchored,
++			material = item.Material.Name,
++			color = { item.Color.R, item.Color.G, item.Color.B },
++			transparency = item.Transparency,
++		})
++	end
++end
++fs.writeFile(process.args[1] or "map-dump.json", serde.encode("json", out))
++print(`{#out} parts`)
+diff --git a/tools/mapfill/layout.luau b/tools/mapfill/layout.luau
+new file mode 100644
+index 0000000..421d8b7
+--- /dev/null
++++ b/tools/mapfill/layout.luau
+@@ -0,0 +1,42 @@
++-- Dev tool: writes the fill layout overlay (fight circles, spawns, clusters, landmarks) for render.py.
++-- lune run tools/mapfill/layout.luau <out.json>
++local fs = require("@lune/fs")
++local process = require("@lune/process")
++local serde = require("@lune/serde")
++local Map = require("../../src/shared/Data/Map")
++local MapFill = require("../../src/shared/Data/MapFill")
++
++local spawns = {}
++for _, s in Map.spawnPoints do
++	table.insert(spawns, { x = s.x, z = s.z })
++end
++table.insert(spawns, { x = Map.firstSpawn.x, z = Map.firstSpawn.z })
++local landmarks = { { x = 0, z = -12, label = "Starshard crystal" } }
++local names = {
++	leaningTower = "Leaning tower",
++	coolingTower = "Cooling tower",
++	clockCrown = "Stopped clock",
++	bigTree = "Big tree",
++}
++local rooftops = {}
++for _, p in MapFill.layout.placements do
++	if names[p.prefab] then
++		table.insert(landmarks, { x = p.x, z = p.z, label = names[p.prefab] })
++	elseif p.kind == "Rooftop" then
++		table.insert(rooftops, { x = p.x, z = p.z })
++	end
++end
++local fights = {}
++for _, f in Map.fightCircles do
++	table.insert(fights, { x = f.x, z = f.z, radius = f.radius })
++end
++fs.writeFile(
++	process.args[1] or "layout.json",
++	serde.encode("json", {
++		fightCircles = fights,
++		spawns = spawns,
++		clusters = MapFill.layout.clusters,
++		landmarks = landmarks,
++		rooftops = rooftops,
++	})
++)
+diff --git a/tools/mapfill/overlap.py b/tools/mapfill/overlap.py
+new file mode 100644
+index 0000000..74ed1f3
+--- /dev/null
++++ b/tools/mapfill/overlap.py
+@@ -0,0 +1,58 @@
++"""Dev tool: fill collidables that overlap existing (non-Fill) collidables in a dump. Samples each fill part's
++interior and tests it against every existing collidable (the ground and boundary walls excluded)."""
++import json, sys
++import numpy as np
++
++def local(p, pts):
++    c = p["cf"]; R = np.array(c[3:12]).reshape(3, 3)
++    return (pts - np.array(c[:3])) @ R
++
++def inside(p, pts, shrink=0.0):
++    l = local(p, pts); sx, sy, sz = np.array(p["size"]) / 2 - shrink
++    sh = p["shape"]
++    if sh == "Ball":
++        return (l ** 2).sum(1) <= sx * sx
++    if sh == "Cylinder":
++        r = min(sy, sz)
++        return (abs(l[:, 0]) <= sx) & (l[:, 1] ** 2 + l[:, 2] ** 2 <= r * r)
++    box = (abs(l[:, 0]) <= sx) & (abs(l[:, 1]) <= sy) & (abs(l[:, 2]) <= sz)
++    if sh == "WedgePart":
++        box &= (l[:, 1] + sy) / (2 * sy) <= (l[:, 2] + sz) / (2 * sz)
++    return box
++
++def samples(p, n=6):
++    s = np.array(p["size"]) / 2 * 0.92
++    g = np.linspace(-1, 1, n)
++    X, Y, Z = np.meshgrid(g, g, g)
++    l = np.stack([X.ravel() * s[0], Y.ravel() * s[1], Z.ravel() * s[2]], 1)
++    c = p["cf"]; R = np.array(c[3:12]).reshape(3, 3)
++    w = l @ R.T + np.array(c[:3])
++    return w[inside(p, w, 0.05)]
++
++def floorlike(p):
++    # ground, plaza tiers, courtyard slab, lawn: wide and at most 3 thick; fill may rest on or sink into these
++    sx, sy, sz = p["size"]
++    if p["shape"] == "Cylinder":
++        return sx <= 3 and min(sy, sz) >= 40
++    return sy <= 3 and min(sx, sz) >= 40
++
++parts = json.load(open(sys.argv[1]))
++fill = [p for p in parts if ".Fill." in p["path"] and p["collide"]]
++old = [p for p in parts if ".Fill." not in p["path"] and p["collide"] and p["name"] != "Boundary"
++       and not floorlike(p)]
++bad = 0
++for f in fill:
++    pts = samples(f)
++    pts = pts[pts[:, 1] > 0.05]
++    if len(pts) == 0:
++        continue
++    fc = np.array(f["cf"][:3])
++    for o in old:
++        oc = np.array(o["cf"][:3])
++        if np.linalg.norm((fc - oc)[[0, 2]]) > (max(f["size"]) + max(o["size"])):
++            continue
++        if inside(o, pts, 0.05).any():
++            bad += 1
++            print("OVERLAP", f["path"], [round(v, 1) for v in f["cf"][:3]], "with", o["path"], [round(v, 1) for v in o["cf"][:3]], o["size"])
++            break
++print(bad, "overlapping fill parts of", len(fill))
+diff --git a/tools/mapfill/rejects.luau b/tools/mapfill/rejects.luau
+new file mode 100644
+index 0000000..9c14514
+--- /dev/null
++++ b/tools/mapfill/rejects.luau
+@@ -0,0 +1,5 @@
++-- Dev tool (not in check.sh): prints the fill counts and any hand-placed piece the rules refused.
++-- Run from the repo root: lune run tools/mapfill/rejects.luau
++local MapFill = require("../../src/shared/Data/MapFill")
++print(#MapFill.layout.placements, #MapFill.layout.parts)
++for _, r in MapFill.handRejects(MapFill.layout) do print(r) end
+diff --git a/tools/mapfill/render.py b/tools/mapfill/render.py
+new file mode 100644
+index 0000000..15d0493
+--- /dev/null
++++ b/tools/mapfill/render.py
+@@ -0,0 +1,80 @@
++"""Dev tool: top-down PNG of a Neon Nexus dump. Usage: render.py dump.json out.png [title] [fill.json]"""
++import json, sys, math
++import numpy as np
++import matplotlib
++matplotlib.use("Agg")
++import matplotlib.pyplot as plt
++from matplotlib.patches import Polygon, Circle, Rectangle
++sys.path.insert(0, __import__("os").path.dirname(__file__))
++from coverage import DISTRICTS, cover_mask, report
++
++def footprint(p):
++    sx, sy, sz = p["size"]; c = p["cf"]
++    R = np.array(c[3:12]).reshape(3, 3)
++    pos = np.array(c[0:3])
++    if p["shape"] in ("Cylinder",):
++        # local X is the axis; draw the projection of the box
++        pass
++    pts = []
++    for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
++        best = None
++    corners = []
++    for dx in (-1, 1):
++        for dy in (-1, 1):
++            for dz in (-1, 1):
++                w = pos + R @ (np.array([dx * sx, dy * sy, dz * sz]) / 2)
++                corners.append((w[0], w[2]))
++    corners = np.array(corners)
++    # convex hull of projected corners
++    from math import atan2
++    cx, cz = corners.mean(axis=0)
++    hull = sorted(set(map(tuple, np.round(corners, 3))), key=lambda q: atan2(q[1] - cz, q[0] - cx))
++    return hull, (pos[1] + 0.5 * (abs(R) @ np.array([sx, sy, sz]))[1])
++
++def main():
++    dump, out = sys.argv[1], sys.argv[2]
++    title = sys.argv[3] if len(sys.argv) > 3 else ""
++    layout = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else None
++    parts = json.load(open(dump))
++    fig, ax = plt.subplots(figsize=(12, 12), dpi=110)
++    ax.set_facecolor((0.57, 0.53, 0.49))
++    parts = sorted(parts, key=lambda p: footprint(p)[1])
++    for p in parts:
++        if p["name"] == "Boundary" or p["size"][0] >= 600:
++            continue
++        hull, top = footprint(p)
++        col = tuple(p["color"])
++        alpha = 1.0 if p["collide"] else 0.55
++        if p["transparency"] >= 0.6:
++            alpha = 0.25
++        shade = min(1, 0.55 + top / 140)
++        face = tuple(min(1, c * shade) for c in col)
++        if p["shape"] == "Cylinder" and abs(p["cf"][3 + 3]) > 0.9:  # axis up -> disc
++            r = min(p["size"][1], p["size"][2]) / 2
++            ax.add_patch(Circle((p["cf"][0], p["cf"][2]), r, facecolor=face, edgecolor=(0, 0, 0, 0.25 if p["collide"] else 0), lw=0.3, alpha=alpha))
++        elif p["shape"] == "Ball":
++            ax.add_patch(Circle((p["cf"][0], p["cf"][2]), p["size"][0] / 2, facecolor=face, edgecolor="none", alpha=alpha))
++        else:
++            ax.add_patch(Polygon(hull, closed=True, facecolor=face, edgecolor=(0, 0, 0, 0.35 if p["collide"] else 0), lw=0.3, alpha=alpha))
++    for name, cx, cz, r in DISTRICTS:
++        ax.add_patch(Circle((cx, cz), r, fill=False, ls="--", lw=1, color="white", alpha=0.7))
++        ax.text(cx, cz + r - 8, name, color="white", ha="center", fontsize=10, weight="bold")
++    if layout:
++        for f in layout.get("fightCircles", []):
++            ax.add_patch(Circle((f["x"], f["z"]), f["radius"], fill=False, lw=2, color=(1, 0.85, 0.2)))
++        for s in layout.get("spawns", []):
++            ax.plot(s["x"], s["z"], marker="*", color=(0.4, 0.9, 1), ms=12, mec="k")
++        for c in layout.get("clusters", []):
++            ax.plot(c["x"], c["z"], marker="+", color="k", ms=5, alpha=0.5)
++        for l in layout.get("landmarks", []):
++            ax.text(l["x"], l["z"], "★ " + l["label"], color=(1, 1, 0.6), fontsize=9, weight="bold", ha="center")
++    ax.add_patch(Rectangle((-320, -320), 640, 640, fill=False, lw=2, color="red"))
++    rows, n = report(dump)
++    txt = "  ".join(f"{k} {v:.1f}%" for k, v in rows.items())
++    ax.set_title(f"{title}\n{n} parts · cover at chest height: {txt}", fontsize=9)
++    ax.set_xlim(-330, 330); ax.set_ylim(330, -330)  # -Z north at top
++    ax.set_aspect("equal"); ax.set_xlabel("X (east)"); ax.set_ylabel("Z (south = down)")
++    ax.grid(alpha=0.15)
++    fig.tight_layout(); fig.savefig(out); print(out)
++
++main()

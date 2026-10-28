@@ -1,0 +1,879 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index e1a7a06..806e900 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -19,6 +19,7 @@ local Auras = require(script.Parent.Parent.Vfx.Auras)
+ local Feel = require(script.Parent.Parent.Vfx.Feel)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
++local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local Config = require(ReplicatedStorage.Shared.Config)
+@@ -533,6 +534,9 @@ function CombatFx.start()
+ 		if not model or not model:IsA("Model") then
+ 			return
+ 		end
++		-- R-review: ANY MoveFx (Dash, BreakFree, Blink, an unknown id, a new move) cancels the last swing's
++		-- pending whoosh before the early returns below; a real move then starts a fresh one.
++		HitAudioLogic.swingCancel(moveStarts, model)
+ 		local hero = heroOf(model)
+ 		local move = if hero then moveById(hero, data.Move) else nil
+ 		local glow = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
+@@ -564,10 +568,32 @@ function CombatFx.start()
+ 		local ref: Started? = if hero
+ 			then { hero = hero, move = move, chainIndex = FeelLogic.chainIndexOf(hero, move), at = os.clock() }
+ 			else nil
+-		moveStarts[model] = ref
++		if ref then
++			HitAudioLogic.swingStart(moveStarts, model, ref)
++		end
+ 		-- One wind-up per move start, timed from the move data: the hero's own (FeelLogic.HeroFeel, one entry per hero id,
+ 		-- R142) or the generic glow cue on slow startups (R138).
+ 		MoveFeel.windup(model, hero, move, if ref then ref.chainIndex else nil, glow)
++		-- R212 §2f whoosh at SmearOn: `lead` before this move's own first contact (already x the hero's pace). It
++		-- plays only if this same move start is still the fighter's latest (a newer MoveFx or a swap cancels it).
++		local whooshAt = HitAudioLogic.whooshDelay(move, Config.Feel.Audio :: HitAudioLogic.AudioConfig)
++		if ref and whooshAt and (move.kind == "Melee" or move.kind == "Grab") then
++			local weight: FeelLogic.Weight = HitAudioLogic.swingWeight(move, ref.chainIndex)
++			task.delay(whooshAt, function()
++				local root = model:FindFirstChild("HumanoidRootPart")
++				local humanoid = model:FindFirstChildOfClass("Humanoid")
++				local alive = humanoid == nil or humanoid.Health > 0 -- a KO'd rig that is still in place stays silent
++				if
++					HitAudioLogic.swingLive(moveStarts, model, ref)
++					and alive
++					and model.Parent
++					and root
++					and root:IsA("BasePart")
++				then
++					HitAudio.whoosh(root.Position, weight)
++				end
++			end)
++		end
+ 		if move.kind == "Melee" or move.kind == "Grab" then
+ 			swingArc(model, data.Aim, glow, (move.box and move.box.x or 5) > 7)
+ 		elseif move.kind == "Self" then
+@@ -613,15 +639,31 @@ function CombatFx.start()
+ 			popText(data.Position, HIT_WORDS[data.Kind] or "", color, data.Kind == 2 or data.Kind == 3, priority)
+ 		end
+ 		local ref = if data.Kind ~= 4 then currentMove(attacker) else nil -- a counter is not the attacker's move
++		local landed = if ref then HitAudioLogic.hitAt(ref.move, os.clock() - ref.at) else nil
++		-- R-review: the server interrupted someone's move with this hit; their pending whoosh must not play.
++		local victimCut, attackerCut = HitAudioLogic.interrupts(data.Kind)
++		if victimCut and victim then
++			HitAudioLogic.swingCancel(moveStarts, victim)
++		end
++		if attackerCut and attacker then
++			HitAudioLogic.swingCancel(moveStarts, attacker)
++		end
+ 		if ref and ref.move.kind ~= "Projectile" and not big then
+ 			MoveFeel.impact(ref, data.Position, data.Kind)
+ 		end
+ 		-- R137: three-layer hit audio for every hit in earshot (positional, voice-capped per quality tier), at the
+ 		-- weight the server sent, presented the same way as hit-stop (blocked / parried / immune stay light).
+-		HitAudio.play(
++		local hitWeight: FeelLogic.Weight =
++			FeelLogic.hitWeight(data.Damage, data.Kind, big, data.Weight, Config.Feel :: FeelLogic.FeelConfig)
++		HitAudio.play(data.Position, hitWeight, data.Kind)
++		-- R212 §2f: the attacker hero's tone and, for slams / ragdolling hits, a ground thud (voice-capped too).
++		local attackerHero = heroOf(attacker)
++		HitAudio.cues(
+ 			data.Position,
+-			FeelLogic.hitWeight(data.Damage, data.Kind, big, data.Weight, Config.Feel :: FeelLogic.FeelConfig),
+-			data.Kind
++			if attackerHero then attackerHero.id else nil,
++			hitWeight,
++			data.Kind,
++			HitAudioLogic.thudsHit(if ref then ref.move else nil, landed) -- per landed hit (R-review)
+ 		)
+ 		Feel.onHit({
+ 			position = data.Position,
+diff --git a/src/client/Vfx/HitAudio.luau b/src/client/Vfx/HitAudio.luau
+index 5e4a9a6..6fcc62f 100644
+--- a/src/client/Vfx/HitAudio.luau
++++ b/src/client/Vfx/HitAudio.luau
+@@ -2,10 +2,13 @@
+ -- Hit audio, client-only (Lead Dev's Codex hit-audio drop, R137; integrated on branch feel-integration, not main).
+ -- A snap, body thump and tail/debris layer at the impact, scaled by the server's HitFx.Weight (Light / Heavy /
+ -- Ender, R136); the tail waits for the hit-stop tier (40 / 90 / 140 ms). Cosmetic only: never touches combat
+--- state, physics or remotes. Every SoundId in Config.Feel.Audio is a 0 placeholder, and a 0 layer is skipped
+--- silently (no Part, no Sound, no voice), so this is a no-op until real ids are chosen.
++-- state, physics or remotes. R212 (hit-audio branch): the three layers and the §2f cues carry verified free
++-- Roblox licensed-catalog ids; any slot still 0 (Config.Feel.Audio.PendingIds) is skipped silently (no Part, no
++-- Sound, no voice).
+ --
+ --   HitAudio.play(position, weight, kind)  CombatFx calls it from Net.HitFx with data.Weight / data.Kind
++--   HitAudio.cues(position, heroId, weight, kind, thud)  the attacker's hero tone + ground thud, after play()
++--   HitAudio.whoosh(position, weight)      the swing whoosh at SmearOn (CombatFx times it from the move data)
+ --   Reduced Effects                        R142 (R171 follow-up): visual only, so it never mutes hit audio. The
+ --                                          voice cap still follows the quality tier (VfxBudget.tier()).
+ local DebrisService = game:GetService("Debris")
+@@ -55,8 +58,7 @@ function HitAudio.activeVoices(): number
+ 	return activeVoices
+ end
+ 
+-function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number)
+-	local voices = HitAudioLogic.plan(weight, kind, activeVoices, VfxBudget.tier(), roll, audio, feel)
++local function playVoices(position: Vector3, voices: { HitAudioLogic.Voice })
+ 	if #voices == 0 then
+ 		return -- placeholders (id 0) or the voice cap: silently nothing
+ 	end
+@@ -101,4 +103,22 @@ function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number
+ 	end
+ end
+ 
++function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number)
++	playVoices(position, HitAudioLogic.plan(weight, kind, activeVoices, VfxBudget.tier(), roll, audio, feel))
++end
++
++function HitAudio.cues(position: Vector3, heroId: string?, weight: FeelLogic.Weight, kind: number, thud: boolean)
++	playVoices(
++		position,
++		HitAudioLogic.hitCues(heroId, weight, kind, thud, activeVoices, VfxBudget.tier(), roll, audio, feel)
++	)
++end
++
++function HitAudio.whoosh(position: Vector3, weight: FeelLogic.Weight)
++	local voice = HitAudioLogic.whoosh(weight, activeVoices, VfxBudget.tier(), roll, audio)
++	if voice then
++		playVoices(position, { voice })
++	end
++end
++
+ return HitAudio
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 07f0588..5c0e231 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -207,11 +207,17 @@ local Config = {
+ 		-- R136: no attacker-guess keys any more; HitFx carries Attacker and Weight from the server.
+ 		-- R137 hit audio (Lead Dev's Codex drop): snap, body, tail. Every id is a 0 placeholder and is skipped
+ 		-- silently; real ids must be Lead Dev's own uploads or free Creator Store sounds, chosen after a Studio listen.
++		-- R212 hit-audio branch: every id below is a free, public Roblox licensed-catalog SFX uploaded by
++		-- ProSoundEffects (Roblox's SFX partner, creator id 7462895450; Roblox: partner audio "will remain public and
++		-- usable by anyone in any experience"). Each was checked 2026-10-23 (economy v2 IsPublicDomain = true, no price;
++		-- toolbox isFree = true). Picked by title and category only: Lead Dev still listens in Studio before keeping one.
++		-- Titles, creators and links: vault Code/Branches/hit-audio/BRANCH.md. A 0 is a slot nobody has verified yet;
++		-- it must be listed in PendingIds (tests/HitAudioIds.spec.luau fails on an unlisted 0 or a 0 in a core role).
+ 		Audio = {
+ 			Layers = {
+ 				{
+ 					name = "Snap",
+-					id = 0,
++					id = 9117970227, -- "Punch Kit Beefy Hit 8 (SFX)", ProSoundEffects
+ 					volume = 0.48,
+ 					pitch = 1.12,
+ 					volumeJitter = 0.06,
+@@ -220,7 +226,7 @@ local Config = {
+ 				},
+ 				{
+ 					name = "Body",
+-					id = 0,
++					id = 9117969717, -- "Punch Kit Beefy Hit 3 (SFX)", ProSoundEffects
+ 					volume = 0.62,
+ 					pitch = 0.92,
+ 					volumeJitter = 0.07,
+@@ -229,7 +235,7 @@ local Config = {
+ 				},
+ 				{
+ 					name = "Tail",
+-					id = 0,
++					id = 9117969990, -- "Punch Kit Beefy Hit 6 (SFX)", ProSoundEffects (played pitched down)
+ 					volume = 0.38,
+ 					pitch = 0.78,
+ 					volumeJitter = 0.06,
+@@ -246,6 +252,49 @@ local Config = {
+ 			MaxVoices = { Low = 6, Medium = 9, High = 12 },
+ 			RollOffMin = 5,
+ 			RollOffMax = 70,
++			-- Move Feel Spec §2f cues (PROPOSAL volumes/pitches from the spec; Lead Dev tunes in Studio).
++			Cues = {
++				-- Air swish at SmearOn: `lead` s before the move's first contact (its own hits[1].at, already x pace).
++				-- Plays only with `Headroom` voices to spare, so it is the first sound dropped under load.
++				Whoosh = {
++					id = 9126013477, -- "Swish Med High End Sharp Swords Fast Punches (SFX)", ProSoundEffects
++					volume = 0.35,
++					pitch = { Light = 1.1, Heavy = 0.9, Ender = 0.8 },
++					pitchJitter = 0.05,
++					lead = 0.03,
++					life = 0.5,
++					Headroom = 3,
++				},
++				-- Per-hero tone on the attacker's landed hits (not blocked/parried/immune), keyed by hero id.
++				HeroTone = {
++					volume = 0.25,
++					pitch = 1,
++					pitchJitter = 0.04,
++					life = 0.9,
++					ids = {
++						Stone = 9118598279, -- "Rock Hit Dirt Impact 14 (SFX)", ProSoundEffects
++						Ember = 9114444008, -- "Fire Whoosh 3 (SFX)", ProSoundEffects
++						Shield = 9119072660, -- "Shield Clang As Hit Metal Sword Hubcap 1 (SFX)", ProSoundEffects
++						Ferrovane = 9113133466, -- "Anvil Hits Ringing Metal Clinks Blacksmith 4 (SFX)", ProSoundEffects
++						Prism = 9114596533, -- "Glass Clinks 19 (SFX)", ProSoundEffects
++						Tenfold = 9120994644, -- "Zip Bys Airy Rips 44 (SFX)", ProSoundEffects
++						Talonix = 9118327718, -- "Robot Servo 3 (SFX)", ProSoundEffects
++						Hexcharge = 9114277757, -- "Electric Zaps 12 (SFX)", ProSoundEffects
++						Hopscotch = 9126089814, -- "Synth Zip Short High Pitch Ascending Bursts (SFX)", ProSoundEffects
++					},
++				},
++				-- Low thump on slams and ragdolling hits, after the hit-stop tail delay.
++				GroundThud = {
++					id = 9118616114, -- "Rock Impact Dirt Hard Muted Thuds 1 (SFX)", ProSoundEffects
++					volume = 0.5,
++					pitch = 0.9,
++					pitchJitter = 0.05,
++					life = 0.9,
++				},
++			},
++			-- Slots deliberately left 0 for a human to fill in Studio (free Creator Store / own upload only).
++			-- Empty since R213 (all ten hero tones filled); the gate still applies to any future 0.
++			PendingIds = {},
+ 		},
+ 	},
+ 	-- Client VFX budget (Lead Dev's Codex vfx-budget drop, R139; feel-integration branch). Tiers are Controllers/Quality's
+diff --git a/src/shared/Logic/HitAudioLogic.luau b/src/shared/Logic/HitAudioLogic.luau
+index c64807e..42355e9 100644
+--- a/src/shared/Logic/HitAudioLogic.luau
++++ b/src/shared/Logic/HitAudioLogic.luau
+@@ -5,6 +5,7 @@
+ -- (FeelLogic.hitStopForWeight, so blocked/parried/immune hits get the short tick), the voice cap follows the
+ -- quality tier, and a layer whose SoundId is 0 (placeholder) is skipped before it can cost a voice or a Sound.
+ local FeelLogic = require("./FeelLogic")
++local Types = require("../Data/Types")
+ 
+ local HitAudioLogic = {}
+ 
+@@ -18,14 +19,43 @@ export type Layer = {
+ 	life: number, -- s the Sound lives (and holds its voice) after it is created
+ }
+ 
++export type WhooshCue = {
++	id: number,
++	volume: number,
++	pitch: { Light: number, Heavy: number, Ender: number },
++	pitchJitter: number,
++	lead: number, -- s before the move's first contact (SmearOn)
++	life: number,
++	Headroom: number, -- free voices that must remain after the whoosh, so a full hit stack still fits
++}
++
++export type HeroToneCue = {
++	volume: number,
++	pitch: number,
++	pitchJitter: number,
++	life: number,
++	ids: { [string]: number }, -- hero id -> asset id (0 = pending a Studio pick)
++}
++
++export type SimpleCue = { id: number, volume: number, pitch: number, pitchJitter: number, life: number }
++
++export type Cues = { Whoosh: WhooshCue, HeroTone: HeroToneCue, GroundThud: SimpleCue }
++
+ export type AudioConfig = {
+ 	Layers: { Layer }, -- snap, body, tail (the last layer waits for the hit-stop)
+ 	Scales: { Light: { number }, Heavy: { number }, Ender: { number } },
+ 	MaxVoices: { Low: number, Medium: number, High: number },
+ 	RollOffMin: number,
+ 	RollOffMax: number,
++	Cues: Cues,
++	PendingIds: { string }, -- role names deliberately left 0 for a human Studio pick
+ }
+ 
++-- The cue helpers read only a move's id, kind and hits (at / ragdoll).
++export type MoveShape = Types.Move
++
++local SOFT_KINDS = { [1] = true, [2] = true, [4] = true, [5] = true } -- blocked, parried, counter, immune
++
+ export type Voice = {
+ 	name: string,
+ 	id: number,
+@@ -65,6 +95,213 @@ function HitAudioLogic.variation(
+ 		math.clamp(basePitch + centered * pitchJitter, 0.5, 2)
+ end
+ 
++local function isPlayable(id: any): boolean
++	return type(id) == "number" and id > 0 and id == math.floor(id)
++end
++HitAudioLogic.isPlayable = isPlayable
++
++-- Every audio role whose id is 0 (or otherwise not playable), by the names PendingIds uses:
++-- "Layer.Snap", "Whoosh", "GroundThud", "HeroTone.<hero id>". Sorted, so specs compare stable lists.
++function HitAudioLogic.zeroRoles(audio: AudioConfig): { string }
++	local zeros: { string } = {}
++	for _, layer in audio.Layers do
++		if not isPlayable(layer.id) then
++			table.insert(zeros, `Layer.{layer.name}`)
++		end
++	end
++	if not isPlayable(audio.Cues.Whoosh.id) then
++		table.insert(zeros, "Whoosh")
++	end
++	if not isPlayable(audio.Cues.GroundThud.id) then
++		table.insert(zeros, "GroundThud")
++	end
++	for hero, id in audio.Cues.HeroTone.ids do
++		if not isPlayable(id) then
++			table.insert(zeros, `HeroTone.{hero}`)
++		end
++	end
++	table.sort(zeros)
++	return zeros
++end
++
++local function anyRagdoll(move: MoveShape): boolean
++	local hits = move.hits
++	if hits then
++		for _, hit in hits do
++			if (hit.ragdoll or 0) > 0 then
++				return true
++			end
++		end
++	end
++	return false
++end
++
++-- The swing weight for the whoosh pitch, from move data only (the server's HitFx.Weight arrives later, at contact):
++-- the 4th M1, launcher, downslam, grabs and any move with a ragdolling hit swing heavy; everything else light.
++function HitAudioLogic.swingWeight(move: MoveShape, chainIndex: number?): FeelLogic.Weight
++	if chainIndex == 4 or move.kind == "Grab" then
++		return "Heavy"
++	end
++	if string.find(move.id, ".M1.Launcher", 1, true) or string.find(move.id, ".M1.Slam", 1, true) then
++		return "Heavy"
++	end
++	if anyRagdoll(move) then
++		return "Heavy"
++	end
++	return "Light"
++end
++
++-- s after the move starts that its whoosh plays: `lead` before the move's own first contact (hits[1].at is
++-- already multiplied by the hero's pace in Common.m1), never negative. nil for moves with no contact.
++function HitAudioLogic.whooshDelay(move: MoveShape, audio: AudioConfig): number?
++	local hits = move.hits
++	local first = if hits then hits[1] else nil
++	if not first then
++		return nil
++	end
++	return math.max(0, first.at - audio.Cues.Whoosh.lead)
++end
++
++local function jitter(base: number, amount: number, roll: number): number
++	return math.clamp(base + (math.clamp(roll, 0, 1) * 2 - 1) * amount, 0.5, 2)
++end
++
++-- The swing whoosh, or nil when its id is pending or fewer than Headroom voices would remain afterwards (the
++-- whoosh is always the first sound dropped, so a full hit stack keeps its voices).
++function HitAudioLogic.whoosh(
++	weight: FeelLogic.Weight,
++	activeVoices: number,
++	tier: string,
++	roll: () -> number,
++	audio: AudioConfig
++): Voice?
++	local cue = audio.Cues.Whoosh
++	if not isPlayable(cue.id) then
++		return nil
++	end
++	if HitAudioLogic.voiceCap(tier, audio) - activeVoices - 1 < cue.Headroom then
++		return nil
++	end
++	local pitches = cue.pitch :: { [string]: number }
++	return {
++		name = "Whoosh",
++		id = cue.id,
++		volume = math.clamp(cue.volume, 0, 1),
++		pitch = jitter(pitches[weight] or cue.pitch.Light, cue.pitchJitter, roll()),
++		delay = 0,
++		life = cue.life,
++	}
++end
++
++-- The extra cues for one landed hit, after the three-layer stack has taken its voices: the attacker hero's tone
++-- (landed hits only) and a ground thud on slams / ragdolling hits (after the hit-stop tail). Pending (0) ids and
++-- soft outcomes (blocked, parried, counter, immune) add nothing; the voice cap still applies.
++function HitAudioLogic.hitCues(
++	heroId: string?,
++	weight: FeelLogic.Weight,
++	kind: number,
++	thud: boolean,
++	activeVoices: number,
++	tier: string,
++	roll: () -> number,
++	audio: AudioConfig,
++	feel: FeelLogic.FeelConfig
++): { Voice }
++	local voices: { Voice } = {}
++	if SOFT_KINDS[kind] then
++		return voices
++	end
++	local free = HitAudioLogic.voiceCap(tier, audio) - activeVoices
++	local tone = audio.Cues.HeroTone
++	local toneId = if heroId then tone.ids[heroId] else nil
++	if free > 0 and isPlayable(toneId) then
++		free -= 1
++		table.insert(voices, {
++			name = "HeroTone",
++			id = toneId :: number,
++			volume = math.clamp(tone.volume, 0, 1),
++			pitch = jitter(tone.pitch, tone.pitchJitter, roll()),
++			delay = 0,
++			life = tone.life,
++		})
++	end
++	local ground = audio.Cues.GroundThud
++	if thud and free > 0 and isPlayable(ground.id) then
++		local delay = HitAudioLogic.tailDelay(weight, kind, feel)
++		table.insert(voices, {
++			name = "GroundThud",
++			id = ground.id,
++			volume = math.clamp(ground.volume, 0, 1),
++			pitch = jitter(ground.pitch, ground.pitchJitter, roll()),
++			delay = delay,
++			life = ground.life + delay,
++		})
++	end
++	return voices
++end
++
++-- True when a landed hit from `move` should thud: the downslam, or any hit of the move that ragdolls.
++function HitAudioLogic.thuds(move: MoveShape?): boolean
++	if not move then
++		return false
++	end
++	if string.find(move.id, ".M1.Slam", 1, true) then
++		return true
++	end
++	return anyRagdoll(move)
++end
++
++-- R-review 2026-10-23 (audio): the thud is decided per landed hit, not per move. A move like Shield's Surge has
++-- four plain hits and one ragdolling hit; only that one (or a downslam hit) thuds. `elapsed` = s since the
++-- attacker's MoveFx arrived; the landed hit is the one whose `at` is nearest (both arrive with the same latency).
++function HitAudioLogic.hitAt(move: MoveShape?, elapsed: number): Types.Hit?
++	local hits = if move then move.hits else nil
++	if not hits then
++		return nil
++	end
++	local best: Types.Hit? = nil
++	local gap = math.huge
++	for _, hit in hits do
++		local d = math.abs(hit.at - elapsed)
++		if d < gap then
++			best, gap = hit, d
++		end
++	end
++	return best
++end
++
++function HitAudioLogic.thudsHit(move: MoveShape?, hit: Types.Hit?): boolean
++	if not move or not hit then
++		return false
++	end
++	if string.find(move.id, ".M1.Slam", 1, true) then
++		return true
++	end
++	return (hit.ragdoll or 0) > 0
++end
++
++-- R-review 2026-10-23 (audio): the swing cancellation seam. A swing's delayed cues (whoosh, smear) hold the
++-- start they were scheduled for and play only while that start is still live. Any newer MoveFx (a move, Dash,
++-- BreakFree, Blink, an unknown id), being hit, guard-broken, KO'd, or parried / countered cancels it.
++function HitAudioLogic.swingStart<K, R>(starts: { [K]: R }, key: K, ref: R)
++	starts[key] = ref
++end
++
++function HitAudioLogic.swingCancel<K, R>(starts: { [K]: R }, key: K)
++	starts[key] = nil
++end
++
++function HitAudioLogic.swingLive<K, R>(starts: { [K]: R }, key: K, ref: R?): boolean
++	return ref ~= nil and starts[key] == ref
++end
++
++-- Which side of a HitFx the server interrupted (CombatService.interrupt), from the payload's Kind only:
++-- 0 Hit (stun or KO) and 3 Guard Break interrupt the victim; 2 Parried and 4 Countered interrupt the attacker.
++-- (A 0-stun Hit is treated as an interrupt too: a missed whoosh is better than a phantom one.)
++function HitAudioLogic.interrupts(kind: number): (boolean, boolean)
++	return kind == 0 or kind == 3, kind == 2 or kind == 4
++end
++
+ -- Everything one hit should play, given the voices already sounding. Placeholder layers (id 0 or not a positive
+ -- number) are dropped first, so an all-placeholder config returns {} and the client creates nothing at all.
+ -- `roll` supplies 0..1 randoms (injected so specs are deterministic).
+@@ -80,7 +317,7 @@ function HitAudioLogic.plan(
+ 	local scales = HitAudioLogic.layerScales(weight, audio)
+ 	local playable: { number } = {}
+ 	for index, layer in audio.Layers do
+-		if type(layer.id) == "number" and layer.id > 0 and layer.id == math.floor(layer.id) then
++		if isPlayable(layer.id) then
+ 			table.insert(playable, index)
+ 		end
+ 	end
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+index 3a7d4fd..f25149f 100644
+--- a/tests/HitAudio.spec.luau
++++ b/tests/HitAudio.spec.luau
+@@ -56,16 +56,123 @@ cases["drop: pitch and volume variation stay in safe ranges"] = function()
+ 	expect.truthy(quiet < loud and lowPitch < highPitch)
+ end
+ 
+-cases["review: shipped config has only 0 placeholder ids, so every hit plans nothing (silent no-op)"] = function()
+-	for _, layer in audio.Layers do
+-		expect.equal(layer.id, 0, `{layer.name} must stay a placeholder until real sounds are chosen`)
+-	end
++cases["R212: an all-zero config still plans nothing (silent no-op), layers and cues alike"] = function()
++	local zero = withIds({ 0, 0, 0 })
++	local cues = table.clone(zero.Cues)
++	cues.Whoosh = table.clone(cues.Whoosh)
++	cues.Whoosh.id = 0
++	cues.GroundThud = table.clone(cues.GroundThud)
++	cues.GroundThud.id = 0
++	cues.HeroTone = table.clone(cues.HeroTone)
++	cues.HeroTone.ids = { Stone = 0 }
++	zero.Cues = cues
+ 	for _, weight in { "Light", "Heavy", "Ender" } do
+ 		for _, tier in { "Low", "Medium", "High" } do
+-			local plan = HitAudioLogic.plan(weight :: FeelLogic.Weight, 0, 0, tier, half, audio, feel)
+-			expect.equal(#plan, 0)
++			local w = weight :: FeelLogic.Weight
++			expect.equal(#HitAudioLogic.plan(w, 0, 0, tier, half, zero, feel), 0)
++			expect.equal(HitAudioLogic.whoosh(w, 0, tier, half, zero), nil)
++			expect.equal(#HitAudioLogic.hitCues("Stone", w, 0, true, 0, tier, half, zero, feel), 0)
++		end
++	end
++end
++
++cases["R212: the shipped three layers all play on a fresh High-tier hit"] = function()
++	local plan = HitAudioLogic.plan("Heavy", 0, 0, "High", half, audio, feel)
++	expect.equal(#plan, 3)
++	expect.equal(plan[1].name, "Snap")
++	expect.equal(plan[3].name, "Tail")
++	expect.equal(plan[3].delay, feel.HitStopHeavy)
++end
++
++cases["R212: whoosh pitch follows swing weight and it drops first under load"] = function()
++	local cue = audio.Cues.Whoosh
++	expect.equal(HitAudioLogic.whoosh("Light", 0, "High", half, audio).pitch, cue.pitch.Light)
++	expect.equal(HitAudioLogic.whoosh("Heavy", 0, "High", half, audio).pitch, cue.pitch.Heavy)
++	expect.equal(HitAudioLogic.whoosh("Ender", 0, "High", half, audio).pitch, cue.pitch.Ender)
++	expect.equal(HitAudioLogic.whoosh("Light", 0, "High", half, audio).volume, 0.35)
++	-- Low cap 6, Headroom 3: plays with 0-2 voices busy, never once a full stack could not fit after it.
++	expect.truthy(HitAudioLogic.whoosh("Light", 2, "Low", half, audio) ~= nil)
++	expect.equal(HitAudioLogic.whoosh("Light", 3, "Low", half, audio), nil)
++	expect.truthy(HitAudioLogic.whoosh("Light", 8, "High", half, audio) ~= nil)
++	expect.equal(HitAudioLogic.whoosh("Light", 9, "High", half, audio), nil)
++	-- jitter stays in range
++	local low = HitAudioLogic.whoosh("Light", 0, "High", function()
++		return 0
++	end, audio)
++	expect.truthy(low.pitch >= 0.5 and low.pitch < cue.pitch.Light)
++end
++
++cases["R212: whoosh lands `lead` before the move's own first contact at every pace"] = function()
++	local Common = require("../src/shared/Data/Heroes/Common")
++	for _, pace in { 1, 1.15, 0.94, 0.95, 0.9 } do
++		local chain = Common.m1({ prefix = "T", names = { "a", "b", "c", "d" }, speed = pace } :: any)
++		for index, move in chain.chain do
++			local at = HitAudioLogic.whooshDelay(move :: any, audio) :: number
++			local contact = (move.hits :: any)[1].at
++			expect.truthy(math.abs(at - (contact - audio.Cues.Whoosh.lead)) < 1e-9, `pace {pace} hit {index}`)
++			expect.truthy(at >= 0 and at < contact)
+ 		end
+ 	end
++	expect.equal(HitAudioLogic.whooshDelay({ id = "X", kind = "Self", hits = {} } :: any, audio), nil)
++	expect.equal(HitAudioLogic.whooshDelay({ id = "X", kind = "Melee", hits = { { at = 0.01 } } } :: any, audio), 0)
++end
++
++cases["R212: swing weight and thud come from move data only"] = function()
++	expect.equal(HitAudioLogic.swingWeight({ id = "S.M1.1", kind = "Melee" } :: any, 1), "Light")
++	expect.equal(HitAudioLogic.swingWeight({ id = "S.M1.4", kind = "Melee" } :: any, 4), "Heavy")
++	expect.equal(HitAudioLogic.swingWeight({ id = "S.M1.Launcher", kind = "Melee" } :: any, nil), "Heavy")
++	expect.equal(HitAudioLogic.swingWeight({ id = "S.Grab", kind = "Grab" } :: any, nil), "Heavy")
++	expect.equal(
++		HitAudioLogic.swingWeight({ id = "S.Skill", kind = "Melee", hits = { { at = 0.2, ragdoll = 1 } } } :: any, nil),
++		"Heavy"
++	)
++	expect.equal(HitAudioLogic.thuds({ id = "S.M1.Slam", kind = "Melee" } :: any), true)
++	expect.equal(HitAudioLogic.thuds({ id = "S.M1.2", kind = "Melee", hits = { { at = 0.1 } } } :: any), false)
++	expect.equal(
++		HitAudioLogic.thuds({ id = "S.M1.4", kind = "Melee", hits = { { at = 0.1, ragdoll = 0.8 } } } :: any),
++		true
++	)
++	expect.equal(HitAudioLogic.thuds(nil), false)
++end
++
++cases["R213: every shipped hero tone plays; a pending (0) tone is skipped silently, thud still plays"] = function()
++	for hero, id in audio.Cues.HeroTone.ids do
++		expect.truthy(id > 0, `HeroTone.{hero} is filled`)
++		local cues = HitAudioLogic.hitCues(hero, "Heavy", 0, true, 0, "High", half, audio, feel)
++		expect.equal(#cues, 2)
++		expect.equal(cues[1].id, id)
++	end
++	-- a future pending slot: same config with Prism zeroed
++	local zeroed = table.clone(audio) :: any
++	zeroed.Cues = table.clone(audio.Cues)
++	zeroed.Cues.HeroTone = table.clone(audio.Cues.HeroTone)
++	zeroed.Cues.HeroTone.ids = table.clone(audio.Cues.HeroTone.ids)
++	zeroed.Cues.HeroTone.ids.Prism = 0
++	local pending = HitAudioLogic.hitCues("Prism", "Heavy", 0, true, 0, "High", half, zeroed, feel)
++	expect.equal(#pending, 1)
++	expect.equal(pending[1].name, "GroundThud")
++end
++
++cases["R212: hero tone and ground thud on landed hits only, voice-capped, thud after the tail"] = function()
++	local cues = HitAudioLogic.hitCues("Stone", "Heavy", 0, true, 0, "High", half, audio, feel)
++	expect.equal(#cues, 2)
++	expect.equal(cues[1].name, "HeroTone")
++	expect.equal(cues[1].id, audio.Cues.HeroTone.ids.Stone)
++	expect.equal(cues[1].volume, 0.25)
++	expect.equal(cues[2].name, "GroundThud")
++	expect.equal(cues[2].volume, 0.5)
++	expect.equal(cues[2].delay, feel.HitStopHeavy)
++	-- no thud flag: tone only
++	expect.equal(#HitAudioLogic.hitCues("Stone", "Light", 0, false, 0, "High", half, audio, feel), 1)
++	expect.equal(#HitAudioLogic.hitCues(nil, "Heavy", 0, false, 0, "High", half, audio, feel), 0)
++	-- blocked, parried, counter, immune: nothing; guard break (3) is a landed hit
++	for _, kind in { 1, 2, 4, 5 } do
++		expect.equal(#HitAudioLogic.hitCues("Stone", "Heavy", kind, true, 0, "High", half, audio, feel), 0)
++	end
++	expect.equal(#HitAudioLogic.hitCues("Stone", "Ender", 3, false, 0, "High", half, audio, feel), 1)
++	-- the cap: one voice left -> tone only; none left -> nothing
++	expect.equal(#HitAudioLogic.hitCues("Stone", "Heavy", 0, true, 11, "High", half, audio, feel), 1)
++	expect.equal(#HitAudioLogic.hitCues("Stone", "Heavy", 0, true, 6, "Low", half, audio, feel), 0)
+ end
+ 
+ cases["review: a 0 layer is skipped without costing a voice; the rest still play"] = function()
+@@ -134,4 +241,135 @@ cases["R142: Reduced Effects never mutes hit audio; the tier voice cap stays"] =
+ 	expect.equal(#HitAudioLogic.plan("Heavy", 0, HitAudioLogic.voiceCap("Low", audio), "Low", half, full, feel), 0)
+ end
+ 
++-- ── R-review 2026-10-23 (Audio and Pose Review) ──
++
++-- A tiny scheduler standing in for task.delay: the whoosh is scheduled at MoveFx and checks the seam when it fires.
++local function swingSim(events: { { at: number, what: string, kind: number? } }): number
++	local starts: { [string]: any } = {}
++	local timers: { { at: number, ref: any } } = {}
++	local whooshes = 0
++	local move = { id = "S.Skill", kind = "Melee", hits = { { at = 0.6 } } } :: any
++	local lead = audio.Cues.Whoosh.lead
++	local clock = 0
++	local function advance(to: number)
++		table.sort(timers, function(a, b)
++			return a.at < b.at
++		end)
++		while timers[1] and timers[1].at <= to do
++			local timer = table.remove(timers, 1) :: any
++			if HitAudioLogic.swingLive(starts, "rig", timer.ref) then -- the rig is retained throughout
++				whooshes += 1
++			end
++		end
++		clock = to
++	end
++	for _, event in events do
++		advance(event.at)
++		if event.what == "move" then
++			HitAudioLogic.swingCancel(starts, "rig")
++			local ref = { at = clock }
++			HitAudioLogic.swingStart(starts, "rig", ref)
++			table.insert(timers, { at = clock + (HitAudioLogic.whooshDelay(move, audio) :: number), ref = ref })
++		elseif event.what == "otherFx" then -- Dash / BreakFree / Blink / unknown id: early returns, still cancel
++			HitAudioLogic.swingCancel(starts, "rig")
++		elseif event.what == "hitAsVictim" or event.what == "hitAsAttacker" then
++			local victimCut, attackerCut = HitAudioLogic.interrupts(event.kind :: number)
++			if (event.what == "hitAsVictim" and victimCut) or (event.what == "hitAsAttacker" and attackerCut) then
++				HitAudioLogic.swingCancel(starts, "rig")
++			end
++		end
++	end
++	advance(clock + 5)
++	expect.truthy(0.6 - lead > 0.1, "the test swing is slow enough to interrupt")
++	return whooshes
++end
++
++cases["R-review: an ordinary swing whooshes exactly once"] = function()
++	expect.equal(swingSim({ { at = 0, what = "move" } }), 1)
++end
++
++cases["R-review: a slow swing interrupted before its whoosh timer (rig retained) plays zero whooshes"] = function()
++	expect.equal(swingSim({ { at = 0, what = "move" }, { at = 0.05, what = "hitAsVictim", kind = 0 } }), 0, "stunned")
++	expect.equal(
++		swingSim({ { at = 0, what = "move" }, { at = 0.05, what = "hitAsVictim", kind = 3 } }),
++		0,
++		"guard break"
++	)
++	expect.equal(swingSim({ { at = 0, what = "move" }, { at = 0.05, what = "hitAsAttacker", kind = 2 } }), 0, "parried")
++	expect.equal(
++		swingSim({ { at = 0, what = "move" }, { at = 0.05, what = "hitAsAttacker", kind = 4 } }),
++		0,
++		"countered"
++	)
++	expect.equal(
++		swingSim({ { at = 0, what = "move" }, { at = 0.05, what = "otherFx" } }),
++		0,
++		"BreakFree / Dash / Blink"
++	)
++	expect.equal(
++		swingSim({ { at = 0, what = "move" }, { at = 0.05, what = "hitAsVictim", kind = 1 } }),
++		1,
++		"a blocked hit on the swinger does not interrupt"
++	)
++	expect.equal(
++		swingSim({ { at = 0, what = "move" }, { at = 0.05, what = "hitAsAttacker", kind = 0 } }),
++		1,
++		"landing your own hit does not cancel your own whoosh"
++	)
++end
++
++cases["R-review: a newer move replaces the old swing; only the newer one whooshes"] = function()
++	expect.equal(swingSim({ { at = 0, what = "move" }, { at = 0.05, what = "move" } }), 1)
++end
++
++cases["R-review: interrupt sides come from the HitFx Kind (mirrors CombatService.interrupt)"] = function()
++	local function both(kind: number): string
++		local v, a = HitAudioLogic.interrupts(kind)
++		return `{v}/{a}`
++	end
++	expect.equal(both(0), "true/false", "Hit")
++	expect.equal(both(1), "false/false", "Blocked")
++	expect.equal(both(2), "false/true", "Parried")
++	expect.equal(both(3), "true/false", "Guard Break")
++	expect.equal(both(4), "false/true", "Countered")
++	expect.equal(both(5), "false/false", "Immune")
++end
++
++cases["R-review: the thud is per landed hit (a Surge's plain hits stay quiet, its ragdoll hit thuds)"] = function()
++	local surge = {
++		id = "Shield.Surge",
++		kind = "Melee",
++		hits = { { at = 0.15 }, { at = 0.25 }, { at = 0.35 }, { at = 0.45 }, { at = 0.6, ragdoll = 1 } },
++	} :: any
++	expect.equal(HitAudioLogic.thuds(surge), true, "the old move-level answer thudded on every hit")
++	for _, t in { 0.15, 0.27, 0.34, 0.46 } do
++		expect.equal(HitAudioLogic.thudsHit(surge, HitAudioLogic.hitAt(surge, t)), false, `hit near {t}`)
++	end
++	expect.equal(HitAudioLogic.thudsHit(surge, HitAudioLogic.hitAt(surge, 0.62)), true, "the ragdoll hit")
++	local slam = { id = "S.M1.Slam", kind = "Melee", hits = { { at = 0.3 } } } :: any
++	expect.equal(HitAudioLogic.thudsHit(slam, HitAudioLogic.hitAt(slam, 0.3)), true, "the downslam still thuds")
++	expect.equal(HitAudioLogic.thudsHit(nil, nil), false)
++	expect.equal(HitAudioLogic.hitAt({ id = "x", kind = "Self" } :: any, 0.2), nil, "no hits, no match")
++end
++
++cases["R-review: CombatFx cancels before MoveFx early returns, on interrupting hits, and thuds per hit"] = function()
++	local fs = require("@lune/fs")
++	local code = string.gsub(fs.readFile("src/client/Controllers/CombatFx.luau"), "%-%-[^\n]*", "")
++	local _, e = string.find(code, "Net.MoveFx.On(function(data)", 1, true)
++	assert(e, "MoveFx handler")
++	local cancelAt = string.find(code, "HitAudioLogic.swingCancel(moveStarts, model)", e, true)
++	local breakAt = string.find(code, 'data.Move == "BreakFree"', e, true)
++	local blinkAt = string.find(code, 'move.effect == "Blink"', e, true)
++	assert(cancelAt and breakAt and blinkAt)
++	expect.truthy(cancelAt < breakAt and cancelAt < blinkAt, "cancel runs before every early return")
++	expect.truthy(
++		string.find(code, "HitAudioLogic.swingLive(moveStarts, model, ref)", 1, true),
++		"whoosh checks the seam"
++	)
++	expect.truthy(string.find(code, "HitAudioLogic.interrupts(data.Kind)", 1, true), "hits cancel")
++	expect.truthy(string.find(code, "HitAudioLogic.thudsHit(", 1, true), "per-hit thud")
++	expect.equal(string.find(code, "HitAudioLogic.thuds(", 1, true), nil, "no move-level thud left")
++	expect.equal(string.find(code, "moveStarts[model] = ref", 1, true), nil, "starts go through the seam")
++end
++
+ return cases
+diff --git a/tests/HitAudioIds.spec.luau b/tests/HitAudioIds.spec.luau
+new file mode 100644
+index 0000000..ac9a593
+--- /dev/null
++++ b/tests/HitAudioIds.spec.luau
+@@ -0,0 +1,89 @@
++-- R212 hit-audio branch: the gate that stops a silent merge. Every audio role must either carry a playable
++-- asset id or be listed by name in Config.Feel.Audio.PendingIds (a deliberate "a human picks this in Studio"),
++-- and the core roles (the three hit layers, the whoosh, the ground thud and the two A/B heroes' tones) may never
++-- be pending. So nobody can zero a sound (or add a hero without a tone entry) and merge it unnoticed, and a
++-- PendingIds entry that has since been filled must be removed too.
++local Config = require("../src/shared/Config")
++local HitAudioLogic = require("../src/shared/Logic/HitAudioLogic")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local audio = Config.Feel.Audio :: HitAudioLogic.AudioConfig
++local cases = {}
++
++local CORE = { "Layer.Snap", "Layer.Body", "Layer.Tail", "Whoosh", "GroundThud", "HeroTone.Stone", "HeroTone.Shield" }
++
++local function set(list: { string }): { [string]: boolean }
++	local out = {}
++	for _, name in list do
++		out[name] = true
++	end
++	return out
++end
++
++cases["every zero id is listed in PendingIds, and every PendingIds entry is still zero"] = function()
++	local zeros = HitAudioLogic.zeroRoles(audio)
++	local pending = table.clone(audio.PendingIds)
++	table.sort(pending)
++	expect.equal(table.concat(zeros, ","), table.concat(pending, ","), "zero ids must match PendingIds exactly")
++end
++
++cases["core roles are never pending (three layers, whoosh, ground thud, Stone and Shield tones)"] = function()
++	local zeros = set(HitAudioLogic.zeroRoles(audio))
++	for _, role in CORE do
++		expect.equal(zeros[role], nil, `{role} needs a verified id before merge`)
++	end
++end
++
++cases["ids are positive integers in the Roblox asset range, or exactly 0"] = function()
++	local function check(role: string, id: number)
++		expect.truthy(type(id) == "number" and id == math.floor(id), `{role} id is an integer`)
++		expect.truthy(id == 0 or (id >= 1 and id < 2 ^ 53), `{role} id is 0 or a positive asset id`)
++	end
++	for _, layer in audio.Layers do
++		check(layer.name, layer.id)
++	end
++	check("Whoosh", audio.Cues.Whoosh.id)
++	check("GroundThud", audio.Cues.GroundThud.id)
++	for hero, id in audio.Cues.HeroTone.ids do
++		check(`HeroTone.{hero}`, id)
++	end
++end
++
++cases["every hero in Data/Heroes has a HeroTone entry and no entry names a missing hero"] = function()
++	local heroes: { [string]: boolean } = {}
++	for _, name in fs.readDir("src/shared/Data/Heroes") do
++		local id = string.match(name, "^(%w+)%.luau$")
++		if id and id ~= "Common" then
++			heroes[id] = true
++		end
++	end
++	local ids = audio.Cues.HeroTone.ids
++	for hero in heroes do
++		expect.truthy(ids[hero] ~= nil, `HeroTone.ids.{hero} exists (0 + PendingIds if not picked yet)`)
++	end
++	for hero in ids do
++		expect.truthy(heroes[hero], `HeroTone.ids.{hero} is a real hero id`)
++	end
++end
++
++cases["every filled id carries a source comment naming its title and creator"] = function()
++	local source = fs.readFile("src/shared/Config.luau")
++	local ids: { number } = {}
++	for _, layer in audio.Layers do
++		table.insert(ids, layer.id)
++	end
++	table.insert(ids, audio.Cues.Whoosh.id)
++	table.insert(ids, audio.Cues.GroundThud.id)
++	for _, id in audio.Cues.HeroTone.ids do
++		table.insert(ids, id)
++	end
++	for _, id in ids do
++		if id > 0 then
++			local line = string.match(source, `[^\n]*= {id},[^\n]*`)
++			expect.truthy(line and string.find(line, '%-%- "[^"]+", %w+'), `id {id} has a -- "Title", Creator comment`)
++		end
++	end
++end
++
++return cases

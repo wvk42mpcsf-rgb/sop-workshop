@@ -1,0 +1,271 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "build": null,
+  "build_requires": "codex/block-vfx-fix 9b2f4ee (or later). a branch that takes kind 2 out of FeelLogic SOFT_KINDS and adds the perfect-block presentation (Claude Feel Gap Review gap 4). On 28dd3dc, A1 fails by design (kind 2 gets 40 ms).",
+  "place_sha256": null,
+  "evidence": [],
+  "id": "S14",
+  "file": "14-perfect-block-moment.json",
+  "category": "combat-feel",
+  "title": "Perfect block (HitFx kind 2): 90 ms hit-stop on both fighters, its own ting, attacker recoil for the full AttackerStun, blocker-only FOV punch; normal block stays light; flash only with Flashing Lights on",
+  "covers": [
+    "Claude Feel Gap Review 2026-10-23 gap 4",
+    "FeelLogic SOFT_KINDS {1, 2, 5} (28dd3dc)",
+    "Config.Parry Window 0.18 / AttackerStun 0.6 / Lockout 1.5",
+    "Config.Feel HitStopHeavy 0.09"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the SmokeProbe harness has hitLog, poseLog, fovWrites, flashLog and sounds[]; SmokeAttacker supports m1()",
+    "the player is Shieldwright (Shield), placed 4.5 studs from SmokeAttacker, facing it",
+    "FlashingLights = nil (default off) at the start ('attr' snippet)"
+  ],
+  "tools": [
+    "start_stop_play",
+    "execute_luau",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: mark('S14-perfect'); Server: SmokeAttacker:m1(); Client: StarshardDevInput:Fire('Block', true) timed to land inside Config.Parry.Window (0.18 s) before the hit (use the probe's swingLog startAt + hit 'at' - 0.08 s); release after 0.5 s"
+    },
+    {
+      "n": 2,
+      "tool": "screen_capture",
+      "do": "S14-01-perfect-block (at the SHOT cue on HitFx kind 2)"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Client: report('S14-perfect')"
+    },
+    {
+      "n": 4,
+      "tool": "execute_luau",
+      "do": "wait Config.Parry.Lockout (1.5 s); Client: mark('S14-normal'); Fire('Block', true) and hold 1.5 s; Server: SmokeAttacker:m1() 0.6 s into the hold (outside the parry window); release; report('S14-normal')"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "Client: 'attr' FlashingLights = true; mark('S14-flash'); do two perfect blocks 0.5 s or less apart if the Lockout allows, otherwise two perfect blocks back to back at the Lockout limit; report('S14-flash'); 'attr' FlashingLights = nil"
+    },
+    {
+      "n": 6,
+      "tool": "execute_luau",
+      "do": "Client: 'attr' Set_CameraMotion = 0; mark('S14-nomotion'); one perfect block; report('S14-nomotion'); restore Set_CameraMotion = nil"
+    },
+    {
+      "n": 7,
+      "tool": "get_console_output",
+      "do": "full dump into evidence"
+    },
+    {
+      "n": 8,
+      "tool": "start_stop_play",
+      "do": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "console HITSTOP / report S14-perfect",
+      "rule": "the kind 2 HitFx gives HITSTOP 90 ms +-15 on BOTH the blocker and SmokeAttacker",
+      "superseded_by": "r232",
+      "replaced_by": "R1"
+    },
+    {
+      "id": "A2",
+      "source": "report S14-perfect",
+      "rule": "sounds[] has the perfect-block role ('Parry' or the role name CRD picks) with a real id (isLoaded, timeLength > 0, not id 0); no light-hit Snap/Body/Tail layers for that hit",
+      "superseded_by": "r232",
+      "blocked_as": "R6a",
+      "r240_note": "real-sound demand is BLOCKED until a Parry id is picked; the R6b fallback is logged but can never make S14 pass"
+    },
+    {
+      "id": "A3",
+      "source": "poseLog",
+      "rule": "SmokeAttacker shows the recoil pose from the HitFx until AttackerStun ends: duration 0.6 s +-1 frame; the blocker shows the push-out pose for 0.15 s +-1 frame",
+      "superseded_by": "r232",
+      "replaced_by": "R2, R3"
+    },
+    {
+      "id": "A4",
+      "source": "fovWrites",
+      "rule": "the blocker's camera gets a +2 deg punch (peak 72 +-0.2) and ends at exactly 70; with Set_CameraMotion = 0 there's no punch at all (fovMax = 70)",
+      "superseded_by": "r232",
+      "replaced_by": "R4, R5",
+      "r240_note": "the Camera Motion 0 half (no punch, fovMax 70) still decides as A4b in R8"
+    },
+    {
+      "id": "A5",
+      "source": "report S14-normal",
+      "rule": "the kind 1 normal block gets HITSTOP <= 40 ms (never more than a light hit), the dull block thud, sparks on the guard side only, no recoil pose and no FOV change",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A6",
+      "source": "flashLog",
+      "rule": "FlashingLights default: 0 white flashes on any perfect block. FlashingLights on: at most 1 flash cue per 0.5 s, and the shared 2-per-second cap from S11 holds",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A7",
+      "source": "console",
+      "rule": "no game-script errors",
+      "superseded_by": "r232",
+      "replaced_by": "R7"
+    }
+  ],
+  "screenshots": [
+    "S14-01-perfect-block",
+    "S14-02-normal-block"
+  ],
+  "pass_rule": "A1-A7 all true. If the perfect-block timing can't be hit through the dev hook (no kind 2 HitFx in 5 tries), the run is 'blocked', not failed. The 0.5 s double-flash case may be impossible with Lockout 1.5; then A6 checks the back-to-back case only and says so.",
+  "drafted_by": "Claude, 2026-10-23 (R218), from the Feel Gap Review gap 4",
+  "crd_branch": "codex/block-vfx-fix 9b2f4ee (or later)",
+  "crd_stack": "stack: master 28dd3dc <- ui-camera-integration-r1 6d2371c <- hit-audio 3878f8b <- pose-curves e3d7156 <- codex/hit-vfx 6904843 <- codex/predicted-pose 2f7d462 <- codex/guard-feedback 24ac1ac <- codex/block-vfx-fix 9b2f4ee <- codex/move-audio eacfbab",
+  "studio_only_harness_needed": [
+    "SmokeAttacker m1 command",
+    "SmokeProbe hitLog",
+    "SmokeProbe poseLog",
+    "SmokeProbe fovWrites",
+    "SmokeProbe flashLog",
+    "SmokeProbe sounds[]"
+  ],
+  "crd_notes": "Built as gap 4 on codex/block-vfx-fix. BlockThud / Parry sound ids are still PENDING (0, in PendingIds): sound assertions can only see a silent-safe skip until Lead Dev picks ids. Double-flash: Parry.Lockout 1.5 makes two perfect blocks inside 0.5 s impossible in play; the unit test pins that a second one inside MinGap 0.5 s is refused, so keep this run's check back-to-back only. Adjusted by Codex Roblox Developer, 2026-10-23 ~4:19 AM MST; the Studio-only harness pieces are NOT built (they need Lead Dev's OK).",
+  "r232": {
+    "updated_by": "Codex Roblox Developer",
+    "updated_local": "2026-10-23 ~5:08 AM MST",
+    "build": "codex/morning-playtest-r1 5c825e1 = move-audio 5c825e1 on block-vfx-fix 15cbf64 on guard-feedback 02fe41c on predicted-pose 885cc37 on hit-vfx e8a1d03 on pose-curves b80186d on hit-audio 4b56233 on ui-camera-integration-r1 d1a4358",
+    "source_place": {
+      "file": "/workspace/roblox/starshard-morning/build/starshard-v22.rbxlx",
+      "sha256": "18bf9d1a0a87d5ccafca99e0d3c6593875b8eb643eb07e196e2e35dca2deaa99",
+      "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+    },
+    "harness": "blocked: needs the SmokeProbe / setter-instrumentation harness pieces, which wait on Lead Dev (not built in R232)",
+    "addresses": "R-review S12-S16: pin a build containing the feature heads; absent harnesses / missing listening evidence stay blocked or partial; S14 A3 needs the recoil wall clock (fixed in block-vfx-fix dd00d42); A2 real sound vs fallback are separate assertions",
+    "steps_added": [],
+    "control": {
+      "trial": "kind-1 normal block",
+      "expect": [
+        {
+          "id": "K1",
+          "source": "poseLog[attacker]",
+          "metric": "Recoil frames",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "id": "K2",
+          "source": "HITSTOP",
+          "metric": "ms",
+          "op": "<=",
+          "value": 40
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "R1",
+        "source": "kind-2",
+        "metric": "HITSTOP ms on both",
+        "op": "==",
+        "value": 90,
+        "tol": 15
+      },
+      {
+        "id": "R2",
+        "source": "kind-2 attacker",
+        "metric": "Recoil wall-clock duration s",
+        "op": "==",
+        "value": 0.6,
+        "tol": 0.017,
+        "note": "NOT extended by the 90 ms freeze"
+      },
+      {
+        "id": "R3",
+        "source": "kind-2 blocker",
+        "metric": "PushOut wall-clock duration s",
+        "op": "==",
+        "value": 0.15,
+        "tol": 0.017
+      },
+      {
+        "id": "R4",
+        "source": "kind-2 blocker fovWrites",
+        "metric": "peak",
+        "op": "==",
+        "value": 72,
+        "tol": 0.2
+      },
+      {
+        "id": "R5",
+        "source": "kind-2 blocker fovWrites",
+        "metric": "last",
+        "op": "==",
+        "value": 70
+      },
+      {
+        "id": "R6a",
+        "source": "A2 real-sound (only once a Parry id is picked)",
+        "metric": "sound isLoaded and id!=0",
+        "op": "==",
+        "value": true,
+        "status": "blocked: Parry id pending (0), no asset chosen"
+      },
+      {
+        "id": "R6b",
+        "source": "A2 fallback (current build)",
+        "metric": "light-stack fallback played and logged as fallback",
+        "op": "==",
+        "value": true
+      },
+      {
+        "id": "R7",
+        "source": "console",
+        "metric": "game-script error lines",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R8",
+        "source": "kind-2 with Set_CameraMotion = 0",
+        "metric": "blocker fovMax",
+        "op": "==",
+        "value": 70,
+        "note": "original A4's Camera Motion 0 half"
+      }
+    ],
+    "pass_rule": "K1-K2 first, then R1-R5, R6b, R7, R8 plus original A5-A6. R6a (= original A2's real Parry sound) stays BLOCKED until a Parry id is picked, so the scenario's best result on this build is 'blocked' (R6b fallback is evidence only, never a pass).",
+    "passes": false,
+    "superseded": {
+      "build": "codex/morning-playtest-r1 39d536e = move-audio 39d536e on block-vfx-fix dd00d42 on guard-feedback dd370f3 on predicted-pose c6c4576 on hit-vfx e8bcb8f on pose-curves fd0d833 on hit-audio b33bc3c on ui-camera-integration-r1 3a71537",
+      "source_place": {
+        "file": "/workspace/roblox/starshard-morning/build/starshard-v21.rbxlx",
+        "sha256": "2f5b87d6da795931fa30651444bd4a93812dacaf9939320da921a70337266b1c",
+        "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+      },
+      "pass_rule": "K1-K2 first, then R1-R5, R6b, R7; R6a stays blocked until a Parry id exists.",
+      "updated_local": "2026-10-23 ~5:08 AM MST"
+    },
+    "r240_updated_by": "Codex Roblox Developer",
+    "r240_updated_local": "2026-10-23 ~5:35 AM MST",
+    "r240_source": "[[Codex/Starshard R238 Fix Review 2026-10-23]]",
+    "effective": "r232 is the effective definition: the r232 control/checks/pass_rule decide; each original assertion says kept_by / superseded_by (replaced_by or blocked_as). The top-level build/place_sha256/pass_rule are history."
+  },
+  "build_superseded_by": "r232",
+  "pass_rule_superseded_by": "r232"
+}

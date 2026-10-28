@@ -1,0 +1,287 @@
+diff --git a/tests/M1AnimOwnership.spec.luau b/tests/M1AnimOwnership.spec.luau
+new file mode 100644
+index 0000000000000000000000000000000000000000..c582678ee377a76cd77882600588dff7c2f99c18
+--- /dev/null
++++ b/tests/M1AnimOwnership.spec.luau
+@@ -0,0 +1,130 @@
++-- Author: Lead Dev's Codex. Runs the ACTUAL loader with service doubles, not a copied ownership predicate.
++-- Install at tests/M1AnimOwnership.spec.luau in the disposable dae264d checkout. UNRUN on this PC.
++local fs = require("@lune/fs")
++local luau = require("@lune/luau")
++local Config = require("../src/shared/Config")
++local Logic = require("../src/shared/Logic/M1AnimLogic")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local cases = {}
++
++local function fixture()
++	local stepped = {}
++	local function signal(callbacks)
++		return { Connect = function(_, fn) table.insert(callbacks, fn) return { Disconnect = function() end } end }
++	end
++	local world = { GetAttribute = function() return nil end, GetDescendants = function() return {} end,
++		DescendantAdded = signal({}) }
++	local storage = { Shared = { Config = "Config", Logic = { M1AnimLogic = "Logic" }, Data = { Types = "Types" } },
++		FindFirstChild = function() return nil end }
++	local config = table.clone(Config)
++	config.Feel = table.clone(Config.Feel)
++	config.Feel.M1Anim = table.clone(Config.Feel.M1Anim)
++	config.Feel.M1Anim.Enabled = true
++	local modules = { Config = config, Logic = Logic, Types = {} }
++	local services = {
++		ReplicatedStorage = storage,
++		ContentProvider = { PreloadAsync = function() end },
++		RunService = { IsStudio = function() return false end, Stepped = signal(stepped) },
++		Players = { PlayerAdded = signal({}), GetPlayers = function() return {} end,
++			GetPlayerFromCharacter = function() return nil end },
++	}
++	local env = {
++		game = { GetService = function(_, name) assert(services[name], name) return services[name] end },
++		workspace = world, require = function(name) assert(modules[name], name) return modules[name] end,
++		Instance = { new = function(class) assert(class == "Animation") return {} end },
++		task = { spawn = function() end }, -- warm-up is irrelevant to the ready-track ownership controls
++		warn = function(...) error("unexpected loader warning") end,
++	}
++	local module = luau.load(luau.compile(fs.readFile("src/client/Vfx/M1Anim.luau")),
++		{ debugName = "M1Anim ownership control", environment = env })()
++	local model = { Parent = world, attributes = {} }
++	local humanoid = { Health = 100 }
++	local activeAnimator
++	local function makeAnimator()
++		local animator = { attached = true, last = nil, length = 0.32, failPlay = false }
++		function animator:IsDescendantOf(target) return self.attached and target == model end
++		function animator:LoadAnimation()
++			local track = { Parent = nil, Length = self.length, IsPlaying = false, stops = 0, plays = 0 }
++			-- This deliberate non-descendant control must be irrelevant to ownership.
++			function track:IsDescendantOf() return false end
++			function track:Play()
++				if animator.failPlay then error("fixture Play failure") end
++				self.IsPlaying = true self.plays += 1
++			end
++			function track:Stop() self.IsPlaying = false self.stops += 1 end
++			self.last = track
++			return track
++		end
++		return animator
++	end
++	activeAnimator = makeAnimator()
++	function humanoid:FindFirstChildOfClass(class) return if class == "Animator" then activeAnimator else nil end
++	function model:FindFirstChildOfClass(class) return if class == "Humanoid" then humanoid else nil end
++	function model:GetAttribute(name) return self.attributes[name] end
++	module.start()
++	local hero = HeroRegistry.order[1]
++	return { api = module, model = model, humanoid = humanoid, animator = activeAnimator,
++		play = function() return module.play(model, hero, hero.m1.chain[1]) end,
++		step = function() for _, fn in stepped do fn() end end,
++		replace = function()
++			activeAnimator.attached = false
++			activeAnimator = makeAnimator()
++			return activeAnimator
++		end }
++end
++
++cases["R434 healthy ready track with nil Parent survives eight Stepped frames"] = function()
++	local f = fixture()
++	assert(f.play())
++	local track = f.animator.last
++	assert(track.Parent == nil)
++	for _ = 1, 8 do f.step() assert(f.api.isPlaying(f.model)) end
++	assert(track.plays == 1 and track.stops == 0)
++end
++cases["R434 Animator replacement stops old track once and new owner can play"] = function()
++	local f = fixture()
++	assert(f.play())
++	local old = f.animator.last
++	local replacement = f.replace()
++	f.step() f.step()
++	assert(old.stops == 1 and not f.api.isPlaying(f.model))
++	assert(f.play())
++	for _ = 1, 8 do f.step() assert(f.api.isPlaying(f.model)) end
++	assert(replacement.last.stops == 0 and old.stops == 1)
++end
++cases["R434 detached Animator cannot retain ownership even before next Stepped"] = function()
++	local f = fixture()
++	assert(f.play())
++	f.animator.attached = false
++	assert(not f.api.isPlaying(f.model))
++	f.step()
++	assert(f.animator.last.stops == 1)
++end
++cases["R434 natural completion clears state then replay acquires ownership"] = function()
++	local f = fixture()
++	assert(f.play())
++	f.animator.last.IsPlaying = false
++	assert(not f.api.isPlaying(f.model))
++	assert(f.play()) f.step()
++	assert(f.api.isPlaying(f.model) and f.animator.last.stops == 0)
++end
++cases["R434 stun KO ragdoll and removal stop owned clips"] = function()
++	for _, state in { "Stunned", "Ragdolled", "KO", "Removed" } do
++		local f = fixture()
++		assert(f.play())
++		if state == "KO" then f.humanoid.Health = 0
++		elseif state == "Removed" then f.model.Parent = nil
++		else f.model.attributes[state] = true end
++		f.step() f.step()
++		assert(not f.api.isPlaying(f.model) and f.animator.last.stops == 1, state)
++	end
++end
++cases["R434 cold and failed tracks never acquire playing ownership"] = function()
++	for _, mode in { "cold", "failure" } do
++		local f = fixture()
++		if mode == "cold" then f.animator.length = 0 else f.animator.failPlay = true end
++		assert(not f.play()) f.step()
++		assert(not f.api.isPlaying(f.model) and f.animator.last.stops == 0, mode)
++	end
++end
++return cases
+diff --git a/tests/runtime/harness/OwnerAckHarness.luau b/tests/runtime/harness/OwnerAckHarness.luau
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f967d5e93f3e932da98afe5626cfb90e6b0e4b0
+--- /dev/null
++++ b/tests/runtime/harness/OwnerAckHarness.luau
+@@ -0,0 +1,45 @@
++-- Author: Lead Dev's Codex. Opt-in simulated-client adapter. NEVER use in a production Rojo tree.
++-- Installs the flag before real server modules load. Explicit identities are never repaired.
++local World = require("./World")
++local Harness = {}
++
++function Harness.new()
++	local world = World.new({ patch = {
++		["src/shared/Config.luau"] = function(config)
++			assert(config.OwnerAck, "install the dae264d integration before running flag-on tests")
++			config.OwnerAck.Enabled = true
++			return config
++		end,
++	} })
++	local raw = world.client
++	local nextId = setmetatable({}, { __mode = "k" })
++	world.rawClient = raw -- explicit malformed/missing/duplicate/old-rig protocol cases bypass adaptation
++	world.ownerAckInputs = { adapted = 0, explicit = 0 }
++	world.client = function(eventName, player, data)
++		if eventName == "UseMove" and type(data) == "table" then
++			local config = world.require("ReplicatedStorage.Shared.Config")
++			assert(config.OwnerAck.Enabled == true, "flag-on test accidentally disabled OwnerAck")
++			if data.RequestId == nil and data.Rig == nil then
++				-- Match real Input: ids increase for this client even across respawns; rig is the current Character.
++				local id = (nextId[player] or 0) + 1
++				assert(id <= 4294967295, "test request-id exhausted; never wrap")
++				nextId[player] = id
++				local payload = table.clone(data) -- shared fixture tables must not be mutated
++				payload.RequestId = id
++				payload.Rig = player.Character
++				world.ownerAckInputs.adapted += 1
++				return raw(eventName, player, payload)
++			else
++				-- A partly filled identity is intentionally invalid. Leave it invalid.
++				world.ownerAckInputs.explicit += 1
++				local id = data.RequestId
++				if type(id) == "number" and id >= 1 and id <= 4294967295 and id % 1 == 0 then
++					nextId[player] = math.max(nextId[player] or 0, id)
++				end
++			end
++		end
++		return raw(eventName, player, data)
++	end
++	return world
++end
++return Harness
+diff --git a/tests/runtime/run-owner-ack.luau b/tests/runtime/run-owner-ack.luau
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8d1810399b39352fb8fe308ad6cac9595dbf166
+--- /dev/null
++++ b/tests/runtime/run-owner-ack.luau
+@@ -0,0 +1,31 @@
++-- Author: Lead Dev's Codex. Separate opt-in runner; the existing default flag-OFF runner is untouched.
++-- `lune run tests/runtime/run-owner-ack.luau [case-name-filter]`
++local fs = require("@lune/fs")
++local process = require("@lune/process")
++local Harness = require("./harness/OwnerAckHarness")
++local files = {}
++for _, name in fs.readDir("tests/runtime") do
++	if string.match(name, "%.scenario%.luau$") then table.insert(files, name) end
++end
++table.sort(files)
++local passed, failed, adapted = 0, 0, 0
++local only = process.args[1]
++for _, file in files do
++	local cases = (require :: any)("./" .. string.gsub(file, "%.luau$", ""))
++	local names = {}
++	for name in cases do
++		if only == nil or string.find(name, only, 1, true) then table.insert(names, name) end
++	end
++	table.sort(names)
++	for _, name in names do
++		local world = Harness.new()
++		local ok, err = pcall(cases[name], world)
++		if ok and #world.errors > 0 then ok = false err = table.concat(world.errors, "\n") end
++		adapted += world.ownerAckInputs.adapted
++		if ok then passed += 1 print(`PASS owner-ack ON :: {file} :: {name}`)
++		else failed += 1 print(`FAIL owner-ack ON :: {file} :: {name}\n{err}`) end
++	end
++end
++print(`OwnerAck ON: {passed} passed, {failed} failed; {adapted} legacy intents adapted`)
++-- An empty filter match must not be reported as a passing suite.
++process.exit(if failed == 0 and passed > 0 then 0 else 1)
+diff --git a/tests/runtime/owner-ack-harness.scenario.luau b/tests/runtime/owner-ack-harness.scenario.luau
+new file mode 100644
+index 0000000000000000000000000000000000000000..17228b37d797905c1abd7b4d9ecc9f924621037e
+--- /dev/null
++++ b/tests/runtime/owner-ack-harness.scenario.luau
+@@ -0,0 +1,57 @@
++-- Author: Lead Dev's Codex. Runs under BOTH default and flag-on runners; owns a separate opt-in world.
++local Harness = require("./harness/OwnerAckHarness")
++local Boot = require("./harness/Boot")
++local forward = Boot.v(0, 0, -1)
++local cases = {}
++local function fixture()
++	local world = Harness.new()
++	local s = Boot.server(world)
++	assert(s.Config.OwnerAck.Enabled == true)
++	local player, fighter = Boot.player(s, "OwnerAckFixture", 1001, nil, Boot.v(0, 3, 0), forward)
++	return world, s, player, fighter
++end
++local function clean(world) assert(#world.errors == 0, table.concat(world.errors, "\n")) end
++cases["R434 flag-on adapter adds current rig and ids without mutating source"] = function()
++	local world, _, player, fighter = fixture()
++	local input = { Slot = 0, Aim = forward, Jump = false }
++	world.client("UseMove", player, input)
++	local replies = world.sentOf("MoveResult", player)
++	assert(#replies == 1 and replies[1].Ok and replies[1].RequestId == 1)
++	assert(replies[1].Rig == fighter.model and input.RequestId == nil and input.Rig == nil)
++	world.client("UseMove", player, input)
++	replies = world.sentOf("MoveResult", player)
++	assert(#replies == 2 and replies[2].RequestId == 2 and not replies[2].Ok)
++	assert(world.ownerAckInputs.adapted == 2)
++	clean(world)
++end
++cases["R434 raw missing and partial identity controls are never silently repaired"] = function()
++	local world, _, player, fighter = fixture()
++	world.rawClient("UseMove", player, { Slot = 0, Aim = forward, Jump = false })
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, RequestId = 1 })
++	-- A foreign Rig is rejected before the missing RequestId reaches numeric comparison.
++	-- Missing RequestId with a VALID rig is a decoder-invalid packet, not a supported handler input.
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, Rig = world.makeRig() })
++	assert(#world.sentOf("MoveResult", player) == 0 and fighter.state.chainIndex == 1)
++	assert(world.ownerAckInputs.adapted == 0 and world.ownerAckInputs.explicit == 2)
++	clean(world)
++end
++cases["R434 foreign and duplicate identities retain server rejection controls"] = function()
++	local world, _, player, fighter = fixture()
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, RequestId = 1, Rig = world.makeRig() })
++	assert(#world.sentOf("MoveResult", player) == 0)
++	local input = { Slot = 0, Aim = forward, Jump = false, RequestId = 2, Rig = fighter.model }
++	world.client("UseMove", player, input)
++	world.client("UseMove", player, input)
++	assert(#world.sentOf("MoveResult", player) == 1)
++	assert(world.ownerAckInputs.adapted == 0)
++	clean(world)
++end
++cases["R434 explicit id high-water mark prevents auto request reuse"] = function()
++	local world, _, player, fighter = fixture()
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false, RequestId = 25, Rig = fighter.model })
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false })
++	local replies = world.sentOf("MoveResult", player)
++	assert(#replies == 2 and replies[1].RequestId == 25 and replies[2].RequestId == 26)
++	clean(world)
++end
++return cases

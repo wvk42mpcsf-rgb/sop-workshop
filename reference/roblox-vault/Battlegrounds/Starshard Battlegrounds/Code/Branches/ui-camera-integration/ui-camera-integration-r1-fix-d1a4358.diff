@@ -1,0 +1,142 @@
+diff --git a/src/client/UI/Theme.luau b/src/client/UI/Theme.luau
+index e8d96ee..40d8a07 100644
+--- a/src/client/UI/Theme.luau
++++ b/src/client/UI/Theme.luau
+@@ -256,11 +256,12 @@ function Theme.hover(object: GuiObject, button: GuiButton?)
+ 			scale.Scale = amount
+ 			return
+ 		end
+-		local nextTween = TweenService:Create(
+-			scale,
+-			TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+-			{ Scale = amount }
+-		)
++		-- R240: a shrinking tween never overshoots below its guarded destination (MotionPolicy.resizeEase)
++		local style = if MotionPolicy.resizeEase(scale.Scale, amount) == "Quad"
++			then Enum.EasingStyle.Quad
++			else Enum.EasingStyle.Back
++		local nextTween =
++			TweenService:Create(scale, TweenInfo.new(0.18, style, Enum.EasingDirection.Out), { Scale = amount })
+ 		active = nextTween
+ 		nextTween:Play()
+ 	end
+diff --git a/src/shared/Logic/MotionPolicy.luau b/src/shared/Logic/MotionPolicy.luau
+index b192178..19d7311 100644
+--- a/src/shared/Logic/MotionPolicy.luau
++++ b/src/shared/Logic/MotionPolicy.luau
+@@ -137,4 +137,25 @@ function MotionPolicy.pressScale(restPx: number, chain: number, minTouch: number
+ 	return math.clamp(math.max(squash, minTouch / room), squash, 1)
+ end
+ 
++-- R240 MUST FIX (Codex R238 fix review 2026-10-23): Back.Out overshoots PAST its destination, so a shrinking tween
++-- (press, hover -> press, hover leave) dipped below the guarded pressScale destination mid-animation (about 43.8 px
++-- on a 46 px button). Any tween that shrinks a touch target uses the monotonic Quad.Out, whose every sample lies
++-- between its start and its destination; growing tweens keep Back's playful overshoot (it only ever overshoots up).
++export type ResizeEase = "Back" | "Quad"
++
++function MotionPolicy.resizeEase(from: number, to: number): ResizeEase
++	return if to < from then "Quad" else "Back"
++end
++
++-- The Out easing curves Theme.hover uses (Roblox EasingStyle Back / Quad, direction Out), for the tests.
++local BACK = 1.70158
++function MotionPolicy.easeOut(style: ResizeEase, t: number): number
++	t = math.clamp(t, 0, 1)
++	if style == "Back" then
++		local u = t - 1
++		return 1 + (BACK + 1) * u * u * u + BACK * u * u
++	end
++	return 1 - (1 - t) * (1 - t)
++end
++
+ return table.freeze(MotionPolicy)
+diff --git a/tests/MotionPolicy.spec.luau b/tests/MotionPolicy.spec.luau
+index 700e30f..d00bbe9 100644
+--- a/tests/MotionPolicy.spec.luau
++++ b/tests/MotionPolicy.spec.luau
+@@ -233,4 +233,85 @@ cases["R232: Theme.hover presses with MotionPolicy.pressScale, never a constant
+ 	expect.truthy(string.find(code, "object.AbsoluteSize", 1, true), "measured from the live hit area")
+ end
+ 
++-- R240 MUST FIX (Codex R238 fix review 2026-10-23): the rendered size is >= 44 px at EVERY easing sample, not just
++-- at the destination. Each press / hover / release transition, including a press that cancels a running tween at
++-- any of its samples, is sampled over the whole 0.18 s curve (1000 samples) with the easing Theme.hover picks.
++local SAMPLES = 1000
++
++local function minAlong(restPx: number, chain: number, from: number, to: number, style: MotionPolicy.ResizeEase): number
++	local least = math.huge
++	for i = 0, SAMPLES do
++		local s = from + (to - from) * MotionPolicy.easeOut(style, i / SAMPLES)
++		least = math.min(least, restPx * chain * s)
++	end
++	return least
++end
++
++cases["R240: control - a descending Back.Out press dips below 44 px on a 46 px button (the reviewed defect)"] = function()
++	local min = Config.Ui.MinTouch
++	local press = MotionPolicy.pressScale(46, 1, min, Config.Ui.PressSquash)
++	expect.truthy(minAlong(46, 1, 1, press, "Back") < min, "rest -> press under Back")
++	expect.truthy(minAlong(46, 1, 1.06, press, "Back") < min, "hover -> press under Back")
++	expect.truthy(
++		math.abs(MotionPolicy.easeOut("Back", 0)) < 1e-12 and math.abs(MotionPolicy.easeOut("Back", 1) - 1) < 1e-12
++	)
++	expect.truthy(MotionPolicy.easeOut("Back", 0.5) > 1, "Back.Out overshoots its destination")
++end
++
++cases["R240: every Theme.hover transition keeps the rendered target >= 44 px over the whole tween curve"] = function()
++	local min = Config.Ui.MinTouch
++	local squash = Config.Ui.PressSquash
++	for px = min, 160 do
++		for _, chain in { 1, Config.Ui.MenuPop } do
++			if px * chain >= min then
++				local press = MotionPolicy.pressScale(px, chain, min, squash)
++				local rests = { 1, 1.06, press }
++				-- every start a press / release can see: the three rest values plus samples mid-tween between them
++				local starts = table.clone(rests)
++				for _, a in rests do
++					for _, b in rests do
++						local style = MotionPolicy.resizeEase(a, b)
++						for k = 1, 9 do
++							table.insert(starts, a + (b - a) * MotionPolicy.easeOut(style, k / 10))
++						end
++					end
++				end
++				for _, from in starts do
++					for _, to in rests do
++						local style = MotionPolicy.resizeEase(from, to)
++						if px * chain * math.min(from, to) >= min - 1e-9 then
++							local least = minAlong(px, chain, from, to, style)
++							expect.truthy(
++								least >= min - 1e-9,
++								`{px} px x {chain}: {from} -> {to} ({style}) dips to {least}`
++							)
++						end
++					end
++				end
++			end
++		end
++	end
++	expect.equal(MotionPolicy.resizeEase(1, 0.94), "Quad", "shrinking is monotonic")
++	-- the menu pop chain the guard assumes: open grows 0.96 -> 1 (Back overshoots UP only), close is a monotonic Quad
++	-- to 0.98, so no menu sample goes below the 0.96 chain factor pressScale budgets for
++	local least = math.huge
++	for i = 0, SAMPLES do
++		least = math.min(least, Config.Ui.MenuPop + (1 - Config.Ui.MenuPop) * MotionPolicy.easeOut("Back", i / SAMPLES))
++	end
++	expect.truthy(least >= Config.Ui.MenuPop - 1e-12, "menu open never dips below MenuPop")
++	local polish = source("src/client/UI/Polish.luau")
++	expect.truthy(string.find(polish, "TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.In)", 1, true))
++	expect.truthy(string.find(polish, "TweenService:Create(scale, CLOSE, { Scale = 0.98 })", 1, true))
++	expect.equal(MotionPolicy.resizeEase(0.94, 1.06), "Back", "growing keeps the pop")
++	local code = source("src/client/UI/Theme.luau")
++	expect.truthy(
++		string.find(code, "MotionPolicy.resizeEase(scale.Scale, amount)", 1, true),
++		"Theme.hover picks the ease"
++	)
++	expect.truthy(
++		not string.find(code, "TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)", 1, true),
++		"no unconditional Back resize left"
++	)
++end
++
+ return cases

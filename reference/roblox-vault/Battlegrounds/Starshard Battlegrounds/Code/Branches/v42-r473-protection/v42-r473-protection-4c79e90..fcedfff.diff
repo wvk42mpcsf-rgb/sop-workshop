@@ -1,0 +1,229 @@
+diff --git a/src/client/UI/OwnerCredit.luau b/src/client/UI/OwnerCredit.luau
+new file mode 100644
+index 0000000..00d17be
+--- /dev/null
++++ b/src/client/UI/OwnerCredit.luau
+@@ -0,0 +1,29 @@
++--!strict
++-- Author: Lead Dev's Codex. Mount inside an existing credits/settings layout, never over fight controls.
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local OwnerCredit = {}
++function OwnerCredit.mount(container: GuiObject): () -> ()
++	local label = Instance.new("TextLabel")
++	label.Name = "OwnerCredit"
++	label.BackgroundTransparency = 1
++	label.Size = UDim2.fromScale(1, 0)
++	label.AutomaticSize = Enum.AutomaticSize.Y
++	label.TextSize = 14
++	label.TextWrapped = true
++	label.TextColor3 = Color3.fromRGB(220, 224, 234)
++	label.Font = Enum.Font.Gotham
++	label.RichText = false
++	local function refresh()
++		local text = ReplicatedStorage:GetAttribute("StarshardOwnerCredit")
++		label.Text = if type(text) == "string" then text else ""
++		label.Visible = label.Text ~= ""
++	end
++	local connection = ReplicatedStorage:GetAttributeChangedSignal("StarshardOwnerCredit"):Connect(refresh)
++	refresh()
++	label.Parent = container
++	return function()
++		connection:Disconnect()
++		label:Destroy()
++	end
++end
++return OwnerCredit
+diff --git a/src/client/UI/Settings.luau b/src/client/UI/Settings.luau
+index 66defdf..5a18e5c 100644
+--- a/src/client/UI/Settings.luau
++++ b/src/client/UI/Settings.luau
+@@ -202,6 +202,16 @@ function Settings.start()
+ 		end)
+ 	end
+ 	table.insert(rowParts, Onboarding.replayRow(scroll, #rows + 1, ROW_H, TARGET)) -- roblox-dev/onboarding
++	-- R473_CREDIT: final scrolling row; never covers combat controls.
++	local creditFrame = Instance.new("Frame")
++	creditFrame.Name = "OwnerCreditRow"
++	creditFrame.BackgroundTransparency = 1
++	creditFrame.Parent = scroll
++	local unmountCredit = require(script.Parent.OwnerCredit).mount(creditFrame)
++	gui.Destroying:Connect(unmountCredit)
++	local function creditVisible(): boolean
++		return type(game:GetService("ReplicatedStorage"):GetAttribute("StarshardOwnerCredit")) == "string"
++	end
+ 	local function refreshAll()
+ 		for _, fn in refreshers do
+ 			fn()
+@@ -215,7 +225,7 @@ function Settings.start()
+ 		if size.X <= 0 or size.Y <= 0 then
+ 			return
+ 		end
+-		local plan = HudLayout.settingsPanel(size.X, size.Y, #rows + 1)
++		local plan = HudLayout.settingsPanel(size.X, size.Y, #rows + 1 + (if creditVisible() then 1 else 0))
+ 		panel.AnchorPoint = Vector2.new(0.5, 0.5) -- the pop (UIScale) grows from the centre
+ 		panel.Position = UDim2.fromOffset(plan.panel.x + plan.panel.w / 2, plan.panel.y + plan.panel.h / 2)
+ 		panel.Size = UDim2.fromOffset(plan.panel.w, plan.panel.h)
+@@ -224,6 +234,9 @@ function Settings.start()
+ 		scroll.Position = UDim2.fromOffset(plan.scroll.x, plan.scroll.y)
+ 		scroll.Size = UDim2.fromOffset(plan.scroll.w, plan.scroll.h)
+ 		scroll.CanvasSize = UDim2.fromOffset(0, plan.canvas)
++		creditFrame.Visible = creditVisible()
++		creditFrame.Position = UDim2.fromOffset(0, 8 + (#rows + 1) * (plan.rowH + 8))
++		creditFrame.Size = UDim2.new(1, -8, 0, plan.rowH)
+ 		local textRoom = if plan.stacked then 28 else plan.controlsW + 24
+ 		for index, parts in rowParts do
+ 			parts.frame.Position = UDim2.fromOffset(0, 8 + (index - 1) * (plan.rowH + 8))
+@@ -235,6 +248,11 @@ function Settings.start()
+ 			parts.controls.Position = if plan.stacked then UDim2.new(1, 0, 1, -6) else UDim2.fromScale(1, 0.5)
+ 		end
+ 	end
++	local creditChanged =
++		game:GetService("ReplicatedStorage"):GetAttributeChangedSignal("StarshardOwnerCredit"):Connect(applyLayout)
++	gui.Destroying:Connect(function()
++		creditChanged:Disconnect()
++	end)
+ 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
+ 	applyLayout()
+ 
+diff --git a/src/server/Main.server.luau b/src/server/Main.server.luau
+index 4bc74b3..a9a38ee 100644
+--- a/src/server/Main.server.luau
++++ b/src/server/Main.server.luau
+@@ -1,4 +1,10 @@
+ --!strict
++-- R473: deny before requiring services (some require Net and attach handlers).
++if not require(script.Parent.Protection.BootGate).allow() then
++	script:SetAttribute("BootOk", false)
++	script:SetAttribute("PlaceProtectionDenied", true)
++	return
++end
+ -- Server entry point: build the world, then start services in dependency order.
+ local ProximityPromptService = game:GetService("ProximityPromptService")
+ local RunService = game:GetService("RunService")
+diff --git a/src/server/Protection/BootGate.luau b/src/server/Protection/BootGate.luau
+new file mode 100644
+index 0000000..b03b328
+--- /dev/null
++++ b/src/server/Protection/BootGate.luau
+@@ -0,0 +1,19 @@
++--!strict
++-- Author: Lead Dev's Codex. Must execute BEFORE service/Net requires in the sole server entry point.
++local Config = require("./Config")
++local Policy = require("./Policy")
++local Credit = require("./OwnerCredit")
++local BootGate = {}
++function BootGate.allow(): boolean
++	local allowed = Policy.allowed(Config, game.PlaceId, game.GameId)
++	if not allowed then
++		warn("[Starshard] Place protection denied gameplay boot.")
++		-- No remotes, data writes, purchases, or gameplay services may start after this result.
++		return false
++	end
++	if Config.CreditsEnabled then
++		game:GetService("ReplicatedStorage"):SetAttribute("StarshardOwnerCredit", Credit.Display)
++	end
++	return true
++end
++return BootGate
+diff --git a/src/server/Protection/Config.luau b/src/server/Protection/Config.luau
+new file mode 100644
+index 0000000..a22c801
+--- /dev/null
++++ b/src/server/Protection/Config.luau
+@@ -0,0 +1,12 @@
++--!strict
++-- Author: Lead Dev's Codex. Server-only; IDs are public routing identifiers, never secrets.
++return {
++	Enabled = false,
++	CreditsEnabled = false,
++	AllowedPlaceIds = { [80233446656820] = true },
++	-- Private place 80233446656820 belongs to universe 10772660600 (read-only lookup, 2026-10-24:
++	-- apis.roblox.com/universes/v1/places/80233446656820/universe). Re-confirm with game.GameId in the
++	-- private session before turning Enabled on. Empty denies every universe.
++	AllowedGameIds = { [10772660600] = true } :: { [number]: boolean },
++	-- Add a future public PlaceId AND its GameId here only at the later authorized release.
++}
+diff --git a/src/server/Protection/OwnerCredit.luau b/src/server/Protection/OwnerCredit.luau
+new file mode 100644
+index 0000000..50cf9e8
+--- /dev/null
++++ b/src/server/Protection/OwnerCredit.luau
+@@ -0,0 +1,6 @@
++--!strict
++-- Author: Lead Dev's Codex. Display credit requested by Lead Dev; no login name or private identity.
++return table.freeze({
++	Display = "Starshard Battlegrounds • Created by Lead Dev",
++	Watermark = "STARSHARD_ORIGINAL_LEADDEV_R473_2026_10_24",
++})
+diff --git a/src/server/Protection/Policy.luau b/src/server/Protection/Policy.luau
+new file mode 100644
+index 0000000..48b5ce1
+--- /dev/null
++++ b/src/server/Protection/Policy.luau
+@@ -0,0 +1,14 @@
++--!strict
++-- Author: Lead Dev's Codex. Pure policy so boot behavior is independently testable.
++local Policy = {}
++export type Config = { Enabled: boolean, AllowedPlaceIds: { [number]: boolean }, AllowedGameIds: { [number]: boolean } }
++function Policy.allowed(config: Config, placeId: number, gameId: number): boolean
++	if not config.Enabled then
++		return true
++	end
++	return placeId > 0
++		and gameId > 0
++		and config.AllowedPlaceIds[placeId] == true
++		and config.AllowedGameIds[gameId] == true
++end
++return Policy
+diff --git a/tests/PlacePolicy.spec.luau b/tests/PlacePolicy.spec.luau
+new file mode 100644
+index 0000000..1f27ef4
+--- /dev/null
++++ b/tests/PlacePolicy.spec.luau
+@@ -0,0 +1,46 @@
++-- R473 place protection policy (ported from Lead Dev's Codex drop): pure allowlist checks.
++local Policy = require("../src/server/Protection/Policy")
++local Protection = require("../src/server/Protection/Config")
++local cases = {}
++local function cfg()
++	return { Enabled = false, AllowedPlaceIds = { [12] = true }, AllowedGameIds = { [34] = true } }
++end
++cases["R473 OFF preserves disposable Studio"] = function()
++	assert(Policy.allowed(cfg(), 0, 0))
++end
++cases["R473 exact authorized pair"] = function()
++	local c = cfg()
++	c.Enabled = true
++	assert(Policy.allowed(c, 12, 34))
++end
++cases["R473 copied place in allowed universe denied"] = function()
++	local c = cfg()
++	c.Enabled = true
++	assert(not Policy.allowed(c, 13, 34))
++end
++cases["R473 allowed place in wrong universe denied"] = function()
++	local c = cfg()
++	c.Enabled = true
++	assert(not Policy.allowed(c, 12, 35))
++end
++cases["R473 unpublished denied ON"] = function()
++	local c = cfg()
++	c.Enabled = true
++	assert(not Policy.allowed(c, 0, 0))
++end
++cases["R473 empty universe table denies"] = function()
++	local c = cfg()
++	c.Enabled = true
++	c.AllowedGameIds = {}
++	assert(not Policy.allowed(c, 12, 34))
++end
++cases["R473 saved flags stay OFF and private pair recorded"] = function()
++	assert(Protection.Enabled == false and Protection.CreditsEnabled == false, "flags must ship OFF")
++	assert(Protection.AllowedPlaceIds[80233446656820] == true, "private place")
++	assert(Protection.AllowedGameIds[10772660600] == true, "private universe")
++	local c = table.clone(Protection) :: any
++	c.Enabled = true
++	assert(Policy.allowed(c, 80233446656820, 10772660600), "private pair allowed ON")
++	assert(not Policy.allowed(c, 80233446656820, 1), "private place, wrong universe denied")
++end
++return cases

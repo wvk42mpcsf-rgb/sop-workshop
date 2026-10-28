@@ -1,0 +1,115 @@
+diff --git a/src/client/Controllers/Input.luau b/src/client/Controllers/Input.luau
+--- a/src/client/Controllers/Input.luau
++++ b/src/client/Controllers/Input.luau
+@@ -16,6 +16,7 @@
+ local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
+ local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
+ 
++local CombatFx = require(script.Parent.CombatFx)
+ local Motion = require(script.Parent.Motion)
+ local Net = require(script.Parent.Parent.Net)
+ local State = require(script.Parent.Parent.State)
+@@ -168,7 +169,12 @@
+ 	return if out.Magnitude > 1e-3 then out.Unit else direction
+ end
+ 
+-local function useSlot(slot: number)
++local bufferGeneration = 0
++local function cancelBuffer()
++	bufferGeneration += 1
++end
++
++local function sendSlot(slot: number)
+ 	local fighter = State.fighter:get()
+ 	local key = if slot == 0 then "M1" elseif fighter and fighter.SurgeActive then `U{slot}` else `S{slot}`
+ 	if slot ~= 0 and cooling(key) then
+@@ -183,6 +189,38 @@
+ 	Net.UseMove.Fire({ Slot = slot, Aim = direction, Jump = jump })
+ end
+ 
++-- R423: one newest press, only the last 120 ms of a locally known attack recovery.
++-- Server legality and cooldowns are still checked at dispatch. No held-button repeats.
++local function useSlot(slot: number)
++	cancelBuffer()
++	local generation = bufferGeneration
++	local readyAt = CombatFx.attackReadyAt()
++	local delay = readyAt - os.clock()
++	if delay <= 0 or delay > 0.12 then
++		sendSlot(slot)
++		return
++	end
++	local character = player.Character
++	local fighter = State.fighter:get()
++	local hero = if fighter then fighter.Hero else nil
++	task.delay(delay, function()
++		if generation ~= bufferGeneration then
++			return
++		end
++		cancelBuffer() -- consume once, including failed gates
++		local current = State.fighter:get()
++		if CombatFx.attackReadyAt() ~= readyAt or os.clock() < readyAt or os.clock() > readyAt + 0.12
++			or player.Character ~= character or not character or not character.Parent
++			or not current or current.Hero ~= hero or current.Hp <= 0
++			or (current.Phase ~= 0 and current.Phase ~= 2)
++			or PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get())
++		then
++			return
++		end
++		sendSlot(slot) -- aim and jump are sampled now; only this emits prediction + wire intent
++	end)
++end
++
+ local function dashDirection(): number
+ 	local part = root()
+ 	local character = player.Character
+@@ -205,6 +243,9 @@
+ 
+ function Input.press(action: Action, down: boolean)
+ 	local name: string = action
++	if down then
++		cancelBuffer() -- a newer attack, guard, dash or other action supersedes the pending press
++	end
+ 	local pickerOpen = State.selectOpen:get() and not (name == "Select")
+ 	-- R177: an attack with the picker open or no hero yet shows "Pick a hero to fight" (UI/CharacterSelect).
+ 	if down and ATTACKS[name] and (pickerOpen or State.fighter:get() == nil) then
+@@ -303,6 +344,9 @@
+ 	-- R304: any menu opening (picker, Shop, Settings) releases every held input once, through one shared path.
+ 	local function onMenuChanged()
+ 		local open = PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get())
++		if open then
++			cancelBuffer()
++		end
+ 		for _, action in PickerFlow.menuChanged(heldInput, open) do
+ 			releaseHeld(action)
+ 		end
+@@ -310,8 +354,15 @@
+ 	State.selectOpen:observe(onMenuChanged)
+ 	State.shopOpen:observe(onMenuChanged)
+ 	State.settingsOpen:observe(onMenuChanged)
++	player.CharacterRemoving:Connect(cancelBuffer)
++	State.fighter:observe(function(fighter)
++		if not fighter or fighter.Hp <= 0 or (fighter.Phase ~= 0 and fighter.Phase ~= 2) then
++			cancelBuffer()
++		end
++	end)
+ 	-- Releasing block when the window loses focus avoids a stuck guard.
+ 	UserInputService.WindowFocusReleased:Connect(function()
++		cancelBuffer()
+ 		Input.press("Block", false)
+ 	end)
+ end
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -454,6 +454,11 @@
+ -- flinches follow PoseCurveLogic. Hit-stop holds every kind where it is.
+ local predictConfig = Config.Feel.Predict :: PredictLogic.PredictConfig
+ local predictState = PredictLogic.new()
++-- R423: Input may delay one press to this locally predicted recovery edge.
++function CombatFx.attackReadyAt(): number
++	return predictState.busyUntil
++end
++
+ local predictedSwing: Started? = nil -- the swing ref a pending prediction started (whoosh / smear seam)
+ 
+ -- Gap 1: a press whose MoveFx never came was refused by the server: blend its pose out, drop its whoosh / smear.

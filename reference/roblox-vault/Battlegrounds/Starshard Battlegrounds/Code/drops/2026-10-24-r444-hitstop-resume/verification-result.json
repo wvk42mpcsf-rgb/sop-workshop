@@ -1,0 +1,27 @@
+{
+  "base": "e83b9f194839bbf8aad18b069afa420547d3dab4",
+  "checks": 16,
+  "passed": true,
+  "details": [
+    "src/shared/Config.luau preimage digest",
+    "src/shared/Config.luau postimage digest",
+    "src/shared/Config.luau exact patch application",
+    "src/shared/Config.luau drift rejected",
+    "src/shared/Config.luau malformed hunk rejected",
+    "src/client/Vfx/Feel.luau preimage digest",
+    "src/client/Vfx/Feel.luau postimage digest",
+    "src/client/Vfx/Feel.luau exact patch application",
+    "src/client/Vfx/Feel.luau drift rejected",
+    "src/client/Vfx/Feel.luau malformed hunk rejected",
+    "flag defaults OFF",
+    "hold policy captured once",
+    "zero ownership guard",
+    "restore still respects other speed writer",
+    "disconnect retained",
+    "only replay callback and captured flag change"
+  ],
+  "luauExecuted": false,
+  "studioExecuted": false,
+  "behavioralCasesPrepared": 9,
+  "diffSha256": "9d6ad4b7262745316ea7f46713fd7b8e0cf449ab7bc92f47decf3f85d16599de"
+}

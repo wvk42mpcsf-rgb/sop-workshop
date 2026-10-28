@@ -1,0 +1,5 @@
+-- Add the service require beside the other server service requires:
+local MonetizationService = require(script.Parent.Services.MonetizationService)
+
+-- Start after DataService.start(), so receipt callbacks can access loaded profiles:
+MonetizationService.start()

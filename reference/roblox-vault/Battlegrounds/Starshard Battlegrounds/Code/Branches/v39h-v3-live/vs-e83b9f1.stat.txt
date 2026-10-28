@@ -1,0 +1,8 @@
+ default.project.json              |  6 +---
+ src/client/Vfx/M1Anim.luau        | 72 ++++++++-------------------------------
+ src/server/Main.server.luau       |  9 -----
+ src/shared/Config.luau            | 35 +++++++++----------
+ src/shared/Logic/M1AnimLogic.luau | 13 ++-----
+ tests/M1Anim.spec.luau            | 36 +++++++-------------
+ tests/NeonImpactLogic.spec.luau   |  2 +-
+ 7 files changed, 48 insertions(+), 125 deletions(-)

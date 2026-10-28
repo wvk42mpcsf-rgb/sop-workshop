@@ -1,0 +1,720 @@
+From 4b76954196a24d937ebbcfb409c717a12be2534c Mon Sep 17 00:00:00 2001
+From: GrokBot <grokbot@local>
+Date: Sat, 24 Oct 2026 14:10:38 -0700
+Subject: [PATCH] R442 instrumentation port onto e83b9f1 (disposable;
+ stylua+selene fixes)
+
+---
+ src/client/Controllers/CombatFx.luau   |  60 +++++++-
+ src/client/Test/CallbackTransport.luau |  82 ++++++++++
+ src/client/Test/OwnerAckProbe.luau     | 199 +++++++++++++++++++++++++
+ src/server/Services/CombatService.luau |   4 +
+ src/server/Test/DecoderProbe.luau      | 110 ++++++++++++++
+ tests/CallbackTransport.spec.luau      | 101 +++++++++++++
+ 6 files changed, 551 insertions(+), 5 deletions(-)
+ create mode 100644 src/client/Test/CallbackTransport.luau
+ create mode 100644 src/client/Test/OwnerAckProbe.luau
+ create mode 100644 src/server/Test/DecoderProbe.luau
+ create mode 100644 tests/CallbackTransport.spec.luau
+
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 41a9987..fdb6b44 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -50,6 +50,8 @@ local SurgeCameraLogic = require(ReplicatedStorage.Shared.Logic.SurgeCameraLogic
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
++local Probe = require(script.Parent.Parent.Test.OwnerAckProbe)
++
+ local CombatFx = {}
+ 
+ local player = Players.LocalPlayer
+@@ -432,6 +434,7 @@ end
+ -- The attack pose for a move start: the R213 curve for the A/B heroes (when the move has a contact inside its
+ -- duration and the pose has a curve version), else today's blend.
+ local function startPose(model: Model, hero: Types.Hero?, move: Types.Move?, id: string)
++	Probe.record("pose-attempt", { rig = Probe.rig(model), move = id })
+ 	if isLimp(model) then
+ 		M1Anim.stop(model)
+ 		clearPose(model)
+@@ -482,6 +485,7 @@ local predictedSwing: Started? = nil -- the swing ref a pending prediction start
+ -- Gap 1: a press whose MoveFx never came was refused by the server: blend its pose out, drop its whoosh / smear.
+ -- R430: shared by the timeout and the owner-ack refusal / supersede paths; keeps the R423 clip stop.
+ local function fadePrediction(refused: PredictLogic.Prediction, t: number)
++	Probe.record("fade", { gen = refused.gen, move = refused.moveId })
+ 	local mine = player.Character
+ 	local active = if mine then posing[mine] else nil
+ 	if mine then
+@@ -500,6 +504,7 @@ end
+ local function expirePrediction(t: number)
+ 	local expired = PredictLogic.expire(predictState, t)
+ 	if expired then
++		Probe.record("expire", { gen = expired.gen, deadline = expired.deadline })
+ 		if Config.OwnerAck.Enabled then
+ 			OwnerAck.expire(ownerLedger, expired.gen)
+ 		end
+@@ -893,6 +898,7 @@ local function startSwing(
+ 				and root
+ 				and root:IsA("BasePart")
+ 			then
++				Probe.record("whoosh-attempt", { rig = Probe.rig(model), move = move.id })
+ 				HitAudio.whoosh(root.Position, weight)
+ 			end
+ 		end)
+@@ -961,6 +967,10 @@ local function predictPress(intent: State.AttackIntent)
+ 		return
+ 	end
+ 	local prediction = PredictLogic.press(predictState, hero, move, now, networkPing(), predictConfig)
++	Probe.record(
++		"predicted",
++		{ request = intent.requestId, gen = prediction.gen, move = move.id, deadline = prediction.deadline }
++	)
+ 	if Config.OwnerAck.Enabled and intent.requestId then
+ 		OwnerAck.predicted(ownerLedger, intent.requestId, prediction.gen)
+ 	end
+@@ -1066,10 +1076,34 @@ local HIT_WORDS: { [number]: string } =
+ 
+ -- R430: called by Input for EVERY dispatched attack (flag on), even those not eligible for pose prediction.
+ function CombatFx.beginOwnerRequest(): number?
+-	return OwnerAck.issue(ownerLedger, player.Character, os.clock())
++	local id = OwnerAck.issue(ownerLedger, player.Character, os.clock())
++	Probe.record("issue", { request = id, rig = Probe.rig(player.Character) })
++	return id
+ end
+ 
+ function CombatFx.start()
++	Probe.bind(function()
++		local count = 0
++		for _ in ownerLedger.tickets do
++			count += 1
++		end
++		local p = predictState.pending
++		return {
++			rig = Probe.rig(ownerLedger.rig),
++			nextId = ownerLedger.nextId,
++			latest = ownerLedger.latest,
++			sequence = ownerLedger.sequence,
++			tickets = count,
++			order = #ownerLedger.order,
++			gen = if p then p.gen else 0,
++			deadline = if p then p.deadline else 0,
++			chain = predictState.chainIndex,
++			busy = predictState.busyUntil,
++			m1End = predictState.lastM1End,
++			prevChain = if p then p.prevChain else 0,
++			prevBusy = if p then p.prevBusyUntil else 0,
++		}
++	end)
+ 	M1Anim.start() -- v39d: preload the clips (no late first swing)
+ 	ConfirmBeat.start() -- gap 8: cut hooks (death, respawn, swap, picker, Surge end)
+ 	RunService.Stepped:Connect(function(time: number, dt: number)
+@@ -1112,6 +1146,7 @@ function CombatFx.start()
+ 		data: { Fighter: Instance?, Move: string, Aim: Vector3 },
+ 		ownerVerdict: PredictLogic.Verdict?
+ 	)
++		Probe.record("presenter", { rig = Probe.rig(data.Fighter), move = data.Move, verdict = ownerVerdict })
+ 		local model = data.Fighter
+ 		if not model or not model:IsA("Model") then
+ 			return
+@@ -1230,18 +1265,25 @@ function CombatFx.start()
+ 		end
+ 	end
+ 
+-	Net.MoveFx.On(function(data)
++	Net.MoveFx.On(Probe.wrap("MoveFx", function(data)
+ 		if Config.OwnerAck.Enabled and data.Fighter == player.Character then
+ 			return -- R430: the owner's presentation comes only from the reliable MoveResult, in either arrival order
+ 		end
+ 		presentMove(data, nil)
+-	end)
+-	Net.MoveResult.On(function(data)
++	end))
++	Net.MoveResult.On(Probe.wrap("MoveResult", function(data)
+ 		if not Config.OwnerAck.Enabled then
+ 			return
+ 		end
+ 		OwnerAck.bind(ownerLedger, player.Character)
+ 		local decision = OwnerAck.receive(ownerLedger, data)
++		Probe.record("decision", {
++			request = data.RequestId,
++			sequence = data.Sequence,
++			decision = decision.kind,
++			rig = Probe.rig(data.Rig),
++			ok = data.Ok,
++		})
+ 		if decision.kind == "ignore" then
+ 			return
+ 		end
+@@ -1256,6 +1298,13 @@ function CombatFx.start()
+ 		local pending = predictState.pending
+ 		local matches = ticket ~= nil and pending ~= nil and ticket.gen == pending.gen
+ 		local plan = OwnerAck.plan(decision.kind, matches, pending ~= nil)
++		Probe.record("plan", {
++			request = data.RequestId,
++			matches = matches,
++			present = plan.present,
++			settle = plan.settle,
++			fade = plan.fadePending,
++		})
+ 		if plan.fadePending and pending then
+ 			OwnerAck.expire(ownerLedger, pending.gen)
+ 			local superseded = PredictLogic.reject(predictState, pending.gen)
+@@ -1283,7 +1332,8 @@ function CombatFx.start()
+ 		if plan.present then
+ 			presentMove({ Fighter = model, Move = data.Move, Aim = data.Aim }, verdict)
+ 		end
+-	end)
++		Probe.record("baseline", { request = data.RequestId, chain = data.Chain, busy = busy, m1End = m1End })
++	end))
+ 
+ 	Net.HitFx.On(function(data)
+ 		local color = HIT_COLORS[data.Kind] or Color3.new(1, 1, 1)
+diff --git a/src/client/Test/CallbackTransport.luau b/src/client/Test/CallbackTransport.luau
+new file mode 100644
+index 0000000..ea0b426
+--- /dev/null
++++ b/src/client/Test/CallbackTransport.luau
+@@ -0,0 +1,82 @@
++--!strict
++-- Author: Lead Dev's Codex. Pure bounded callback fault adapter; no network sends.
++local Transport = {}
++function Transport.new(clock: () -> number, owner: (any) -> boolean, emit: (string, any) -> ())
++	local rules: { [string]: string } = {}
++	local held: { any } = {}
++	local history: { any } = {}
++	local serial = 0
++	local api = {}
++	function api.mode(route: string, mode: string)
++		assert(route == "MoveFx" or route == "MoveResult", "R442 route must be MoveFx or MoveResult")
++		assert(mode == "pass" or mode == "hold" or mode == "drop", "R442 mode must be pass, hold or drop")
++		rules[route] = mode
++	end
++	function api.wrap(route: string, callback: (any) -> ())
++		return function(data: any)
++			serial += 1
++			local item = { id = serial, route = route, data = table.clone(data), callback = callback, at = clock() }
++			-- Only the local owner's cosmetic packets can be lost; observers are untouched.
++			local mode = if route == "MoveFx" and not owner(data) then "pass" else (rules[route] or "pass")
++			emit("arrival:" .. mode, item)
++			if mode == "hold" then
++				-- Overflow aborts visibly, never silently evicts an untested packet.
++				assert(#held < 128, "R442 held queue overflow; abort case")
++				table.insert(held, item)
++			elseif mode == "pass" then
++				callback(table.clone(item.data))
++			end
++			table.insert(history, item)
++			if #history > 128 then
++				table.remove(history, 1)
++			end
++		end
++	end
++	function api.list()
++		local rows = {}
++		for _, item in held do
++			table.insert(rows, {
++				id = item.id,
++				route = item.route,
++				RequestId = item.data.RequestId,
++				Sequence = item.data.Sequence,
++				Ok = item.data.Ok,
++				age = clock() - item.at,
++			})
++		end
++		return rows
++	end
++	function api.release(id: number)
++		for index, item in held do
++			if item.id == id then
++				table.remove(held, index) -- dequeue before callback; a failure cannot replay it accidentally
++				emit("release", item)
++				item.callback(table.clone(item.data))
++				return
++			end
++		end
++		error("R442 unknown held id")
++	end
++	function api.replay(id: number, unknown: boolean?)
++		for _, item in history do
++			if item.id == id then
++				assert(not unknown or item.route == "MoveResult", "R442 unknown injection is MoveResult-only")
++				local data = table.clone(item.data)
++				if unknown then
++					data.RequestId = 4294967295
++				end
++				emit(if unknown then "synthetic:unknown" else "synthetic:duplicate", item)
++				item.callback(data) -- explicit callback-only injection, never represented as wire evidence
++				return
++			end
++		end
++		error("R442 history evicted; capture another packet")
++	end
++	function api.reset()
++		table.clear(rules)
++		table.clear(held) -- explicit discard; never release stale packets as part of cleanup
++		table.clear(history)
++	end
++	return api
++end
++return Transport
+diff --git a/src/client/Test/OwnerAckProbe.luau b/src/client/Test/OwnerAckProbe.luau
+new file mode 100644
+index 0000000..9e6a6e0
+--- /dev/null
++++ b/src/client/Test/OwnerAckProbe.luau
+@@ -0,0 +1,199 @@
++--!strict
++-- Author: Lead Dev's Codex. Disposable Studio-only observability; OFF unless opted in before boot.
++local Players = game:GetService("Players")
++local RS = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local Config = require(RS.Shared.Config)
++local Transport = require(script.Parent.CallbackTransport)
++local enabled = RunService:IsStudio() and RS:GetAttribute("R442Enabled") == true and Config.OwnerAck.Enabled
++local Probe = { enabled = enabled }
++local rows: { any } = {}
++local rigs: { [Instance]: string } = setmetatable({}, { __mode = "k" }) :: any
++local rigSerial, eventSerial = 0, 0
++local readState: (() -> any)? = nil
++local caseName = "unassigned"
++local function guard()
++	assert(enabled, "R442 requires Studio + preboot R442Enabled + OwnerAck ON")
++end
++function Probe.rig(model: Instance?): string
++	if not enabled then
++		return "disabled"
++	end
++	if not model then
++		return "none"
++	end
++	if not rigs[model] then
++		rigSerial += 1
++		rigs[model] = "rig-" .. tostring(rigSerial)
++	end
++	return rigs[model]
++end
++function Probe.record(kind: string, fields: any?)
++	if not enabled then
++		return
++	end
++	assert(#rows < 4096, "R442 trace overflow; export and reset case")
++	eventSerial += 1
++	local row: any =
++		{ n = eventSerial, t = os.clock(), shared = workspace:GetServerTimeNow(), case = caseName, kind = kind }
++	-- Deliberate allowlist. Never export Instances, names, UserIds or arbitrary payload tables.
++	for _, key in
++		{
++			"id",
++			"request",
++			"sequence",
++			"move",
++			"rig",
++			"gen",
++			"decision",
++			"matches",
++			"present",
++			"settle",
++			"fade",
++			"verdict",
++			"route",
++			"packet",
++			"ok",
++			"chain",
++			"busy",
++			"m1End",
++			"deadline",
++			"count",
++			"expired",
++		}
++	do
++		if fields then
++			local value = fields[key]
++			if type(value) == "number" or type(value) == "string" or type(value) == "boolean" then
++				row[key] = value
++			end
++		end
++	end
++	table.insert(rows, row)
++end
++local adapter = Transport.new(os.clock, function(data)
++	return data.Fighter == Players.LocalPlayer.Character
++end, function(kind, item)
++	Probe.record(kind, {
++		packet = item.id,
++		route = item.route,
++		request = item.data.RequestId,
++		sequence = item.data.Sequence,
++		ok = item.data.Ok,
++		move = item.data.Move,
++		rig = Probe.rig(item.data.Rig or item.data.Fighter),
++	})
++end)
++function Probe.wrap(route: string, callback: (any) -> ())
++	return if enabled then adapter.wrap(route, callback) else callback
++end
++function Probe.bind(reader: () -> any)
++	if enabled then
++		readState = reader
++	end
++end
++function Probe.state()
++	guard()
++	return assert(readState, "CombatFx.start not ready")()
++end
++function Probe.begin(name: string)
++	guard()
++	assert(
++		name == "N1" or name == "N2" or name == "N3" or name == "N4" or name == "N5" or name == "baseline",
++		"R442 unknown case name"
++	)
++	adapter.reset()
++	table.clear(rows)
++	caseName = name
++	Probe.record("begin")
++end
++function Probe.mode(route: string, mode: string)
++	guard()
++	adapter.mode(route, mode)
++end
++function Probe.held()
++	guard()
++	return adapter.list()
++end
++function Probe.release(id: number)
++	guard()
++	adapter.release(id)
++end
++function Probe.replay(id: number)
++	guard()
++	adapter.replay(id, false)
++end
++function Probe.unknown(id: number)
++	guard()
++	assert(Probe.state().nextId < 4294967295, "reserved unknown id already issued")
++	adapter.replay(id, true)
++end
++function Probe.trace()
++	guard()
++	local result = {}
++	for _, row in rows do
++		table.insert(result, table.clone(row))
++	end
++	return result
++end
++function Probe.count(kind: string, after: number?): number
++	guard()
++	local count = 0
++	for _, row in rows do
++		if row.kind == kind and row.n > (after or 0) then
++			count += 1
++		end
++	end
++	return count
++end
++function Probe.check(label: string, condition: boolean)
++	guard()
++	Probe.record(if condition then "assert:pass" else "assert:fail", { decision = label })
++	assert(condition, "R442 FAIL: " .. label)
++end
++function Probe.expired(gen: number): boolean
++	guard()
++	for _, row in rows do
++		if row.kind == "expire" and row.gen == gen then
++			return true
++		end
++	end
++	return false
++end
++function Probe.assertIgnored(id: number, unknown: boolean?)
++	local before, count = Probe.state(), #rows
++	if unknown then
++		Probe.unknown(id)
++	else
++		Probe.replay(id)
++	end
++	local after = Probe.state()
++	for key, value in before do
++		Probe.check("ignored reply preserves " .. key, after[key] == value)
++	end
++	local found = false
++	for i = count + 1, #rows do
++		if rows[i].kind == "decision" then
++			found = true
++			Probe.check("duplicate/unknown ignored", rows[i].decision == "ignore")
++		end
++		Probe.check("no presenter or fade", rows[i].kind ~= "presenter" and rows[i].kind ~= "fade")
++	end
++	Probe.check("actual result callback ran", found)
++end
++function Probe.assertBounded()
++	local s = Probe.state()
++	Probe.check("ticket ledger bounded", s.tickets <= 32 and s.order <= 32)
++end
++function Probe.waitExpiry()
++	local s = Probe.state()
++	Probe.check("prediction exists", s.gen ~= 0)
++	local waitFor = s.deadline - os.clock() + 0.15
++	assert(waitFor <= 5, "unexpected deadline; inspect instead of waiting indefinitely")
++	if waitFor > 0 then
++		task.wait(waitFor)
++	end
++	Probe.check("actual Stepped expiration observed", Probe.expired(s.gen))
++	return s.gen
++end
++return Probe
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index 6208e87..fbbc005 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -46,6 +46,8 @@ type Fighter = Fighter.Fighter
+ local NO_HITS: { Types.Hit } = {}
+ local NO_PROJECTILES: { Types.Projectile } = {}
+ 
++local DecoderProbe = require(script.Parent.Parent.Test.DecoderProbe)
++
+ local CombatService = {}
+ 
+ -- (fighter, killer?) after the KO ragdoll + poof; HeroService/DummyService respawn from here.
+@@ -146,6 +148,7 @@ local function ownerResult(fighter: Fighter, requestId: number, ok: boolean, mov
+ end
+ 
+ local function moveFx(fighter: Fighter, move: string, aim: Vector3, requestId: number?)
++	DecoderProbe.started()
+ 	if Config.OwnerAck.Enabled and fighter.player then
+ 		ownerSequence[fighter] = (ownerSequence[fighter] or 0) + 1
+ 		ownerResult(fighter, requestId or 0, true, move, aim)
+@@ -1178,6 +1181,7 @@ function CombatService.start()
+ 	})
+ 
+ 	Net.UseMove.On(function(player, data)
++		DecoderProbe.handler()
+ 		local fighter = intentFighter(player)
+ 		if Config.OwnerAck.Enabled then
+ 			-- intentFighter already consumed the action limiter. Floods get no reply.
+diff --git a/src/server/Test/DecoderProbe.luau b/src/server/Test/DecoderProbe.luau
+new file mode 100644
+index 0000000..f5c30e7
+--- /dev/null
++++ b/src/server/Test/DecoderProbe.luau
+@@ -0,0 +1,110 @@
++--!strict
++-- Author: Lead Dev's Codex. Captures and calls the ACTUAL generated decoder, not a substitute parser.
++-- Connect ONLY the reliable OnServerEvent closure in disposable generated Net via the README seam.
++local RS = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++local enabled = RunService:IsStudio() and RS:GetAttribute("R442DecoderEnabled") == true
++local Probe = { enabled = enabled }
++local samples: { any } = {}
++local decoder: any = nil
++local serial, handlers, starts = 0, 0, 0
++local function guard()
++	assert(enabled, "R442 decoder probe disabled")
++end
++local function copyBuffer(value: buffer): buffer
++	local b = buffer.create(buffer.len(value))
++	buffer.copy(b, 0, value)
++	return b
++end
++function Probe.handler()
++	if enabled then
++		handlers += 1
++	end
++end
++function Probe.started()
++	if enabled then
++		starts += 1
++	end
++end
++function Probe.connect(signal: any, callback: any)
++	if not enabled then
++		return signal:Connect(callback)
++	end
++	assert(decoder == nil, "connect reliable decoder once")
++	decoder = callback
++	return signal:Connect(function(player: Player, bytes: any, instances: any)
++		if typeof(bytes) == "buffer" and type(instances) == "table" and buffer.len(bytes) <= 256 then
++			serial += 1
++			table.insert(
++				samples,
++				{ id = serial, player = player, bytes = copyBuffer(bytes), instances = table.clone(instances) }
++			)
++			if #samples > 32 then
++				table.remove(samples, 1)
++			end
++		end
++		callback(player, bytes, instances) -- raw gameplay behavior/errors unchanged for ordinary traffic
++	end)
++end
++function Probe.list()
++	guard()
++	local rows = {}
++	for _, sample in samples do
++		table.insert(rows, { id = sample.id, bytes = buffer.len(sample.bytes), instances = #sample.instances })
++	end
++	return rows -- no player identifiers or raw instance names
++end
++-- STOP normal client input before running. CRD must verify selected packet contains ONE complete UseMove frame
++-- and no other event, from actual generated code/packet boundaries. Never infer this from packet length alone.
++function Probe.run(id: number, verifiedSingleUseMove: boolean)
++	guard()
++	assert(verifiedSingleUseMove, "inspect exact generated layout first; no guessed offsets")
++	local sample: any = nil
++	for _, row in samples do
++		if row.id == id then
++			sample = row
++		end
++	end
++	assert(sample and decoder, "sample or generated decoder missing")
++	local out = {}
++	local function exercise(name: string, bytes: any, instances: any, expectHandler: boolean)
++		local before, beforeStarts = handlers, starts
++		local ok = pcall(decoder, sample.player, bytes, instances)
++		task.wait(0.15) -- SingleAsync callback must finish; concurrent traffic invalidates this run
++		local calls, actions = handlers - before, starts - beforeStarts
++		local pass = ok and actions == 0 and (if expectHandler then calls == 1 else calls == 0)
++		table.insert(out, {
++			case = name,
++			status = if pass then "pass" else "fail",
++			decoderReturned = ok,
++			handlerCalls = calls,
++			actionStarts = actions,
++		})
++	end
++	-- Replay already-handled id: reaches handler, but duplicate correlation must not start another move.
++	exercise("valid-duplicate-positive-control", copyBuffer(sample.bytes), table.clone(sample.instances), true)
++	assert(out[1].status == "pass", "invalid fixture, unsettled session or missing handler instrumentation")
++	for length = 1, buffer.len(sample.bytes) - 1 do
++		local b = buffer.create(length)
++		buffer.copy(b, 0, sample.bytes, 0, length)
++		exercise("truncated-" .. tostring(length), b, table.clone(sample.instances), false)
++	end
++	exercise("wrong-buffer-type", "not-a-buffer", table.clone(sample.instances), false)
++	exercise("nil-buffer", nil, table.clone(sample.instances), false)
++	exercise("wrong-instance-table-type", copyBuffer(sample.bytes), false, false)
++	-- Rig is OPTIONAL in the schema: missing side channel may decode nil or throw. Neither is asserted as
++	-- decoder rejection. Require bounded/quiet processing, zero action, then inspect actual handler transcript.
++	local before, beforeStarts = handlers, starts
++	local ok = pcall(decoder, sample.player, copyBuffer(sample.bytes), {})
++	task.wait(0.15)
++	table.insert(out, {
++		case = "missing-instance-side-channel",
++		status = if ok and starts == beforeStarts then "pass" else "fail",
++		decoderReturned = ok,
++		handlerCalls = handlers - before,
++		actionStarts = starts - beforeStarts,
++	})
++	exercise("post-malformed-valid-recovery", copyBuffer(sample.bytes), table.clone(sample.instances), true)
++	return out
++end
++return Probe
+diff --git a/tests/CallbackTransport.spec.luau b/tests/CallbackTransport.spec.luau
+new file mode 100644
+index 0000000..7ea2053
+--- /dev/null
++++ b/tests/CallbackTransport.spec.luau
+@@ -0,0 +1,101 @@
++-- Author: Lead Dev's Codex. Pure actual-adapter regression cases; copied to tests/ for normal discovery.
++local Transport = require("../src/client/Test/CallbackTransport")
++local expect = require("./lib/expect")
++local cases = {}
++local function setup()
++	local delivered, events = {}, {}
++	local rig = {}
++	local adapter = Transport.new(function()
++		return 5
++	end, function(d)
++		return d.Fighter == rig
++	end, function(kind)
++		table.insert(events, kind)
++	end)
++	local result = adapter.wrap("MoveResult", function(d)
++		table.insert(delivered, d)
++	end)
++	local fx = adapter.wrap("MoveFx", function(d)
++		table.insert(delivered, d)
++	end)
++	return adapter, result, fx, delivered, events, rig
++end
++cases["default pass preserves data but isolates top-level mutation"] = function()
++	local a, result, _, delivered = setup()
++	local data = { RequestId = 7 }
++	result(data)
++	delivered[1].RequestId = 8
++	expect.equal(data.RequestId, 7)
++	expect.equal(#a.list(), 0)
++end
++cases["loss targets owner cosmetics only"] = function()
++	local a, result, fx, delivered, _, rig = setup()
++	a.mode("MoveFx", "drop")
++	fx({ Fighter = rig })
++	fx({ Fighter = {} })
++	result({ RequestId = 1 })
++	expect.equal(#delivered, 2)
++end
++cases["held results can be delivered newest first"] = function()
++	local a, result, _, delivered = setup()
++	a.mode("MoveResult", "hold")
++	result({ RequestId = 1 })
++	result({ RequestId = 2 })
++	local held = a.list()
++	expect.equal(#delivered, 0)
++	a.release(held[2].id)
++	a.release(held[1].id)
++	expect.equal(delivered[1].RequestId, 2)
++	expect.equal(delivered[2].RequestId, 1)
++end
++cases["release dequeues once; duplicate is explicit"] = function()
++	local a, result, _, delivered = setup()
++	a.mode("MoveResult", "hold")
++	result({ RequestId = 4 })
++	local id = a.list()[1].id
++	a.release(id)
++	expect.equal(pcall(a.release, id), false)
++	expect.equal(#delivered, 1)
++	a.replay(id)
++	expect.equal(#delivered, 2)
++end
++cases["unknown injection cannot mutate captured original"] = function()
++	local a, result, _, delivered = setup()
++	result({ RequestId = 4 })
++	a.replay(1, true)
++	a.replay(1)
++	expect.equal(delivered[2].RequestId, 4294967295)
++	expect.equal(delivered[3].RequestId, 4)
++end
++cases["reset discards holds and restores pass mode"] = function()
++	local a, result, _, delivered = setup()
++	a.mode("MoveResult", "hold")
++	result({})
++	a.reset()
++	result({})
++	expect.equal(#delivered, 1)
++	expect.equal(#a.list(), 0)
++	expect.equal(pcall(a.replay, 1), false)
++end
++cases["overflow aborts; no silent hold eviction"] = function()
++	local a, result = setup()
++	a.mode("MoveResult", "hold")
++	for i = 1, 128 do
++		result({ RequestId = i })
++	end
++	expect.equal(pcall(result, { RequestId = 129 }), false)
++	expect.equal(#a.list(), 128)
++end
++cases["held-list edits do not change real queue"] = function()
++	local a, result = setup()
++	a.mode("MoveResult", "hold")
++	result({ RequestId = 1 })
++	a.list()[1].RequestId = 100
++	expect.equal(a.list()[1].RequestId, 1)
++end
++cases["invalid route or mode fails closed"] = function()
++	local a = setup()
++	expect.equal(pcall(a.mode, "HitFx", "drop"), false)
++	expect.equal(pcall(a.mode, "MoveResult", "guess"), false)
++end
++return cases
+-- 
+2.47.3
+

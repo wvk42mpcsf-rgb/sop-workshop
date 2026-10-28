@@ -1,0 +1,1925 @@
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 9f42d3f..2bca2dc 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -374,6 +374,13 @@ local Config = {
+ 						Talonix = 9118327718, -- "Robot Servo 3 (SFX)", ProSoundEffects
+ 						Hexcharge = 9114277757, -- "Electric Zaps 12 (SFX)", ProSoundEffects
+ 						Hopscotch = 9126089814, -- "Synth Zip Short High Pitch Ascending Bursts (SFX)", ProSoundEffects
++						-- Roster homage pass (2026-10-23): reuses tones already in the game (no new uploads or buys).
++						Storm = 9114277757, -- Electric Zaps 12 (shared with Hexcharge)
++						Steel = 9118327718, -- Robot Servo 3 (shared with Talonix)
++						Rift = 9114596533, -- Glass Clinks 19 (shared with Prismshade)
++						Rune = 9113133466, -- Anvil Hits Ringing Metal (shared with Ferrovane)
++						Claw = 9120994644, -- Zip Bys Airy Rips 44 (shared with Jadewind)
++						Swing = 9126089814, -- Synth Zip (shared with Skipstep)
+ 					},
+ 				},
+ 				-- Low thump on slams and ragdolling hits, after the hit-stop tail delay.
+diff --git a/src/shared/Data/HeroNames.luau b/src/shared/Data/HeroNames.luau
+index 5b48141..572f4f9 100644
+--- a/src/shared/Data/HeroNames.luau
++++ b/src/shared/Data/HeroNames.luau
+@@ -3,7 +3,7 @@
+ -- Renaming a hero is a one-line change here. Names are working names after the clearance pass
+ -- (2026-10-22): earlier names clashed with existing comics characters and must not come back.
+ local HeroNames = table.freeze({
+-	Shield = "Shieldwright",
++	Shield = "Star Soldier", -- roster homage pass 2026-10-23 (was Shieldwright); id stays Shield
+ 	Ember = "Cinderstreak",
+ 	Stone = "Rubblefist",
+ 	Prism = "Prismshade",
+@@ -12,6 +12,14 @@ local HeroNames = table.freeze({
+ 	Ferrovane = "Ferrovane",
+ 	Hexcharge = "Hexcharge",
+ 	Hopscotch = "Skipstep", -- renamed 2026-10-22 ("Hopscotch" clashes with a kids' coding platform); id stays Hopscotch
++	-- Roster homage pass (2026-10-23): Lead Dev-approved working names (TSB style). Name checks are in the vault
++	-- note Roster/Starshard Roster Homage Plan 2026-10-23.md. Two of Jarvis's names were swapped on evidence.
++	Storm = "Storm King",
++	Steel = "Steel Genius",
++	Rift = "Rift Sage", -- swapped from "Mystic Master" (an existing licensed game badge / costume-pack title)
++	Rune = "Rune Emperor", -- swapped from "Iron Tyrant" (an existing nickname and licensed title for the villain)
++	Claw = "Wild Claw",
++	Swing = "Sky Swinger",
+ })
+ 
+ return HeroNames
+diff --git a/src/shared/Data/HeroRegistry.luau b/src/shared/Data/HeroRegistry.luau
+index 6072200..3136afd 100644
+--- a/src/shared/Data/HeroRegistry.luau
++++ b/src/shared/Data/HeroRegistry.luau
+@@ -11,9 +11,31 @@ local Tenfold = require("./Heroes/Tenfold")
+ local Talonix = require("./Heroes/Talonix")
+ local Ferrovane = require("./Heroes/Ferrovane")
+ local Hexcharge = require("./Heroes/Hexcharge")
++local Storm = require("./Heroes/Storm")
++local Steel = require("./Heroes/Steel")
++local Rift = require("./Heroes/Rift")
++local Rune = require("./Heroes/Rune")
++local Claw = require("./Heroes/Claw")
++local Swing = require("./Heroes/Swing")
+ local Hopscotch = require("./Heroes/Hopscotch")
+ 
+-local order: { Types.Hero } = { Shield, Ember, Stone, Prism, Tenfold, Talonix, Ferrovane, Hexcharge, Hopscotch }
++local order: { Types.Hero } = {
++	Shield,
++	Ember,
++	Stone,
++	Prism,
++	Tenfold,
++	Talonix,
++	Ferrovane,
++	Hexcharge,
++	Hopscotch,
++	Storm,
++	Steel,
++	Rift,
++	Rune,
++	Claw,
++	Swing,
++}
+ local byId: { [string]: Types.Hero } = {}
+ for _, hero in order do
+ 	byId[hero.id] = hero
+diff --git a/src/shared/Data/Heroes/Claw.luau b/src/shared/Data/Heroes/Claw.luau
+new file mode 100644
+index 0000000..c27e82e
+--- /dev/null
++++ b/src/shared/Data/Heroes/Claw.luau
+@@ -0,0 +1,205 @@
++--!strict
++-- WILD CLAW: a tough, fast close-range brawler (roster homage pass, 2026-10-23). Archetype: "gruff fighter with
++-- claws who shrugs off damage". Kid-safe: the claws are blunt light-blades on tech gauntlets; hits throw sparks,
++-- never blood. Original look: moss-charcoal coat, umber fur collar, bone-white gauntlets with two mint light
++-- blades each. Never yellow-and-blue, no pointed cowl, no three metal claws. No behavior module needed.
++local Common = require("./Common")
++local HeroNames = require("../HeroNames")
++local Types = require("../Types")
++
++local hero: Types.Hero = {
++	id = "Claw",
++	name = HeroNames.Claw,
++	role = "Striker",
++	tagline = "Knocked down? Good. Watch this.",
++	difficulty = 2,
++	walkSpeed = 19,
++	weight = "Medium",
++	tier = 2,
++	motif = "Ember",
++	palette = {
++		primary = { 58, 62, 52 }, -- moss-charcoal coat
++		secondary = { 60, 44, 36 }, -- dark umber
++		trim = { 222, 212, 190 }, -- bone-white gauntlets
++		glow = { 120, 255, 170 }, -- mint light blades
++		skin = { 196, 150, 118 },
++		aura = { 200, 255, 220 },
++	},
++	gear = {
++		-- Fur collar, a headband, and gauntlets with two light blades each.
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 2.3, 0.6, 1.3 },
++			offset = { 0, 0.85, 0 },
++			color = "secondary",
++		},
++		{ attach = "Head", shape = "Block", size = { 1.25, 0.2, 1.25 }, offset = { 0, 0.3, 0 }, color = "trim" },
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 0.55, 0.8, 0.55 },
++			offset = { 0, -0.2, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 0.55, 0.8, 0.55 },
++			offset = { 0, -0.2, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftHand",
++			shape = "Wedge",
++			size = { 0.12, 1.1, 0.35 },
++			offset = { -0.15, -0.8, 0 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "LeftHand",
++			shape = "Wedge",
++			size = { 0.12, 1.1, 0.35 },
++			offset = { 0.15, -0.8, 0 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "RightHand",
++			shape = "Wedge",
++			size = { 0.12, 1.1, 0.35 },
++			offset = { -0.15, -0.8, 0 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "RightHand",
++			shape = "Wedge",
++			size = { 0.12, 1.1, 0.35 },
++			offset = { 0.15, -0.8, 0 },
++			color = "glow",
++			neon = true,
++		},
++	},
++	m1 = Common.m1({
++		prefix = "Claw",
++		names = { "Claw Swipe", "Claw Swipe", "Cross Rake", "Pounce Slash" },
++		speed = 0.92,
++	}),
++	skills = {
++		{
++			id = "Claw.WildLunge",
++			name = "Wild Lunge",
++			kind = "Rush",
++			hint = "Lunge forward claws-first.",
++			duration = 0.5,
++			cooldown = 8,
++			rush = 18,
++			box = { x = 5, y = 6, z = 5, forward = 3 },
++			hits = { { at = 0.25, damage = 9, stun = 0.6, knockback = 10 } },
++			glyph = "»",
++		},
++		{
++			id = "Claw.SpinRake",
++			name = "Spin Rake",
++			kind = "Melee",
++			hint = "Spin with both gauntlets out: three hits all around you.",
++			duration = 0.65,
++			cooldown = 10,
++			box = { x = 10, y = 6, z = 10, forward = 0 },
++			hits = {
++				{ at = 0.15, damage = 3, stun = 0.45 },
++				{ at = 0.3, damage = 3, stun = 0.45 },
++				{ at = 0.45, damage = 5, stun = 0, knockback = 36, lift = 14, ragdoll = 0.7 },
++			},
++			glyph = "✺",
++		},
++		{
++			id = "Claw.SecondWind",
++			name = "Second Wind",
++			kind = "Self",
++			hint = "Shake it off: absorb 30 damage for 5 s.",
++			duration = 0.25,
++			cooldown = 16,
++			selfStatus = { kind = "Shield", duration = 5, value = 30 },
++			glyph = "♥",
++		},
++		{
++			id = "Claw.PouncePin",
++			name = "Pounce Pin",
++			kind = "Grab",
++			hint = "Pounce, pin and kick away. Can't be blocked.",
++			duration = 0.8,
++			cooldown = 15,
++			unblockable = true,
++			box = { x = 5, y = 6, z = 5, forward = 3 },
++			hits = { { at = 0.3, damage = 10, stun = 0, knockback = 40, lift = 20, ragdoll = 1.0 } },
++			glyph = "✋",
++		},
++	},
++	surge = {
++		name = "Wild Rush",
++		m1Multiplier = 1.25,
++		skills = {
++			{
++				id = "Claw.FrenzyRake",
++				name = "Frenzy Rake",
++				kind = "Melee",
++				hint = "Five fast rakes; the last one launches.",
++				duration = 0.85,
++				cooldown = 10,
++				box = { x = 6, y = 6, z = 7, forward = 3.5 },
++				hits = {
++					{ at = 0.15, damage = 3.5, stun = 0.4 },
++					{ at = 0.25, damage = 3.5, stun = 0.4 },
++					{ at = 0.35, damage = 3.5, stun = 0.4 },
++					{ at = 0.45, damage = 3.5, stun = 0.4 },
++					{ at = 0.6, damage = 5, stun = 0, knockback = 45, lift = 30, ragdoll = 1.0 },
++				},
++				glyph = "✺",
++			},
++			{
++				id = "Claw.ToughHide",
++				name = "Tough Hide",
++				kind = "Self",
++				hint = "For 2 s, shrug off 75% of every hit.",
++				duration = 0.2,
++				cooldown = 14,
++				selfStatus = { kind = "Armor", duration = 2, value = 0.75 },
++				glyph = "⛨",
++			},
++			{
++				id = "Claw.ClawWave",
++				name = "Claw Wave",
++				kind = "Projectile",
++				hint = "Three light slashes fly out in a fan.",
++				duration = 0.45,
++				cooldown = 9,
++				projectiles = {
++					{ at = 0.18, speed = 85, range = 45, radius = 2.2, damage = 6, stun = 0.5, count = 3, spread = 30 },
++				},
++				glyph = "≋",
++			},
++			{
++				id = "Claw.FangDive",
++				name = "Fang Dive",
++				kind = "Melee",
++				hint = "Leap high and dive down claws-first. Breaks guard.",
++				duration = 1.0,
++				cooldown = 20,
++				rush = 12,
++				guardBreak = true,
++				box = { x = 14, y = 8, z = 14, forward = 3 },
++				hits = { { at = 0.7, damage = 22, stun = 0, knockback = 35, lift = 48, ragdoll = 1.2, ender = true } },
++				glyph = "✹",
++			},
++		},
++	},
++	counters = {
++		strong = "Controllers: Second Wind lets him push through their slows.",
++		weak = "Blasters who keep their distance.",
++	},
++}
++
++return table.freeze(hero)
+diff --git a/src/shared/Data/Heroes/Rift.luau b/src/shared/Data/Heroes/Rift.luau
+new file mode 100644
+index 0000000..2196024
+--- /dev/null
++++ b/src/shared/Data/Heroes/Rift.luau
+@@ -0,0 +1,158 @@
++--!strict
++-- RIFT SAGE: a cosmic-star controller (roster homage pass, 2026-10-23). Archetype: "master of space-bending
++-- star energy". Kid-safe: star-chart light and gravity, never spells, chants, summoned spirits or dark magic.
++-- Original look: ivory and teal-slate robes, brass trim, a floating star-compass orb. No cape or cloak, no
++-- amulet, no orange spark circles. No behavior module needed.
++local Common = require("./Common")
++local HeroNames = require("../HeroNames")
++local Types = require("../Types")
++
++local ORBIT_SLOW: Types.Status = { kind = "Slow", duration = 1.5, value = 0.3 }
++
++local hero: Types.Hero = {
++	id = "Rift",
++	name = HeroNames.Rift,
++	role = "Controller",
++	tagline = "Fold the arena. Read the stars.",
++	difficulty = 3,
++	walkSpeed = 16,
++	weight = "Light",
++	tier = 2,
++	motif = "Prism",
++	palette = {
++		primary = { 226, 222, 208 }, -- ivory robe
++		secondary = { 44, 86, 96 }, -- teal-slate
++		trim = { 196, 160, 92 }, -- brass
++		glow = { 160, 170, 255 }, -- periwinkle starlight
++		skin = { 170, 120, 92 },
++		aura = { 214, 220, 255 },
++	},
++	gear = {
++		-- High collar, a floating star-compass orb over the shoulder and a light panel on the left hand.
++		{ attach = "UpperTorso", shape = "Block", size = { 2.1, 0.7, 1.2 }, offset = { 0, 0.95, 0.1 }, color = "trim" },
++		{
++			attach = "UpperTorso",
++			shape = "Ball",
++			size = { 0.7, 0.7, 0.7 },
++			offset = { 1.5, 1.6, 0.3 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 1.4, 1.4, 0.1 },
++			offset = { 0, -0.2, -0.6 },
++			color = "glow",
++			neon = true,
++			transparency = 0.45,
++		},
++		{ attach = "LowerTorso", shape = "Block", size = { 2.1, 0.25, 1.15 }, offset = { 0, 0.3, 0 }, color = "trim" },
++	},
++	m1 = Common.m1({
++		prefix = "Rift",
++		names = { "Palm Strike", "Palm Strike", "Rift Snap", "Star Push" },
++	}),
++	skills = {
++		{
++			id = "Rift.OrbitSnare",
++			name = "Orbit Snare",
++			kind = "Projectile",
++			hint = "A slow star that drags its target's feet (slows for 1.5 s).",
++			duration = 0.4,
++			cooldown = 9,
++			projectiles = {
++				{ at = 0.15, speed = 60, range = 50, radius = 3, damage = 5, stun = 0.7, onHit = ORBIT_SLOW },
++			},
++			glyph = "✧",
++		},
++		{
++			id = "Rift.RiftPull",
++			name = "Rift Pull",
++			kind = "Melee",
++			hint = "Fold the space ahead: yanks a far target right up to you.",
++			duration = 0.6,
++			cooldown = 11,
++			box = { x = 6, y = 6, z = 20, forward = 12 },
++			hits = { { at = 0.35, damage = 6, stun = 0.6, pull = 30 } },
++			glyph = "⇲",
++		},
++		{
++			id = "Rift.StarLattice",
++			name = "Star Lattice",
++			kind = "Self",
++			hint = "A lattice of starlight for 1.5 s: projectiles bounce back at their thrower.",
++			duration = 0.25,
++			cooldown = 12,
++			selfStatus = { kind = "Reflect", duration = 1.5 },
++			glyph = "⬡",
++		},
++		{
++			id = "Rift.PhaseShift",
++			name = "Phase Shift",
++			kind = "Self",
++			hint = "Slip half out of sight for 2 s (ends when you attack).",
++			duration = 0.2,
++			cooldown = 14,
++			selfStatus = { kind = "Fade", duration = 2 },
++			glyph = "◌",
++		},
++	},
++	surge = {
++		name = "Star Chart",
++		m1Multiplier = 1.25,
++		skills = {
++			{
++				id = "Rift.Starfall",
++				name = "Starfall",
++				kind = "Projectile",
++				hint = "Five falling stars fan out.",
++				duration = 0.5,
++				cooldown = 9,
++				projectiles = {
++					{ at = 0.2, speed = 70, range = 55, radius = 2, damage = 4, stun = 0.45, count = 5, spread = 40 },
++				},
++				glyph = "✧",
++			},
++			{
++				id = "Rift.Stillpoint",
++				name = "Stillpoint",
++				kind = "Melee",
++				hint = "Freeze the space around you: everyone close is held in place.",
++				duration = 0.6,
++				cooldown = 12,
++				box = { x = 16, y = 8, z = 16, forward = 0 },
++				hits = { { at = 0.3, damage = 8, stun = 1.0 } },
++				glyph = "◎",
++			},
++			{
++				id = "Rift.ConstellationWard",
++				name = "Constellation Ward",
++				kind = "Self",
++				hint = "A shell of stars absorbs 35 damage for 4 s.",
++				duration = 0.25,
++				cooldown = 14,
++				selfStatus = { kind = "Shield", duration = 4, value = 35 },
++				glyph = "⬡",
++			},
++			{
++				id = "Rift.RiftCollapse",
++				name = "Rift Collapse",
++				kind = "Melee",
++				hint = "Crush the space ahead into a single bright point. Breaks guard.",
++				duration = 1.0,
++				cooldown = 20,
++				guardBreak = true,
++				box = { x = 16, y = 10, z = 16, forward = 8 },
++				hits = { { at = 0.7, damage = 22, stun = 0, knockback = 35, lift = 45, ragdoll = 1.2, ender = true } },
++				glyph = "✹",
++			},
++		},
++	},
++	counters = {
++		strong = "Blasters: Star Lattice sends their shots home.",
++		weak = "Bruisers who close in fast: light frame, low armor.",
++	},
++}
++
++return table.freeze(hero)
+diff --git a/src/shared/Data/Heroes/Rune.luau b/src/shared/Data/Heroes/Rune.luau
+new file mode 100644
+index 0000000..4c25e4f
+--- /dev/null
++++ b/src/shared/Data/Heroes/Rune.luau
+@@ -0,0 +1,201 @@
++--!strict
++-- RUNE EMPEROR: an armored villain-king (roster homage pass, 2026-10-23). Archetype: "armored tyrant-genius who
++-- mixes tech with rune energy". Kid-safe: tech-rune force fields and blasts, never dark magic or worship.
++-- Original look: obsidian-violet and gunmetal plate, bronze trim, an open crown helm with an amber visor slit.
++-- No cloak or hood (no green anywhere), no silver face mask. No behavior module needed.
++local Common = require("./Common")
++local HeroNames = require("../HeroNames")
++local Types = require("../Types")
++
++local hero: Types.Hero = {
++	id = "Rune",
++	name = HeroNames.Rune,
++	role = "Controller",
++	tagline = "Every arena is my throne room.",
++	difficulty = 3,
++	walkSpeed = 15,
++	weight = "Heavy",
++	tier = 3,
++	motif = "Ember",
++	palette = {
++		primary = { 52, 40, 72 }, -- obsidian violet
++		secondary = { 46, 48, 56 }, -- gunmetal
++		trim = { 176, 128, 72 }, -- bronze
++		glow = { 255, 176, 64 }, -- amber rune light
++		skin = { 150, 110, 90 },
++		aura = { 255, 214, 150 },
++	},
++	gear = {
++		-- Open crown helm with an amber visor slit, squared pauldrons, a chest plate and a floating rune tablet.
++		{ attach = "Head", shape = "Block", size = { 1.3, 0.35, 1.3 }, offset = { 0, 0.55, 0 }, color = "trim" },
++		{
++			attach = "Head",
++			shape = "Wedge",
++			size = { 0.25, 0.5, 0.4 },
++			offset = { 0, 0.95, -0.4 },
++			color = "trim",
++		},
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 1.0, 0.12, 0.2 },
++			offset = { 0, 0.15, -0.55 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.9, 0.6, 1.2 },
++			offset = { -1.45, 0.75, 0 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.9, 0.6, 1.2 },
++			offset = { 1.45, 0.75, 0 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 1.6, 1.2, 0.2 },
++			offset = { 0, 0, -0.55 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.9, 1.2, 0.12 },
++			offset = { -1.8, 1.4, 0.4 },
++			rotation = { 0, 0, 15 },
++			color = "glow",
++			neon = true,
++			transparency = 0.3,
++		},
++	},
++	m1 = Common.m1({
++		prefix = "Rune",
++		names = { "Gauntlet Smash", "Gauntlet Smash", "Rune Knuckle", "Decree Blow" },
++		speed = 1.12,
++		finisherArmor = 0.3,
++	}),
++	skills = {
++		{
++			id = "Rune.RuneBolt",
++			name = "Rune Bolt",
++			kind = "Projectile",
++			hint = "A heavy bolt of amber rune energy.",
++			duration = 0.45,
++			cooldown = 7,
++			projectiles = {
++				{ at = 0.18, speed = 95, range = 65, radius = 2, damage = 8, stun = 0.6, knockback = 12 },
++			},
++			glyph = "✦",
++		},
++		{
++			id = "Rune.ForceAegis",
++			name = "Force Aegis",
++			kind = "Self",
++			hint = "A rune force field absorbs 25 damage for 3 s.",
++			duration = 0.25,
++			cooldown = 13,
++			selfStatus = { kind = "Shield", duration = 3, value = 25 },
++			glyph = "⬢",
++		},
++		{
++			id = "Rune.EdictWave",
++			name = "Edict Wave",
++			kind = "Melee",
++			hint = "Slam the gauntlet down: a ring of force shoves everyone back.",
++			duration = 0.7,
++			cooldown = 13,
++			box = { x = 14, y = 6, z = 14, forward = 2 },
++			hits = { { at = 0.4, damage = 9, stun = 0, knockback = 34, lift = 10, ragdoll = 0.7 } },
++			glyph = "◎",
++		},
++		{
++			id = "Rune.RoyalGrip",
++			name = "Royal Grip",
++			kind = "Grab",
++			hint = "Seize, lift and hurl. Can't be blocked.",
++			duration = 0.85,
++			cooldown = 15,
++			unblockable = true,
++			box = { x = 5, y = 6, z = 5, forward = 3 },
++			hits = { { at = 0.3, damage = 11, stun = 0, knockback = 36, lift = 26, ragdoll = 1.0 } },
++			glyph = "✋",
++		},
++	},
++	surge = {
++		name = "Rune Crown",
++		m1Multiplier = 1.25,
++		skills = {
++			{
++				id = "Rune.RuneStorm",
++				name = "Rune Storm",
++				kind = "Projectile",
++				hint = "Five rune bolts fan out.",
++				duration = 0.5,
++				cooldown = 9,
++				projectiles = {
++					{ at = 0.2, speed = 85, range = 60, radius = 2, damage = 4, stun = 0.45, count = 5, spread = 50 },
++				},
++				glyph = "✦",
++			},
++			{
++				id = "Rune.EmperorsWill",
++				name = "Emperor's Will",
++				kind = "Self",
++				hint = "For 2 s, the armor shrugs off 80% of every hit.",
++				duration = 0.2,
++				cooldown = 14,
++				selfStatus = { kind = "Armor", duration = 2, value = 0.8 },
++				glyph = "⛨",
++			},
++			{
++				id = "Rune.GlyphBeam",
++				name = "Glyph Beam",
++				kind = "Projectile",
++				hint = "A wide rune beam that passes through everyone in line.",
++				duration = 0.6,
++				cooldown = 14,
++				projectiles = {
++					{
++						at = 0.3,
++						speed = 150,
++						range = 75,
++						radius = 3,
++						damage = 14,
++						stun = 0,
++						knockback = 30,
++						lift = 16,
++						ragdoll = 0.9,
++						pierce = true,
++					},
++				},
++				glyph = "═",
++			},
++			{
++				id = "Rune.FinalEdict",
++				name = "Final Edict",
++				kind = "Melee",
++				hint = "A crushing rune slam that shakes the arena. Breaks guard.",
++				duration = 1.0,
++				cooldown = 20,
++				rush = 8,
++				guardBreak = true,
++				box = { x = 18, y = 9, z = 18, forward = 3 },
++				hits = { { at = 0.7, damage = 23, stun = 0, knockback = 35, lift = 50, ragdoll = 1.2, ender = true } },
++				glyph = "✹",
++			},
++		},
++	},
++	counters = {
++		strong = "Blasters: Force Aegis eats their chip damage.",
++		weak = "Speedsters: slow wind-ups and a heavy frame.",
++	},
++}
++
++return table.freeze(hero)
+diff --git a/src/shared/Data/Heroes/Shield.luau b/src/shared/Data/Heroes/Shield.luau
+index 9a0ec55..22daaec 100644
+--- a/src/shared/Data/Heroes/Shield.luau
++++ b/src/shared/Data/Heroes/Shield.luau
+@@ -1,6 +1,8 @@
+ --!strict
+--- SHIELDWRIGHT: a weathered shield veteran. Easy, sturdy, good at reflecting ranged pressure.
+--- Original hero (inspired only by the "veteran shield leader" archetype). Behavior: src/server/Heroes/Shield.luau
++-- STAR SOLDIER (was Shieldwright; roster homage pass 2026-10-23): a disciplined shield soldier. Easy, sturdy,
++-- good at reflecting ranged pressure. Archetype: "shield-throwing super soldier". Original look: olive field
++-- jacket, slate trousers, a round bronze buckler with a gold rim. Never red-white-blue, never a star on the chest
++-- or the shield. Behavior: src/server/Heroes/Shield.luau
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -9,14 +11,14 @@ local hero: Types.Hero = {
+ 	id = "Shield",
+ 	name = HeroNames.Shield,
+ 	role = "Bruiser",
+-	tagline = "Hold the line. Then knock it over.",
++	tagline = "Never quits. Never misses the rebound.",
+ 	difficulty = 1,
+ 	walkSpeed = 16,
+ 	weight = "Medium",
+ 	tier = 0,
+ 	motif = "Sunburst",
+ 	palette = {
+-		primary = { 120, 78, 46 }, -- worn flight-jacket brown
++		primary = { 92, 98, 62 }, -- olive field jacket
+ 		secondary = { 52, 58, 74 }, -- slate trousers
+ 		trim = { 196, 198, 204 }, -- grey beard and buckles
+ 		glow = { 255, 212, 92 }, -- warm gold
+@@ -49,7 +51,7 @@ local hero: Types.Hero = {
+ 			color = "glow",
+ 			neon = true,
+ 		},
+-		-- Jacket collar and a short grey beard.
++		-- Jacket collar, a short grey beard and a gold belt.
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+diff --git a/src/shared/Data/Heroes/Steel.luau b/src/shared/Data/Heroes/Steel.luau
+new file mode 100644
+index 0000000..f336967
+--- /dev/null
++++ b/src/shared/Data/Heroes/Steel.luau
+@@ -0,0 +1,211 @@
++--!strict
++-- STEEL GENIUS: a flying tech-suit blaster (roster homage pass, 2026-10-23). Archetype: "armored tech genius
++-- with palm blasters". Original look: gunmetal and brushed-white plates with teal light lines, a square chest
++-- vent and boxy shoulder pods. Never red-and-gold, never a round chest light. No behavior module needed.
++local Common = require("./Common")
++local HeroNames = require("../HeroNames")
++local Types = require("../Types")
++
++local hero: Types.Hero = {
++	id = "Steel",
++	name = HeroNames.Steel,
++	role = "Blaster",
++	tagline = "Built it last night. Testing it now.",
++	difficulty = 2,
++	walkSpeed = 17,
++	weight = "Medium",
++	tier = 2,
++	motif = "Prism",
++	palette = {
++		primary = { 70, 78, 92 }, -- gunmetal plates
++		secondary = { 34, 38, 46 }, -- graphite undersuit
++		trim = { 214, 220, 228 }, -- brushed white
++		glow = { 64, 232, 214 }, -- teal light lines
++		skin = { 200, 156, 120 },
++		aura = { 170, 255, 240 },
++	},
++	gear = {
++		-- Visor band, square chest vent, shoulder pods, palm emitters and a twin-thruster back pack.
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 1.25, 0.3, 1.25 },
++			offset = { 0, 0.1, 0 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.8, 0.5, 0.2 },
++			offset = { 0, 0.2, -0.55 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.7, 0.5, 0.9 },
++			offset = { -1.35, 0.7, 0 },
++			color = "trim",
++		},
++		{ attach = "UpperTorso", shape = "Block", size = { 0.7, 0.5, 0.9 }, offset = { 1.35, 0.7, 0 }, color = "trim" },
++		{
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 0.5, 0.15, 0.5 },
++			offset = { 0, -0.35, 0 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "RightHand",
++			shape = "Block",
++			size = { 0.5, 0.15, 0.5 },
++			offset = { 0, -0.35, 0 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Cylinder",
++			size = { 1.3, 0.5, 0.5 },
++			offset = { -0.4, -0.1, 0.75 },
++			rotation = { 0, 0, 90 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Cylinder",
++			size = { 1.3, 0.5, 0.5 },
++			offset = { 0.4, -0.1, 0.75 },
++			rotation = { 0, 0, 90 },
++			color = "trim",
++		},
++	},
++	m1 = Common.m1({
++		prefix = "Steel",
++		names = { "Gauntlet Jab", "Gauntlet Jab", "Servo Hook", "Pulse Knuckle" },
++		speed = 0.98,
++	}),
++	skills = {
++		{
++			id = "Steel.PalmPulse",
++			name = "Palm Pulse",
++			kind = "Projectile",
++			hint = "A quick pulse blast from the palm.",
++			duration = 0.35,
++			cooldown = 6,
++			projectiles = {
++				{ at = 0.14, speed = 110, range = 70, radius = 1.8, damage = 7, stun = 0.55, knockback = 10 },
++			},
++			glyph = "✦",
++		},
++		{
++			id = "Steel.ThrusterHover",
++			name = "Thruster Hover",
++			kind = "Self",
++			hint = "Boot thrusters: hover in the air for 2.5 s.",
++			duration = 0.2,
++			cooldown = 12,
++			selfStatus = { kind = "Hover", duration = 2.5 },
++			glyph = "⇡",
++		},
++		{
++			id = "Steel.MicroSwarm",
++			name = "Micro Swarm",
++			kind = "Projectile",
++			hint = "Shoulder pods fire four little darts in a fan.",
++			duration = 0.45,
++			cooldown = 10,
++			projectiles = {
++				{ at = 0.2, speed = 85, range = 55, radius = 1.6, damage = 3.5, stun = 0.4, count = 4, spread = 36 },
++			},
++			glyph = "⁂",
++		},
++		{
++			id = "Steel.BoosterRam",
++			name = "Booster Ram",
++			kind = "Rush",
++			hint = "Thrusters on full: ram forward. Breaks guard.",
++			duration = 0.65,
++			cooldown = 12,
++			rush = 18,
++			guardBreak = true,
++			armor = 0.3,
++			box = { x = 6, y = 6, z = 5, forward = 3 },
++			hits = { { at = 0.3, damage = 10, stun = 0, knockback = 50, lift = 12, ragdoll = 0.8 } },
++			glyph = "»",
++		},
++	},
++	surge = {
++		name = "Overclock",
++		m1Multiplier = 1.25,
++		skills = {
++			{
++				id = "Steel.FocusBeam",
++				name = "Focus Beam",
++				kind = "Projectile",
++				hint = "Both palms together: a long beam that passes through everyone in line.",
++				duration = 0.6,
++				cooldown = 14,
++				projectiles = {
++					{
++						at = 0.3,
++						speed = 160,
++						range = 80,
++						radius = 3,
++						damage = 14,
++						stun = 0,
++						knockback = 30,
++						lift = 18,
++						ragdoll = 0.9,
++						pierce = true,
++					},
++				},
++				glyph = "═",
++			},
++			{
++				id = "Steel.PlateUp",
++				name = "Plate Up",
++				kind = "Self",
++				hint = "Extra plates snap on: absorb 30 damage for 4 s.",
++				duration = 0.25,
++				cooldown = 14,
++				selfStatus = { kind = "Shield", duration = 4, value = 30 },
++				glyph = "▣",
++			},
++			{
++				id = "Steel.SwarmVolley",
++				name = "Swarm Volley",
++				kind = "Projectile",
++				hint = "Six darts fan out wide.",
++				duration = 0.5,
++				cooldown = 9,
++				projectiles = {
++					{ at = 0.2, speed = 90, range = 55, radius = 1.6, damage = 3, stun = 0.35, count = 6, spread = 50 },
++				},
++				glyph = "⁂",
++			},
++			{
++				id = "Steel.SkyfallStrike",
++				name = "Skyfall Strike",
++				kind = "Melee",
++				hint = "Rocket up and crash down fist-first. Breaks guard.",
++				duration = 1.0,
++				cooldown = 20,
++				rush = 10,
++				guardBreak = true,
++				box = { x = 16, y = 8, z = 16, forward = 3 },
++				hits = { { at = 0.7, damage = 22, stun = 0, knockback = 35, lift = 48, ragdoll = 1.2, ender = true } },
++				glyph = "✹",
++			},
++		},
++	},
++	counters = {
++		strong = "Bruisers: hover out of reach and pulse them down.",
++		weak = "Reflectors: shields send the pulses back.",
++	},
++}
++
++return table.freeze(hero)
+diff --git a/src/shared/Data/Heroes/Storm.luau b/src/shared/Data/Heroes/Storm.luau
+new file mode 100644
+index 0000000..0775653
+--- /dev/null
++++ b/src/shared/Data/Heroes/Storm.luau
+@@ -0,0 +1,201 @@
++--!strict
++-- STORM KING: a thunder-maul bruiser (roster homage pass, 2026-10-23). Archetype: "storm god with a returning
++-- hammer". Original look: slate and pewter storm plate, a squared anvil-head maul of our own shape, a short
++-- three-point light crown. No winged helm, no red cape, no runed square hammer head. No behavior module needed.
++local Common = require("./Common")
++local HeroNames = require("../HeroNames")
++local Types = require("../Types")
++
++local hero: Types.Hero = {
++	id = "Storm",
++	name = HeroNames.Storm,
++	role = "Bruiser",
++	tagline = "Call the storm. Swing the anvil.",
++	difficulty = 2,
++	walkSpeed = 15,
++	weight = "Heavy",
++	tier = 2,
++	motif = "Sunburst",
++	palette = {
++		primary = { 64, 74, 98 }, -- storm-slate plate
++		secondary = { 38, 40, 52 }, -- charcoal
++		trim = { 170, 176, 190 }, -- pewter
++		glow = { 176, 150, 255 }, -- violet-white lightning
++		skin = { 214, 170, 136 },
++		aura = { 222, 214, 255 },
++	},
++	gear = {
++		-- Anvil-head maul: a long grip and a wide wedge-ended head.
++		{
++			attach = "RightHand",
++			shape = "Cylinder",
++			size = { 3.2, 0.3, 0.3 },
++			offset = { 0, -0.6, 0 },
++			rotation = { 0, 0, 90 },
++			color = "secondary",
++		},
++		{ attach = "RightHand", shape = "Block", size = { 1.9, 0.9, 0.9 }, offset = { 0, -2.2, 0 }, color = "trim" },
++		{
++			attach = "RightHand",
++			shape = "Block",
++			size = { 2.0, 0.2, 1.0 },
++			offset = { 0, -2.2, 0 },
++			color = "glow",
++			neon = true,
++		},
++		-- Broad storm-cloud pauldrons.
++		{ attach = "UpperTorso", shape = "Block", size = { 3.0, 0.5, 1.4 }, offset = { 0, 0.85, 0 }, color = "trim" },
++		-- A short three-point light crown.
++		{
++			attach = "Head",
++			shape = "Wedge",
++			size = { 0.2, 0.45, 0.3 },
++			offset = { 0, 0.75, -0.3 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "Head",
++			shape = "Wedge",
++			size = { 0.2, 0.35, 0.3 },
++			offset = { -0.4, 0.7, -0.25 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "Head",
++			shape = "Wedge",
++			size = { 0.2, 0.35, 0.3 },
++			offset = { 0.4, 0.7, -0.25 },
++			color = "glow",
++			neon = true,
++		},
++	},
++	m1 = Common.m1({
++		prefix = "Storm",
++		names = { "Maul Swing", "Maul Swing", "Thunder Clap", "Anvil Drop" },
++		speed = 1.1,
++		finisherArmor = 0.3,
++	}),
++	skills = {
++		{
++			id = "Storm.MaulToss",
++			name = "Maul Toss",
++			kind = "Projectile",
++			hint = "Hurl the maul: it smashes through and flies back to your hand.",
++			duration = 0.5,
++			cooldown = 9,
++			projectiles = {
++				{
++					at = 0.2,
++					speed = 70,
++					range = 55,
++					radius = 2.8,
++					damage = 8,
++					stun = 0.6,
++					knockback = 14,
++					returns = true,
++				},
++			},
++			glyph = "⚒",
++		},
++		{
++			id = "Storm.Skybolt",
++			name = "Skybolt",
++			kind = "Melee",
++			hint = "Raise the maul: a lightning column strikes the spot ahead.",
++			duration = 0.7,
++			cooldown = 12,
++			box = { x = 7, y = 14, z = 7, forward = 12 },
++			hits = { { at = 0.45, damage = 11, stun = 0, knockback = 20, lift = 35, ragdoll = 0.9 } },
++			glyph = "ϟ",
++		},
++		{
++			id = "Storm.ThunderHop",
++			name = "Thunder Hop",
++			kind = "Melee",
++			hint = "Leap forward and land in a crackling ring.",
++			duration = 0.8,
++			cooldown = 13,
++			rush = 14,
++			box = { x = 12, y = 7, z = 12, forward = 2 },
++			hits = { { at = 0.5, damage = 10, stun = 0, knockback = 30, lift = 30, ragdoll = 0.9 } },
++			glyph = "✺",
++		},
++		{
++			id = "Storm.StaticGrab",
++			name = "Static Grab",
++			kind = "Grab",
++			hint = "Grab, jolt and fling. Can't be blocked.",
++			duration = 0.85,
++			cooldown = 15,
++			unblockable = true,
++			box = { x = 5, y = 6, z = 5, forward = 3 },
++			hits = { { at = 0.3, damage = 11, stun = 0, knockback = 38, lift = 24, ragdoll = 1.0 } },
++			glyph = "✋",
++		},
++	},
++	surge = {
++		name = "Storm Crown",
++		m1Multiplier = 1.25,
++		skills = {
++			{
++				id = "Storm.ThunderVolley",
++				name = "Thunder Volley",
++				kind = "Melee",
++				hint = "Four crackling maul blows; the last one launches.",
++				duration = 0.85,
++				cooldown = 10,
++				box = { x = 6, y = 6, z = 7, forward = 3.5 },
++				hits = {
++					{ at = 0.15, damage = 4, stun = 0.45 },
++					{ at = 0.3, damage = 4, stun = 0.45 },
++					{ at = 0.45, damage = 4, stun = 0.45 },
++					{ at = 0.62, damage = 5, stun = 0, knockback = 45, lift = 30, ragdoll = 1.0 },
++				},
++				glyph = "ϟ",
++			},
++			{
++				id = "Storm.CrownBolts",
++				name = "Crown Bolts",
++				kind = "Projectile",
++				hint = "Three bolts fork out from the crown.",
++				duration = 0.5,
++				cooldown = 9,
++				projectiles = {
++					{ at = 0.2, speed = 90, range = 60, radius = 2.2, damage = 6, stun = 0.5, count = 3, spread = 24 },
++				},
++				glyph = "ϟ",
++			},
++			{
++				id = "Storm.StormSkin",
++				name = "Storm Skin",
++				kind = "Self",
++				hint = "For 2 s, crackling plate shrugs off 70% of every hit.",
++				duration = 0.2,
++				cooldown = 14,
++				selfStatus = { kind = "Armor", duration = 2, value = 0.7 },
++				glyph = "⛨",
++			},
++			{
++				id = "Storm.SkySplitter",
++				name = "Sky Splitter",
++				kind = "Melee",
++				hint = "A huge leaping maul slam with a thunderclap. Breaks guard.",
++				duration = 1.0,
++				cooldown = 20,
++				rush = 10,
++				guardBreak = true,
++				box = { x = 18, y = 10, z = 18, forward = 3 },
++				hits = { { at = 0.7, damage = 23, stun = 0, knockback = 35, lift = 50, ragdoll = 1.2, ender = true } },
++				glyph = "✹",
++			},
++		},
++	},
++	counters = {
++		strong = "Bruisers: Static Grab can't be blocked.",
++		weak = "Speedsters: the big swings are easy to dodge.",
++	},
++}
++
++return table.freeze(hero)
+diff --git a/src/shared/Data/Heroes/Swing.luau b/src/shared/Data/Heroes/Swing.luau
+new file mode 100644
+index 0000000..da9889d
+--- /dev/null
++++ b/src/shared/Data/Heroes/Swing.luau
+@@ -0,0 +1,178 @@
++--!strict
++-- SKY SWINGER: an acrobatic tether trickster (roster homage pass, 2026-10-23). Archetype: "agile wall-crawling
++-- hero who swings on lines" (not a confirmed Doomsday character; Lead Dev's ask). Original look: sunflower-yellow
++-- and charcoal suit, lime light-lines, goggles, wrist tether launchers and a back spool. No spider or web motif,
++-- never red-and-blue, no full-face mask. No behavior module needed.
++local Common = require("./Common")
++local HeroNames = require("../HeroNames")
++local Types = require("../Types")
++
++local TETHER_SLOW: Types.Status = { kind = "Slow", duration = 1.5, value = 0.3 }
++
++local hero: Types.Hero = {
++	id = "Swing",
++	name = HeroNames.Swing,
++	role = "Trickster",
++	tagline = "Up, over, and already behind you.",
++	difficulty = 2,
++	walkSpeed = 20,
++	weight = "Light",
++	tier = 1,
++	motif = "Prism",
++	palette = {
++		primary = { 246, 196, 46 }, -- sunflower yellow
++		secondary = { 40, 42, 50 }, -- charcoal
++		trim = { 236, 238, 242 }, -- white
++		glow = { 170, 255, 90 }, -- lime light-lines
++		skin = { 222, 170, 130 },
++		aura = { 230, 255, 190 },
++	},
++	gear = {
++		-- Goggles, wrist tether launchers and a back spool.
++		{ attach = "Head", shape = "Block", size = { 1.25, 0.3, 1.25 }, offset = { 0, 0.2, 0 }, color = "secondary" },
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 0.9, 0.22, 0.12 },
++			offset = { 0, 0.2, -0.62 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 0.5, 0.5, 0.5 },
++			offset = { 0, -0.3, 0 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 0.5, 0.5, 0.5 },
++			offset = { 0, -0.3, 0 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Cylinder",
++			size = { 0.6, 1.0, 1.0 },
++			offset = { 0, 0, 0.75 },
++			rotation = { 0, 90, 0 },
++			color = "trim",
++		},
++	},
++	m1 = Common.m1({
++		prefix = "Swing",
++		names = { "Flip Kick", "Flip Kick", "Tether Snap", "Swing Heel" },
++		speed = 0.92,
++	}),
++	skills = {
++		{
++			id = "Swing.TetherYank",
++			name = "Tether Yank",
++			kind = "Melee",
++			hint = "Fire a light-line and yank a far target to you.",
++			duration = 0.55,
++			cooldown = 9,
++			box = { x = 5, y = 6, z = 22, forward = 13 },
++			hits = { { at = 0.3, damage = 5, stun = 0.6, pull = 30 } },
++			glyph = "⇲",
++		},
++		{
++			id = "Swing.TetherSnare",
++			name = "Tether Snare",
++			kind = "Projectile",
++			hint = "A sticky line ball that slows its target for 1.5 s.",
++			duration = 0.35,
++			cooldown = 8,
++			projectiles = {
++				{ at = 0.12, speed = 90, range = 55, radius = 2, damage = 5, stun = 0.6, onHit = TETHER_SLOW },
++			},
++			glyph = "✧",
++		},
++		{
++			id = "Swing.SwingKick",
++			name = "Swing Kick",
++			kind = "Rush",
++			hint = "Swing in feet-first and kick them away.",
++			duration = 0.55,
++			cooldown = 10,
++			rush = 22,
++			box = { x = 5, y = 6, z = 5, forward = 3 },
++			hits = { { at = 0.3, damage = 9, stun = 0, knockback = 40, lift = 16, ragdoll = 0.8 } },
++			glyph = "»",
++		},
++		{
++			id = "Swing.ZipUp",
++			name = "Zip Up",
++			kind = "Self",
++			hint = "Zip up a line and hang in the air for 2 s.",
++			duration = 0.2,
++			cooldown = 11,
++			selfStatus = { kind = "Hover", duration = 2 },
++			glyph = "⇡",
++		},
++	},
++	surge = {
++		name = "Skyline",
++		m1Multiplier = 1.25,
++		skills = {
++			{
++				id = "Swing.TetherBarrage",
++				name = "Tether Barrage",
++				kind = "Projectile",
++				hint = "Five line balls fan out.",
++				duration = 0.5,
++				cooldown = 9,
++				projectiles = {
++					{ at = 0.2, speed = 90, range = 55, radius = 1.8, damage = 4, stun = 0.45, count = 5, spread = 40 },
++				},
++				glyph = "✧",
++			},
++			{
++				id = "Swing.Slingshot",
++				name = "Slingshot",
++				kind = "Rush",
++				hint = "Stretch a line and launch yourself through them. Breaks guard.",
++				duration = 0.6,
++				cooldown = 12,
++				rush = 26,
++				guardBreak = true,
++				box = { x = 6, y = 6, z = 5, forward = 3 },
++				hits = { { at = 0.3, damage = 13, stun = 0, knockback = 50, lift = 18, ragdoll = 0.9 } },
++				glyph = "»",
++			},
++			{
++				id = "Swing.QuickRead",
++				name = "Quick Read",
++				kind = "Self",
++				hint = "Watch closely for 1.2 s: counter the next hit.",
++				duration = 0.2,
++				cooldown = 13,
++				selfStatus = { kind = "Counter", duration = 1.2, value = 8 },
++				glyph = "▣",
++			},
++			{
++				id = "Swing.SkylineDrop",
++				name = "Skyline Drop",
++				kind = "Melee",
++				hint = "Swing up high and drop down in a big stomp. Breaks guard.",
++				duration = 1.0,
++				cooldown = 20,
++				rush = 10,
++				guardBreak = true,
++				box = { x = 16, y = 8, z = 16, forward = 3 },
++				hits = { { at = 0.7, damage = 21, stun = 0, knockback = 35, lift = 48, ragdoll = 1.2, ender = true } },
++				glyph = "✹",
++			},
++		},
++	},
++	counters = {
++		strong = "Blasters: pull them in before they can line up a shot.",
++		weak = "Bruisers: a light frame flies far.",
++	},
++}
++
++return table.freeze(hero)
+diff --git a/src/shared/Logic/FeelLogic.luau b/src/shared/Logic/FeelLogic.luau
+index bca88a1..7c70fb8 100644
+--- a/src/shared/Logic/FeelLogic.luau
++++ b/src/shared/Logic/FeelLogic.luau
+@@ -201,6 +201,32 @@ FeelLogic.HeroFeel = table.freeze({
+ 		moves = moveSet({ "Hopscotch.ConstellationCrash" }),
+ 		windup = "trim",
+ 	}),
++	-- Roster homage pass (2026-10-23): the six new heroes, each a wind-up in its own palette glow on its slow
++	-- skills (first impact >= 0.25 s). Presentation only.
++	Storm = feelEntry({
++		moves = moveSet({ "Storm.Skybolt", "Storm.SkySplitter" }),
++		windup = "glow",
++	}),
++	Steel = feelEntry({
++		moves = moveSet({ "Steel.FocusBeam", "Steel.SkyfallStrike" }),
++		windup = "glow",
++	}),
++	Rift = feelEntry({
++		moves = moveSet({ "Rift.RiftPull", "Rift.RiftCollapse" }),
++		windup = "glow",
++	}),
++	Rune = feelEntry({
++		moves = moveSet({ "Rune.EdictWave", "Rune.FinalEdict" }),
++		windup = "glow",
++	}),
++	Claw = feelEntry({
++		moves = moveSet({ "Claw.FangDive" }),
++		windup = "glow",
++	}),
++	Swing = feelEntry({
++		moves = moveSet({ "Swing.SkylineDrop" }),
++		windup = "glow",
++	}),
+ } :: { [string]: HeroFeel })
+ 
+ local function isHeavyM1(hero: Types.Hero, move: Types.Move, chainIndex: number?): boolean
+diff --git a/src/shared/Logic/StanceLogic.luau b/src/shared/Logic/StanceLogic.luau
+index 5272407..fd239a4 100644
+--- a/src/shared/Logic/StanceLogic.luau
++++ b/src/shared/Logic/StanceLogic.luau
+@@ -578,6 +578,155 @@ StanceLogic.STANCES = table.freeze({
+ 		gainLeft = 1.2,
+ 		bounce = 0.12,
+ 	}),
++	-- Roster homage pass (2026-10-23): starting stances for the six new heroes (Lead Dev tunes in Studio).
++	-- Storm King: tall and planted, maul hand low and back, chin up. Loop 2.6 s; K3 a maul-shoulder roll.
++	Storm = stance("Stance.Storm", {
++		loop = 2.6,
++		k1 = {
++			Root = root(-0.1),
++			Waist = a(-4),
++			Neck = a(-6),
++			RightShoulder = a(-10, 0, 20),
++			LeftShoulder = a(20, 0, -14),
++			RightElbow = a(15),
++			LeftElbow = a(40),
++			RightHip = a(12, 0, 8),
++			LeftHip = a(12, 0, -8),
++			RightKnee = a(-22),
++			LeftKnee = a(-22),
++		},
++		k2 = { Root = root(-0.14), RightShoulder = a(-8, 0, 22), LeftElbow = a(44) },
++		k3 = { { RightShoulder = a(40, 0, 30), Neck = a(-10, 10, 0) } },
++		accentEvery = 4,
++		accentLength = 0.7,
++		run = { Waist = a(-10), RightShoulder = a(-5, 0, 18), LeftElbow = a(40) },
++		gainRight = 0.3,
++		gainLeft = 0.9,
++	}),
++	-- Steel Genius: light, upright, palms half-raised and open. Loop 1.9 s; K3 a quick wrist check.
++	Steel = stance("Stance.Steel", {
++		loop = 1.9,
++		k1 = {
++			Root = root(-0.05),
++			Waist = a(-6),
++			Neck = a(4),
++			RightShoulder = a(45, 0, 6),
++			LeftShoulder = a(45, 0, -6),
++			RightElbow = a(55),
++			LeftElbow = a(55),
++			RightWrist = a(-30),
++			LeftWrist = a(-30),
++			RightHip = a(8, 0, 6),
++			LeftHip = a(8, 0, -6),
++			RightKnee = a(-14),
++			LeftKnee = a(-14),
++		},
++		k2 = { RightShoulder = a(48, 0, 6), LeftShoulder = a(48, 0, -6) },
++		k3 = { { LeftShoulder = a(70, 0, -20), LeftElbow = a(90), Neck = a(10, -20, 0) } },
++		accentEvery = 3,
++		accentLength = 0.6,
++		run = { Waist = a(-14), RightElbow = a(70), LeftElbow = a(70) },
++		gainRight = 0.7,
++		gainLeft = 0.7,
++	}),
++	-- Rift Sage: calm and centred, left hand raised with the light panel, right hand low. Loop 3.0 s.
++	Rift = stance("Stance.Rift", {
++		loop = 3.0,
++		k1 = {
++			Root = root(0),
++			Waist = a(0),
++			Neck = a(2),
++			RightShoulder = a(10, 0, 14),
++			LeftShoulder = a(60, 0, -20),
++			RightElbow = a(20),
++			LeftElbow = a(70),
++			LeftWrist = a(0, 0, -15),
++			RightHip = a(4, 0, 4),
++			LeftHip = a(4, 0, -4),
++		},
++		k2 = { Root = root(0.05), LeftShoulder = a(64, 0, -22), RightShoulder = a(12, 0, 16) },
++		k3 = { { RightShoulder = a(60, 0, 20), RightElbow = a(70) } },
++		accentEvery = 4,
++		accentLength = 0.9,
++		run = { Waist = a(-6), LeftShoulder = a(40, 0, -16), LeftElbow = a(60) },
++		gainRight = 0.8,
++		gainLeft = 0.2,
++	}),
++	-- Rune Emperor: regal, chest out, both fists at the hips, chin raised. Loop 3.2 s; K3 a slow head turn.
++	Rune = stance("Stance.Rune", {
++		loop = 3.2,
++		k1 = {
++			Root = root(0),
++			Waist = a(6),
++			Neck = a(-10),
++			RightShoulder = a(-5, 0, 28),
++			LeftShoulder = a(-5, 0, -28),
++			RightElbow = a(60),
++			LeftElbow = a(60),
++			RightHip = a(2, 0, 10),
++			LeftHip = a(2, 0, -10),
++		},
++		k2 = { Waist = a(7), Neck = a(-11) },
++		k3 = { { Neck = a(-10, 30, 0) }, { Neck = a(-10, -30, 0) } :: Key },
++		accentEvery = 3,
++		accentLength = 1.2,
++		run = { Waist = a(-4), RightElbow = a(50), LeftElbow = a(50) },
++		gainRight = 0.4,
++		gainLeft = 0.4,
++	}),
++	-- Wild Claw: low and wide, both gauntlets forward and out, shoulders rolling. Loop 1.4 s.
++	Claw = stance("Stance.Claw", {
++		loop = 1.4,
++		k1 = {
++			Root = root(-0.3),
++			Waist = a(-20),
++			Neck = a(16),
++			RightShoulder = a(40, 0, 25),
++			LeftShoulder = a(40, 0, -25),
++			RightElbow = a(45),
++			LeftElbow = a(45),
++			RightHip = a(30, 0, 16),
++			LeftHip = a(30, 0, -16),
++			RightKnee = a(-55),
++			LeftKnee = a(-55),
++			RightAnkle = a(15),
++			LeftAnkle = a(15),
++		},
++		k2 = { Root = root(-0.34), RightShoulder = a(44, 0, 22), LeftShoulder = a(36, 0, -28) },
++		k3 = { { RightShoulder = a(70, 0, 10), RightElbow = a(20) } },
++		accentEvery = 3,
++		accentLength = 0.5,
++		run = { Waist = a(-22), RightShoulder = a(30, 0, 20), LeftShoulder = a(30, 0, -20) },
++		gainRight = 1.0,
++		gainLeft = 1.0,
++	}),
++	-- Sky Swinger: springy and side-on, one wrist launcher up, weight on the toes. Loop 1.2 s.
++	Swing = stance("Stance.Swing", {
++		loop = 1.2,
++		k1 = {
++			Root = root(-0.15, 0, 20, 0),
++			Waist = a(-10, -10, 0),
++			Neck = a(6, 15, 0),
++			RightShoulder = a(70, 0, 10),
++			LeftShoulder = a(20, 0, -12),
++			RightElbow = a(30),
++			LeftElbow = a(50),
++			RightWrist = a(-40),
++			RightHip = a(20, 0, 10),
++			LeftHip = a(20, 0, -10),
++			RightKnee = a(-36),
++			LeftKnee = a(-36),
++			RightAnkle = a(20),
++			LeftAnkle = a(20),
++		},
++		k2 = { Root = root(-0.05, 0, 20, 0), RightKnee = a(-26), LeftKnee = a(-26) },
++		k3 = { { RightShoulder = a(150, 0, 0), RightElbow = a(5) } },
++		accentEvery = 4,
++		accentLength = 0.6,
++		run = { Waist = a(-16), RightShoulder = a(50, 0, 10), RightElbow = a(30) },
++		gainRight = 0.4,
++		gainLeft = 1.1,
++	}),
+ })
+ 
+ -- An unknown or future hero: a neutral ready stance (still never the default Animate idle).
+@@ -711,9 +860,10 @@ end
+ -- breathing (Root +-BreathAmp studs, Waist X +-BreathWaist degrees over the loop).
+ function StanceLogic.sample(s: Stance, t: number, cfg: StanceConfig): Key
+ 	local n = #s.keys
+-	local phase = if s.loop > 0 then (t % s.loop) / s.loop else 0
++	-- Clamped: float `%` can land a hair below 0 on an exact loop boundary (7.8 % 2.6), which would index key 0.
++	local phase = if s.loop > 0 then math.clamp((t % s.loop) / s.loop, 0, 1) else 0
+ 	local p = phase * n
+-	local index = math.min(math.floor(p), n - 1)
++	local index = math.clamp(math.floor(p), 0, n - 1)
+ 	local pose = blendKeys(s.keys[index + 1], s.keys[(index + 1) % n + 1], sine(p - index))
+ 	local accent, at = StanceLogic.inAccent(s, t)
+ 	if accent then
+diff --git a/tests/Feel.spec.luau b/tests/Feel.spec.luau
+index 0867b29..5e6d9d7 100644
+--- a/tests/Feel.spec.luau
++++ b/tests/Feel.spec.luau
+@@ -228,6 +228,12 @@ local ROSTER: { [string]: { windup: string, moves: { string } } } = {
+ 	Ferrovane = { windup = "glow", moves = { "Ferrovane.SurfPlate", "Ferrovane.ScrapStorm" } },
+ 	Hexcharge = { windup = "trim", moves = { "Hexcharge.SurgeDetonate" } },
+ 	Hopscotch = { windup = "trim", moves = { "Hopscotch.ConstellationCrash" } },
++	Storm = { windup = "glow", moves = { "Storm.Skybolt", "Storm.SkySplitter" } },
++	Steel = { windup = "glow", moves = { "Steel.FocusBeam", "Steel.SkyfallStrike" } },
++	Rift = { windup = "glow", moves = { "Rift.RiftPull", "Rift.RiftCollapse" } },
++	Rune = { windup = "glow", moves = { "Rune.EdictWave", "Rune.FinalEdict" } },
++	Claw = { windup = "glow", moves = { "Claw.FangDive" } },
++	Swing = { windup = "glow", moves = { "Swing.SkylineDrop" } },
+ }
+ 
+ local function moveOf(hero: any, id: string): any
+diff --git a/tests/IpBlocklist.spec.luau b/tests/IpBlocklist.spec.luau
+new file mode 100644
+index 0000000..7f010c0
+--- /dev/null
++++ b/tests/IpBlocklist.spec.luau
+@@ -0,0 +1,142 @@
++-- Roster homage pass (2026-10-23): no in-game string may carry a Marvel name, title or catchphrase. The list
++-- lives in tests/lib/ipBlocklist.luau (easy to extend); matching is by whole word/phrase, so approved names that
++-- share a common word ("Steel Genius", "Star Soldier", "Storm King") never false-flag.
++local fs = require("@lune/fs")
++local Blocklist = require("./lib/ipBlocklist")
++local HeroNames = require("../src/shared/Data/HeroNames")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local function walkStrings(value: any, path: string, out: { { path: string, text: string } }, seen: { [any]: boolean })
++	if type(value) == "string" then
++		table.insert(out, { path = path, text = value })
++	elseif type(value) == "table" and not seen[value] then
++		seen[value] = true
++		for key, child in value do
++			if type(key) == "string" then
++				table.insert(out, { path = `{path}<key>`, text = key })
++			end
++			walkStrings(child, `{path}.{tostring(key)}`, out, seen)
++		end
++	end
++end
++
++cases["matcher: whole names and phrases, folded spaces/hyphens, never a bare common word"] = function()
++	for _, bad in
++		{
++			"Iron Man",
++			"ironman",
++			"IRON-MAN",
++			"Iron_Man suit",
++			"Spider-Man",
++			"spiderman",
++			"Captain America",
++			"captainamerica",
++			"Thor",
++			"Doom",
++			"Doctor Doom!",
++			"Wolverine",
++			"Avengers",
++			"Marvel",
++			"Stark",
++			"Rogers",
++			"Parker",
++			"Logan",
++			"Asgard",
++			"The Iron Tyrant",
++			"Mystic Master",
++		}
++	do
++		expect.truthy(Blocklist.find(bad) ~= nil, `should flag "{bad}"`)
++	end
++	for _, ok in
++		{
++			"iron",
++			"Iron grip",
++			"Ironclad",
++			"environment",
++			"Steel Genius",
++			"Star Soldier",
++			"Storm King",
++			"Rift Sage",
++			"Rune Emperor",
++			"Wild Claw",
++			"Sky Swinger",
++			"Thorn",
++			"Thunder Hop",
++			"Doomsday clock",
++			"Starkly lit",
++			"Mystic",
++			"Master",
++			"Shield",
++			"The thing is",
++		}
++	do
++		expect.equal(Blocklist.find(ok), nil, `must not flag "{ok}"`)
++	end
++end
++
++cases["blocklist entries are lowercase, unique and non-empty (easy to extend)"] = function()
++	local seen = {}
++	for _, entry in Blocklist.BLOCKED do
++		expect.truthy(#entry > 0, "empty entry")
++		expect.equal(entry, string.lower(entry), `{entry} lowercase`)
++		expect.truthy(seen[entry] == nil, `duplicate {entry}`)
++		seen[entry] = true
++	end
++	expect.truthy(#Blocklist.BLOCKED >= 13, "at least the brief's examples")
++	-- A one-off extension list works the same way.
++	expect.equal(Blocklist.find("Meet Zorblax", { "zorblax" }), "zorblax")
++end
++
++cases["every hero name and every string in hero data is clear of the blocklist"] = function()
++	for id, name in HeroNames do
++		expect.equal(Blocklist.find(name), nil, `HeroNames.{id} = "{name}"`)
++	end
++	for _, hero in HeroRegistry.order do
++		local strings = {}
++		walkStrings(hero, hero.id, strings, {})
++		for _, item in strings do
++			local hit = Blocklist.find(item.text)
++			expect.truthy(hit == nil, `{item.path} "{item.text}" contains blocked "{hit}"`)
++		end
++	end
++end
++
++cases["every string literal in src/ (UI text, notices, data) is clear of the blocklist"] = function()
++	local files = {}
++	local function walk(dir: string)
++		for _, name in fs.readDir(dir) do
++			local path = `{dir}/{name}`
++			if fs.isDir(path) then
++				walk(path)
++			elseif string.match(name, "%.luau?$") then
++				table.insert(files, path)
++			end
++		end
++	end
++	walk("src")
++	expect.truthy(#files > 50, "found the source tree")
++	local scanned = 0
++	for _, path in files do
++		for _, literal in Blocklist.stringLiterals(fs.readFile(path)) do
++			scanned += 1
++			local hit = Blocklist.find(literal)
++			expect.truthy(hit == nil, `{path}: "{literal}" contains blocked "{hit}"`)
++		end
++	end
++	expect.truthy(scanned > 1000, `scanned {scanned} literals`)
++end
++
++cases["literal scanner skips comments and reads every quote style"] = function()
++	local src = "local a = \"Iron Man\" -- Thor\n--[[ Doom ]]\nlocal b = `hi {x}` local c = [[Logan]] local d = 'q\\'s'"
++	local found = Blocklist.stringLiterals(src)
++	expect.equal(#found, 4)
++	expect.equal(found[1], "Iron Man")
++	expect.equal(found[3], "Logan")
++	expect.equal(Blocklist.find(table.concat(found, " ")), "iron man")
++end
++
++return cases
+diff --git a/tests/MoveAudio.spec.luau b/tests/MoveAudio.spec.luau
+index fc3ae85..f5f5330 100644
+--- a/tests/MoveAudio.spec.luau
++++ b/tests/MoveAudio.spec.luau
+@@ -62,6 +62,12 @@ cases["weight class: audio-only, the Stance Spec's class (= hero data weight, re
+ 		Prism = "Medium",
+ 		Tenfold = "Medium",
+ 		Hexcharge = "Medium",
++		Storm = "Heavy",
++		Rune = "Heavy",
++		Steel = "Medium",
++		Claw = "Medium",
++		Rift = "Light",
++		Swing = "Light",
+ 	}
+ 	for _, hero in HeroRegistry.order do
+ 		expect.equal(MoveAudioLogic.weightClass(hero.id, move), expected[hero.id], hero.id)
+diff --git a/tests/Stance.spec.luau b/tests/Stance.spec.luau
+index fe500b9..a9c694e 100644
+--- a/tests/Stance.spec.luau
++++ b/tests/Stance.spec.luau
+@@ -64,7 +64,7 @@ cases["config: the stance spec's rule 4 bands, 0.2 s weight rate, 0.25 s return,
+ 	expect.equal(guardCfg.LowFraction, 0.30)
+ end
+ 
+-cases["stances: all 9 heroes have their own, distinct stance and run, never the default"] = function()
++cases["stances: every hero (15) has its own, distinct stance and run, never the default"] = function()
+ 	local seen: { [string]: string } = {}
+ 	local count = 0
+ 	for _, hero in HeroRegistry.order do
+@@ -84,7 +84,7 @@ cases["stances: all 9 heroes have their own, distinct stance and run, never the
+ 		end
+ 		count += 1
+ 	end
+-	expect.equal(count, 9)
++	expect.equal(count, 15)
+ 	expect.equal(StanceLogic.forHero("NoSuchHero"), StanceLogic.DEFAULT)
+ 	expect.equal(StanceLogic.forHero(nil), StanceLogic.DEFAULT)
+ end
+diff --git a/tests/lib/ipBlocklist.luau b/tests/lib/ipBlocklist.luau
+new file mode 100644
+index 0000000..996fb2d
+--- /dev/null
++++ b/tests/lib/ipBlocklist.luau
+@@ -0,0 +1,191 @@
++--!strict
++-- IP blocklist for in-game text (roster homage pass, 2026-10-23). Test-only: this list never ships in the place.
++-- To extend it, add a lowercase name or phrase to BLOCKED. Matching is by WHOLE words/phrases, so:
++--   "iron man" catches "Iron Man", "IRON-MAN", "Iron_Man" and "ironman" (spaces, hyphens and underscores fold)
++--   but never the bare word "iron", "Ironclad", "Steel Genius", "Star Soldier" or "Storm King".
++--   "thor" catches "Thor" but not "Thorn" or "Thunder"; "doom" catches "Doom" but not "Doomsday".
++-- Common words are deliberately NOT here (iron, steel, star, storm, shield, mystic, rune, claw, thing, falcon...):
++-- a common word is not an IP problem by itself, only the names and phrases below are.
++local Blocklist = {}
++
++Blocklist.BLOCKED = table.freeze({
++	-- Brand, team and title
++	"marvel",
++	"avengers",
++	"avenger",
++	"avengers assemble",
++	"avengers doomsday",
++	"mcu",
++	"x men",
++	"fantastic four",
++	"thunderbolts",
++	-- Shield-throwing super soldier
++	"captain america",
++	"steve rogers",
++	"rogers",
++	"vibranium",
++	-- Thunder god
++	"thor",
++	"odinson",
++	"mjolnir",
++	"stormbreaker",
++	"asgard",
++	"asgardian",
++	"god of thunder",
++	-- Armored tech genius
++	"iron man",
++	"tony stark",
++	"stark",
++	"arc reactor",
++	"unibeam",
++	"repulsor",
++	"i am iron man",
++	"iron patriot",
++	"war machine",
++	-- Web-slinger
++	"spider man",
++	"spidey",
++	"peter parker",
++	"parker",
++	"web slinger",
++	"spider sense",
++	"friendly neighborhood",
++	"with great power",
++	-- Armored sorcerer-king villain (Iron Tyrant is an existing nickname/title for him: swapped out)
++	"doom",
++	"doctor doom",
++	"dr doom",
++	"victor von doom",
++	"von doom",
++	"latveria",
++	"iron tyrant",
++	-- Sorcerer (Mystic Master / Mystic Masters are existing licensed titles: swapped out)
++	"doctor strange",
++	"dr strange",
++	"stephen strange",
++	"sorcerer supreme",
++	"master of the mystic arts",
++	"mystic master",
++	"mystic masters",
++	"kamar taj",
++	"eye of agamotto",
++	-- Clawed mutant
++	"wolverine",
++	"logan",
++	"adamantium",
++	"snikt",
++	"berserker rage",
++	-- Other confirmed Doomsday cast and close variants
++	"hulk",
++	"hulk smash",
++	"loki",
++	"thanos",
++	"deadpool",
++	"magneto",
++	"gambit",
++	"nightcrawler",
++	"shang chi",
++	"black panther",
++	"wakanda",
++	"shuri",
++	"black widow",
++	"yelena",
++	"hawkeye",
++	"ant man",
++	"human torch",
++	"mister fantastic",
++	"mr fantastic",
++	"invisible woman",
++	"professor x",
++	"cyclops",
++	"mystique",
++	"namor",
++	"namora",
++	"bucky",
++	"red guardian",
++	"us agent",
++	"sentry",
++	"m baku",
++	"infinity stone",
++	"infinity stones",
++	"infinity gauntlet",
++	"excelsior",
++})
++
++-- Lowercase, every run of non-alphanumerics folded to one space, padded with spaces at both ends.
++function Blocklist.normalize(text: string): string
++	local lowered = string.lower(text)
++	local spaced = string.gsub(lowered, "[^%w]+", " ")
++	local trimmed = string.match(spaced, "^%s*(.-)%s*$") or ""
++	return ` {trimmed} `
++end
++
++-- Both forms of a blocked entry: spaced ("iron man") and squashed ("ironman").
++local function forms(entry: string): { string }
++	local spaced = string.match(Blocklist.normalize(entry), "^ (.-) $") or entry
++	local squashed = string.gsub(spaced, " ", "")
++	if squashed == spaced then
++		return { spaced }
++	end
++	return { spaced, squashed }
++end
++
++-- The first blocked entry `text` contains as a whole word or phrase, or nil when clean.
++function Blocklist.find(text: string, list: { string }?): string?
++	local hay = Blocklist.normalize(text)
++	for _, entry in list or Blocklist.BLOCKED do
++		for _, form in forms(entry) do
++			if string.find(hay, ` {form} `, 1, true) then
++				return entry
++			end
++		end
++	end
++	return nil
++end
++
++-- Every string literal in a Luau source ("...", '...', `...` and [[...]] / [=[...]=]), comments skipped.
++function Blocklist.stringLiterals(source: string): { string }
++	local out: { string } = {}
++	local i, n = 1, #source
++	while i <= n do
++		local c = string.sub(source, i, i)
++		if c == "-" and string.sub(source, i, i + 1) == "--" then
++			local eq = string.match(source, "^%-%-%[(=*)%[", i)
++			if eq then
++				local close = string.find(source, `]{eq}]`, i, true)
++				i = if close then close + #eq + 2 else n + 1
++			else
++				local nl = string.find(source, "\n", i, true)
++				i = if nl then nl + 1 else n + 1
++			end
++		elseif c == '"' or c == "'" or c == "`" then
++			local j = i + 1
++			local buf = {}
++			while j <= n do
++				local d = string.sub(source, j, j)
++				if d == "\\" then
++					table.insert(buf, string.sub(source, j, j + 1))
++					j += 2
++				elseif d == c or (d == "\n" and c ~= "`") then
++					break
++				else
++					table.insert(buf, d)
++					j += 1
++				end
++			end
++			table.insert(out, table.concat(buf))
++			i = j + 1
++		elseif c == "[" and string.match(source, "^%[=*%[", i) then
++			local eq = string.match(source, "^%[(=*)%[", i) :: string
++			local close = string.find(source, `]{eq}]`, i, true)
++			local stop = if close then close - 1 else n
++			table.insert(out, string.sub(source, i + #eq + 2, stop))
++			i = if close then close + #eq + 2 else n + 1
++		else
++			i += 1
++		end
++	end
++	return out
++end
++
++return Blocklist

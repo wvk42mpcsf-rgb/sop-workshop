@@ -1,0 +1,1304 @@
+{
+  "manifestEntries": 57,
+  "decoder": {
+    "pass": 3,
+    "fail": 21,
+    "failedCases": [
+      "truncated-1",
+      "truncated-2",
+      "truncated-3",
+      "truncated-4",
+      "truncated-5",
+      "truncated-6",
+      "truncated-7",
+      "truncated-8",
+      "truncated-9",
+      "truncated-10",
+      "truncated-11",
+      "truncated-12",
+      "truncated-13",
+      "truncated-14",
+      "truncated-15",
+      "truncated-16",
+      "truncated-17",
+      "truncated-18",
+      "wrong-buffer-type",
+      "nil-buffer",
+      "wrong-instance-table-type"
+    ],
+    "meta": {
+      "clientNetSha256": "dea0f8cbce33274acaa7f3c3558f1a6191a1940e907d861b4f9aee1f5891497c",
+      "decoderWorldErrors": 0,
+      "firstDelivery": {
+        "handlerCalls": 1,
+        "moveFx": 1,
+        "moveResults": 1,
+        "okMoveResults": 1
+      },
+      "frame": {
+        "instanceSlots": 1,
+        "length": 19,
+        "tag": 0,
+        "verifiedSingleUseMove": true
+      },
+      "samples": [
+        {
+          "bytes": 19,
+          "id": 1,
+          "instances": 1
+        }
+      ],
+      "seamedServerNetSha256": "5512194718f2d1c2474c20ad02ef15b20e843e87c5ba435c109781c1acd8376b",
+      "serverNetSha256": "d4f2a702538d9675f721469af31eb5815e6969ce120bdbcd4153f0d6c65ecbf6"
+    }
+  },
+  "r442Rows": [
+    {
+      "case": "baseline",
+      "player": "client-B",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "case": "baseline",
+      "player": "client-A",
+      "role": "A",
+      "ok": true,
+      "checksPass": 2,
+      "checksFail": 0
+    },
+    {
+      "case": "baseline",
+      "player": "client-B",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "N1",
+      "player": "client-B",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "case": "N1",
+      "player": "client-A",
+      "role": "A",
+      "ok": true,
+      "checksPass": 5,
+      "checksFail": 0
+    },
+    {
+      "case": "N1",
+      "player": "client-B",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "N2",
+      "player": "client-B",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "player": "client-A",
+      "parseError": "Expecting property name enclosed in double quotes: line 1 column 918 (char 917)"
+    },
+    {
+      "case": "N2",
+      "player": "client-B",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "N3",
+      "player": "client-B",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "player": "client-A",
+      "parseError": "Expecting property name enclosed in double quotes: line 1 column 918 (char 917)"
+    },
+    {
+      "case": "N3",
+      "player": "client-B",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "N4",
+      "player": "client-B",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "case": "N4",
+      "player": "client-A",
+      "role": "A",
+      "ok": true,
+      "checksPass": 3,
+      "checksFail": 0
+    },
+    {
+      "case": "N4",
+      "player": "client-B",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "N5",
+      "player": "client-B",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "case": "N5",
+      "player": "client-A",
+      "role": "A",
+      "ok": true,
+      "checksPass": 3,
+      "checksFail": 0,
+      "stressHeld": 0,
+      "stressIssued": 34
+    },
+    {
+      "case": "N5",
+      "player": "client-B",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "baseline",
+      "player": "client-A",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "case": "baseline",
+      "player": "client-A",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "baseline",
+      "player": "client-B",
+      "role": "A",
+      "ok": true,
+      "checksPass": 2,
+      "checksFail": 0
+    },
+    {
+      "case": "N1",
+      "player": "client-A",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "case": "N1",
+      "player": "client-B",
+      "role": "A",
+      "ok": true,
+      "checksPass": 5,
+      "checksFail": 0
+    },
+    {
+      "case": "N1",
+      "player": "client-A",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "N5",
+      "player": "client-A",
+      "role": "B-arm",
+      "ok": true
+    },
+    {
+      "case": "N5",
+      "player": "client-B",
+      "role": "A",
+      "ok": true,
+      "checksPass": 63,
+      "checksFail": 0,
+      "stressHeld": 34,
+      "stressIssued": 34
+    },
+    {
+      "case": "N5",
+      "player": "client-A",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "R444diag",
+      "player": "client-B",
+      "role": "B-arm",
+      "ok": false,
+      "err": "Players.client-B.PlayerScripts.Client.Test.OwnerAckProbe:101: R442 unknown case name"
+    },
+    {
+      "case": "R444diag",
+      "player": "client-A",
+      "role": "A",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "R444diag",
+      "player": "client-B",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 63,
+      "checksFail": 0
+    },
+    {
+      "case": "R444diag",
+      "player": "client-A",
+      "role": "B-arm",
+      "ok": false,
+      "err": "Players.client-A.PlayerScripts.Client.Test.OwnerAckProbe:101: R442 unknown case name"
+    },
+    {
+      "player": "client-B",
+      "parseError": "Unterminated string starting at: line 1 column 916 (char 915)"
+    },
+    {
+      "case": "R444diag",
+      "player": "client-A",
+      "role": "B-collect",
+      "ok": true,
+      "checksPass": 0,
+      "checksFail": 0
+    },
+    {
+      "case": "valid-duplicate-positive-control"
+    },
+    {
+      "case": "truncated-1"
+    },
+    {
+      "case": "truncated-2"
+    },
+    {
+      "case": "truncated-3"
+    },
+    {
+      "case": "truncated-4"
+    },
+    {
+      "case": "truncated-5"
+    },
+    {
+      "case": "truncated-6"
+    },
+    {
+      "case": "truncated-7"
+    },
+    {
+      "case": "truncated-8"
+    },
+    {
+      "case": "truncated-9"
+    },
+    {
+      "case": "truncated-10"
+    },
+    {
+      "case": "truncated-11"
+    },
+    {
+      "case": "truncated-12"
+    },
+    {
+      "case": "truncated-13"
+    },
+    {
+      "case": "truncated-14"
+    },
+    {
+      "case": "truncated-15"
+    },
+    {
+      "case": "truncated-16"
+    },
+    {
+      "case": "truncated-17"
+    },
+    {
+      "case": "truncated-18"
+    },
+    {
+      "case": "wrong-buffer-type"
+    },
+    {
+      "case": "nil-buffer"
+    },
+    {
+      "case": "wrong-instance-table-type"
+    },
+    {
+      "case": "missing-instance-side-channel"
+    },
+    {
+      "case": "post-malformed-valid-recovery"
+    }
+  ],
+  "r447": {
+    "C1-off": {
+      "client-A": {
+        "balls": 31,
+        "liveAfter": 0,
+        "settings": {
+          "C1-off": {
+            "flag": false,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 15
+      },
+      "client-B": {
+        "balls": 31,
+        "liveAfter": 0,
+        "settings": {
+          "C1-off": {
+            "flag": false,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      }
+    },
+    "C1-off-denied": {
+      "client-A": {
+        "balls": 0,
+        "liveAfter": 0,
+        "settings": {
+          "C1-off-denied": {
+            "flag": false,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 95
+          }
+        },
+        "fps": 15
+      },
+      "client-B": {
+        "balls": 6,
+        "liveAfter": 0,
+        "settings": {
+          "C1-off-denied": {
+            "flag": false,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 88
+          }
+        },
+        "fps": 14
+      }
+    },
+    "C2-on-allowed": {
+      "client-A": {
+        "balls": 31,
+        "liveAfter": 0,
+        "settings": {
+          "C2-on-allowed": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      },
+      "client-B": {
+        "balls": 31,
+        "liveAfter": 0,
+        "settings": {
+          "C2-on-allowed": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 15
+      }
+    },
+    "C3-on-flashing-off": {
+      "client-A": {
+        "balls": 32,
+        "liveAfter": 0,
+        "settings": {
+          "C3-on-flashing-off": {
+            "flag": true,
+            "mode": "steady",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      },
+      "client-B": {
+        "balls": 32,
+        "liveAfter": 0,
+        "settings": {
+          "C3-on-flashing-off": {
+            "flag": true,
+            "mode": "steady",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      }
+    },
+    "C4-on-reduced-motion": {
+      "client-A": {
+        "balls": 31,
+        "liveAfter": 0,
+        "settings": {
+          "C4-on-reduced-motion": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": true,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      },
+      "client-B": {
+        "balls": 31,
+        "liveAfter": 0,
+        "settings": {
+          "C4-on-reduced-motion": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": true,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 15
+      }
+    },
+    "C5-on-budget-exhausted": {
+      "client-A": {
+        "balls": 0,
+        "liveAfter": 0,
+        "settings": {
+          "C5-on-budget-exhausted": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 96
+          }
+        },
+        "fps": 15
+      },
+      "client-B": {
+        "balls": 0,
+        "liveAfter": 0,
+        "settings": {
+          "C5-on-budget-exhausted": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 96
+          }
+        },
+        "fps": 15
+      }
+    },
+    "C5-on-reduced-effects": {
+      "client-A": {
+        "balls": 0,
+        "liveAfter": 0,
+        "settings": {
+          "C5-on-reduced-effects": {
+            "flag": true,
+            "mode": "none",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      },
+      "client-B": {
+        "balls": 0,
+        "liveAfter": 0,
+        "settings": {
+          "C5-on-reduced-effects": {
+            "flag": true,
+            "mode": "none",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      }
+    },
+    "C6-toggle": {
+      "client-A": {
+        "balls": 5,
+        "liveAfter": 0,
+        "settings": {
+          "C6-step2": {
+            "flag": true,
+            "mode": "steady",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          },
+          "C6-step5": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": true,
+            "claimsHeld": 0
+          },
+          "C6-step4": {
+            "flag": false,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          },
+          "C6-step1": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          },
+          "C6-step3": {
+            "flag": true,
+            "mode": "none",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          },
+          "C6-step6": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      },
+      "client-B": {
+        "balls": 5,
+        "liveAfter": 0,
+        "settings": {
+          "C6-step2": {
+            "flag": true,
+            "mode": "steady",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          },
+          "C6-step5": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": true,
+            "claimsHeld": 0
+          },
+          "C6-step4": {
+            "flag": false,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          },
+          "C6-step1": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          },
+          "C6-step3": {
+            "flag": true,
+            "mode": "none",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          },
+          "C6-step6": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      }
+    },
+    "C7-kinds": {
+      "client-A": {
+        "balls": 18,
+        "liveAfter": 0,
+        "settings": {
+          "C7-kinds": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      },
+      "client-B": {
+        "balls": 18,
+        "liveAfter": 0,
+        "settings": {
+          "C7-kinds": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      }
+    },
+    "C8-burst": {
+      "client-A": {
+        "balls": 60,
+        "liveAfter": 0,
+        "settings": {
+          "C8-burst": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 15
+      },
+      "client-B": {
+        "balls": 60,
+        "liveAfter": 0,
+        "settings": {
+          "C8-burst": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      }
+    },
+    "REAL-m1-off": {
+      "client-A": {
+        "balls": 4,
+        "liveAfter": 0,
+        "settings": {
+          "REAL-m1-off": {
+            "flag": false,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 15
+      },
+      "client-B": {
+        "balls": 4,
+        "liveAfter": 0,
+        "settings": {
+          "REAL-m1-off": {
+            "flag": false,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      }
+    },
+    "REAL-m1-on": {
+      "client-A": {
+        "balls": 0,
+        "liveAfter": 0,
+        "settings": {
+          "REAL-m1-on": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 14
+      },
+      "client-B": {
+        "balls": 0,
+        "liveAfter": 0,
+        "settings": {
+          "REAL-m1-on": {
+            "flag": true,
+            "mode": "flash",
+            "reducedMotion": false,
+            "claimsHeld": 0
+          }
+        },
+        "fps": 15
+      }
+    }
+  },
+  "r447Server": [
+    "S REAL REAL-m1-off victimHealthBefore=100 after=87",
+    "S REAL REAL-m1-on victimHealthBefore=87 after=87",
+    "S END reason=complete serverErrors=0 samples="
+  ],
+  "r449Runs": {
+    "run4": {
+      "rows": [
+        {
+          "client": "client-A",
+          "row": "D2-overlap",
+          "flag": false,
+          "metrics": "peak=4.753 end=0.45 maxima=1 afterExpiryPeak=3 afterExpiryEnd=0.352 fps=15"
+        },
+        {
+          "client": "client-A",
+          "row": "D2-real",
+          "flag": false,
+          "metrics": "peak=3 end=0.385 maxima=1 roll=0 fps=15"
+        },
+        {
+          "client": "client-A",
+          "row": "D3-shake",
+          "flag": false,
+          "metrics": "beforePeak=3 heavyOnlyPeak=1.762 heavyOnlyEnd=0.151 pairAfterTogglePeak=2.856 pairEnd=0.385"
+        },
+        {
+          "client": "client-A",
+          "row": "D4-gates",
+          "flag": false,
+          "metrics": "peakBefore/after0.15 rm:1.324/0 cm0:0.413/0 re:0.196/0 held:0.682/0.682"
+        },
+        {
+          "client": "client-A",
+          "row": "D5-replace",
+          "flag": false,
+          "metrics": "newCamDriftDeg=0.168 oldCamWritesAfterSwap=0 ordinaryShakeRollPeak=0.02648 residualRollAfter0.5=0"
+        },
+        {
+          "client": "client-A",
+          "row": "D6-scriptable",
+          "flag": false,
+          "metrics": "scriptableFrames=2 feelWritesWhileScriptable(after first)=1 rollAfterCustomRelease=0.000305"
+        },
+        {
+          "client": "client-A",
+          "row": "D7-lifecycle",
+          "flag": false,
+          "metrics": "respawnFinalFov=70 camType=Custom respawnSamples=39 nestedHoldFinalFov=70 nestedLateDevEnd=0"
+        },
+        {
+          "client": "client-A",
+          "row": "D2-overlap",
+          "flag": true,
+          "metrics": "peak=2.797 end=0.384 maxima=1 afterExpiryPeak=2.946 afterExpiryEnd=0.367 fps=15"
+        },
+        {
+          "client": "client-A",
+          "row": "D2-real",
+          "flag": true,
+          "metrics": "peak=0 end=0 maxima=0 roll=0 fps=15"
+        },
+        {
+          "client": "client-A",
+          "row": "D3-shake",
+          "flag": true,
+          "metrics": "beforePeak=0 heavyOnlyPeak=1.487 heavyOnlyEnd=0.166 pairAfterTogglePeak=0.504 pairEnd=0.151"
+        },
+        {
+          "client": "client-A",
+          "row": "D4-gates",
+          "flag": true,
+          "metrics": "peakBefore/after0.15 rm:0.4/0 cm0:0.685/0 re:0.198/0 held:0.65/0.65"
+        },
+        {
+          "client": "client-A",
+          "row": "D5-replace",
+          "flag": true,
+          "metrics": "newCamDriftDeg=0 oldCamWritesAfterSwap=0 ordinaryShakeRollPeak=0.027111 residualRollAfter0.5=0"
+        },
+        {
+          "client": "client-A",
+          "row": "D6-scriptable",
+          "flag": true,
+          "metrics": "scriptableFrames=2 feelWritesWhileScriptable(after first)=1 rollAfterCustomRelease=0.000421"
+        },
+        {
+          "client": "client-A",
+          "row": "D7-lifecycle",
+          "flag": true,
+          "metrics": "respawnFinalFov=70 camType=Custom respawnSamples=39 nestedHoldFinalFov=70 nestedLateDevEnd=0"
+        },
+        {
+          "client": "client-A",
+          "row": "FINAL",
+          "consoleErrors": 14
+        }
+      ],
+      "order": "OFF then ON"
+    },
+    "run5": {
+      "rows": [
+        {
+          "client": "client-A",
+          "row": "D2-overlap",
+          "flag": true,
+          "metrics": "peak=2.784 end=0.383 maxima=1 afterExpiryPeak=2.945 afterExpiryEnd=0.367 fps=13"
+        },
+        {
+          "client": "client-A",
+          "row": "D2-real",
+          "flag": true,
+          "metrics": "peak=2.999 end=0.385 maxima=1 roll=0 fps=15 predictedIntents=0 fighterPhase=0"
+        },
+        {
+          "client": "client-A",
+          "row": "D3-shake",
+          "flag": true,
+          "metrics": "beforePeak=0 heavyOnlyPeak=2 heavyOnlyEnd=0.184 pairAfterTogglePeak=0.262 pairEnd=0.166"
+        },
+        {
+          "client": "client-A",
+          "row": "D4-gates",
+          "flag": true,
+          "metrics": "peakBefore/after0.15 rm:0.992/0 cm0:0.635/0 re:0.196/0 held:0.695/0.695"
+        },
+        {
+          "client": "client-A",
+          "row": "D5-replace",
+          "flag": true,
+          "metrics": "newCamDriftDeg=0.028 oldCamWritesAfterSwap=5 ordinaryShakeRollPeak=0.031558 residualRollAfter0.5=0"
+        },
+        {
+          "client": "client-A",
+          "row": "D6-scriptable",
+          "flag": true,
+          "metrics": "scriptableFrames=2 feelWritesWhileScriptable(after first)=1 rollAfterCustomRelease=0.000097"
+        },
+        {
+          "client": "client-A",
+          "row": "D7-lifecycle",
+          "flag": true,
+          "metrics": "respawnFinalFov=70 camType=Custom respawnSamples=40 nestedHoldFinalFov=70 nestedLateDevEnd=0"
+        },
+        {
+          "client": "client-A",
+          "row": "D2-overlap",
+          "flag": false,
+          "metrics": "peak=4.577 end=0.502 maxima=1 afterExpiryPeak=2.937 afterExpiryEnd=0.335 fps=15"
+        },
+        {
+          "client": "client-A",
+          "row": "D2-real",
+          "flag": false,
+          "metrics": "peak=0 end=0 maxima=0 roll=0 fps=15 predictedIntents=0 fighterPhase=2"
+        },
+        {
+          "client": "client-A",
+          "row": "D3-shake",
+          "flag": false,
+          "metrics": "beforePeak=2.998 heavyOnlyPeak=2 heavyOnlyEnd=0.183 pairAfterTogglePeak=2.951 pairEnd=0.368"
+        },
+        {
+          "client": "client-A",
+          "row": "D4-gates",
+          "flag": false,
+          "metrics": "peakBefore/after0.15 rm:0.41/0 cm0:1.012/0 re:0.201/0 held:0.988/0.988"
+        },
+        {
+          "client": "client-A",
+          "row": "D5-replace",
+          "flag": false,
+          "metrics": "newCamDriftDeg=0.074 oldCamWritesAfterSwap=0 ordinaryShakeRollPeak=0.026436 residualRollAfter0.5=0"
+        },
+        {
+          "client": "client-A",
+          "row": "D6-scriptable",
+          "flag": false,
+          "metrics": "scriptableFrames=2 feelWritesWhileScriptable(after first)=1 rollAfterCustomRelease=0.00035999999999999997"
+        },
+        {
+          "client": "client-A",
+          "row": "D7-lifecycle",
+          "flag": false,
+          "metrics": "respawnFinalFov=70 camType=Custom respawnSamples=39 nestedHoldFinalFov=70 nestedLateDevEnd=0"
+        },
+        {
+          "client": "client-A",
+          "row": "FINAL",
+          "consoleErrors": 1
+        }
+      ],
+      "order": "ON then OFF (discriminating rerun)"
+    }
+  },
+  "checks": [
+    {
+      "name": "manifest BRANCH.md",
+      "pass": true
+    },
+    {
+      "name": "manifest diffs/48e3c6a.patch",
+      "pass": true
+    },
+    {
+      "name": "manifest diffs/4b76954.patch",
+      "pass": true
+    },
+    {
+      "name": "manifest diffs/4f05cbf.patch",
+      "pass": true
+    },
+    {
+      "name": "manifest diffs/a6f7e40.patch",
+      "pass": true
+    },
+    {
+      "name": "manifest diffs/base-e83b9f1..4f05cbf.diff",
+      "pass": true
+    },
+    {
+      "name": "manifest diffs/ea3091d.patch",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/decoder-results.json",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/decoder-run.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/r444-hitstop-9cases.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/r444-hitstop-mutation-reference.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/r447-helper-10cases.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/r449-dashcamera-13cases.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/r449-mutation-pre-r449.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/r449-port.diff",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/studio-r447-results.json",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/studio-r447-run3-lnch.txt",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/studio-r449-results.json",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/studio-r449-run4-lnch.txt",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/studio-r449-run5-lnch.txt",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/studio-run1-results.json",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/v39h-base-check.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/v39h-final-check.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/v39h-ownerack.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/v39h-r444-check.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/v39h-r447-check.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/v39h-r449-check-flagON.log",
+      "pass": true
+    },
+    {
+      "name": "manifest evidence/v39h-r449-check.log",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r447/R447Driver.client.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r447/R447Driver.server.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r447/driver.ps1",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r447/plugin_src.lua",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r449/R449Driver.client.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r449/R449Driver.server.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r449/driver.ps1",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r449/plugin_src.lua",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r449b/R449Driver.client.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness-r449b/R449Driver.server.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness/R442Driver.client.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness/R442Driver.server.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness/driver.ps1",
+      "pass": true
+    },
+    {
+      "name": "manifest harness/harness/plugin_src.lua",
+      "pass": true
+    },
+    {
+      "name": "manifest src/src/client/Controllers/CombatFx.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/src/client/Controllers/SurgeCamera.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/src/client/Test/CallbackTransport.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/src/client/Test/OwnerAckProbe.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/src/client/Vfx/Feel.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/src/server/Services/CombatService.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/src/server/Test/DecoderProbe.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/src/shared/Config.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/tests/CallbackTransport.spec.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/tests/ContactFeedback.spec.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/tests/DashCamera.spec.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/tests/FxRelevance.spec.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/tests/HitStopResume.spec.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/tests/VfxBudget.spec.luau",
+      "pass": true
+    },
+    {
+      "name": "manifest src/tests/r442/decoder.luau",
+      "pass": true
+    },
+    {
+      "name": "reference src/server/Test/DecoderProbe.luau",
+      "pass": true
+    },
+    {
+      "name": "delivered src/server/Test/DecoderProbe.luau",
+      "pass": true
+    },
+    {
+      "name": "proposal src/server/Test/DecoderProbe.luau",
+      "pass": true
+    },
+    {
+      "name": "exact hunk application src/server/Test/DecoderProbe.luau",
+      "pass": true
+    },
+    {
+      "name": "reference tests/r442/decoder.luau",
+      "pass": true
+    },
+    {
+      "name": "delivered tests/r442/decoder.luau",
+      "pass": true
+    },
+    {
+      "name": "proposal tests/r442/decoder.luau",
+      "pass": true
+    },
+    {
+      "name": "exact hunk application tests/r442/decoder.luau",
+      "pass": true
+    },
+    {
+      "name": "SurgeCamera proposal byte-equal",
+      "pass": true
+    },
+    {
+      "name": "reconstruct 4b76954.patch src/client/Controllers/CombatFx.luau",
+      "pass": true
+    },
+    {
+      "name": "reconstruct a6f7e40.patch src/client/Vfx/Feel.luau",
+      "pass": true
+    },
+    {
+      "name": "reconstruct a6f7e40.patch src/shared/Config.luau",
+      "pass": true
+    },
+    {
+      "name": "reconstruct ea3091d.patch src/client/Controllers/CombatFx.luau",
+      "pass": true
+    },
+    {
+      "name": "reconstruct ea3091d.patch src/shared/Config.luau",
+      "pass": true
+    },
+    {
+      "name": "reconstruct 4f05cbf.patch src/client/Controllers/SurgeCamera.luau",
+      "pass": true
+    },
+    {
+      "name": "reconstruct 4f05cbf.patch src/client/Vfx/Feel.luau",
+      "pass": true
+    },
+    {
+      "name": "reconstruct 4f05cbf.patch src/shared/Config.luau",
+      "pass": true
+    },
+    {
+      "name": "final source src/client/Vfx/Feel.luau",
+      "pass": true
+    },
+    {
+      "name": "final source src/client/Controllers/SurgeCamera.luau",
+      "pass": true
+    },
+    {
+      "name": "final source src/shared/Config.luau",
+      "pass": true
+    },
+    {
+      "name": "final source src/client/Controllers/CombatFx.luau",
+      "pass": true
+    },
+    {
+      "name": "OFF exact callback identity",
+      "pass": true
+    },
+    {
+      "name": "ON type checks precede decoder",
+      "pass": true
+    },
+    {
+      "name": "anonymous bounded fault accounting",
+      "pass": true
+    },
+    {
+      "name": "no raw error logging",
+      "pass": true
+    },
+    {
+      "name": "private Studio preboot opt-in",
+      "pass": true
+    },
+    {
+      "name": "direct and remote share boundary",
+      "pass": true
+    },
+    {
+      "name": "runner opt-in before boot",
+      "pass": true
+    },
+    {
+      "name": "seven actual-module controls prepared",
+      "pass": true
+    }
+  ]
+}

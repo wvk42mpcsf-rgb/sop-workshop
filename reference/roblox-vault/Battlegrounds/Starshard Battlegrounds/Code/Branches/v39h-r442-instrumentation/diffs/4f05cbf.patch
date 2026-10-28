@@ -1,0 +1,401 @@
+From 4f05cbf304e02dcd15bdbc1ca9b3902db2cff64f Mon Sep 17 00:00:00 2001
+From: "Grok Bot (disposable)" <disposable@local>
+Date: Sat, 24 Oct 2026 14:43:41 -0700
+Subject: [PATCH] R449 dash camera port, flag OFF
+ (Config.Feel.DashCamera.Enabled=false) + 13-case spec (stylua-formatted)
+
+---
+ src/client/Controllers/SurgeCamera.luau |  23 +-
+ src/client/Vfx/Feel.luau                |  15 +-
+ src/shared/Config.luau                  |   2 +
+ tests/DashCamera.spec.luau              | 274 ++++++++++++++++++++++++
+ 4 files changed, 312 insertions(+), 2 deletions(-)
+ create mode 100644 tests/DashCamera.spec.luau
+
+diff --git a/src/client/Controllers/SurgeCamera.luau b/src/client/Controllers/SurgeCamera.luau
+index 9a6e244..4621a15 100644
+--- a/src/client/Controllers/SurgeCamera.luau
++++ b/src/client/Controllers/SurgeCamera.luau
+@@ -49,6 +49,14 @@ local surgeAdmitted = 0 -- the Surge amplitude when this cinematic started (the
+ local started = false
+ 
+ local function punchPrefs(): Logic.PunchPrefs
++	-- R449: remove only dash envelopes when Reduced Shake is enabled mid-beat.
++	if Config.Feel.DashCamera.Enabled and Feel.reducedShake() then
++		for index = #punches.punches, 1, -1 do
++			if punches.punches[index].kind == "Dash" then
++				table.remove(punches.punches, index)
++			end
++		end
++	end
+ 	return {
+ 		tier = VfxBudget.tier(),
+ 		reducedEffects = VfxBudget.reducedEffects(),
+@@ -165,7 +173,20 @@ function SurgeCamera.punch(kind: Logic.PunchKind)
+ 		return
+ 	end
+ 	local amp = Logic.punchAmplitude(punchPrefs(), punchConfig)
+-	if Logic.addPunch(punches, os.clock(), kind, amp, punchConfig) then
++	local now = os.clock()
++	-- R449: dash beats obey Reduced Shake and cannot stack/restart an active dash beat.
++	-- Existing amplitude/live settings and FOV ownership remain in charge.
++	if Config.Feel.DashCamera.Enabled and kind == "Dash" then
++		if Feel.reducedShake() then
++			return
++		end
++		for _, punch in punches.punches do
++			if punch.kind == "Dash" and now - punch.at < Logic.punchLength(punch) then
++				return
++			end
++		end
++	end
++	if Logic.addPunch(punches, now, kind, amp, punchConfig) then
+ 		bind(camera)
+ 	end
+ end
+diff --git a/src/client/Vfx/Feel.luau b/src/client/Vfx/Feel.luau
+index 52457b3..3256fcc 100644
+--- a/src/client/Vfx/Feel.luau
++++ b/src/client/Vfx/Feel.luau
+@@ -58,6 +58,7 @@ local shakeNow: FeelLogic.Shake = { peak = 0, duration = 0, freq = 18, bias = 0
+ local shakeStart = 0
+ local applied = CFrame.identity
+ local written: CFrame? = nil
++local writtenCamera: Camera? = nil -- R449: never unshake a replacement camera
+ local tracks: { [Animator]: { [AnimationTrack]: number } } = {}
+ local frozenUntil: { [Model]: number } = {}
+ -- graphics-r1 feel pass: the finisher dim (Feel.dim) and its tween back.
+@@ -90,17 +91,28 @@ end
+ -- Before the camera module: take last frame's shake back off, but only if nobody else moved the camera since.
+ local function removeShake()
+ 	local camera = workspace.CurrentCamera
+-	if camera and written and camera.CFrame == written then
++	if
++		camera
++		and written
++		and camera.CFrame == written
++		and (not Config.Feel.DashCamera.Enabled or camera == writtenCamera)
++	then
+ 		camera.CFrame = camera.CFrame * applied:Inverse()
+ 	end
+ 	applied = CFrame.identity
+ 	written = nil
++	writtenCamera = nil
+ end
+ 
+ -- After the camera module: apply this frame's rotation-only shake.
+ local function applyShake()
+ 	local camera = workspace.CurrentCamera
+ 	local now = os.clock()
++	-- R449: only decorate the normal follow camera, never a Scriptable/other holder.
++	if Config.Feel.DashCamera.Enabled and camera and camera.CameraType ~= Enum.CameraType.Custom then
++		shakeUntil = 0 -- discard the old beat; it must not resume after a holder releases
++		return
++	end
+ 	if not camera or reducedShake or now >= shakeUntil or VfxBudget.reducedMotion() then
+ 		return
+ 	end
+@@ -109,6 +121,7 @@ local function applyShake()
+ 	applied = CFrame.Angles(math.rad(pitch), math.rad(yaw), math.rad(roll))
+ 	camera.CFrame = camera.CFrame * applied
+ 	written = camera.CFrame
++	writtenCamera = camera
+ end
+ 
+ function Feel.start()
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 4c14e67..aec67d5 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -315,6 +315,8 @@ local Config = {
+ 		HitStopResume = { Enabled = false },
+ 		-- R447: settings-aware contact ball; private acceptance required before enabling.
+ 		ContactFeedback = { Enabled = false },
++		-- R449: private camera/dash acceptance required before enabling.
++		DashCamera = { Enabled = false },
+ 		-- R437: interrupt the single owned movement constraint; private acceptance required.
+ 		MotionHandover = { Enabled = false },
+ 		-- R439: server geometry for final-M1 selection; requires private airborne acceptance.
+diff --git a/tests/DashCamera.spec.luau b/tests/DashCamera.spec.luau
+new file mode 100644
+index 0000000..e7d9333
+--- /dev/null
++++ b/tests/DashCamera.spec.luau
+@@ -0,0 +1,274 @@
++-- Author: Lead Dev's Codex. Prepared, UNRUN. Actual patched source functions with service doubles.
++local fs = require("@lune/fs")
++local luau = require("@lune/luau")
++local cases = {}
++local function extract(source, first, last)
++	local a = assert(string.find(source, first, 1, true))
++	local b = assert(string.find(source, last, a + #first, true))
++	return string.sub(source, a, b - 1)
++end
++local function fixture(enabled)
++	local source = fs.readFile("src/client/Controllers/SurgeCamera.luau")
++	local prefs = extract(source, "local function punchPrefs()", "local function settings()")
++	local punch = extract(source, "function SurgeCamera.punch(", "function SurgeCamera.play()")
++	local state = { now = 10, reduced = false, amp = 1, held = false, camera = {}, bound = 0, calls = 0 }
++	local envelopes = { punches = {} }
++	local config = { Feel = { DashCamera = { Enabled = enabled } } }
++	local logic = {
++		lifeAdmit = function()
++			return true
++		end,
++		punchAmplitude = function(p)
++			return if p.held or p.reducedMotion then 0 else p.cameraMotion
++		end,
++		punchLength = function(p)
++			return p.duration
++		end,
++		addPunch = function(_, now, kind, amp)
++			state.calls += 1
++			if amp <= 0 then
++				return false
++			end
++			table.insert(envelopes.punches, { kind = kind, at = now, duration = 0.3 })
++			return true
++		end,
++	}
++	local api =
++		luau.load(luau.compile(prefs .. punch .. "\nreturn { punch = SurgeCamera.punch, prefs = punchPrefs }"), {
++			environment = {
++				Config = config,
++				Logic = logic,
++				SurgeCamera = {},
++				punches = envelopes,
++				life = {},
++				punchConfig = {},
++				workspace = setmetatable({}, {
++					__index = function()
++						return state.camera
++					end,
++				}),
++				Feel = {
++					reducedShake = function()
++						return state.reduced
++					end,
++				},
++				VfxBudget = {
++					tier = function()
++						return "High"
++					end,
++					reducedEffects = function()
++						return false
++					end,
++					reducedMotion = function()
++						return state.motion == true
++					end,
++					cameraMotion = function()
++						return state.amp
++					end,
++				},
++				CameraFollow = {
++					held = function()
++						return state.held
++					end,
++				},
++				State = { selectOpen = {
++					get = function()
++						return false
++					end,
++				} },
++				os = {
++					clock = function()
++						return state.now
++					end,
++				},
++				bind = function()
++					state.bound += 1
++				end,
++			},
++		})()
++	state.api = api
++	state.envelopes = envelopes
++	state.config = config
++	return state
++end
++cases["R449 OFF preserves overlapping dash admission and Reduced Shake behavior"] = function()
++	local f = fixture(false)
++	f.reduced = true
++	f.api.punch("Dash")
++	f.api.punch("Dash")
++	assert(#f.envelopes.punches == 2 and f.bound == 2)
++end
++cases["R449 ON rejects new dash under Reduced Shake"] = function()
++	local f = fixture(true)
++	f.reduced = true
++	f.api.punch("Dash")
++	assert(f.calls == 0 and f.bound == 0)
++end
++cases["R449 ON duplicate does not restart or stack envelope"] = function()
++	local f = fixture(true)
++	f.api.punch("Dash")
++	local first = f.envelopes.punches[1]
++	f.now += 0.1
++	f.api.punch("Dash")
++	assert(#f.envelopes.punches == 1 and first.at == 10 and f.calls == 1)
++end
++cases["R449 ON expired dash permits next beat at exact boundary"] = function()
++	local f = fixture(true)
++	f.api.punch("Dash")
++	f.now = 10.3
++	f.api.punch("Dash")
++	assert(f.calls == 2)
++end
++cases["R449 ON live Reduced Shake removes only Dash"] = function()
++	local f = fixture(true)
++	f.api.punch("Dash")
++	f.api.punch("Heavy")
++	f.api.punch("Dash")
++	f.reduced = true
++	f.api.prefs()
++	assert(#f.envelopes.punches == 1 and f.envelopes.punches[1].kind == "Heavy")
++	f.reduced = false
++	f.api.prefs()
++	assert(#f.envelopes.punches == 1)
++end
++cases["R449 ON Reduced Shake preserves non-dash admission"] = function()
++	local f = fixture(true)
++	f.reduced = true
++	f.api.punch("Ender")
++	assert(f.calls == 1 and f.bound == 1)
++end
++cases["R449 feature flag changes affect next admission"] = function()
++	local f = fixture(false)
++	f.api.punch("Dash")
++	f.config.Feel.DashCamera.Enabled = true
++	f.api.punch("Dash")
++	assert(f.calls == 1)
++	f.config.Feel.DashCamera.Enabled = false
++	f.api.punch("Dash")
++	assert(f.calls == 2)
++end
++cases["R449 existing zero motion, Reduced Motion, held and missing camera gates remain"] = function()
++	for _, gate in { "zero", "reduced", "held", "camera" } do
++		local f = fixture(true)
++		if gate == "zero" then
++			f.amp = 0
++		elseif gate == "reduced" then
++			f.motion = true
++		elseif gate == "held" then
++			f.held = true
++		else
++			f.camera = nil
++		end
++		f.api.punch("Dash")
++		assert(f.bound == 0 and #f.envelopes.punches == 0)
++	end
++end
++-- Actual Feel remove/apply functions use CFrame doubles to count writes and inverse removal.
++local function rotationFixture(enabled)
++	local source = fs.readFile("src/client/Vfx/Feel.luau")
++	local body = extract(source, "local function removeShake()", "function Feel.start()")
++	local writes = 0
++	local frame = setmetatable({}, {
++		__mul = function(a)
++			return a
++		end,
++	})
++	local inverse = {
++		Inverse = function()
++			return frame
++		end,
++	}
++	local camera = setmetatable({ CameraType = "Custom" }, {
++		__index = function(_, k)
++			if k == "CFrame" then
++				return frame
++			end
++		end,
++		__newindex = function(t, k, v)
++			if k == "CFrame" then
++				writes += 1
++			else
++				rawset(t, k, v)
++			end
++		end,
++	})
++	local world = { CurrentCamera = camera }
++	local api = luau.load(
++		luau.compile(
++			"local applied = CFrame.identity\nlocal written = nil\nlocal writtenCamera = nil\nlocal shakeUntil = 20\n"
++				.. body
++				.. "\nreturn { apply = applyShake, remove = removeShake, arm = function(c) written = c.CFrame writtenCamera = c applied = CFrame.identity end, deadline = function() return shakeUntil end }"
++		),
++		{
++			environment = {
++				workspace = world,
++				Config = { Feel = { DashCamera = { Enabled = enabled } } },
++				CFrame = {
++					identity = inverse,
++					Angles = function()
++						return frame
++					end,
++				},
++				Enum = { CameraType = { Custom = "Custom" } },
++				os = {
++					clock = function()
++						return 10
++					end,
++				},
++				VfxBudget = {
++					reducedMotion = function()
++						return false
++					end,
++					cameraMotion = function()
++						return 1
++					end,
++				},
++				FeelLogic = {
++					shakeAt = function()
++						return 0, 0, 0
++					end,
++				},
++				shakeStart = 0,
++				shakeNow = {},
++				shakeDirection = { X = 0, Y = 0 },
++			},
++		}
++	)()
++	return api, camera, world, function()
++		return writes
++	end
++end
++cases["R449 ON never inverses a different camera with equal frame"] = function()
++	local api, camera, world, count = rotationFixture(true)
++	api.arm({ CFrame = camera.CFrame })
++	api.remove()
++	assert(count() == 0)
++end
++cases["R449 ON removes owned unchanged camera once"] = function()
++	local api, camera, _, count = rotationFixture(true)
++	api.arm(camera)
++	api.remove()
++	api.remove()
++	assert(count() == 1)
++end
++cases["R449 OFF preserves old frame-equality cleanup"] = function()
++	local api, camera, _, count = rotationFixture(false)
++	api.arm({ CFrame = camera.CFrame })
++	api.remove()
++	assert(count() == 1)
++end
++cases["R449 ON Scriptable discards old beat and does not write"] = function()
++	local api, camera, _, count = rotationFixture(true)
++	camera.CameraType = "Scriptable"
++	api.apply()
++	assert(count() == 0 and api.deadline() == 0)
++	camera.CameraType = "Custom"
++	api.apply()
++	assert(count() == 0)
++end
++cases["R449 ON ordinary Custom camera retains rotation owner"] = function()
++	local api, _, _, count = rotationFixture(true)
++	api.apply()
++	assert(count() == 1)
++end
++return cases
+-- 
+2.47.3
+

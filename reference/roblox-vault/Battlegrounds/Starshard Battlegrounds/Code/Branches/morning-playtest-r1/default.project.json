@@ -1,0 +1,49 @@
+{
+  "name": "StarshardBattlegrounds",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Packages": { "$path": "Packages" },
+      "Vendor": {
+        "$className": "Folder",
+        "spr": { "$path": "vendor/spr/spr.luau" }
+      },
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "ServerPackages": { "$path": "ServerPackages" },
+      "ServerVendor": {
+        "$className": "Folder",
+        "ProfileStore": { "$path": "vendor/ProfileStore/ProfileStore.luau" }
+      },
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "LoadCharacterAppearance": false,
+        "CameraMaxZoomDistance": 40,
+        "CameraMinZoomDistance": 6,
+        "CharacterWalkSpeed": 16,
+        "CharacterJumpPower": 50,
+        "CharacterUseJumpPower": true
+      },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" },
+        "RbxCharacterSounds": { "$path": "src/playerscripts/RbxCharacterSounds.client.luau" }
+      },
+      "StarterCharacterScripts": {
+        "$className": "StarterCharacterScripts",
+        "Health": { "$path": "src/character/Health.server.luau" }
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "Lighting": {
+      "$properties": { "Technology": "Future" }
+    },
+    "Workspace": {
+      "$properties": { "StreamingEnabled": true, "StreamingTargetRadius": 512, "StreamingMinRadius": 192, "FallenPartsDestroyHeight": -60 }
+    }
+  }
+}

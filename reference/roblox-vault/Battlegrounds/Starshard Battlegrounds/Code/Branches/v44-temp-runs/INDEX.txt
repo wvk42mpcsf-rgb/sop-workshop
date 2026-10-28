@@ -1,0 +1,13 @@
+r472-off-1  lnch=e0569f2ab5a95d24  rows=74  verdict=RUN-VERDICT_VALID  end=S_END_reason=ok_serverErrors=20_samples=[24s]_ServerScriptService.Serv
+r472-on-1  lnch=cc27218c311210a9  rows=74  verdict=RUN-VERDICT_VALID  end=S_END_reason=ok_serverErrors=0_samples=
+r472s3  lnch=5ed7d835fd335837  rows=30  verdict=RUN-VERDICT_VALID  end=S_END_reason=ok_serverErrors=0_samples=
+r472s3b  lnch=caac0d9c811ee6ee  rows=28  verdict=RUN-VERDICT_VALID  end=S_END_reason=ok_serverErrors=0_samples=
+r473-T1  lnch=4477b70d96e92982  rows=15  verdict=RUN-VERDICT_VALID  end=S_PROBE-END_case=T1-off-noinject
+r473-T2  lnch=c50723939022b4a0  rows=15  verdict=RUN-VERDICT_VALID  end=S_PROBE-END_case=T2-on-studio0
+r473-T3  lnch=da68156e970154b0  rows=15  verdict=RUN-VERDICT_VALID  end=S_PROBE-END_case=T3-on-allowed
+r473-T4  lnch=036f462692d1ecec  rows=15  verdict=RUN-VERDICT_VALID  end=S_PROBE-END_case=T4-on-wrongplace
+r473-T5  lnch=67e2c60191761729  rows=15  verdict=RUN-VERDICT_VALID  end=S_PROBE-END_case=T5-on-wronggame
+sndb  lnch=900ef063eb3a4bd0  rows=20  verdict=RUN-VERDICT_VALID  end=S_SND-END_reason=complete_primaryPass=7
+r444d  lnch=83e03d3994c1ee6b  rows=11  verdict=RUN-VERDICT_VALID  end=S_R444-END_reason=fails2
+cap  lnch=cf0e37864229fc66  rows=72  verdict=RUN-VERDICT_VALID  end=S_CAP-END_device=a06_client=clientErrors=0_samples=_serverErrors=0_sam
+r472s3c  lnch=22a8ad68c765aed1  rows=63  verdict=RUN-VERDICT_VALID  end=S_END_reason=ok_serverErrors=0

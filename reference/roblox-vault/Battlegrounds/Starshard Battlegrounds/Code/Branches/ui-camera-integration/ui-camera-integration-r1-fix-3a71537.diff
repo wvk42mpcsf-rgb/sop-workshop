@@ -1,0 +1,165 @@
+diff --git a/src/client/UI/Theme.luau b/src/client/UI/Theme.luau
+index 1270986..e8d96ee 100644
+--- a/src/client/UI/Theme.luau
++++ b/src/client/UI/Theme.luau
+@@ -8,6 +8,8 @@
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local TweenService = game:GetService("TweenService")
+ 
++local Config = require(ReplicatedStorage.Shared.Config)
++local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+ local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
+@@ -211,10 +213,38 @@ function Theme.buttonStyle(button: TextButton, style: ButtonStyle)
+ 	end
+ end
+ 
++-- R232: the scale every ancestor UIScale applies right now, and the worst a Polish.menu pop ("MenuPop") can still
++-- shrink it to (Config.Ui.MenuPop) relative to now.
++local function outerScale(object: GuiObject): (number, number)
++	local now, chain = 1, 1
++	local node = object.Parent
++	while node and not node:IsA("LayerCollector") do
++		for _, child in node:GetChildren() do
++			if child:IsA("UIScale") then
++				now *= child.Scale
++				if child.Name == "MenuPop" then
++					chain *= math.min(1, Config.Ui.MenuPop / math.max(child.Scale, 1e-3))
++				end
++			end
++		end
++		node = node.Parent
++	end
++	return now, chain
++end
++
+ -- Hover grows, press squashes, release pops back; gamepad selection counts as hover.
++-- R232 MUST FIX: the press squash is MotionPolicy.pressScale, so the pressed target (its AbsoluteSize = its input
++-- hit area) never drops under Config.Ui.MinTouch, including mid menu pop. Big buttons keep the full 0.94 squash.
+ function Theme.hover(object: GuiObject, button: GuiButton?)
+ 	local scale = Instance.new("UIScale")
+ 	scale.Parent = object
++	local function pressed(): number
++		local own = math.max(scale.Scale, 1e-3)
++		local size = object.AbsoluteSize
++		local restPx = math.min(size.X, size.Y) / own
++		local _, chain = outerScale(object)
++		return MotionPolicy.pressScale(restPx, chain, Config.Ui.MinTouch, Config.Ui.PressSquash)
++	end
+ 	local active: Tween? = nil
+ 	local hovered = false
+ 	local function resize(amount: number)
+@@ -253,7 +283,7 @@ function Theme.hover(object: GuiObject, button: GuiButton?)
+ 		end)
+ 		button.InputBegan:Connect(function(input)
+ 			if input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.Return then
+-				resize(0.94)
++				resize(pressed())
+ 			end
+ 		end)
+ 		button.InputEnded:Connect(function(input)
+@@ -262,7 +292,7 @@ function Theme.hover(object: GuiObject, button: GuiButton?)
+ 			end
+ 		end)
+ 		button.MouseButton1Down:Connect(function()
+-			resize(0.94)
++			resize(pressed())
+ 		end)
+ 		button.MouseButton1Up:Connect(function()
+ 			resize(if hovered then 1.06 else 1)
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 07f0588..57a1c66 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -329,6 +329,7 @@ local Config = {
+ 		MinTouch = 44,
+ 		MenuPop = 0.96,
+ 		MenuTargetMin = 46,
++		PressSquash = 0.94, -- Theme.hover press scale; MotionPolicy.pressScale raises it so a pressed target stays >= MinTouch
+ 		CameraMotionAttribute = "Set_CameraMotion",
+ 		SurgeCuePriority = 5, -- steady enemy-Surge outline on Low / Reduced Effects (VfxBudget highlight pool)
+ 	},
+diff --git a/src/shared/Logic/MotionPolicy.luau b/src/shared/Logic/MotionPolicy.luau
+index ce2dd07..b192178 100644
+--- a/src/shared/Logic/MotionPolicy.luau
++++ b/src/shared/Logic/MotionPolicy.luau
+@@ -13,6 +13,9 @@
+ --   menuSettle / popupSettle / bannerSettle / surgeCueSettle  what an effect that is ALREADY running does when a
+ --                           setting changes (R-review finding 2): finish still, freeze, add or remove; never restart.
+ --
++--   pressScale(restPx, chain, minTouch, squash)  Theme.hover's press scale (R232 MUST FIX): the full squash only
++--                           while the composed pressed size (rest x worst outer scale x press) stays >= MinTouch.
++--
+ -- Setting scope (explicit, R-review): Camera Motion 0 is a CAMERA setting. It stills the picker zoom, captions /
+ -- banners and the pedestal (still()). Panel pops, button hover and damage popups are UI motion and follow Roblox
+ -- Reduced Motion only. Tier and Reduced Effects drive the pedestal (Low) and the enemy Surge cue.
+@@ -120,4 +123,18 @@ function MotionPolicy.cameraMotion(value: any): number
+ 	return if type(value) == "number" and value == value then math.clamp(value, 0, 1) else 1
+ end
+ 
++-- R232 MUST FIX (Codex R-review 2026-10-23, integration): a press used to squash every hover target to 0.94, so a
++-- 46 px menu entry measured 46 x 0.94 x 0.96 = 41.51 px mid-pop. restPx is the target's smaller side at press scale
++-- 1 with its ancestors at their CURRENT scale; chain is the extra worst-case outer factor still to come (the menu
++-- pop's 0.96 when the target sits in a panel that may be popping, else 1). The press keeps the full squash on big
++-- buttons and shrinks less (never grows) on small ones, so the pressed hit area stays >= minTouch. A target that is
++-- already below minTouch at rest gets no squash at all (1): pressing never makes it smaller.
++function MotionPolicy.pressScale(restPx: number, chain: number, minTouch: number, squash: number): number
++	local room = restPx * chain
++	if room <= 0 or room <= minTouch then
++		return 1
++	end
++	return math.clamp(math.max(squash, minTouch / room), squash, 1)
++end
++
+ return table.freeze(MotionPolicy)
+diff --git a/tests/MotionPolicy.spec.luau b/tests/MotionPolicy.spec.luau
+index 837d64b..700e30f 100644
+--- a/tests/MotionPolicy.spec.luau
++++ b/tests/MotionPolicy.spec.luau
+@@ -192,4 +192,45 @@ cases["R-review should-fix: the Shop BUY button is at least the 46 px menu targe
+ 	expect.truthy((tonumber(y) :: number) + (tonumber(h) :: number) <= 54, "fits in the 54 px row")
+ end
+ 
++-- R232 MUST FIX (Codex R-review 2026-10-23, integration r1): pressed touch targets stay >= 44 px.
++cases["R232: the old constant 0.94 press is the reviewed defect (46 x 0.94 = 43.24, x 0.96 = 41.51 px)"] = function()
++	expect.truthy(46 * 0.94 < Config.Ui.MinTouch, "control: the constant squash broke 44 px")
++	expect.truthy(46 * 0.94 * Config.Ui.MenuPop < Config.Ui.MinTouch, "control: and mid menu pop")
++end
++
++cases["R232: a pressed target stays >= MinTouch at rest, mid menu pop and on phone sizes"] = function()
++	local squash = Config.Ui.PressSquash
++	expect.equal(squash, 0.94, "the hover squash itself is unchanged")
++	for px = Config.Ui.MinTouch, 160 do
++		for _, chain in { 1, Config.Ui.MenuPop } do
++			if px * chain >= Config.Ui.MinTouch then
++				local press = MotionPolicy.pressScale(px, chain, Config.Ui.MinTouch, squash)
++				expect.truthy(press <= 1 and press >= squash, `{px} px x {chain}: press {press} in [squash, 1]`)
++				expect.truthy(
++					px * chain * press >= Config.Ui.MinTouch - 1e-9,
++					`{px} px x {chain} pressed = {px * chain * press}`
++				)
++			end
++		end
++	end
++	local menu = MotionPolicy.pressScale(46, Config.Ui.MenuPop, Config.Ui.MinTouch, squash)
++	expect.truthy(46 * Config.Ui.MenuPop * menu >= Config.Ui.MinTouch, "the reviewed 46 px menu entry mid-pop")
++	expect.truthy(46 * MotionPolicy.pressScale(46, 1, Config.Ui.MinTouch, squash) >= Config.Ui.MinTouch, "BUY at rest")
++	expect.equal(
++		MotionPolicy.pressScale(120, 1, Config.Ui.MinTouch, squash),
++		squash,
++		"big buttons keep the full squash"
++	)
++	expect.equal(MotionPolicy.pressScale(40, 1, Config.Ui.MinTouch, squash), 1, "an under-size target never shrinks")
++end
++
++cases["R232: Theme.hover presses with MotionPolicy.pressScale, never a constant squash"] = function()
++	local code = source("src/client/UI/Theme.luau")
++	expect.truthy(not string.find(code, "resize(0.94)", 1, true), "no constant 0.94 press left")
++	local _, n = string.gsub(code, "resize%(pressed%(%)%)", "")
++	expect.equal(n, 2, "mouse and gamepad presses both use the guarded scale")
++	expect.truthy(string.find(code, "MotionPolicy.pressScale(", 1, true), "pressed() asks MotionPolicy")
++	expect.truthy(string.find(code, "object.AbsoluteSize", 1, true), "measured from the live hit area")
++end
++
+ return cases

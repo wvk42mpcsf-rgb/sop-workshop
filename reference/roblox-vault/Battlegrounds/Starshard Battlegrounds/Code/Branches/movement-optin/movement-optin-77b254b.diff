@@ -1,0 +1,2368 @@
+diff --git a/net/game.blink b/net/game.blink
+index 9ee86df..90f3902 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -177,6 +177,19 @@ event Knockback {
+     }
+ }
+ 
++-- codex/movement-optin gap 9a: an M1 finisher pinned Victim against the wall at Point (surface Normal). Everyone
++-- shows the pin; the wall's Destructible tag (if any) decides the cosmetic chips on each client.
++event WallPin {
++    From: Server,
++    Type: Unreliable,
++    Call: SingleAsync,
++    Data: struct {
++        Victim: Instance,
++        Point: vector,
++        Normal: vector,
++    }
++}
++
+ -- Approved dash/rush movement for the owner to perform.
+ event Lunge {
+     From: Server,
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 3ca6687..dec0141 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -25,6 +25,7 @@ local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
++local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local ConfirmBeat = require(script.Parent.Parent.Vfx.ConfirmBeat)
+ local ConfirmLogic = require(ReplicatedStorage.Shared.Logic.ConfirmLogic)
+@@ -236,8 +237,26 @@ local POSES: { [string]: Pose } = {
+ 		LeftShoulder = CFrame.Angles(math.rad(100), 0, math.rad(15)),
+ 		Waist = CFrame.Angles(math.rad(-8), 0, 0),
+ 	},
++	-- codex/movement-optin gap 2: directional dashes lean into the move (Config.Feel.Movement.Dash: SideLean,
++	-- TrailingArm, BackTilt). Visual only.
++	DashLeft = {
++		Waist = CFrame.Angles(0, 0, math.rad(Config.Feel.Movement.Dash.SideLean)),
++		RightShoulder = CFrame.Angles(math.rad(-Config.Feel.Movement.Dash.TrailingArm), 0, 0),
++	},
++	DashRight = {
++		Waist = CFrame.Angles(0, 0, math.rad(-Config.Feel.Movement.Dash.SideLean)),
++		LeftShoulder = CFrame.Angles(math.rad(-Config.Feel.Movement.Dash.TrailingArm), 0, 0),
++	},
++	DashBack = {
++		Waist = CFrame.Angles(math.rad(Config.Feel.Movement.Dash.BackTilt), 0, 0),
++		RightShoulder = CFrame.Angles(math.rad(30), 0, 0),
++		LeftShoulder = CFrame.Angles(math.rad(30), 0, 0),
++	},
+ }
+ 
++-- Gap 2: the server's dash ids (Dash.1 back, Dash.2 left, Dash.3 right) -> their pose. Dash.0 keeps Rush.
++local DASH_POSES: { [string]: string } = { ["Dash.1"] = "DashBack", ["Dash.2"] = "DashLeft", ["Dash.3"] = "DashRight" }
++
+ -- R213 pose curves: the data (degrees) lives in Shared/Logic/PoseCurveLogic.POSES, moved there unchanged for the
+ -- gap 5 composition test.
+ local CURVE_POSES = PoseCurveLogic.POSES
+@@ -390,6 +409,11 @@ local function startPose(model: Model, hero: Types.Hero?, move: Types.Move?, id:
+ 		clearPose(model)
+ 		return
+ 	end
++	local dashPose = DASH_POSES[id]
++	if dashPose and Config.Feel.Movement.Dash.Enabled then
++		playPose(model, dashPose, Config.Dash.Duration + 0.1)
++		return
++	end
+ 	local poseName = PoseCurveLogic.poseFor(move, id)
+ 	local curvePose = CURVE_POSES[poseName]
+ 	if hero and move and curvePose and PoseCurveLogic.enabled(hero.id, curveConfig) then
+@@ -877,6 +901,74 @@ local function predictPress(intent: State.AttackIntent)
+ 	predictedSwing = startSwing(model, hero, move, HeroLook.paletteColor(hero, "glow"), intent.aim)
+ end
+ 
++-- ───────── codex/movement-optin gaps 2 + 9a ─────────
++
++local movementConfig = Config.Feel.Movement :: MovementFeel.MovementConfig
++local pressedDash: { id: string, at: number }? = nil -- the dash Controllers/Motion started on our press
++
++-- Dust at the feet when a directional dash starts (Feel.debris: tier budget, Reduced Effects, no collision).
++local function dashDust(model: Model)
++	local at = model:GetPivot().Position - Vector3.new(0, 2.8, 0)
++	Feel.debris(at, Vector3.yAxis, movementConfig.Dash.DustCount)
++end
++
++-- Gap 2: our predicted dash plays everything on the press...
++local function predictDash(direction: number)
++	local model = player.Character
++	if not model then
++		return
++	end
++	local id = `Dash.{direction}`
++	pressedDash = { id = id, at = os.clock() }
++	MoveAudio.dash(model, id)
++	HitAudioLogic.swingCancel(moveStarts, model)
++	startPose(model, heroOf(model), nil, id)
++	local punch: SurgeCameraLogic.PunchKind? = SurgeCameraLogic.punchForMove(id, true)
++	if punch then
++		SurgeCamera.punch(punch)
++	end
++	dashDust(model)
++end
++
++-- ...so the server's matching MoveFx (same id, within AdoptWindow) adds nothing.
++local function adoptDash(id: string): boolean
++	local pressed = pressedDash
++	if not pressed or pressed.id ~= id then
++		return false
++	end
++	pressedDash = nil
++	return os.clock() - pressed.at <= movementConfig.Dash.AdoptWindow
++end
++
++-- Gap 9a: chips off the wall behind a pinned victim, only if that wall is tagged Destructible (the Model, or a
++-- look-dev part) and the part is not DestructSkip. Nothing in today's map is tagged, so this is a no-op until
++-- the map-fill branch (c522e01) is merged and a tagging pass adds the attributes (Claude Destructibles Spec).
++local function wallChips(point: Vector3, normal: Vector3)
++	local up = if normal.Magnitude > 1e-3 then normal.Unit else Vector3.yAxis
++	local params = RaycastParams.new()
++	params.FilterType = Enum.RaycastFilterType.Exclude
++	local bodies: { Instance } = {}
++	for _, other in Players:GetPlayers() do
++		if other.Character then
++			table.insert(bodies, other.Character)
++		end
++	end
++	params.FilterDescendantsInstances = bodies
++	local hit = workspace:Raycast(point + up * 0.5, -up * 1.5, params)
++	local part = if hit then hit.Instance else nil
++	if not part then
++		return
++	end
++	local owner = part:FindFirstAncestorOfClass("Model")
++	local tagged = part:GetAttribute("Destructible") ~= nil
++		or (owner ~= nil and owner:GetAttribute("Destructible") ~= nil)
++	local skip = part:GetAttribute("DestructSkip") == true
++	local count = MovementFeel.chips(tagged, skip, 6, VfxBudget.reducedEffects(), movementConfig.Destructible)
++	if count > 0 then
++		Feel.debris(point, up, count, part.Color)
++	end
++end
++
+ -- ───────── wiring ─────────
+ 
+ local HIT_COLORS: { [number]: Color3 } = {
+@@ -905,6 +997,10 @@ function CombatFx.start()
+ 	SurgeCamera.start()
+ 
+ 	State.attackIntent:connect(predictPress)
++	State.dashIntent:connect(predictDash)
++	Net.WallPin.On(function(data)
++		wallChips(data.Point, data.Normal)
++	end)
+ 	player.CharacterAdded:Connect(function()
+ 		PredictLogic.cancel(predictState) -- a new rig (respawn, hero swap) never inherits a prediction
+ 		predictedSwing = nil
+@@ -918,7 +1014,14 @@ function CombatFx.start()
+ 		local hero = heroOf(model)
+ 		local move = if hero then moveById(hero, data.Move) else nil
+ 		local glow = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
+-		MoveAudio.dash(model, data.Move) -- gap 10: "Dash.<direction>" zips; anything else is ignored
++		-- codex/movement-optin gap 2: our predicted dash already played its pose / whoosh / punch / dust.
++		local dashAdopted = model == player.Character and adoptDash(data.Move)
++		if not dashAdopted then
++			MoveAudio.dash(model, data.Move) -- gap 10: "Dash.<direction>" zips; anything else is ignored
++			if DASH_POSES[data.Move] and movementConfig.Dash.Enabled then
++				dashDust(model)
++			end
++		end
+ 		-- Gap 1: our own MoveFx settles a predicted press. "adopt" keeps the running pose (same age) and its swing
+ 		-- (no second whoosh / smear); the swing's hit-matching clock moves to now, the server's timeline.
+ 		local verdict: PredictLogic.Verdict = "none"
+@@ -936,7 +1039,7 @@ function CombatFx.start()
+ 			end
+ 			predictedSwing = nil
+ 		end
+-		if verdict ~= "adopt" then
++		if verdict ~= "adopt" and not dashAdopted then
+ 			-- R-review: ANY MoveFx (Dash, BreakFree, Blink, an unknown id, a new move) cancels the last swing's
+ 			-- pending whoosh before the early returns below; a real move then starts a fresh one.
+ 			HitAudioLogic.swingCancel(moveStarts, model)
+@@ -945,7 +1048,7 @@ function CombatFx.start()
+ 		-- codex/hit-vfx: your own dash kicks the FOV (SurgeCamera owns FOV; its gates decide if it moves at all).
+ 		local dashPunch: SurgeCameraLogic.PunchKind? =
+ 			SurgeCameraLogic.punchForMove(data.Move, model == player.Character)
+-		if dashPunch then
++		if dashPunch and not dashAdopted then
+ 			SurgeCamera.punch(dashPunch)
+ 		end
+ 		if faded[model] and not (move and move.selfStatus and move.selfStatus.kind == "Fade") then
+diff --git a/src/client/Controllers/Input.luau b/src/client/Controllers/Input.luau
+index 41cf13b..bb5b221 100644
+--- a/src/client/Controllers/Input.luau
++++ b/src/client/Controllers/Input.luau
+@@ -7,8 +7,15 @@
+ --             DPad Down = Break Free · DPad Left = hero select
+ local ContextActionService = game:GetService("ContextActionService")
+ local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local UserInputService = game:GetService("UserInputService")
+ 
++local Config = require(ReplicatedStorage.Shared.Config)
++local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
++local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
++local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
++
++local Motion = require(script.Parent.Motion)
+ local Net = require(script.Parent.Parent.Net)
+ local State = require(script.Parent.Parent.State)
+ 
+@@ -68,13 +75,97 @@ local function cooling(key: string): boolean
+ 	return left ~= nil and left - (os.clock() - fighter.ReceivedAt) > 0.05
+ end
+ 
++-- ───────── codex/movement-optin gap 7: aim help ─────────
++-- On touch / gamepad (or with the Set_AimAssist attribute on), the aim we send bends onto the best target inside
++-- a small cone (Config.Feel.Movement.AimHelp) when nothing blocks the line. It only picks the direction; range,
++-- hits and walls are still the server's call.
++local aimConfig = (Config.Feel.Movement :: MovementFeel.MovementConfig).AimHelp
++
++local function feel(v: Vector3): MovementFeel.V3
++	return MovementFeel.v(v.X, v.Y, v.Z)
++end
++
++local function aimTargets(): ({ MovementFeel.Target }, { Instance })
++	local targets: { MovementFeel.Target } = {}
++	local bodies: { Instance } = {}
++	local function consider(model: Instance?)
++		if not model or not model:IsA("Model") or model == player.Character then
++			return
++		end
++		local humanoid = model:FindFirstChildOfClass("Humanoid")
++		local body = model:FindFirstChild("HumanoidRootPart")
++		if humanoid and humanoid.Health > 0 and body and body:IsA("BasePart") then
++			table.insert(targets, { position = feel(body.Position) })
++		end
++		table.insert(bodies, model)
++	end
++	for _, other in Players:GetPlayers() do
++		consider(other.Character)
++	end
++	local dummies = workspace:FindFirstChild("Dummies")
++	if dummies then
++		for _, model in dummies:GetChildren() do
++			consider(model)
++		end
++	end
++	return targets, bodies
++end
++
++local function helpedAim(slot: number, direction: Vector3): Vector3
++	local fighter = State.fighter:get()
++	local device = State.device:get()
++	if not fighter or not MovementFeel.aimEnabled(player:GetAttribute("Set_AimAssist"), device, aimConfig) then
++		return direction
++	end
++	local hero = HeroRegistry.get(fighter.Hero)
++	local part = root()
++	if not hero or not part then
++		return direction
++	end
++	local move = MoveLookup.resolve(
++		hero,
++		slot,
++		{ surge = fighter.SurgeActive, chainIndex = 1, jumpHeld = false, airborne = false }
++	)
++	local range = MovementFeel.aimRange(move, aimConfig)
++	if not move or range <= 0 then
++		return direction
++	end
++	local targets, bodies = aimTargets()
++	if #targets == 0 then
++		return direction
++	end
++	local exclude = table.clone(bodies)
++	if player.Character then
++		table.insert(exclude, player.Character)
++	end
++	local params = RaycastParams.new()
++	params.FilterType = Enum.RaycastFilterType.Exclude
++	params.FilterDescendantsInstances = exclude
++	local function cast(from: MovementFeel.V3, along: MovementFeel.V3): MovementFeel.V3?
++		local hit =
++			workspace:Raycast(Vector3.new(from.x, from.y, from.z), Vector3.new(along.x, along.y, along.z), params)
++		return if hit then feel(hit.Position) else nil
++	end
++	local bent = MovementFeel.aimHelp(
++		feel(part.Position),
++		feel(direction),
++		targets,
++		MovementFeel.aimCone(device, move.kind, aimConfig),
++		range,
++		cast
++	)
++	local out = Vector3.new(bent.x, 0, bent.z)
++	return if out.Magnitude > 1e-3 then out.Unit else direction
++end
++
+ local function useSlot(slot: number)
+ 	local fighter = State.fighter:get()
+ 	local key = if slot == 0 then "M1" elseif fighter and fighter.SurgeActive then `U{slot}` else `S{slot}`
+ 	if slot ~= 0 and cooling(key) then
+ 		return
+ 	end
+-	local direction = aim()
++	local direction = helpedAim(slot, aim())
+ 	face(direction)
+ 	State.pressed:fire(slot)
+ 	local jump = jumpHeld()
+@@ -134,7 +225,9 @@ function Input.press(action: Action, down: boolean)
+ 	elseif name == "Skill4" then
+ 		useSlot(4)
+ 	elseif name == "Dash" then
+-		Net.Dash.Fire({ Direction = dashDirection(), Aim = aim() })
++		local direction, look = dashDirection(), aim()
++		Motion.predictDash(direction, look) -- gap 2: side / back dashes move on the press (the server decides)
++		Net.Dash.Fire({ Direction = direction, Aim = look })
+ 	elseif name == "Surge" then
+ 		Net.ActivateSurge.Fire(true)
+ 	elseif name == "BreakFree" then
+diff --git a/src/client/Controllers/Motion.luau b/src/client/Controllers/Motion.luau
+index 5bdcdf3..aff55b5 100644
+--- a/src/client/Controllers/Motion.luau
++++ b/src/client/Controllers/Motion.luau
+@@ -3,8 +3,12 @@
+ -- sends Lunge (dash/rush) and Knockback (launch, stun, ragdoll) and this applies them. The server's movement
+ -- guard only allows these bursts because it sent them. Also keeps Cinderstreak afloat while Hover is active.
+ local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ 
++local Config = require(ReplicatedStorage.Shared.Config)
++local Dash = require(ReplicatedStorage.Shared.Logic.Dash)
++local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
+ local Net = require(script.Parent.Parent.Net)
+ local State = require(script.Parent.Parent.State)
+ 
+@@ -13,6 +17,10 @@ local Motion = {}
+ local player = Players.LocalPlayer
+ local ragdollToken = 0
+ local lungeToken = 0
++-- codex/movement-optin gap 2: the side / back dash this client started before the server answered.
++local dashConfig = (Config.Feel.Movement :: MovementFeel.MovementConfig).Dash
++local predictions = MovementFeel.new()
++local predictedMover: LinearVelocity? = nil
+ 
+ local function parts(): (Humanoid?, BasePart?)
+ 	local character = player.Character
+@@ -24,7 +32,7 @@ local function parts(): (Humanoid?, BasePart?)
+ 	return humanoid, if root and root:IsA("BasePart") then root else nil
+ end
+ 
+-local function drive(root: BasePart, velocity: Vector3, duration: number, _token: number)
++local function drive(root: BasePart, velocity: Vector3, duration: number, _token: number): LinearVelocity
+ 	local attachment = root:FindFirstChild("MotionAttachment") :: Attachment?
+ 	if not attachment then
+ 		local created = Instance.new("Attachment")
+@@ -50,6 +58,7 @@ local function drive(root: BasePart, velocity: Vector3, duration: number, _token
+ 			mover:Destroy()
+ 		end
+ 	end)
++	return mover
+ end
+ 
+ local function setRagdoll(humanoid: Humanoid, on: boolean)
+@@ -64,12 +73,64 @@ local function setRagdoll(humanoid: Humanoid, on: boolean)
+ 	end
+ end
+ 
++local function feel(v: Vector3): MovementFeel.V3
++	return MovementFeel.v(v.X, v.Y, v.Z)
++end
++
++local function networkPing(): number
++	local ok, ping = pcall(function()
++		return player:GetNetworkPing()
++	end)
++	return if ok and type(ping) == "number" then ping * 2 else 0 -- one way -> round trip
++end
++
++-- Gap 2: start a side / back dash on the press. Only when the server would accept it as far as this client
++-- knows (fighter free or blocking, that dash's cooldown done, nothing pending); the server still decides, and a
++-- refused dash is put back by the Heartbeat below. The forward dash (an attack) is never predicted.
++function Motion.predictDash(direction: number, aim: Vector3): boolean
++	if not MovementFeel.predictsDash(direction, dashConfig) or predictions.pending ~= nil then
++		return false
++	end
++	local fighter = State.fighter:get()
++	local humanoid, root = parts()
++	if not (fighter and humanoid and root) or humanoid.Health <= 0 then
++		return false
++	end
++	if fighter.Phase ~= 0 and fighter.Phase ~= 1 then
++		return false
++	end
++	local left = fighter.Cooldowns[Dash.cooldownKey(direction)]
++	if left ~= nil and left - (os.clock() - fighter.ReceivedAt) > 0 then
++		return false
++	end
++	local world = MovementFeel.dashVector(direction, feel(aim))
++	local speed = Dash.distance(direction, fighter.Hp, Config.Fighter.MaxHealth) / Config.Dash.Duration
++	local velocity = Vector3.new(world.x, 0, world.z) * speed
++	lungeToken += 1
++	predictedMover = drive(root, velocity, Config.Dash.Duration, lungeToken)
++	MovementFeel.predict(
++		predictions,
++		"Dash",
++		feel(velocity),
++		feel(root.Position),
++		os.clock(),
++		networkPing(),
++		dashConfig
++	)
++	State.dashIntent:fire(direction)
++	return true
++end
++
+ function Motion.start()
+ 	Net.Lunge.On(function(data)
+ 		local _, root = parts()
+ 		if not root then
+ 			return
+ 		end
++		if MovementFeel.adopt(predictions, feel(data.Velocity), os.clock(), dashConfig) then
++			predictedMover = nil
++			return -- gap 2: the server's echo of the dash we are already doing
++		end
+ 		lungeToken += 1
+ 		drive(root, data.Velocity, math.clamp(data.Duration, 0.05, 1), lungeToken)
+ 	end)
+@@ -102,6 +163,30 @@ function Motion.start()
+ 		end
+ 	end)
+ 
++	-- Gap 2: a predicted dash the server never echoed was refused: stop it and stand back where it started
++	-- (the server's movement guard forgives that trip; it never moved the trusted position).
++	RunService.Heartbeat:Connect(function()
++		local refused = MovementFeel.expire(predictions, os.clock())
++		if not refused then
++			return
++		end
++		local mover = predictedMover
++		predictedMover = nil
++		if mover and mover.Parent then
++			mover:Destroy()
++		end
++		local _, root = parts()
++		if root then
++			local origin = Vector3.new(refused.origin.x, refused.origin.y, refused.origin.z)
++			root.CFrame = root.CFrame.Rotation + origin
++			root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
++		end
++	end)
++	player.CharacterAdded:Connect(function()
++		predictions.pending = nil
++		predictedMover = nil
++	end)
++
+ 	-- Hover: hold altitude while the server says the Hover status is active.
+ 	RunService.Heartbeat:Connect(function()
+ 		local humanoid, root = parts()
+diff --git a/src/client/State.luau b/src/client/State.luau
+index 6432774..0e665cb 100644
+--- a/src/client/State.luau
++++ b/src/client/State.luau
+@@ -116,6 +116,9 @@ local State = {
+ 	-- Gap 1 (codex/predicted-pose): an attack press about to go to the server, so CombatFx can start our own pose
+ 	-- now (Controllers/CombatFx, Shared/Logic/PredictLogic). Fired just before Net.UseMove; never sent anywhere.
+ 	attackIntent = signal() :: Signal<AttackIntent>,
++	-- codex/movement-optin gap 2: a side / back dash this client already started moving (Controllers/Motion), so
++	-- CombatFx plays its pose, whoosh, FOV punch and dust on the press. Local only; never sent anywhere.
++	dashIntent = signal() :: Signal<number>,
+ 	-- R177: an attack input while the picker is open or before the server gave us a hero (UI/CharacterSelect).
+ 	attackBlocked = signal() :: Signal<boolean>,
+ }
+diff --git a/src/server/Combat/Fighter.luau b/src/server/Combat/Fighter.luau
+index d5d5fda..05d5617 100644
+--- a/src/server/Combat/Fighter.luau
++++ b/src/server/Combat/Fighter.luau
+@@ -37,6 +37,11 @@ export type Fighter = {
+ 	airborneFromY: number, -- R100: root height when the guard last saw ground under the fighter
+ 	airborneAt: number, -- R100: when that was (one jump arc is measured from here, not from each sample)
+ 	launched: boolean, -- R101: a knock replaced its velocity in the air, so no jump arc until it lands again
++	-- codex/movement-optin gap 2: a refused predicted dash may stand out of bounds until forgiveUntil (no strike;
++	-- trustedPosition still ignores it). forgiveArmedAt rate-limits that (Feel.Movement.Dash.ForgiveEvery).
++	forgiveUntil: number,
++	forgiveArmedAt: number,
++	lastStepAt: number, -- gap 6: when this fighter last stepped in on an M1
+ 	-- sync
+ 	dirty: boolean,
+ 	lastSyncAt: number,
+@@ -72,6 +77,9 @@ function Fighter.new(model: Model, humanoid: Humanoid, root: BasePart, hero: Typ
+ 		airborneFromY = root.Position.Y,
+ 		airborneAt = now,
+ 		launched = false,
++		forgiveUntil = -math.huge,
++		forgiveArmedAt = -math.huge,
++		lastStepAt = -math.huge,
+ 		dirty = true,
+ 		lastSyncAt = 0,
+ 		ragdolled = false,
+@@ -258,13 +266,16 @@ end
+ -- server sent; `duration` how long it drives (a lunge) or the knockback's hold time. A lunge travels
+ -- velocity x duration; an impulse (knockback) drives Movement.KnockDrive like Controllers/Motion. Both add the
+ -- airtime of any upward part and a little momentum. Grace (Movement.AllowanceGrace) only widens the window.
++-- `lead` (codex/movement-optin gap 2): a client-predicted dash started before this request reached the server,
++-- so its grant opens that much earlier (the caller passes the capped grant lag; never more than MaxGrantLag).
+ function Fighter.allowSpeed(
+ 	fighter: Fighter,
+ 	velocity: Vector3,
+ 	duration: number,
+ 	now: number,
+ 	impulse: boolean?,
+-	ragdoll: number?
++	ragdoll: number?,
++	lead: number?
+ )
+ 	local rules = Config.Movement
+ 	local g = gravity()
+@@ -296,7 +307,7 @@ function Fighter.allowSpeed(
+ 		velocity.Z,
+ 		distance,
+ 		rise,
+-		now,
++		now - math.max(0, lead or 0), -- gap 2: a predicted dash's grant starts when the client really started
+ 		untilTime,
+ 		now - 2,
+ 		up,
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index be5c560..c0db82f 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -26,6 +26,7 @@ local Hitboxes = require(script.Parent.Parent.Combat.Hitboxes)
+ local History = require(ReplicatedStorage.Shared.Logic.History)
+ local Map = require(ReplicatedStorage.Shared.Data.Map)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
++local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
+ local Net = require(ServerScriptService.Server.Net)
+ local Projectiles = require(script.Parent.Parent.Combat.Projectiles)
+ local Ragdoll = require(script.Parent.Parent.Combat.Ragdoll)
+@@ -101,9 +102,9 @@ local function anchor(fighter: Fighter): Vector3
+ 	return Fighter.trustedPosition(fighter, now())
+ end
+ 
+-local function push(fighter: Fighter, velocity: Vector3, duration: number)
++local function push(fighter: Fighter, velocity: Vector3, duration: number, lead: number?)
+ 	local t = now()
+-	Fighter.allowSpeed(fighter, velocity, duration, t)
++	Fighter.allowSpeed(fighter, velocity, duration, t, nil, nil, lead)
+ 	local player = fighter.player
+ 	if player then
+ 		Net.Lunge.Fire(player, { Velocity = velocity, Duration = duration })
+@@ -254,6 +255,76 @@ local function isM1(move: Types.Move): boolean
+ 	return string.find(move.id, ".M1.", 1, true) ~= nil
+ end
+ 
++-- ───────── codex/movement-optin (gaps 2, 6, 9a): Config.Feel.Movement ─────────
++
++local movementFeel = Config.Feel.Movement :: MovementFeel.MovementConfig
++
++local function toFeel(position: Vector3): MovementFeel.V3
++	return MovementFeel.v(position.X, position.Y, position.Z)
++end
++
++local function fromFeel(position: MovementFeel.V3): Vector3
++	return Vector3.new(position.x, position.y, position.z)
++end
++
++-- The map ray for MovementFeel: the first map hit point from `from` along `direction`, or nil.
++local function feelCast(from: MovementFeel.V3, direction: MovementFeel.V3): MovementFeel.V3?
++	local hit = Hitboxes.castMap(fromFeel(from), fromFeel(direction))
++	return if hit then toFeel(hit.Position) else nil
++end
++
++-- Everyone `fighter` could hit, at their trusted positions (FFA: nobody is an ally yet).
++local function enemiesOf(fighter: Fighter, t: number): ({ MovementFeel.Target }, { Fighter })
++	local targets: { MovementFeel.Target } = {}
++	local list: { Fighter } = {}
++	for _, other in Registry.all() do
++		if other ~= fighter and not other.state.ko and other.model.Parent ~= nil then
++			table.insert(targets, { position = toFeel(Fighter.trustedPosition(other, t)) })
++			table.insert(list, other)
++		end
++	end
++	return targets, list
++end
++
++-- Gap 6: M1 1-3 step the attacker along its (server-approved) aim toward a target in the cone, through the same
++-- Lunge + directional grant as every lunge. No target, a close target or a wall: a shorter step or none.
++local function stepIn(fighter: Fighter, move: Types.Move, aim: Vector3, t: number)
++	local config = movementFeel.StepIn
++	if not config.Enabled or not MovementFeel.isChainHit(move.id, config) then
++		return
++	end
++	if t - fighter.lastStepAt < config.MinInterval then
++		return
++	end
++	local origin = anchor(fighter)
++	local targets = enemiesOf(fighter, t)
++	local step =
++		MovementFeel.stepIn(toFeel(origin), toFeel(aim), targets, MovementFeel.boxReach(move.box), config, feelCast)
++	if step <= 0.05 then
++		return
++	end
++	fighter.lastStepAt = t
++	push(fighter, aim * (step / config.Duration), config.Duration)
++end
++
++-- Gap 9a: a wall within WallPin.Distance behind the victim (away from the source) for an M1 finisher.
++local function pinWall(
++	attacker: Fighter,
++	move: Types.Move,
++	hit: Types.Hit,
++	victimAt: Vector3,
++	away: Vector3
++): RaycastResult?
++	local config = movementFeel.WallPin
++	if not config.Enabled or not isM1(move) or hit.ender or (hit.ragdoll or 0) <= 0 then
++		return nil
++	end
++	if not MovementFeel.isFinisher(move.id, #attacker.hero.m1.chain) then
++		return nil
++	end
++	return Hitboxes.castMap(victimAt, away * config.Distance)
++end
++
+ function CombatService.applyHit(
+ 	attacker: Fighter,
+ 	victim: Fighter,
+@@ -269,6 +340,7 @@ function CombatService.applyHit(
+ 	local crowd = CrowdGuard.record(victim.crowd, attacker, t)
+ 	local victimAt = Fighter.trustedPosition(victim, t)
+ 	local toSource = flat(source - victimAt)
++	local wall = pinWall(attacker, move, hit, victimAt, flat(victimAt - source))
+ 	local armor = moveArmor[victim]
+ 	local report = CombatRules.applyHit(attacker.state, victim.state, hit, {
+ 		now = t,
+@@ -281,6 +353,7 @@ function CombatService.applyHit(
+ 		victimMoveArmor = if armor and t < armor.untilTime then armor.value else 0,
+ 		damageScale = if attacker.state.surgeActive and isM1(move) then attacker.hero.surge.m1Multiplier else 1,
+ 		m1 = isM1(move),
++		wallPin = if wall then movementFeel.WallPin.Stun else nil,
+ 	})
+ 	attacker.dirty = true
+ 	victim.dirty = true
+@@ -361,6 +434,22 @@ function CombatService.applyHit(
+ 			velocity = -away * math.min(hit.pull, math.max(0, distance - 3) / 0.3)
+ 		end
+ 	end
++	if report.wallPinned then
++		-- Gap 9a: pinned against the wall instead of launched (the stun is already the pin's).
++		velocity = Vector3.zero
++		FighterState.addStatus(victim.state, { kind = "WallPinned", duration = report.stun }, t)
++		local pinned = wall :: RaycastResult
++		Net.WallPin.FireAll({ Victim = victim.model, Point = pinned.Position, Normal = pinned.Normal })
++	elseif
++		movementFeel.StepIn.Enabled
++		and MovementFeel.isChainHit(move.id, movementFeel.StepIn)
++		and velocity.Magnitude < 1e-3
++		and not report.armored
++	then
++		-- Gap 6: the M1 1-3 victim drifts a little away so the chain keeps its spacing (Lunge for players,
++		-- velocity for dummies; granted like every push).
++		push(victim, away * movementFeel.StepIn.VictimPush, movementFeel.StepIn.VictimPushTime)
++	end
+ 	if report.ragdoll > 0 then
+ 		setRagdoll(victim, true)
+ 	end
+@@ -447,6 +536,7 @@ local function startMove(fighter: Fighter, move: Types.Move, aim: Vector3)
+ 		FighterState.addStatus(fighter.state, move.selfStatus, t)
+ 	end
+ 	Net.MoveFx.FireAll({ Fighter = fighter.model, Move = move.id, Aim = flatAim })
++	stepIn(fighter, move, flatAim, t)
+ 
+ 	local hooks = Behaviors.hooks(fighter.hero.id, move.id)
+ 	if hooks and hooks.onStart then
+@@ -676,19 +766,28 @@ local DASH_STRIKE: Types.Move = {
+ }
+ 
+ function CombatService.dash(fighter: Fighter, direction: number, aim: Vector3)
+-	local distance = FighterState.tryDash(fighter.state, direction, now())
++	local t = now()
++	local predicted = fighter.player ~= nil and MovementFeel.predictsDash(direction, movementFeel.Dash)
++	local distance, reason = FighterState.tryDash(fighter.state, direction, t)
+ 	if not distance then
++		-- Gap 2: the owner may already be moving (a predicted side / back dash the server refused). Its client puts
++		-- it back; until then (ping + ServerForgive) out-of-bounds samples are not strikes, at most once per
++		-- ForgiveEvery. Hit origins keep using the trusted position the whole time.
++		if predicted and reason ~= "bad_direction" and t - fighter.forgiveArmedAt >= movementFeel.Dash.ForgiveEvery then
++			fighter.forgiveArmedAt = t
++			fighter.forgiveUntil = t + MovementFeel.forgiveWindow(Fighter.ping(fighter), movementFeel.Dash)
++		end
+ 		return
+ 	end
+ 	interrupt(fighter)
+ 	local forward = flat(aim)
+-	local right = forward:Cross(Vector3.yAxis)
+-	local world = if direction == 0
+-		then forward
+-		elseif direction == 1 then -forward
+-		elseif direction == 2 then -right
+-		else right
+-	push(fighter, world * (distance / Config.Dash.Duration), Config.Dash.Duration)
++	local world = flat(fromFeel(MovementFeel.dashVector(direction, toFeel(forward))))
++	-- Gap 2: a predicted dash started on the client one trip before this request arrived, so its grant opens
++	-- that much earlier (the guard's own grant lag, never more than MaxGrantLag).
++	local lead = if predicted
++		then math.max(0, math.min(Fighter.ping(fighter), Config.Movement.MaxGrantLag) - Config.Movement.GrantLagMargin)
++		else nil
++	push(fighter, world * (distance / Config.Dash.Duration), Config.Dash.Duration, lead)
+ 	fighter.dirty = true
+ 	Net.MoveFx.FireAll({ Fighter = fighter.model, Move = `Dash.{direction}`, Aim = world })
+ 	if direction == 0 then
+@@ -801,14 +900,25 @@ local function guardMovement(fighter: Fighter, t: number)
+ 		return
+ 	end
+ 	local position = fighter.root.Position
++	if t < fighter.forgiveUntil then
++		-- Gap 2: a refused predicted dash is on its way back. No strike, and lastLegal stays the spot before the
++		-- press (an older grant must not adopt the refused dash's end and then yank the snapped-back body there).
++		return
++	end
+ 	-- R096/R097: walking (at the server-set speed) in any direction, server grants only along their own paths,
+ 	-- rising only by a jump or an upward grant (falling is never punished).
+ 	if Fighter.sampleLegal(fighter, t) then
+ 		fighter.lastLegal = position
+ 		fighter.lastSampleAt = t
+ 		fighter.strikes = 0
++		fighter.forgiveUntil = -math.huge
+ 	else
+ 		fighter.strikes += 1
++		if fighter.forgiveUntil > -math.huge then
++			-- ...and it did not come back in time: put it back now.
++			fighter.forgiveUntil = -math.huge
++			fighter.strikes = Config.Movement.MaxStrikes
++		end
+ 		if fighter.strikes >= Config.Movement.MaxStrikes then
+ 			-- Kid-friendly: no kick, just put them back where they legally were.
+ 			fighter.root.CFrame = CFrame.new(fighter.lastLegal) * fighter.root.CFrame.Rotation
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index a7dc568..9f42d3f 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -3,6 +3,29 @@
+ -- Units: seconds, studs, and damage in percent of a 100 HP bar. Sources for the genre conventions are in the
+ -- vault note "Research - Battlegrounds Genre"; the values themselves are ours (Design Doc §3).
+ 
++-- Gap 10 sound defaults (codex/movement-optin): ONE swappable table for every movement, ambience, music and block
++-- sound id. Each non-zero id is Claude's pick from the Starshard Movement Audio Spec 2026-10-23: a free, public
++-- Roblox catalog SFX (nothing bought or uploaded). EVERY id here is a CANDIDATE, UNAUDITIONED: nobody has listened in
++-- Studio yet. Swap a number to change a sound everywhere; 0 = pending (listed in Feel.Audio.MovePendingIds /
++-- PendingIds). The spec's other options (B-E) stay in each role's `candidates` list below.
++local SOUND_IDS = {
++	DashSide = 9114373663, -- "Fast Pass By Airy Whooshes Windy 2 (SFX)", ProSoundEffects (candidate, unauditioned; A)
++	DashBack = 9114373663, -- "Fast Pass By Airy Whooshes Windy 2 (SFX)", ProSoundEffects (candidate, unauditioned; A)
++	DashForward = 9126229255, -- "Whoosh By Fast Airy Swooshing Whipping Thuds (SFX)", ProSoundEffects (candidate, unauditioned; C)
++	Jump = 0, -- pending: the spec's pick A is Roblox's built-in jump, which plays while this is 0
++	LandLight = 0, -- pending: the spec's pick A is Roblox's built-in land, which plays while this is 0
++	LandHeavy = 9113470180, -- "Body Fall Heavy 2 (SFX)", ProSoundEffects (candidate, unauditioned; A)
++	StepsHard = 0, -- pending: the spec's pick A is Roblox's built-in plastic step, which plays while this is 0
++	StepsRubble = 9118686201, -- "Rocks Dirt Impacts In Ground 23 (SFX)", ProSoundEffects (candidate, unauditioned; A)
++	StepsMetal = 9118244792, -- "Robot Footsteps Metal 3 (SFX)", ProSoundEffects (candidate, unauditioned; A)
++	Wind = 9113286969, -- "Barstow Wind Light Blustery Low Howl 2 (SFX)", ProSoundEffects (candidate, unauditioned; A)
++	Thunder = 9120021237, -- "Thunder Rumbling 1 (SFX)", ProSoundEffects (candidate, unauditioned; A)
++	Debris = 9118693444, -- "Rocks Tumble 1 (SFX)", ProSoundEffects (candidate, unauditioned; A)
++	SurgeMusic = 9043368681, -- "PERC LOOP 01 135BPM", APMOfficial (candidate, unauditioned; A)
++	Parry = 0, -- pending: the audio spec lists no Parry id (Lead Dev's Studio pick)
++	BlockThud = 0, -- pending: the audio spec lists no BlockThud id (Lead Dev's Studio pick)
++}
++
+ local Config = {
+ 	Fighter = {
+ 		MaxHealth = 100,
+@@ -187,6 +210,71 @@ local Config = {
+ 	},
+ 	-- Client-only combat feel (Lead Dev's Codex drop, R134; feel-integration branch). Seconds and degrees.
+ 	Feel = {
++		-- ───────── codex/movement-optin: gaps 2, 6, 7 and 9a (Claude's Feel Gap Review 2026-10-23) ─────────
++		-- EVERY tuning number for the opt-in movement build lives in this one table (starting values from the
++		-- review). The server is the authority: the client only predicts its own dash position and visuals and bends
++		-- its own aim; the server re-checks cooldowns, distance, reach, walls and combo rules. Set any `Enabled` to
++		-- false to switch that gap off.
++		Movement = {
++			-- Gap 2: side and back dashes start on YOUR screen at the press (no round-trip wait). Distances and
++			-- cooldowns stay Config.Dash (side 12 x low-HP factor, back 16, 0.22 s); the forward dash (an attack)
++			-- still waits for the server.
++			Dash = {
++				Enabled = true, -- predict side / back dashes on the client
++				AdoptWindow = 0.6, -- s: the server's dash Lunge this soon after a predicted press is the SAME dash
++				AdoptDot = 0.97, -- how closely the server's dash direction must match the predicted one (cosine)
++				AdoptSpeed = 0.1, -- and its speed (fraction, 10%)
++				RefuseAfter = 0.15, -- s past your ping (max 0.3) with no server dash: refused, snap back to the start
++				ServerForgive = 0.35, -- s past ping the server waits for a refused dash's snap-back before it counts
++				ForgiveEvery = 1.0, -- s: at most one such wait per this long (spam can't keep the guard asleep)
++				SideLean = 20, -- degrees the body leans into a side dash
++				TrailingArm = 40, -- degrees the trailing arm swings out on a side dash
++				BackTilt = 15, -- degrees the torso tilts back on a back hop
++				DustCount = 4, -- dust bits at the dash start (Feel.debris rules: 0 on Low, none under Reduced Effects)
++			},
++			-- Gap 6: M1 hits 1-3 step you toward a target in front of you (server-run, through Net.Lunge).
++			StepIn = {
++				Enabled = true, -- step in on M1 1-3
++				Distance = 2.5, -- studs: the most one step moves you
++				Duration = 0.1, -- s the step takes
++				ReachExtra = 3, -- studs past the M1's reach a target may stand and still pull a step
++				HalfAngle = 30, -- degrees either side of your aim (a 60 degree cone)
++				StopDistance = 3, -- studs from the target's center where the step stops (never walk into them)
++				WallMargin = 0.5, -- studs the step stops short of a wall
++				MaxChainHit = 3, -- only M1 hits 1..this step (the finisher never does)
++				MinInterval = 0.2, -- s: never two steps closer together than this (spam guard)
++				VictimPush = 8, -- studs/s the M1 1-3 victim drifts away from you...
++				VictimPushTime = 0.08, -- ...for this many s (about 0.6 studs)
++			},
++			-- Gap 7: aim help. Your aim bends toward the best target before an attack is sent (client only; the
++			-- server still checks reach, the hit box and line of sight, so this can't hit anything you couldn't).
++			AimHelp = {
++				Enabled = true, -- master switch
++				Touch = 35, -- degrees either side of the camera aim on phones and tablets
++				Gamepad = 25, -- degrees on a controller
++				Mouse = 10, -- degrees with keyboard and mouse
++				ProjectileScale = 0.5, -- projectiles get this share of the cone (half)
++				RangeExtra = 4, -- studs past the move's reach a target may be
++				ProjectileRange = 60, -- studs: the farthest a projectile's help looks (before RangeExtra)
++				DefaultTouch = true, -- "Aim Assist" setting default on touch
++				DefaultGamepad = true, -- default on controller
++				DefaultMouse = false, -- default with keyboard and mouse (the review: touch and gamepad only)
++				-- The setting is the LocalPlayer attribute Set_AimAssist (true / false; unset = the defaults above).
++			},
++			-- Gap 9a: an M1 finisher that lands with a wall right behind the victim pins them instead of
++			-- launching them. Once per combo; counts toward the combo cap and the 2.4 s automatic Break Free.
++			WallPin = {
++				Enabled = true, -- pin on finisher-into-wall
++				Distance = 4, -- studs behind the victim the server looks for a wall
++				Stun = 0.6, -- s pinned (not shrunk by the combo's stun decay; still capped by AutoBreakFree)
++			},
++			-- Gap 9a/9b reaction: a pin against a part (or model) tagged Destructible throws a few cosmetic chips.
++			-- The current map tags NOTHING, so today this is a no-op: tagging needs map-fill c522e01 merged plus the
++			-- Destructibles Spec tagging pass (Model attribute Destructible, part attribute DestructSkip).
++			Destructible = {
++				Chips = 6, -- the most chips per pin (Feel.debris: no collision, 0 on Low, none under Reduced Effects)
++			},
++		},
+ 		HitStopLight = 0.04,
+ 		HitStopHeavy = 0.09,
+ 		HitStopEnder = 0.14,
+@@ -218,6 +306,7 @@ local Config = {
+ 		-- Titles, creators and links: vault Code/Branches/hit-audio/BRANCH.md. A 0 is a slot nobody has verified yet;
+ 		-- it must be listed in PendingIds (tests/HitAudioIds.spec.luau fails on an unlisted 0 or a 0 in a core role).
+ 		Audio = {
++			Ids = SOUND_IDS, -- codex/movement-optin: the one swappable sound-id table (top of this file)
+ 			Layers = {
+ 				{
+ 					name = "Snap",
+@@ -298,8 +387,8 @@ local Config = {
+ 				-- Gap 4 (codex/block-vfx-fix): a perfect block's own bright "ting" and a plain block's dull thud.
+ 				-- PENDING (0): Lead Dev picks both in Studio. While an id is 0 the hit plays the old light stack, so a
+ 				-- block never goes silent; once filled, that cue REPLACES the snap/body/tail layers for its kind.
+-				Parry = { id = 0, volume = 0.55, pitch = 1.25, pitchJitter = 0.04, life = 0.8 },
+-				BlockThud = { id = 0, volume = 0.45, pitch = 0.8, pitchJitter = 0.05, life = 0.6 },
++				Parry = { id = SOUND_IDS.Parry, volume = 0.55, pitch = 1.25, pitchJitter = 0.04, life = 0.8 },
++				BlockThud = { id = SOUND_IDS.BlockThud, volume = 0.45, pitch = 0.8, pitchJitter = 0.05, life = 0.6 },
+ 			},
+ 			-- Slots deliberately left 0 for a human to fill in Studio (free Creator Store / own upload only).
+ 			-- Empty since R213 (all ten hero tones filled); the gate still applies to any future 0.
+@@ -311,13 +400,14 @@ local Config = {
+ 			-- Claude found by title (none chosen, bought or uploaded). A pending role with a `builtin` plays that Roblox
+ 			-- client sound (what the default RbxCharacterSounds played, which this branch turns off), so steps / jump /
+ 			-- land never go silent; a pending role without one is silent (no Sound, no voice).
++			-- codex/movement-optin: the active ids now come from SOUND_IDS (candidate, unauditioned defaults).
+ 			Move = {
+ 				-- Voice ranks share Audio.MaxVoices with the hit mix: a sound plays only if `headroom` voices stay free
+ 				-- after it. Hit layers / thud / tone 0, heavy land + forward dash 1, side/back dash 2, whoosh 3, jump +
+ 				-- light land 4, footsteps 5 (always the first to drop).
+ 				Dash = {
+ 					Side = {
+-						id = 0,
++						id = SOUND_IDS.DashSide,
+ 						volume = 0.35,
+ 						pitch = 1,
+ 						pitchJitter = 0.05,
+@@ -329,7 +419,7 @@ local Config = {
+ 						},
+ 					},
+ 					Back = {
+-						id = 0,
++						id = SOUND_IDS.DashBack,
+ 						volume = 0.35,
+ 						pitch = 0.9,
+ 						pitchJitter = 0.05,
+@@ -340,7 +430,7 @@ local Config = {
+ 						},
+ 					},
+ 					Forward = {
+-						id = 0,
++						id = SOUND_IDS.DashForward,
+ 						volume = 0.4,
+ 						pitch = 0.85,
+ 						pitchJitter = 0.05,
+@@ -354,7 +444,7 @@ local Config = {
+ 					FadeOut = 0.05, -- tail fade so a long candidate trims cleanly to `life`
+ 				},
+ 				Jump = {
+-					id = 0,
++					id = SOUND_IDS.Jump,
+ 					builtin = "rbxasset://sounds/action_jump.mp3", -- Roblox default jump (ships with the client)
+ 					volume = 0.2,
+ 					pitch = 1,
+@@ -370,7 +460,7 @@ local Config = {
+ 				HeavyPitch = 0.9, -- jump / land pitch for Heavy-class heroes
+ 				Land = {
+ 					Light = {
+-						id = 0,
++						id = SOUND_IDS.LandLight,
+ 						builtin = "rbxasset://sounds/action_jump_land.mp3", -- Roblox default land
+ 						volume = 0.25,
+ 						pitch = 1,
+@@ -383,7 +473,7 @@ local Config = {
+ 						},
+ 					},
+ 					Heavy = {
+-						id = 0,
++						id = SOUND_IDS.LandHeavy,
+ 						builtin = "rbxasset://sounds/action_jump_land.mp3", -- default land, louder, until picked
+ 						volume = 0.45, -- under the GroundThud's 0.5 on purpose
+ 						pitch = 1,
+@@ -402,7 +492,7 @@ local Config = {
+ 				},
+ 				Steps = {
+ 					Hard = {
+-						id = 0,
++						id = SOUND_IDS.StepsHard,
+ 						builtin = "rbxasset://sounds/action_footsteps_plastic.mp3", -- Roblox default step
+ 						volume = 1, -- x ByWeight volume
+ 						pitch = 1, -- x ByWeight pitch
+@@ -416,7 +506,7 @@ local Config = {
+ 						},
+ 					},
+ 					Rubble = {
+-						id = 0, -- pending with no builtin: rubble steps use the Hard sound until picked
++						id = SOUND_IDS.StepsRubble, -- 0 would fall back to the Hard sound
+ 						volume = 1,
+ 						pitch = 1,
+ 						pitchJitter = 0.04,
+@@ -429,7 +519,7 @@ local Config = {
+ 						},
+ 					},
+ 					Metal = {
+-						id = 0, -- pending: falls back to Hard (Claude's pick C) until picked
++						id = SOUND_IDS.StepsMetal, -- 0 would fall back to Hard
+ 						volume = 1,
+ 						pitch = 1,
+ 						pitchJitter = 0.04,
+@@ -486,7 +576,7 @@ local Config = {
+ 			-- Map ambience on StarshardAmbience: local to each client, outside MaxVoices, stopped in the picker.
+ 			Ambience = {
+ 				Wind = {
+-					id = 0,
++					id = SOUND_IDS.Wind,
+ 					volume = 0.15,
+ 					pitch = 1,
+ 					candidates = {
+@@ -496,7 +586,7 @@ local Config = {
+ 					},
+ 				},
+ 				Thunder = {
+-					id = 0,
++					id = SOUND_IDS.Thunder,
+ 					volume = 0.2,
+ 					pitchMin = 0.9,
+ 					pitchMax = 1.05,
+@@ -508,7 +598,7 @@ local Config = {
+ 					},
+ 				},
+ 				Debris = {
+-					id = 0,
++					id = SOUND_IDS.Debris,
+ 					volume = 0.12,
+ 					pitch = 1,
+ 					every = { 12, 25 },
+@@ -526,7 +616,7 @@ local Config = {
+ 			-- Surge music on StarshardMusic (outside MaxVoices): ONE shared cue; PerHero is an optional override map.
+ 			Music = {
+ 				Surge = {
+-					id = 0,
++					id = SOUND_IDS.SurgeMusic,
+ 					volume = 0.3, -- the Surge owner
+ 					othersVolume = 0.1, -- other players within othersRange, 3D (not while you are in Surge yourself)
+ 					othersRange = 40,
+@@ -549,20 +639,12 @@ local Config = {
+ 			-- hit, movement and ambience buses (StarshardHitSfx stays at Volume 1, R142); StarshardMusic is "Music
+ 			-- Volume" (Set_MusicVolume). Reduced Effects never touches any of them.
+ 			Buses = { SfxDefault = 1, MusicDefault = 0.7 },
++			-- codex/movement-optin: only the three roles whose spec pick A is a Roblox built-in stay 0 (the built-in
++			-- plays); every other role now has a candidate, unauditioned default from SOUND_IDS at the top.
+ 			MovePendingIds = {
+-				"Ambience.Debris",
+-				"Ambience.Thunder",
+-				"Ambience.Wind",
+-				"Move.Dash.Back",
+-				"Move.Dash.Forward",
+-				"Move.Dash.Side",
+ 				"Move.Jump",
+-				"Move.Land.Heavy",
+ 				"Move.Land.Light",
+ 				"Move.Steps.Hard",
+-				"Move.Steps.Metal",
+-				"Move.Steps.Rubble",
+-				"Music.Surge",
+ 			},
+ 		},
+ 		-- R213 pose-curves branch (Combat Feel Plan step 3, spec A2-A4): attack poses as anticipation -> snap ->
+diff --git a/src/shared/Data/Types.luau b/src/shared/Data/Types.luau
+index c058588..3c19485 100644
+--- a/src/shared/Data/Types.luau
++++ b/src/shared/Data/Types.luau
+@@ -27,6 +27,7 @@ export type StatusKind =
+ 	| "Weaken" -- outgoing damage x (1 - value)
+ 	| "Mark" -- incoming damage x (1 + value)
+ 	| "Hover" -- flight: no gravity for the duration
++	| "WallPinned" -- codex/movement-optin gap 9a: pinned against a wall by an M1 finisher (marker only)
+ 
+ export type Status = {
+ 	kind: StatusKind,
+diff --git a/src/shared/Logic/CombatRules.luau b/src/shared/Logic/CombatRules.luau
+index 16d1b32..bb41b00 100644
+--- a/src/shared/Logic/CombatRules.luau
++++ b/src/shared/Logic/CombatRules.luau
+@@ -20,6 +20,9 @@ export type Context = {
+ 	victimMoveArmor: number, -- armor from the victim's own current move (super armor), 0 if none
+ 	damageScale: number, -- e.g. the Surge M1 multiplier
+ 	m1: boolean, -- the hit comes from an M1 (default guard damage, R029)
++	-- codex/movement-optin gap 9a: an M1 finisher with a wall behind the victim. The pin's stun (seconds) replaces
++	-- the ragdoll once per combo; nil = no wall (or the gap is off).
++	wallPin: number?,
+ }
+ 
+ export type Report = {
+@@ -33,6 +36,7 @@ export type Report = {
+ 	forcedBreak: boolean,
+ 	ender: boolean,
+ 	armored: boolean,
++	wallPinned: boolean, -- gap 9a: the ragdoll became a wall pin (stun only, no launch)
+ }
+ 
+ local CombatRules = {}
+@@ -43,9 +47,10 @@ local function stunVictim(
+ 	stun: number,
+ 	ragdoll: number,
+ 	damage: number,
+-	cap: number
++	cap: number,
++	noDecay: boolean?
+ )
+-	local applied = StunTracker.apply(victim.stun, now, math.max(stun, ragdoll), damage, cap)
++	local applied = StunTracker.apply(victim.stun, now, math.max(stun, ragdoll), damage, cap, noDecay)
+ 	if applied.stun > 0 then
+ 		victim.stunUntil = math.max(victim.stunUntil, applied.stunUntil)
+ 		if ragdoll > 0 then
+@@ -104,6 +109,7 @@ function CombatRules.applyHit(
+ 		forcedBreak = false,
+ 		ender = false,
+ 		armored = armor > 0,
++		wallPinned = false,
+ 	}
+ 
+ 	if outcome.result == "Immune" then
+@@ -204,7 +210,22 @@ function CombatRules.applyHit(
+ 		report.ender = true
+ 		return report
+ 	end
+-	local applied = stunVictim(victim, now, stun, ragdoll, damage, cap)
++	-- Gap 9a: the first wall pin of a combo trades the launch for a fixed stun against the wall. A second one in
++	-- the same combo (or super armor) falls back to the normal finisher.
++	local pin = context.wallPin
++	local pinning = pin ~= nil
++		and pin > 0
++		and ragdoll > 0
++		and not (StunTracker.inCombo(victim.stun, now) and victim.stun.pinned)
++	if pinning then
++		stun = pin :: number
++		ragdoll = 0
++	end
++	local applied = stunVictim(victim, now, stun, ragdoll, damage, cap, pinning)
++	if pinning then
++		victim.stun.pinned = true
++		report.wallPinned = true
++	end
+ 	report.stun = applied.stun
+ 	report.ragdoll = math.min(ragdoll, applied.stun)
+ 	if applied.forcedBreak then
+diff --git a/src/shared/Logic/MovementFeel.luau b/src/shared/Logic/MovementFeel.luau
+new file mode 100644
+index 0000000..074b197
+--- /dev/null
++++ b/src/shared/Logic/MovementFeel.luau
+@@ -0,0 +1,382 @@
++--!strict
++-- codex/movement-optin: the shared rules behind gaps 2, 6, 7 and 9a (Claude's Feel Gap Review 2026-10-23). Pure, so
++-- the client, the server and the lune tests all use the same math. Every number comes from Config.Feel.Movement.
++--   * dashAxes / predictsDash: which way a dash goes and which ones the client may predict (gap 2)
++--   * new / predict / adopt / expire: the client's own predicted motion, matched to the server's echo (gap 2)
++--   * pickTarget / stepIn: the M1 step-in target and distance, never through a wall (gap 6)
++--   * aimCone / aimRange / aimEnabled / aimHelp: the aim help cone, never past range or through a wall (gap 7)
++--   * isChainHit / isFinisher / chips: which M1s step or pin, and the Destructible chip count (gap 9a)
++-- Vectors are plain { x, y, z } tables (Traverse.V3); `Cast` returns the first map hit point or nil.
++
++export type V3 = { x: number, y: number, z: number }
++export type Cast = (from: V3, direction: V3) -> V3?
++export type Target = { position: V3, ally: boolean? }
++
++export type DashConfig = {
++	Enabled: boolean,
++	AdoptWindow: number,
++	AdoptDot: number,
++	AdoptSpeed: number,
++	RefuseAfter: number,
++	ServerForgive: number,
++	ForgiveEvery: number,
++	SideLean: number,
++	TrailingArm: number,
++	BackTilt: number,
++	DustCount: number,
++}
++export type StepConfig = {
++	Enabled: boolean,
++	Distance: number,
++	Duration: number,
++	ReachExtra: number,
++	HalfAngle: number,
++	StopDistance: number,
++	WallMargin: number,
++	MaxChainHit: number,
++	MinInterval: number,
++	VictimPush: number,
++	VictimPushTime: number,
++}
++export type AimConfig = {
++	Enabled: boolean,
++	Touch: number,
++	Gamepad: number,
++	Mouse: number,
++	ProjectileScale: number,
++	RangeExtra: number,
++	ProjectileRange: number,
++	DefaultTouch: boolean,
++	DefaultGamepad: boolean,
++	DefaultMouse: boolean,
++}
++export type PinConfig = { Enabled: boolean, Distance: number, Stun: number }
++export type MovementConfig = {
++	Dash: DashConfig,
++	StepIn: StepConfig,
++	AimHelp: AimConfig,
++	WallPin: PinConfig,
++	Destructible: { Chips: number },
++}
++
++-- A motion the client started itself before the server answered.
++export type Pending = {
++	kind: string, -- "Dash"
++	velocity: V3,
++	at: number,
++	origin: V3,
++	deadline: number, -- no matching server echo by then: refused
++}
++export type Predictions = { pending: Pending? }
++
++local MovementFeel = {}
++
++local function v(x: number, y: number, z: number): V3
++	return { x = x, y = y, z = z }
++end
++MovementFeel.v = v
++
++local function sub(a: V3, b: V3): V3
++	return v(a.x - b.x, a.y - b.y, a.z - b.z)
++end
++
++local function flatLength(a: V3): number
++	return math.sqrt(a.x * a.x + a.z * a.z)
++end
++
++local function flatUnit(a: V3): V3?
++	local length = flatLength(a)
++	if length < 1e-6 then
++		return nil
++	end
++	return v(a.x / length, 0, a.z / length)
++end
++
++local function length(a: V3): number
++	return math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
++end
++
++-- Unsigned flat angle between two directions, degrees.
++function MovementFeel.angle(a: V3, b: V3): number
++	local ua, ub = flatUnit(a), flatUnit(b)
++	if not ua or not ub then
++		return 180
++	end
++	local dot = math.clamp(ua.x * ub.x + ua.z * ub.z, -1, 1)
++	return math.deg(math.acos(dot))
++end
++
++-- ───────── gap 2: dashes ─────────
++
++-- (forward sign, right sign) of a dash direction (Dash.FORWARD 0, BACK 1, LEFT 2, RIGHT 3), where right =
++-- forward x up. The server's CombatService.dash and the client's prediction both build the world vector from it.
++function MovementFeel.dashAxes(direction: number): (number, number)
++	if direction == 0 then
++		return 1, 0
++	elseif direction == 1 then
++		return -1, 0
++	elseif direction == 2 then
++		return 0, -1
++	end
++	return 0, 1
++end
++
++-- The world direction of a dash for a flat aim (unit, y = 0).
++function MovementFeel.dashVector(direction: number, aim: V3): V3
++	local forward = flatUnit(aim) or v(0, 0, -1)
++	-- forward x (0, 1, 0) = (-fz, 0, fx)
++	local right = v(-forward.z, 0, forward.x)
++	local f, r = MovementFeel.dashAxes(direction)
++	return v(forward.x * f + right.x * r, 0, forward.z * f + right.z * r)
++end
++
++-- Side and back dashes are predicted; the forward dash is an attack and stays server-run.
++function MovementFeel.predictsDash(direction: number, config: DashConfig): boolean
++	return config.Enabled and (direction == 1 or direction == 2 or direction == 3)
++end
++
++function MovementFeel.new(): Predictions
++	return { pending = nil }
++end
++
++-- Record a motion the client just started. `ping` is the round trip (seconds).
++function MovementFeel.predict(
++	state: Predictions,
++	kind: string,
++	velocity: V3,
++	origin: V3,
++	now: number,
++	ping: number,
++	config: DashConfig
++)
++	state.pending = {
++		kind = kind,
++		velocity = velocity,
++		at = now,
++		origin = origin,
++		deadline = now + math.clamp(ping, 0, 0.3) + config.RefuseAfter,
++	}
++end
++
++-- The server's Lunge arrived: is it the echo of the pending prediction (so the client must NOT drive it again)?
++-- Same direction (AdoptDot) and speed (AdoptSpeed) within AdoptWindow. Consumes the prediction on a match.
++function MovementFeel.adopt(state: Predictions, velocity: V3, now: number, config: DashConfig): boolean
++	local pending = state.pending
++	if not pending then
++		return false
++	end
++	if now - pending.at > config.AdoptWindow then
++		state.pending = nil
++		return false
++	end
++	local a, b = length(pending.velocity), length(velocity)
++	if a < 1e-6 or b < 1e-6 then
++		return false
++	end
++	local dot = (pending.velocity.x * velocity.x + pending.velocity.y * velocity.y + pending.velocity.z * velocity.z)
++		/ (a * b)
++	if dot < config.AdoptDot or math.abs(a - b) > config.AdoptSpeed * a then
++		return false
++	end
++	state.pending = nil
++	return true
++end
++
++-- A prediction whose echo never came by its deadline was refused: returned (and cleared) so the client can put
++-- the body back at `origin`. nil otherwise.
++function MovementFeel.expire(state: Predictions, now: number): Pending?
++	local pending = state.pending
++	if pending and now >= pending.deadline then
++		state.pending = nil
++		return pending
++	end
++	return nil
++end
++
++-- Server: how long a refused predicted dash may stand out of bounds before the guard counts it.
++function MovementFeel.forgiveWindow(ping: number, config: DashConfig): number
++	return math.clamp(ping, 0, 0.3) + config.ServerForgive
++end
++
++-- ───────── targets (gaps 6 and 7) ─────────
++
++-- The best target inside `halfAngle` of `aim` and within `range` with a clear line (no map hit from origin to the
++-- target). Score = angle (degrees) x distance, smaller wins. Allies never count.
++function MovementFeel.pickTarget(
++	origin: V3,
++	aim: V3,
++	targets: { Target },
++	halfAngle: number,
++	range: number,
++	cast: Cast
++): (number?, number)
++	local best: number? = nil
++	local bestScore = math.huge
++	local bestDistance = 0
++	for index, target in targets do
++		if target.ally then
++			continue
++		end
++		local offset = sub(target.position, origin)
++		local distance = flatLength(offset)
++		if distance < 1e-3 or distance > range then
++			continue
++		end
++		local angle = MovementFeel.angle(aim, offset)
++		if angle > halfAngle then
++			continue
++		end
++		if cast(origin, offset) ~= nil then
++			continue -- behind a wall
++		end
++		local score = math.max(angle, 0.5) * distance
++		if score < bestScore then
++			best, bestScore, bestDistance = index, score, distance
++		end
++	end
++	return best, bestDistance
++end
++
++-- ───────── gap 6: M1 step-in ─────────
++
++-- Chain index of an M1 id ("Stone.M1.2" -> 2); nil for launcher / slam / anything else.
++function MovementFeel.chainIndex(moveId: string): number?
++	local index = string.match(moveId, "%.M1%.(%d+)$")
++	return if index then tonumber(index) else nil
++end
++
++function MovementFeel.isChainHit(moveId: string, config: StepConfig): boolean
++	local index = MovementFeel.chainIndex(moveId)
++	return index ~= nil and index >= 1 and index <= config.MaxChainHit
++end
++
++-- The last hit of the M1 chain (the finisher), given the hero's chain length.
++function MovementFeel.isFinisher(moveId: string, chainLength: number): boolean
++	return MovementFeel.chainIndex(moveId) == chainLength
++end
++
++-- How far an M1 steps along `aim` (studs, 0..Distance), and the target it stepped for. `reach` is the M1's own
++-- reach. No target, a target already close, or a wall ahead all shrink it; it never passes a wall.
++function MovementFeel.stepIn(
++	origin: V3,
++	aim: V3,
++	targets: { Target },
++	reach: number,
++	config: StepConfig,
++	cast: Cast
++): (number, number?)
++	if not config.Enabled then
++		return 0, nil
++	end
++	local forward = flatUnit(aim)
++	if not forward then
++		return 0, nil
++	end
++	local index, distance =
++		MovementFeel.pickTarget(origin, forward, targets, config.HalfAngle, reach + config.ReachExtra, cast)
++	if not index then
++		return 0, nil
++	end
++	local step = math.clamp(distance - config.StopDistance, 0, config.Distance)
++	if step <= 0 then
++		return 0, index
++	end
++	local probe = step + config.WallMargin
++	local wall = cast(origin, v(forward.x * probe, 0, forward.z * probe))
++	if wall then
++		step = math.clamp(flatLength(sub(wall, origin)) - config.WallMargin, 0, step)
++	end
++	return step, index
++end
++
++-- The M1's reach in studs: the far edge of its hit box.
++function MovementFeel.boxReach(box: { forward: number?, z: number }?): number
++	if not box then
++		return 0
++	end
++	return (box.forward or 0) + box.z / 2
++end
++
++-- ───────── gap 7: aim help ─────────
++
++-- Is aim help on? `setting` is the LocalPlayer's Set_AimAssist (nil = the device default).
++function MovementFeel.aimEnabled(setting: any, device: string, config: AimConfig): boolean
++	if not config.Enabled then
++		return false
++	end
++	if type(setting) == "boolean" then
++		return setting
++	end
++	if device == "Touch" then
++		return config.DefaultTouch
++	elseif device == "Gamepad" then
++		return config.DefaultGamepad
++	end
++	return config.DefaultMouse
++end
++
++-- Half-angle of the cone for a device and move kind (projectiles get ProjectileScale of it).
++function MovementFeel.aimCone(device: string, kind: string?, config: AimConfig): number
++	local cone = if device == "Touch" then config.Touch elseif device == "Gamepad" then config.Gamepad else config.Mouse
++	if kind == "Projectile" then
++		cone *= config.ProjectileScale
++	end
++	return cone
++end
++
++-- How far aim help looks for a move: its reach (box, rush; projectiles: their range capped at
++-- ProjectileRange) + RangeExtra. 0 for moves with nothing to aim (Self).
++function MovementFeel.aimRange(move: any, config: AimConfig): number
++	if move == nil or move.kind == "Self" then
++		return 0
++	end
++	local reach = MovementFeel.boxReach(move.box) + (move.rush or 0)
++	for _, spec in move.projectiles or {} do
++		reach = math.max(reach, math.min(spec.range or 0, config.ProjectileRange))
++	end
++	if reach <= 0 then
++		return 0
++	end
++	return reach + config.RangeExtra
++end
++
++-- The (flat, unit) aim to send: bent onto the best target inside the cone and range with a clear line, else the
++-- aim unchanged. Never bends more than `halfAngle`.
++function MovementFeel.aimHelp(
++	origin: V3,
++	aim: V3,
++	targets: { Target },
++	halfAngle: number,
++	range: number,
++	cast: Cast
++): (V3, number?)
++	local forward = flatUnit(aim)
++	if not forward or halfAngle <= 0 or range <= 0 then
++		return aim, nil
++	end
++	local index = MovementFeel.pickTarget(origin, forward, targets, halfAngle, range, cast)
++	if not index then
++		return aim, nil
++	end
++	local toward = flatUnit(sub(targets[index].position, origin))
++	return toward or aim, index
++end
++
++-- ───────── gap 9a: Destructible reaction ─────────
++
++-- Chips for a wall pin: 0 unless the wall is tagged Destructible (and not DestructSkip), then the configured
++-- count capped by the tier budget (Feel.DebrisCount; Low 0) and nothing under Reduced Effects.
++function MovementFeel.chips(
++	tagged: boolean,
++	skip: boolean,
++	budget: number,
++	reducedEffects: boolean,
++	config: { Chips: number }
++): number
++	if not tagged or skip or reducedEffects then
++		return 0
++	end
++	return math.max(0, math.min(config.Chips, budget, 6))
++end
++
++return table.freeze(MovementFeel)
+diff --git a/src/shared/Logic/StunTracker.luau b/src/shared/Logic/StunTracker.luau
+index d20193e..2f800a8 100644
+--- a/src/shared/Logic/StunTracker.luau
++++ b/src/shared/Logic/StunTracker.luau
+@@ -9,6 +9,7 @@ export type Tracker = {
+ 	scale: number,
+ 	damage: number,
+ 	hits: number,
++	pinned: boolean, -- codex/movement-optin gap 9a: this combo already used its one wall pin
+ }
+ 
+ export type Applied = {
+@@ -22,26 +23,35 @@ export type Applied = {
+ local StunTracker = {}
+ 
+ function StunTracker.new(): Tracker
+-	return { comboStart = -math.huge, stunUntil = -math.huge, scale = 1, damage = 0, hits = 0 }
++	return { comboStart = -math.huge, stunUntil = -math.huge, scale = 1, damage = 0, hits = 0, pinned = false }
+ end
+ 
+ function StunTracker.inCombo(tracker: Tracker, now: number): boolean
+ 	return now <= tracker.stunUntil + Config.Stun.ComboWindow
+ end
+ 
+--- Record a landed hit. `stun` includes ragdoll time. `cap` is the combo damage cap for this attacker.
+-function StunTracker.apply(tracker: Tracker, now: number, stun: number, damage: number, cap: number): Applied
++-- Record a landed hit. `stun` includes ragdoll time. `cap` is the combo damage cap for this attacker. `noDecay`
++-- (gap 9a wall pin) applies `stun` without the combo's decay; the 2.4 s rule and the cap still apply.
++function StunTracker.apply(
++	tracker: Tracker,
++	now: number,
++	stun: number,
++	damage: number,
++	cap: number,
++	noDecay: boolean?
++): Applied
+ 	local newCombo = not StunTracker.inCombo(tracker, now)
+ 	if newCombo then
+ 		tracker.comboStart = now
+ 		tracker.scale = 1
+ 		tracker.damage = 0
+ 		tracker.hits = 0
++		tracker.pinned = false
+ 	end
+ 	tracker.hits += 1
+ 	tracker.damage += math.max(0, damage)
+ 
+-	local effective = math.max(0, stun) * tracker.scale
++	local effective = math.max(0, stun) * (if noDecay then 1 else tracker.scale)
+ 	if stun > 0 then
+ 		tracker.scale *= Config.Stun.DecayPerHit
+ 	end
+@@ -74,6 +84,7 @@ function StunTracker.reset(tracker: Tracker, now: number)
+ 	tracker.scale = 1
+ 	tracker.damage = 0
+ 	tracker.hits = 0
++	tracker.pinned = false
+ end
+ 
+ return table.freeze(StunTracker)
+diff --git a/tests/MoveAudio.spec.luau b/tests/MoveAudio.spec.luau
+index b26ac99..fc3ae85 100644
+--- a/tests/MoveAudio.spec.luau
++++ b/tests/MoveAudio.spec.luau
+@@ -37,7 +37,14 @@ cases["dash: the server's Dash.0 / 1 / 2 / 3 map to forward / back / side; anyth
+ 	expect.equal(MoveAudioLogic.dashKind("Dash.4"), nil)
+ 	expect.equal(MoveAudioLogic.dashKind("Stone.Boulder"), nil)
+ 	expect.equal(MoveAudioLogic.dashKind(nil), nil)
+-	expect.equal(MoveAudioLogic.dashVoice("Side", 0.5, move), nil, "pending dash ids are silent")
++	-- codex/movement-optin: the spec's candidate ids are wired (SOUND_IDS); a pending (0) dash id stays silent.
++	local pendingDash = table.clone(move) :: any
++	pendingDash.Dash = table.clone(move.Dash)
++	pendingDash.Dash.Side = table.clone(move.Dash.Side)
++	pendingDash.Dash.Side.id = 0
++	expect.equal(MoveAudioLogic.dashVoice("Side", 0.5, pendingDash), nil, "pending dash ids are silent")
++	local side = MoveAudioLogic.dashVoice("Side", 0.5, move) :: MoveAudioLogic.Voice
++	expect.equal(side.sound, `rbxassetid://{Config.Feel.Audio.Ids.DashSide}`, "shipped side dash plays its candidate")
+ 	local v = MoveAudioLogic.dashVoice("Forward", 0.5, filled()) :: MoveAudioLogic.Voice
+ 	expect.truthy(v.sound == "rbxassetid://111" and v.headroom == 1 and near(v.pitch, 0.85) and v.volume == 0.4)
+ 	local b = MoveAudioLogic.dashVoice("Back", 0.5, filled()) :: MoveAudioLogic.Voice
+@@ -75,10 +82,18 @@ cases["steps: surface by material, Rubble / Metal fall back to Hard while pendin
+ 	expect.equal(MoveAudioLogic.surface("DiamondPlate", move), "Metal")
+ 	expect.equal(MoveAudioLogic.surface("Air", move), nil)
+ 	expect.equal(MoveAudioLogic.surface("Water", move), nil)
+-	local _, used = MoveAudioLogic.stepCue("Metal", move)
++	-- codex/movement-optin wires Rubble / Metal candidates; the fallback is checked on a pending copy.
++	local _, shipped = MoveAudioLogic.stepCue("Metal", move)
++	expect.equal(shipped, "Metal", "Metal candidate is wired")
++	local pendingSteps = table.clone(move) :: any
++	pendingSteps.Steps = table.clone(move.Steps)
++	pendingSteps.Steps.Rubble = table.clone(move.Steps.Rubble)
++	pendingSteps.Steps.Metal = table.clone(move.Steps.Metal)
++	pendingSteps.Steps.Rubble.id, pendingSteps.Steps.Metal.id = 0, 0
++	local _, used = MoveAudioLogic.stepCue("Metal", pendingSteps)
+ 	expect.equal(used, "Hard")
+-	local heavy = MoveAudioLogic.stepVoice("Rubble", "Heavy", false, 0.5, move) :: MoveAudioLogic.Voice
+-	local light = MoveAudioLogic.stepVoice("Rubble", "Light", true, 0.5, move) :: MoveAudioLogic.Voice
++	local heavy = MoveAudioLogic.stepVoice("Rubble", "Heavy", false, 0.5, pendingSteps) :: MoveAudioLogic.Voice
++	local light = MoveAudioLogic.stepVoice("Rubble", "Light", true, 0.5, pendingSteps) :: MoveAudioLogic.Voice
+ 	expect.equal(heavy.name, "Steps.Hard")
+ 	expect.equal(heavy.sound, move.Steps.Hard.builtin)
+ 	expect.truthy(near(heavy.volume, 0.25) and near(light.volume, 0.12))
+@@ -158,7 +173,15 @@ cases["others' footsteps: the closest 2 within 30 studs; none on Low"] = functio
+ end
+ 
+ cases["Surge music: one shared cue, PerHero override; owner 0.3, others 0.1 within 40, none if you're in Surge"] = function()
+-	expect.equal(MoveAudioLogic.musicTrack("Ember", music), nil, "pending: silent")
++	expect.equal(
++		MoveAudioLogic.musicTrack("Ember", music),
++		"rbxassetid://9043368681",
++		"codex/movement-optin: the candidate is wired"
++	)
++	local silent = table.clone(music) :: any
++	silent.Surge = table.clone(music.Surge)
++	silent.Surge.id = 0
++	expect.equal(MoveAudioLogic.musicTrack("Ember", silent), nil, "pending: silent")
+ 	local m = table.clone(music) :: any
+ 	m.Surge = table.clone(music.Surge)
+ 	m.Surge.id = 9043368681
+@@ -300,8 +323,10 @@ cases["R232 MUST FIX 2: ambience parts gate on their own ids, and leaving the ar
+ 		a.Wind.id, a.Thunder.id, a.Debris.id = wind, thunder, debris
+ 		return a
+ 	end
+-	-- shipped: all pending, all silent
++	-- shipped (codex/movement-optin): all three candidates wired, all on; all pending: all silent
+ 	local w, t, d = MoveAudioLogic.ambienceGates(false, audio.Ambience)
++	expect.truthy(w and t and d)
++	w, t, d = MoveAudioLogic.ambienceGates(false, ambienceWith(0, 0, 0))
+ 	expect.truthy(not w and not t and not d)
+ 	-- a pending wind no longer silences picked one-shots (the old early return did)
+ 	w, t, d = MoveAudioLogic.ambienceGates(false, ambienceWith(0, 111, 222))
+diff --git a/tests/MoveAudioIds.spec.luau b/tests/MoveAudioIds.spec.luau
+index e5769a8..df80039 100644
+--- a/tests/MoveAudioIds.spec.luau
++++ b/tests/MoveAudioIds.spec.luau
+@@ -32,7 +32,8 @@ cases["every zero move / ambience / music id is listed in MovePendingIds, and ev
+ 	local pending = table.clone(audio.MovePendingIds)
+ 	table.sort(pending)
+ 	expect.equal(table.concat(MoveAudioLogic.zeroRoles(audio), ","), table.concat(pending, ","))
+-	expect.equal(#pending, 13, "nothing picked yet: Lead Dev's Studio listen chooses")
++	-- codex/movement-optin: the spec's free candidates are wired; only the three builtin-backed roles wait.
++	expect.equal(#pending, 3, "jump / light land / hard steps keep their builtins")
+ end
+ 
+ cases["ids are 0 or positive integers; candidates are unauditioned integers with a title + creator comment"] = function()
+@@ -47,17 +48,41 @@ cases["ids are 0 or positive integers; candidates are unauditioned integers with
+ 	end
+ end
+ 
+-cases["pending roles are silent unless they carry a Roblox builtin (steps / jump / land never go quiet)"] = function()
++cases["codex/movement-optin: every id lives in the one SOUND_IDS table, marked candidate, unauditioned"] = function()
++	local source = fs.readFile("src/shared/Config.luau")
++	local block = string.match(source, "local SOUND_IDS = (%b{})")
++	expect.truthy(block ~= nil, "SOUND_IDS table at the top of Config")
++	local ids = audio.Ids :: { [string]: number }
++	expect.equal(ids.Parry, 0, "Parry stays pending (the spec has no id)")
++	expect.equal(ids.BlockThud, 0, "BlockThud stays pending (the spec has no id)")
++	for name, id in ids do
++		if id > 0 then
++			local line = string.match(block :: string, `\n%s*{name} = {id},[^\n]*`)
++			expect.truthy(line ~= nil and string.find(line, "candidate, unauditioned", 1, true) ~= nil, name)
++		end
++	end
++	for role, cue in allCues() do
++		local found = false
++		for _, id in ids do
++			found = found or id == cue.id
++		end
++		expect.truthy(found, `{role} reads SOUND_IDS`)
++	end
++end
++
++cases["wired roles play their candidate; pending roles are silent unless they carry a Roblox builtin"] = function()
+ 	for role, cue in allCues() do
+ 		local sound = MoveAudioLogic.sound(cue)
+-		if cue.builtin then
++		if MoveAudioLogic.isPlayable(cue.id) then
++			expect.equal(sound, `rbxassetid://{cue.id}`, `{role} plays its wired candidate`)
++		elseif cue.builtin then
+ 			expect.equal(sound, cue.builtin, `{role} plays its builtin while pending`)
+ 			expect.truthy(string.sub(cue.builtin, 1, 11) == "rbxasset://", `{role} builtin is a client file`)
+ 		else
+ 			expect.equal(sound, nil, `{role} is silent while pending`)
+ 		end
+ 	end
+-	expect.equal(MoveAudioLogic.musicTrack("Stone", audio.Music), nil, "no music while pending")
++	expect.equal(MoveAudioLogic.musicTrack("Stone", audio.Music), "rbxassetid://9043368681", "the wired candidate")
+ 	expect.equal(MoveAudioLogic.sound({ id = 123, builtin = nil }), "rbxassetid://123")
+ 	expect.equal(MoveAudioLogic.sound({ id = 0, builtin = "http://x" }), nil, "only rbxasset:// builtins")
+ end
+diff --git a/tests/MovementFeel.spec.luau b/tests/MovementFeel.spec.luau
+new file mode 100644
+index 0000000..33a9f87
+--- /dev/null
++++ b/tests/MovementFeel.spec.luau
+@@ -0,0 +1,360 @@
++-- codex/movement-optin: gaps 2 (predicted directional dashes), 6 (M1 step-in), 7 (aim help) and 9a (wall pin) from
++-- Claude's Starshard Feel Gap Review 2026-10-23. Pure logic (Shared/Logic/MovementFeel, CombatRules, StunTracker)
++-- with fake values; the server wiring is in tests/runtime/movement.scenario.luau.
++local fs = require("@lune/fs")
++local CombatRules = require("../src/shared/Logic/CombatRules")
++local Config = require("../src/shared/Config")
++local FighterState = require("../src/shared/Logic/FighterState")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local MovementFeel = require("../src/shared/Logic/MovementFeel")
++local StunTracker = require("../src/shared/Logic/StunTracker")
++local expect = require("./lib/expect")
++
++local cfg = Config.Feel.Movement :: MovementFeel.MovementConfig
++local v = MovementFeel.v
++local ORIGIN = v(0, 3, 0)
++local FORWARD = v(0, 0, -1)
++local cases = {}
++
++local function near(a: number, b: number, eps: number?): boolean
++	return math.abs(a - b) <= (eps or 1e-6)
++end
++
++local function noWalls(_from: MovementFeel.V3, _dir: MovementFeel.V3): MovementFeel.V3?
++	return nil
++end
++
++-- A wall: the plane z = `z` (facing +z), crossing any ray that goes from z > wallZ to z < wallZ.
++local function wallAt(z: number): MovementFeel.Cast
++	return function(from, dir)
++		local toZ = from.z + dir.z
++		if (from.z - z) * (toZ - z) >= 0 then
++			return nil
++		end
++		local t = (from.z - z) / (from.z - toZ)
++		return v(from.x + dir.x * t, from.y + dir.y * t, z)
++	end
++end
++
++local function at(degrees: number, distance: number): MovementFeel.V3
++	local r = math.rad(degrees)
++	return v(math.sin(r) * distance, 3, -math.cos(r) * distance)
++end
++
++-- ───────── one config table ─────────
++
++cases["config: every tuning number of Feel.Movement carries a comment, at the review's starting values"] = function()
++	local source = fs.readFile("src/shared/Config.luau")
++	local block = string.match(source, "\n\t\tMovement = (%b{})")
++	assert(block, "Config.Feel.Movement block")
++	local numbers = 0
++	for line in string.gmatch(block :: string, "[^\n]+") do
++		if string.match(line, "^%s*%w+ = [%d%.%-]+,") or string.match(line, "^%s*%w+ = true,") then
++			numbers += 1
++			expect.truthy(string.find(line, "%-%- ") ~= nil, `comment on: {line}`)
++		end
++	end
++	expect.truthy(numbers >= 30, `found {numbers} settings`)
++	expect.truthy(cfg.Dash.Enabled and cfg.Dash.SideLean == 20 and cfg.Dash.BackTilt == 15 and cfg.Dash.DustCount == 4)
++	expect.truthy(cfg.StepIn.Distance == 2.5 and cfg.StepIn.Duration == 0.1 and cfg.StepIn.ReachExtra == 3)
++	expect.truthy(cfg.StepIn.HalfAngle == 30 and cfg.StepIn.VictimPush == 8 and cfg.StepIn.VictimPushTime == 0.08)
++	expect.truthy(cfg.AimHelp.Touch == 35 and cfg.AimHelp.Gamepad == 25 and cfg.AimHelp.Mouse == 10)
++	expect.truthy(cfg.AimHelp.ProjectileScale == 0.5 and cfg.AimHelp.RangeExtra == 4)
++	expect.truthy(cfg.WallPin.Distance == 4 and cfg.WallPin.Stun == 0.6 and cfg.Destructible.Chips == 6)
++	-- Balance numbers this build must NOT move.
++	expect.truthy(Config.ComboCap.Normal == 35 and Config.ComboCap.Surge == 45 and Config.Stun.AutoBreakFree == 2.4)
++	expect.truthy(Config.Dash.SideDistance == 12 and Config.Dash.BackDistance == 16 and Config.Dash.Duration == 0.22)
++end
++
++-- ───────── gap 2: predicted dashes ─────────
++
++cases["gap 2: dash vectors match the server's old forward x up math; only side / back are predicted"] = function()
++	for _, aim in { v(0, 0, -1), v(1, 0, 0), v(0.6, 0, 0.8), v(-0.28, 0, -0.96) } do
++		-- old server: right = forward:Cross(yAxis) = (-fz, 0, fx)
++		local right = v(-aim.z, 0, aim.x)
++		local want = {
++			[0] = aim,
++			[1] = v(-aim.x, 0, -aim.z),
++			[2] = v(-right.x, 0, -right.z),
++			[3] = right,
++		}
++		for direction = 0, 3 do
++			local got = MovementFeel.dashVector(direction, aim)
++			expect.truthy(near(got.x, want[direction].x) and near(got.z, want[direction].z) and got.y == 0)
++		end
++	end
++	expect.equal(MovementFeel.predictsDash(0, cfg.Dash), false, "(d) the forward dash waits for the server")
++	for direction = 1, 3 do
++		expect.equal(MovementFeel.predictsDash(direction, cfg.Dash), true)
++	end
++	local off = table.clone(cfg.Dash)
++	off.Enabled = false
++	expect.equal(MovementFeel.predictsDash(2, off), false, "Enabled = false turns it off")
++end
++
++cases["gap 2 (b): 20 predicted dashes in a row are each adopted by the server's echo (no double drive)"] = function()
++	local state = MovementFeel.new()
++	local t = 10
++	for i = 1, 20 do
++		local dir = MovementFeel.dashVector(if i % 2 == 0 then 2 else 3, FORWARD)
++		local speed = 12 / 0.22
++		local velocity = v(dir.x * speed, 0, dir.z * speed)
++		MovementFeel.predict(state, "Dash", velocity, ORIGIN, t, 0.15, cfg.Dash)
++		expect.equal(MovementFeel.expire(state, t + 0.1), nil, "not refused before the deadline")
++		expect.truthy(MovementFeel.adopt(state, velocity, t + 0.16, cfg.Dash), `dash {i} adopted`)
++		expect.equal(state.pending, nil)
++		t += 0.6
++	end
++end
++
++cases["gap 2 (c): no echo by ping + RefuseAfter means refused; a different Lunge is never adopted"] = function()
++	local state = MovementFeel.new()
++	local velocity = v(54.5, 0, 0)
++	MovementFeel.predict(state, "Dash", velocity, ORIGIN, 5, 0.15, cfg.Dash)
++	expect.equal(MovementFeel.adopt(state, v(0, 0, -54.5), 5.1, cfg.Dash), false, "other direction")
++	expect.equal(MovementFeel.adopt(state, v(25, 0, 0), 5.1, cfg.Dash), false, "other speed (a step-in)")
++	expect.equal(MovementFeel.expire(state, 5 + 0.15 + cfg.Dash.RefuseAfter - 0.01), nil)
++	local refused = MovementFeel.expire(state, 5 + 0.15 + cfg.Dash.RefuseAfter) :: MovementFeel.Pending
++	expect.truthy(refused ~= nil and refused.origin == ORIGIN, "refused: go back to the start")
++	expect.equal(state.pending, nil)
++	-- A huge ping can't hold a prediction open: the wait is capped at 0.3 s + RefuseAfter.
++	MovementFeel.predict(state, "Dash", velocity, ORIGIN, 0, 5, cfg.Dash)
++	expect.truthy(MovementFeel.expire(state, 0.3 + cfg.Dash.RefuseAfter) ~= nil)
++	-- The server's forgiveness window is capped the same way.
++	expect.truthy(near(MovementFeel.forgiveWindow(5, cfg.Dash), 0.3 + cfg.Dash.ServerForgive))
++	expect.truthy(near(MovementFeel.forgiveWindow(0.15, cfg.Dash), 0.15 + cfg.Dash.ServerForgive))
++end
++
++-- ───────── gap 6: step-in ─────────
++
++local REACH = MovementFeel.boxReach(HeroRegistry.byId.Shield.m1.chain[1].box)
++
++cases["gap 6 (a): a target 1 stud past reach pulls a step that ends inside reach"] = function()
++	expect.truthy(REACH > 3, `M1 reach {REACH}`)
++	local target = { position = v(0, 3, -(REACH + 1)) }
++	local step, index = MovementFeel.stepIn(ORIGIN, FORWARD, { target }, REACH, cfg.StepIn, noWalls)
++	expect.equal(index, 1)
++	expect.truthy(step > 0 and step <= cfg.StepIn.Distance, `step {step}`)
++	expect.truthy(REACH + 1 - step <= REACH, "the target is inside reach after the step")
++	expect.truthy(REACH + 1 - step >= cfg.StepIn.StopDistance - 1e-6, "never walks into the target")
++	-- Only chain hits 1..3 step; the finisher, launcher and slam never do.
++	for i = 1, 3 do
++		expect.truthy(MovementFeel.isChainHit(`Shield.M1.{i}`, cfg.StepIn))
++	end
++	for _, id in { "Shield.M1.4", "Shield.M1.Launcher", "Shield.M1.Slam", "Shield.Bash" } do
++		expect.equal(MovementFeel.isChainHit(id, cfg.StepIn), false, id)
++	end
++end
++
++cases["gap 6 (c): empty air, a target outside the cone or range, or behind a wall: no step"] = function()
++	local function step(targets, cast)
++		return (MovementFeel.stepIn(ORIGIN, FORWARD, targets, REACH, cfg.StepIn, cast or noWalls))
++	end
++	expect.equal(step({}), 0, "empty air moves 0")
++	expect.equal(step({ { position = at(31, REACH) } }), 0, "outside the 30 degree half-cone")
++	expect.equal(step({ { position = at(0, REACH + cfg.StepIn.ReachExtra + 0.5) } }), 0, "beyond reach + 3")
++	expect.equal(step({ { position = at(0, REACH + 1) } }, wallAt(-2)), 0, "a target behind a wall pulls nothing")
++	expect.equal(step({ { position = at(0, 2.5) } }), 0, "already close: no step")
++	expect.equal(step({ { position = at(0, REACH + 1), ally = true } }), 0, "allies never count")
++end
++
++cases["gap 6 anti-abuse: a step never crosses a wall and never exceeds Distance"] = function()
++	-- Wall 1.5 studs ahead but the target is visible past its end (the ray to the target misses it).
++	local function wallAhead(from, dir)
++		if math.abs(dir.x) > 1e-6 then
++			return nil -- the angled ray to the target goes around
++		end
++		return wallAt(-1.5)(from, dir)
++	end
++	local step =
++		MovementFeel.stepIn(ORIGIN, FORWARD, { { position = at(25, REACH + 1) } }, REACH, cfg.StepIn, wallAhead)
++	expect.truthy(step <= 1.5 - cfg.StepIn.WallMargin + 1e-6, `stopped {step} short of a 1.5-stud wall`)
++	for distance = 3, REACH + cfg.StepIn.ReachExtra, 0.5 do
++		local s = MovementFeel.stepIn(ORIGIN, FORWARD, { { position = at(0, distance) } }, REACH, cfg.StepIn, noWalls)
++		expect.truthy(s >= 0 and s <= cfg.StepIn.Distance, `distance {distance}: step {s}`)
++	end
++	local off = table.clone(cfg.StepIn)
++	off.Enabled = false
++	expect.equal((MovementFeel.stepIn(ORIGIN, FORWARD, { { position = at(0, REACH + 1) } }, REACH, off, noWalls)), 0)
++end
++
++-- ───────── gap 7: aim help ─────────
++
++cases["gap 7 (a): touch, target 30 degrees off: the aim snaps onto it"] = function()
++	local target = { position = at(30, 5) }
++	local cone = MovementFeel.aimCone("Touch", "Melee", cfg.AimHelp)
++	local aim, index = MovementFeel.aimHelp(ORIGIN, FORWARD, { target }, cone, 5 + 4, noWalls)
++	expect.equal(index, 1)
++	expect.truthy(near(MovementFeel.angle(aim, v(target.position.x, 0, target.position.z - ORIGIN.z)), 0, 1e-4))
++end
++
++cases["gap 7 (b): a target behind a wall: no snap"] = function()
++	local aim, index = MovementFeel.aimHelp(ORIGIN, FORWARD, { { position = at(20, 6) } }, 35, 9, wallAt(-3))
++	expect.equal(index, nil)
++	expect.equal(aim, FORWARD)
++end
++
++cases["gap 7 (c): two targets: the smaller angle x distance score wins"] = function()
++	local a = { position = at(25, 4) } -- 25 x 4 = 100
++	local b = { position = at(10, 8) } -- 10 x 8 = 80
++	local _, index = MovementFeel.aimHelp(ORIGIN, FORWARD, { a, b }, 35, 20, noWalls)
++	expect.equal(index, 2)
++	local c = { position = at(5, 30) } -- 150
++	_, index = MovementFeel.aimHelp(ORIGIN, FORWARD, { a, c }, 35, 40, noWalls)
++	expect.equal(index, 1)
++end
++
++cases["gap 7 (d): mouse at 20 degrees: no change; never bends past the cone or range"] = function()
++	expect.equal(MovementFeel.aimEnabled(nil, "Keyboard", cfg.AimHelp), false, "mouse default off")
++	expect.equal(MovementFeel.aimEnabled(nil, "Touch", cfg.AimHelp), true)
++	expect.equal(MovementFeel.aimEnabled(nil, "Gamepad", cfg.AimHelp), true)
++	expect.equal(MovementFeel.aimEnabled(true, "Keyboard", cfg.AimHelp), true, "Set_AimAssist on")
++	expect.equal(MovementFeel.aimEnabled(false, "Touch", cfg.AimHelp), false, "Set_AimAssist off")
++	local mouse = MovementFeel.aimCone("Keyboard", "Melee", cfg.AimHelp)
++	expect.equal(mouse, 10)
++	local aim, index = MovementFeel.aimHelp(ORIGIN, FORWARD, { { position = at(20, 5) } }, mouse, 9, noWalls)
++	expect.truthy(index == nil and aim == FORWARD, "even with the setting on, 20 degrees is outside 10")
++	expect.equal(MovementFeel.aimCone("Touch", "Projectile", cfg.AimHelp), 17.5, "projectiles: half the cone")
++	expect.equal(MovementFeel.aimCone("Gamepad", "Melee", cfg.AimHelp), 25)
++	-- Sweep: whatever the target, the bend is never more than the cone and never reaches past range.
++	for degrees = 0, 90, 5 do
++		for _, distance in { 2, 6, 9, 12 } do
++			local bent, picked =
++				MovementFeel.aimHelp(ORIGIN, FORWARD, { { position = at(degrees, distance) } }, 35, 9, noWalls)
++			expect.truthy(MovementFeel.angle(bent, FORWARD) <= 35 + 1e-6, `{degrees} deg`)
++			if picked then
++				expect.truthy(distance <= 9 and degrees <= 35, `{degrees} deg {distance} studs`)
++			end
++		end
++	end
++	local shieldM1 = HeroRegistry.byId.Shield.m1.chain[1]
++	expect.truthy(near(MovementFeel.aimRange(shieldM1, cfg.AimHelp), REACH + 4), "M1: reach + 4")
++	expect.equal(MovementFeel.aimRange({ kind = "Self" }, cfg.AimHelp), 0, "self moves: no help")
++end
++
++-- ───────── gap 9a: wall pin ─────────
++
++local FINISHER: any = {
++	at = 0,
++	damage = 5,
++	stun = 0,
++	knockback = Config.Stun.M1FinisherKnockback,
++	lift = Config.Stun.M1FinisherLift,
++	ragdoll = Config.Stun.M1Finisher,
++}
++local JAB: any = { at = 0, damage = 3, stun = Config.Stun.M1 }
++
++local function hit(a, victim, h, now: number, wallPin: number?)
++	return CombatRules.applyHit(a, victim, h, {
++		now = now,
++		crowd = false,
++		projectile = false,
++		unblockable = false,
++		guardBreak = false,
++		facingDot = 1,
++		victimPing = 0,
++		victimMoveArmor = 0,
++		damageScale = 1,
++		m1 = true,
++		wallPin = wallPin,
++	})
++end
++
++cases["gap 9a (a)+(b): a finisher into a wall pins (stun, no ragdoll) once per combo"] = function()
++	local a = FighterState.new("Shield", 0)
++	local victim = FighterState.new("Prism", 0)
++	local report = hit(a, victim, FINISHER, 100, cfg.WallPin.Stun)
++	expect.truthy(report.wallPinned, "(a) WallPinned")
++	expect.equal(report.ragdoll, 0, "no ragdoll")
++	expect.truthy(near(report.stun, cfg.WallPin.Stun), `pin stun {report.stun}`)
++	-- (b) a second pin in the same combo falls back to the normal finisher
++	local again = hit(a, victim, FINISHER, 100.3, cfg.WallPin.Stun)
++	expect.equal(again.wallPinned, false)
++	expect.truthy(again.ragdoll > 0, "normal finisher ragdoll")
++	-- a new combo may pin again
++	local fresh = FighterState.new("Prism", 0)
++	expect.truthy(hit(a, fresh, FINISHER, 200, cfg.WallPin.Stun).wallPinned)
++	-- no wall: the normal finisher
++	local plain = hit(a, FighterState.new("Prism", 0), FINISHER, 300, nil)
++	expect.truthy(not plain.wallPinned and plain.ragdoll > 0)
++	-- not a ragdolling hit (M1 1-3): never a pin
++	expect.equal(hit(a, FighterState.new("Prism", 0), JAB, 400, cfg.WallPin.Stun).wallPinned, false)
++	expect.truthy(MovementFeel.isFinisher("Shield.M1.4", 4) and not MovementFeel.isFinisher("Shield.M1.3", 4))
++end
++
++cases["gap 9a (c): a pinned combo still stops at 35 / 45 and still breaks free at 2.4 s"] = function()
++	for _, surge in { false, true } do
++		local a = FighterState.new("Shield", 0)
++		local victim = FighterState.new("Prism", 0)
++		a.surgeActive = surge
++		local total, t, afterPin = 0, 100, 0
++		local pinnedOnce = false
++		for i = 1, 60 do
++			local h = if i % 4 == 0 then FINISHER else JAB
++			local report = hit(a, victim, h, t, cfg.WallPin.Stun)
++			if report.result ~= "Hit" then
++				break
++			end
++			total += report.damage
++			if pinnedOnce then
++				afterPin += 1
++			end
++			pinnedOnce = pinnedOnce or report.wallPinned
++			if report.forcedBreak or report.ko or (report.ragdoll > 0 and not report.wallPinned) then
++				break -- the combo ends here (cap, break-free, KO or the normal launch)
++			end
++			t += 0.1
++		end
++		expect.truthy(pinnedOnce and afterPin > 0, "the pin kept the combo going")
++		expect.truthy(total <= (if surge then Config.ComboCap.Surge else Config.ComboCap.Normal) + 1e-6, `{total}`)
++	end
++	-- Break-free: a pin's stun is applied without decay but never runs the combo past AutoBreakFree.
++	local tracker = StunTracker.new()
++	local t = 100
++	for k = 0, 7 do
++		StunTracker.apply(tracker, t + k * 0.3, 0.4, 1, 35, true) -- a held-together chain up to t + 2.1
++	end
++	local applied = StunTracker.apply(tracker, t + 2.1, cfg.WallPin.Stun, 3, 35, true)
++	expect.truthy(t + 2.1 + applied.stun <= t + Config.Stun.AutoBreakFree + 1e-6, "capped by the 2.4 s break")
++	expect.truthy(applied.forcedBreak, "break-free fires at 2.4 s")
++	local first = StunTracker.new()
++	StunTracker.apply(first, 50, 0.4, 3, 35)
++	StunTracker.apply(first, 50.3, 0.4, 3, 35)
++	local pinned = StunTracker.apply(first, 50.6, cfg.WallPin.Stun, 3, 35, true)
++	expect.truthy(near(pinned.stun, cfg.WallPin.Stun), "no decay on the pin itself")
++	StunTracker.reset(first, 51)
++	expect.equal(first.pinned, false, "a reset clears the once-per-combo flag")
++end
++
++cases["gap 9a (d): Destructible chips: none untagged / skipped / Reduced Effects, never more than 6"] = function()
++	local d = cfg.Destructible
++	expect.equal(MovementFeel.chips(false, false, 6, false, d), 0, "today's map: nothing tagged, no-op")
++	expect.equal(MovementFeel.chips(true, true, 6, false, d), 0, "DestructSkip")
++	expect.equal(MovementFeel.chips(true, false, 6, true, d), 0, "Reduced Effects")
++	expect.equal(MovementFeel.chips(true, false, 0, false, d), 0, "Low tier budget 0")
++	expect.equal(MovementFeel.chips(true, false, 3, false, d), 3, "tier budget")
++	expect.equal(MovementFeel.chips(true, false, 99, false, { Chips = 40 }), 6, "never more than 6")
++	local feel = fs.readFile("src/client/Vfx/Feel.luau")
++	local debris = string.match(feel, "function Feel%.debris.-\nend")
++	expect.truthy(debris and string.find(debris, "p.CanCollide = false", 1, true), "chips never collide")
++end
++
++-- ───────── wiring greps (client) ─────────
++
++cases["wiring: client predicts visuals / position only; aim help, dash and pin hooks in place"] = function()
++	local motion = fs.readFile("src/client/Controllers/Motion.luau")
++	expect.truthy(string.find(motion, "MovementFeel.adopt(predictions", 1, true), "Lunge echo adopted")
++	expect.truthy(string.find(motion, "MovementFeel.expire(predictions", 1, true), "refused dash snaps back")
++	local input = fs.readFile("src/client/Controllers/Input.luau")
++	expect.truthy(string.find(input, "Motion.predictDash(direction, look)", 1, true))
++	expect.truthy(string.find(input, 'player:GetAttribute("Set_AimAssist")', 1, true))
++	expect.truthy(string.find(input, "local direction = helpedAim(slot, aim())", 1, true))
++	local fx = fs.readFile("src/client/Controllers/CombatFx.luau")
++	expect.truthy(string.find(fx, "State.dashIntent:connect(predictDash)", 1, true))
++	expect.truthy(string.find(fx, "Net.WallPin.On(", 1, true))
++	expect.truthy(string.find(fx, "FieldOfView", 1, true) == nil, "SurgeCamera stays the only FOV owner")
++	local blink = fs.readFile("net/game.blink")
++	expect.truthy(string.find(blink, "event WallPin", 1, true))
++end
++
++return cases
+diff --git a/tests/runtime/movement.scenario.luau b/tests/runtime/movement.scenario.luau
+new file mode 100644
+index 0000000..5d162bc
+--- /dev/null
++++ b/tests/runtime/movement.scenario.luau
+@@ -0,0 +1,323 @@
++-- codex/movement-optin: gaps 2, 6 and 9a (Claude's Starshard Feel Gap Review 2026-10-23) against the REAL server.
++-- Gap 7 (aim help) is client-only direction bending; its guarantees (cone, range, walls) are in
++-- tests/MovementFeel.spec.luau, and here the server still refuses hits a bent aim can't reach.
++local roblox = require("@lune/roblox")
++local Boot = require("./harness/Boot")
++local Motion = require("./harness/Motion")
++
++local CFrame = roblox.CFrame
++local Vector3 = roblox.Vector3
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++local LEFT = v(-1, 0, 0) -- Direction 2 with aim -Z (right = forward x up = +X)
++
++local cases = {}
++
++local function lungesTo(world: any, player: any, since: number?): { any }
++	local list = {}
++	for _, packet in world.sent do
++		if packet.event == "Lunge" and packet.to == player and packet.at >= (since or -math.huge) then
++			table.insert(list, packet)
++		end
++	end
++	return list
++end
++
++-- A simulated predicting client (Controllers/Motion.predictDash): the body starts moving at the press, the
++-- request reaches the server `delay` later, the server's Lunge echo is adopted (not driven twice), and a dash
++-- with no echo by ping + RefuseAfter snaps back to its start with zero velocity. `honest = false` never snaps.
++local function client(world: any, s: any, fighter: any, ping: number, delay: number?)
++	local c = { active = nil :: any, maxStrikes = 0, refused = 0 }
++	table.insert(world.preStep, function(dt: number)
++		c.maxStrikes = math.max(c.maxStrikes, fighter.strikes)
++		local p = c.active
++		if not p then
++			return
++		end
++		local root = fighter.root
++		if world.now <= p.pressAt + s.Config.Dash.Duration then
++			fighter.model:PivotTo(CFrame.new(root.Position + p.velocity * dt) * root.CFrame.Rotation)
++		end
++		local echoed = #lungesTo(world, p.player, p.pressAt) > 0
++		if echoed then
++			if world.now > p.pressAt + s.Config.Dash.Duration then
++				c.active = nil
++			end
++		elseif world.now >= p.pressAt + math.min(ping * 2, 0.3) + s.Config.Feel.Movement.Dash.RefuseAfter then
++			if p.honest then
++				fighter.model:PivotTo(CFrame.new(p.origin) * root.CFrame.Rotation)
++				root.AssemblyLinearVelocity = Vector3.zero
++			end
++			c.refused += 1
++			c.active = nil
++		end
++	end)
++	function c.dash(player: any, direction: number, dir: any, distance: number, honest: boolean?)
++		c.active = {
++			player = player,
++			pressAt = world.now,
++			origin = fighter.root.Position,
++			velocity = dir * (distance / s.Config.Dash.Duration),
++			honest = honest ~= false,
++		}
++		world.advance(delay or ping) -- the request is in flight while the body already moves
++		world.client("Dash", player, { Direction = direction, Aim = FORWARD })
++	end
++	return c
++end
++
++local function setup(world: any, ping: number)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD, ping)
++	return s, player, fighter
++end
++
++-- ───────── gap 2: predicted dashes ─────────
++
++-- Realistic Roblox order is "position and intent travel together"; this harness shows the moved body to the
++-- server a FULL `delay` before the intent arrives, which is the harsh case for the guard.
++for _, net in { { ping = 0.15, delay = 0.15 }, { ping = 0.3, delay = 0.15 }, { ping = 0.05, delay = 0.05 } } do
++	local ping = net.ping
++	cases[`gap 2 (a)+(b): 20 predicted dashes, ping {ping * 1000} ms, intent {net.delay * 1000} ms late: 0 strikes`] = function(
++		world
++	)
++		local s, player, fighter = setup(world, ping)
++		local c = client(world, s, fighter, ping, net.delay)
++		local before = #lungesTo(world, player)
++		for i = 1, 20 do
++			local back = i % 5 == 0
++			local start = fighter.root.Position
++			c.dash(player, if back then 1 else 2, if back then BACK else LEFT, if back then 16 else 12)
++			assert((fighter.root.Position - start).Magnitude > 1, "(a) the body moved before the server answered")
++			world.advance((if back then s.Config.Dash.FrontBackCooldown else s.Config.Dash.SideCooldown) + 0.1)
++		end
++		assert(#lungesTo(world, player) - before == 20, `server granted {#lungesTo(world, player) - before} of 20`)
++		assert(c.refused == 0, `{c.refused} predicted dashes refused`)
++		assert(c.maxStrikes == 0, `(b) predicted dashes drew {c.maxStrikes} guard strike(s)`)
++		world.assertClean("predicted dashes")
++	end
++end
++
++cases["gap 2 (c): a predicted dash on cooldown is refused: snap back, no strike, no stuck velocity"] = function(world)
++	local s, player, fighter = setup(world, 0.15)
++	local c = client(world, s, fighter, 0.15)
++	c.dash(player, 2, LEFT, 12)
++	world.advance(0.5)
++	local origin = fighter.root.Position
++	local trusted = fighter.lastLegal
++	local since = world.now
++	c.dash(player, 2, LEFT, 12) -- still on its 2 s cooldown
++	world.advance(1.0) -- past the client's snap-back and the server's wait
++	assert(#lungesTo(world, player, since) == 0, "the server granted a dash on cooldown")
++	assert(c.refused == 1, "the client saw the refusal")
++	assert((fighter.root.Position - origin).Magnitude <= s.Config.Movement.Slack, "snapped back within Slack")
++	assert(fighter.root.AssemblyLinearVelocity.Magnitude < 1e-6, "no stuck velocity")
++	assert(c.maxStrikes == 0, `a refused dash drew {c.maxStrikes} strike(s)`)
++	assert((fighter.lastLegal - trusted).Magnitude <= s.Config.Movement.Slack, "the trusted spot never followed it")
++	world.assertClean("refused dash")
++end
++
++cases["gap 2 anti-abuse: a refused dash that does NOT come back gains nothing over walking"] = function(world)
++	local s, player, fighter = setup(world, 0.15)
++	local c = client(world, s, fighter, 0.15)
++	c.dash(player, 2, LEFT, 12)
++	world.advance(0.5)
++	local origin = fighter.root.Position
++	local pressAt = world.now
++	c.dash(player, 2, LEFT, 12, false) -- refused, and this "client" keeps the 12 studs
++	local farthestTrust = 0
++	while world.now < fighter.forgiveUntil do
++		local trusted = s.Fighter.trustedPosition(fighter, world.now)
++		farthestTrust = math.max(farthestTrust, (trusted - origin).Magnitude)
++		world.advance(1 / 60)
++	end
++	-- During the wait the hit origin never follows the refused dash (it stays within walking of the start).
++	local walk = fighter.hero.walkSpeed * s.Config.Movement.Tolerance
++	local trustBound = walk * s.Config.Movement.TrustWindow + s.Config.Movement.TrustSlack + s.Config.Movement.Slack
++	assert(farthestTrust <= trustBound, `hit origin followed the refused dash {farthestTrust} studs`)
++	world.advance(1.0)
++	local elapsed = world.now - pressAt
++	local moved = (fighter.root.Position - origin).Magnitude
++	assert(moved <= walk * elapsed + s.Config.Movement.Slack, `kept {moved} studs in {elapsed} s (more than walking)`)
++end
++
++cases["gap 2 anti-abuse: dash spam is held to the server cooldown and the dash range"] = function(world)
++	local s, player, fighter = setup(world, 0.15)
++	Motion.install(world)
++	local since = world.now
++	local start = fighter.root.Position
++	for _ = 1, 20 do
++		world.client("Dash", player, { Direction = 2, Aim = FORWARD })
++		world.advance(0.1)
++	end
++	local granted = lungesTo(world, player, since)
++	assert(#granted == 1, `20 presses in 2 s granted {#granted} side dashes (cooldown 2 s)`)
++	local studs = granted[1].data.Velocity.Magnitude * granted[1].data.Duration
++	assert(studs <= s.Config.Dash.SideDistance + 1e-3, `one side dash drove {studs} studs`)
++	assert((fighter.root.Position - start).Magnitude > 1, "it moved")
++	-- Spam can't keep the guard asleep either: at most one forgiveness per ForgiveEvery.
++	assert(fighter.forgiveArmedAt >= since, "a refusal armed the window")
++	local windows = 0
++	local last = fighter.forgiveArmedAt
++	for _ = 1, 10 do
++		world.client("Dash", player, { Direction = 2, Aim = FORWARD })
++		if fighter.forgiveArmedAt ~= last then
++			windows += 1
++			last = fighter.forgiveArmedAt
++		end
++		world.advance(0.05)
++	end
++	assert(windows <= 1, `{windows} forgiveness windows in 0.5 s`)
++end
++
++cases["gap 2 (d): the forward dash is not predicted: its grant opens at the request, a side dash's earlier"] = function(
++	world
++)
++	local s, player, fighter = setup(world, 0.3)
++	local t = world.now
++	world.client("Dash", player, { Direction = 0, Aim = FORWARD })
++	local forward = fighter.allowances[#fighter.allowances]
++	assert(forward and math.abs(forward.from - t) < 1e-6, "the forward dash got an early (predicted) grant")
++	world.advance(s.Config.Dash.FrontBackCooldown + 0.5)
++	t = world.now
++	world.client("Dash", player, { Direction = 2, Aim = FORWARD })
++	local side = fighter.allowances[#fighter.allowances]
++	local lead = s.Config.Movement.MaxGrantLag - s.Config.Movement.GrantLagMargin
++	assert(side and math.abs(side.from - (t - lead)) < 1e-6, "a side dash opens one (capped) trip early")
++end
++
++-- ───────── gap 6: M1 step-in ─────────
++
++cases["gap 6 (a)+(d): a dummy 1 stud past reach: M1 1, 2 and 3 connect, 0 strikes"] = function(world)
++	local s, player, fighter = setup(world, 0)
++	local motion = Motion.install(world)
++	local reach = 2.5 + 2.5 -- default M1 box: forward 2.5 + half depth (MovementFeel.boxReach)
++	local MovementFeel = world.require("ReplicatedStorage.Shared.Logic.MovementFeel")
++	reach = MovementFeel.boxReach(fighter.hero.m1.chain[1].box)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -(reach + 1)), BACK)
++	local maxStrikes = 0
++	table.insert(world.preStep, function()
++		maxStrikes = math.max(maxStrikes, fighter.strikes)
++	end)
++	for i = 1, 3 do
++		Boot.useMove(s, player, 0, FORWARD)
++		world.advance(0.36)
++		assert(#Boot.hitsOn(s, dummy) == i, `M1 {i} connected ({#Boot.hitsOn(s, dummy)} hits)`)
++	end
++	assert(#motion.lunges >= 1, "the first M1 stepped in")
++	for _, lunge in motion.lunges do
++		local studs = lunge.velocity.Magnitude * lunge.duration
++		assert(studs <= s.Config.Feel.Movement.StepIn.Distance + 1e-3, `a {studs}-stud step`)
++	end
++	assert(#motion.clips == 0, "the step clipped into the map")
++	assert(maxStrikes == 0, `step-in drew {maxStrikes} strike(s)`)
++	assert(s.Config.ComboCap.Normal == 35 and s.Config.ComboCap.Surge == 45, "caps unchanged")
++	world.assertClean("step-in")
++end
++
++cases["gap 6 (c): an M1 into empty air moves the attacker 0 studs"] = function(world)
++	local s, player, fighter = setup(world, 0)
++	local motion = Motion.install(world)
++	local start = fighter.root.Position
++	for _ = 1, 3 do
++		Boot.useMove(s, player, 0, FORWARD)
++		world.advance(0.36)
++	end
++	assert(#motion.lunges == 0, `{#motion.lunges} step(s) with nobody there`)
++	assert((fighter.root.Position - start).Magnitude < 1e-3, "the attacker moved")
++end
++
++cases["gap 6 anti-abuse: a wall between you and the target: no step through it"] = function(world)
++	local s, player, fighter = setup(world, 0)
++	local motion = Motion.install(world)
++	world.part(v(30, 12, 1), v(0, 6, -1.6), "Wall")
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -5), BACK)
++	Boot.useMove(s, player, 0, FORWARD)
++	world.advance(0.4)
++	assert(#motion.clips == 0, "the step went into the wall")
++	assert(fighter.root.Position.Z > -1.6, `the attacker ended at z = {fighter.root.Position.Z} (past the wall)`)
++	assert(#Boot.hitsOn(s, dummy) == 0, "hit through a wall")
++end
++
++cases["gap 6 anti-abuse: M1 spam can't chain steps into speed"] = function(world)
++	local s, player, fighter = setup(world, 0)
++	local motion = Motion.install(world)
++	-- A target that keeps "running away" ahead of the attacker: the best case for chaining steps.
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -7), BACK)
++	local start = fighter.root.Position
++	local t0 = world.now
++	for _ = 1, 40 do
++		dummy.model:PivotTo(CFrame.lookAt(fighter.root.Position + v(0, 0, -7), fighter.root.Position))
++		Boot.useMove(s, player, 0, FORWARD)
++		world.advance(1 / 30)
++	end
++	world.advance(0.5)
++	local elapsed = world.now - t0
++	local travelled = (fighter.root.Position - start).Magnitude
++	-- Steps only on M1 1-3, never closer than MinInterval: far slower than walking.
++	local cfg = s.Config.Feel.Movement.StepIn
++	local most = math.ceil(elapsed / cfg.MinInterval) * cfg.Distance
++	assert(travelled <= most, `{travelled} studs in {elapsed} s`)
++	for i = 2, #motion.lunges do
++		assert(motion.lunges[i].at - motion.lunges[i - 1].at >= cfg.MinInterval - 1e-6, "steps too close together")
++	end
++	assert(fighter.strikes == 0, "spam drew strikes")
++end
++
++cases["gap 6 (b): the victim drifts at most 3 studs across M1 1-3"] = function(world)
++	local s = Boot.server(world)
++	Motion.install(world)
++	local ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local _ben, victim = Boot.player(s, "Ben", 1002, nil, v(0, 3, -5), BACK)
++	local start = victim.root.Position
++	for _ = 1, 3 do
++		Boot.useMove(s, ava, 0, FORWARD)
++		world.advance(0.36)
++	end
++	assert(#Boot.hitsOn(s, victim) == 3, "M1 1-3 landed")
++	local drift = (victim.root.Position - start).Magnitude
++	assert(drift > 0 and drift <= 3, `victim drifted {drift} studs`)
++	assert(victim.strikes == 0, "the micro-push drew strikes")
++end
++
++-- ───────── gap 9a: wall pin ─────────
++
++local function chain(s: any, world: any, player: any, n: number)
++	for _ = 1, n do
++		Boot.useMove(s, player, 0, FORWARD)
++		world.advance(0.36)
++	end
++end
++
++cases["gap 9a (a)+(b): finisher into a wall pins (WallPinned, WallPin sent); a second pin is the normal finisher"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	world.part(v(30, 12, 1), v(0, 6, -6.5), "Wall")
++	chain(s, world, ava, 4)
++	local pins = world.sentOf("WallPin")
++	assert(#pins == 1, `{#pins} WallPin packets`)
++	assert(dummy.state.statuses.WallPinned ~= nil, "(a) WallPinned status")
++	assert(not dummy.ragdolled, "pinned, not ragdolled")
++	local pinStun = dummy.state.stun.stunUntil - world.now
++	assert(pinStun <= s.Config.Feel.Movement.WallPin.Stun + 1e-3, `pin stun {pinStun}`)
++	-- (b) the same combo's next finisher is the normal launch
++	world.advance(0.2)
++	chain(s, world, ava, 4)
++	assert(#world.sentOf("WallPin") <= 1, "a second pin in one combo")
++	assert(dummy.state.stun.damage <= s.Config.ComboCap.Normal + 1e-6, "(c) cap 35 holds")
++end
++
++cases["gap 9a: no wall behind the victim: the normal finisher (and nothing is chipped)"] = function(world)
++	local s = Boot.server(world)
++	local ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	chain(s, world, ava, 4)
++	assert(#world.sentOf("WallPin") == 0, "a pin with no wall")
++	assert(dummy.state.statuses.WallPinned == nil)
++end
++
++return cases

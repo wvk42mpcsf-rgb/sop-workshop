@@ -1,0 +1,55 @@
+diff --git a/src/shared/Data/Heroes/Prism.luau b/src/shared/Data/Heroes/Prism.luau
+index 1f5e903..4065ced 100644
+--- a/src/shared/Data/Heroes/Prism.luau
++++ b/src/shared/Data/Heroes/Prism.luau
+@@ -6,9 +6,8 @@
+ -- exact team collar or suit lines.
+ -- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
+ -- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+--- Neon note (R481 fix): v3 asks for 3 thin Neon pieces. R15 lights all 3; the R6 cap is 2 (floor(10% x (6 body + 23 gear))),
+--- so HeroLook.neonPlan shows the chest gem and the right forearm ring lit and the left ring plain on R6. Raw data is NOT
+--- within both caps.
++-- Neon note (v46, Claude's 2026-10-25 HeroLooksV3 fix): the chest gem is no longer Neon, so only the 2 forearm rings are
++-- lit. That fits the R6 cap of 2 (floor(10% x (6 body + 23 gear))) and R15, so R6 shows both rings and is no longer lopsided.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -155,7 +154,6 @@ local hero: Types.Hero = {
+ 			offset = { 0, 0.25, -0.64 },
+ 			rotation = { 0, 0, 45 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+ 		{
+ 			attach = "RightUpperArm",
+diff --git a/tests/R287.spec.luau b/tests/R287.spec.luau
+index d7a841b..6d67a8d 100644
+--- a/tests/R287.spec.luau
++++ b/tests/R287.spec.luau
+@@ -39,12 +39,21 @@ cases["Neon <= 10% of the real rig for all 15 heroes on R15 (15) and R6 (6), als
+ 	-- Storm on R6 was 2/13 (15.4%) under the fixed 15-part denominator. v3 looks (R481) gave Storm 26 gear, so the
+ 	-- regression is pinned on the rig size itself: a 13-part R6 rig (6 body + 7 gear) still gets at most 1 Neon.
+ 	expect.equal(HeroLook.neonCap(6, 7), 1, "a 13-part R6 rig gets at most 1 Neon")
+-	-- R481: Ember and Prism ask for 3 thin Neon pieces each; R15 lights all 3, R6 is capped at 2 (renderer demotes).
+-	for _, id in { "Ember", "Prism" } do
+-		local hero = HeroRegistry.byId[id]
+-		expect.equal(count(HeroLook.neonPlan(hero, 15)), 3, `{id} R15 lights all 3`)
+-		expect.equal(count(HeroLook.neonPlan(hero, 6)), 2, `{id} R6 capped at 2`)
++	-- R481: Ember asks for 3 thin Neon pieces; R15 lights all 3, R6 is capped at 2 (renderer demotes).
++	local ember = HeroRegistry.byId.Ember
++	expect.equal(count(HeroLook.neonPlan(ember, 15)), 3, "Ember R15 lights all 3")
++	expect.equal(count(HeroLook.neonPlan(ember, 6)), 2, "Ember R6 capped at 2")
++	-- v46 (Claude's 2026-10-25 Prism fix): the chest gem is plain, so both forearm rings stay lit on R15 and R6.
++	local prism = HeroRegistry.byId.Prism
++	local prismNeon = 0
++	for _, piece in prism.gear do
++		if piece.neon then
++			prismNeon += 1
++		end
+ 	end
++	expect.equal(prismNeon, 2, "Prism asks for exactly 2 Neon pieces (the forearm rings)")
++	expect.equal(count(HeroLook.neonPlan(prism, 15)), 2, "Prism R15 lights both rings")
++	expect.equal(count(HeroLook.neonPlan(prism, 6)), 2, "Prism R6 lights both rings (not lopsided)")
+ end
+ 
+ cases["Neon cap only counts the gear that was made (missing anchors), and a tiny rig gets none"] = function()

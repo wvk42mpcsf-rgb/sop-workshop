@@ -1,0 +1,59 @@
+diff --git a/harness/harness-r449c/feel-trace.patch.py b/harness/harness-r449c/feel-trace.patch.py
+--- a/harness/harness-r449c/feel-trace.patch.py
++++ b/harness/harness-r449c/feel-trace.patch.py
+@@ -27,4 +27,6 @@
+ 		age = math.floor((os.clock() - shakeStart) * 1000 + 0.5) / 1000,
+ 		camType = camera.CameraType.Name,
++		flag = Config.Feel.DashCamera.Enabled,
++		t = os.clock(),
+ 	})
+ end
+diff --git a/harness/harness-r449c/R449cDriver.client.luau b/harness/harness-r449c/R449cDriver.client.luau
+--- a/harness/harness-r449c/R449cDriver.client.luau
++++ b/harness/harness-r449c/R449cDriver.client.luau
+@@ -284,5 +284,5 @@
+ 	local appliesScript, removesScript, appliesAfter, removesAfter = 0, 0, 0, 0
+ 	for _, r in tr do
+-		if r.frame > f0 and r.frame <= f1 then
++		if r.camType == "Scriptable" then
+ 			if r.stage == "apply" then
+ 				appliesScript += 1
+@@ -290,5 +290,5 @@
+ 				removesScript += 1
+ 			end
+-		elseif r.frame > f1 then
++		elseif r.camType == "Custom" and r.frame > f1 then
+ 			if r.stage == "apply" then
+ 				appliesAfter += 1
+@@ -298,4 +298,5 @@
+ 		end
+ 	end
++	log("D6TRACE " .. game:GetService("HttpService"):JSONEncode(tr))
+ 	task.wait(0.4)
+ 	return string.format(
+@@ -309,5 +310,5 @@
+ 	local f = State.fighter:get()
+ 	local phase0 = if f then tostring(f.Phase) else "nil"
+-	local adopted, seenPhase = 0, {}
++	local seenPhase = {}
+ 	local conn = State.fighter:observe(function(v)
+ 		if v and v.Phase then
+@@ -322,9 +323,4 @@
+ 	local r = stopRec()
+ 	conn()
+-	for k in seenPhase do
+-		if string.find(string.lower(k), "dash", 1, true) then
+-			adopted += 1
+-		end
+-	end
+ 	local peak, last, maxima = fovStats(r)
+ 	local phases = {}
+@@ -334,6 +330,6 @@
+ 	table.sort(phases)
+ 	return string.format(
+-		"predictedIntents=%d adoptedDashPhaseSeen=%d phase0=%s phases=%s fovPeak=%s fovEnd=%s maxima=%d feelApplies=%d fps=%d",
+-		intents - i0, adopted, phase0, table.concat(phases, "/"), peak, last, maxima, #tr, fps(r)
++		"predictedIntents=%d adoptionEvidence=unrun phase0=%s phases=%s fovPeak=%s fovEnd=%s maxima=%d feelApplies=%d fps=%d",
++		intents - i0, phase0, table.concat(phases, "/"), peak, last, maxima, #tr, fps(r)
+ 	)
+ end

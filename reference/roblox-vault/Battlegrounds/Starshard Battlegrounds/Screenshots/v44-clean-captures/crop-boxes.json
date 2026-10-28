@@ -1,0 +1,1823 @@
+{
+ "a06_fight_Ember.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_fight_Shield.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_fight_Stone.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f00.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f01.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f02.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f03.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f04.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f05.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f06.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f07.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f08.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f09.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f10.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f11.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f12.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f13.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f14.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f15.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f16.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Ember_f17.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f00.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f01.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f02.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f03.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f04.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f05.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f06.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f07.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f08.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f09.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f10.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f11.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f12.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f13.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f14.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f15.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f16.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_motion_Shield_f17.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_picker_Ember.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_picker_Shield.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "a06_picker_Stone.png": {
+  "box": [
+   1427,
+   513,
+   2133,
+   852
+  ],
+  "size": [
+   706,
+   339
+  ],
+  "note": "screen inside A06 bezel (706x339 incl. left camera-cutout safe area)"
+ },
+ "desktop_fight_Ember.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_fight_Prism.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_fight_Shield.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_fight_Stone.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_fight_Tenfold.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f00.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f01.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f02.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f03.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f04.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f05.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f06.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f07.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f08.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f09.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f10.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f11.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f12.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f13.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f14.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f15.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f16.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Ember_f17.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f00.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f01.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f02.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f03.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f04.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f05.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f06.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f07.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f08.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f09.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f10.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f11.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f12.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f13.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f14.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f15.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f16.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Shield_f17.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f00.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f01.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f02.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f03.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f04.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f05.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f06.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f07.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f08.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f09.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f10.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f11.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f12.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f13.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f14.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f15.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f16.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_motion_Stone_f17.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_picker_Ember.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_picker_Prism.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_picker_Shield.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_picker_Stone.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "desktop_picker_Tenfold.png": {
+  "box": [
+   294,
+   215,
+   3266,
+   1150
+  ],
+  "size": [
+   2972,
+   935
+  ]
+ },
+ "se_fight_Ember.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_fight_Shield.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_fight_Stone.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f00.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f01.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f02.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f03.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f04.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f05.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f06.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f07.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f08.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f09.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f10.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f11.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f12.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f13.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f14.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f15.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f16.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Ember_f17.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f00.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f01.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f02.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f03.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f04.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f05.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f06.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f07.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f08.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f09.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f10.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f11.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f12.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f13.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f14.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f15.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f16.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_motion_Shield_f17.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ]
+ },
+ "se_picker_Ember.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ],
+  "note": "re-cropped with the device mode box"
+ },
+ "se_picker_Shield.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ],
+  "note": "re-cropped with the device mode box"
+ },
+ "se_picker_Stone.png": {
+  "box": [
+   1496,
+   522,
+   2064,
+   842
+  ],
+  "size": [
+   568,
+   320
+  ],
+  "note": "re-cropped with the device mode box"
+ }
+}

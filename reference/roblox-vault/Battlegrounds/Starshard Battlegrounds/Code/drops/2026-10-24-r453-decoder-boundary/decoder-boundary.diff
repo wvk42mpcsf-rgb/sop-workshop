@@ -1,0 +1,57 @@
+--- a/src/server/Test/DecoderProbe.luau
++++ b/src/server/Test/DecoderProbe.luau
+@@ -4,6 +4,7 @@
+ local RS = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ local enabled = RunService:IsStudio() and RS:GetAttribute("R442DecoderEnabled") == true
++local Boundary = require(script.Parent.DecoderBoundary)
+ local Probe = { enabled = enabled }
+ local samples: { any } = {}
+ local decoder: any = nil
+@@ -31,7 +32,10 @@
+ 		return signal:Connect(callback)
+ 	end
+ 	assert(decoder == nil, "connect reliable decoder once")
+-	decoder = callback
++	-- R453: private preboot opt-in; production and absent attribute preserve raw behavior.
++	local guarded, summary = Boundary.wrap(callback, RunService:IsStudio() and RS:GetAttribute("R453DecodeGuardEnabled") == true)
++	Probe.boundarySummary = summary
++	decoder = guarded
+ 	return signal:Connect(function(player: Player, bytes: any, instances: any)
+ 		if typeof(bytes) == "buffer" and type(instances) == "table" and buffer.len(bytes) <= 256 then
+ 			serial += 1
+@@ -43,7 +47,7 @@
+ 				table.remove(samples, 1)
+ 			end
+ 		end
+-		callback(player, bytes, instances) -- raw gameplay behavior/errors unchanged for ordinary traffic
++		guarded(player, bytes, instances) -- same boundary for remote traffic and direct negative calls
+ 	end)
+ end
+ function Probe.list()
+--- a/tests/r442/decoder.luau
++++ b/tests/r442/decoder.luau
+@@ -95,6 +95,7 @@
+ local function session()
+ 	local world = Harness.new()
+ 	world.game:FindFirstChild("ReplicatedStorage"):SetAttribute("R442DecoderEnabled", true)
++	world.game:FindFirstChild("ReplicatedStorage"):SetAttribute("R453DecodeGuardEnabled", process.args[2] == "on")
+ 	local s = Boot.server(world)
+ 	assert(s.Config.OwnerAck.Enabled == true, "OwnerAck must be ON")
+ 	local player, fighter = Boot.player(s, "R442A", 4201, nil, Boot.v(0, 3, 0), Boot.v(0, 0, -1))
+@@ -141,6 +142,7 @@
+ end
+ 
+ local results = { decoder = {}, encoder = {}, meta = {} }
++results.meta.r453Guard = process.args[2] == "on"
+ results.meta.serverNetSha256 = SERVER_SHA
+ results.meta.clientNetSha256 = CLIENT_SHA
+ results.meta.seamedServerNetSha256 = serde.hash("sha256", seamed)
+@@ -186,6 +188,7 @@
+ 	assert(done, "DecoderProbe.run stalled (watchdog) -> BLOCKED")
+ 	assert(out, "DecoderProbe.run aborted: " .. tostring(err))
+ 	results.decoder = out
++	results.meta.r453Boundary = x.probe.boundarySummary()
+ 	results.meta.decoderWorldErrors = #x.world.errors
+ end
+ 

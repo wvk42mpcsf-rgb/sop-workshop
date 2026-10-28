@@ -1,0 +1,256 @@
+diff --git a/net/game.blink b/net/game.blink
+index e8c821e..aee8def 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -143,6 +143,9 @@ enum HitWeight = { Light, Heavy, Ender }
+ 
+ -- 0 hit, 1 blocked, 2 parried, 3 guard broken, 4 countered, 5 immune
+ -- Attacker is whoever landed it (for a counter, the defender who countered; Victim is then the original attacker).
++-- R232 (presentation identity, Codex R-review 2026-10-23): Move = the server move id this contact belongs to and
++-- Hit = its 1-based index in that move's hits; nil/0 when it is not one of them (a counter, a projectile spec hit).
++-- Clients read the landed contact from these, never from arrival time. No timing, damage or balance rides on them.
+ event HitFx {
+     From: Server,
+     Type: Unreliable,
+@@ -155,6 +158,8 @@ event HitFx {
+         Kind: u8,
+         Damage: f32,
+         Combo: u8,
++        Move: string(..48)?,
++        Hit: u8,
+     }
+ }
+ 
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 806e900..ef5db09 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -639,7 +639,10 @@ function CombatFx.start()
+ 			popText(data.Position, HIT_WORDS[data.Kind] or "", color, data.Kind == 2 or data.Kind == 3, priority)
+ 		end
+ 		local ref = if data.Kind ~= 4 then currentMove(attacker) else nil -- a counter is not the attacker's move
+-		local landed = if ref then HitAudioLogic.hitAt(ref.move, os.clock() - ref.at) else nil
++		-- R232: the landed contact is the one the server names (HitFx.Move + HitFx.Hit), never an arrival-time guess.
++		local attackerHeroForHit = if data.Kind ~= 4 then heroOf(attacker) else nil
++		local landedMove = if attackerHeroForHit and data.Move then moveById(attackerHeroForHit, data.Move) else nil
++		local landed = HitAudioLogic.landedHit(landedMove, data.Move, data.Hit)
+ 		-- R-review: the server interrupted someone's move with this hit; their pending whoosh must not play.
+ 		local victimCut, attackerCut = HitAudioLogic.interrupts(data.Kind)
+ 		if victimCut and victim then
+@@ -663,7 +666,7 @@ function CombatFx.start()
+ 			if attackerHero then attackerHero.id else nil,
+ 			hitWeight,
+ 			data.Kind,
+-			HitAudioLogic.thudsHit(if ref then ref.move else nil, landed) -- per landed hit (R-review)
++			HitAudioLogic.thudsHit(landedMove, landed) -- per landed hit, by server identity (R232)
+ 		)
+ 		Feel.onHit({
+ 			position = data.Position,
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index 4497b24..417b098 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -20,6 +20,7 @@ local Fighter = require(script.Parent.Parent.Combat.Fighter)
+ local FighterState = require(ReplicatedStorage.Shared.Logic.FighterState)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
++local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+ local Hitboxes = require(script.Parent.Parent.Combat.Hitboxes)
+ local History = require(ReplicatedStorage.Shared.Logic.History)
+ local Map = require(ReplicatedStorage.Shared.Data.Map)
+@@ -281,6 +282,9 @@ function CombatService.applyHit(
+ 		Kind = HIT_KIND[report.result] or 0,
+ 		Damage = reported,
+ 		Combo = math.clamp(victim.state.stun.hits, 0, 255),
++		-- R232: which contact landed (presentation only; a counter is not the attacker's move).
++		Move = if countered then nil else move.id,
++		Hit = if countered then 0 else HitAudioLogic.contactIndex(move, hit),
+ 	})
+ 
+ 	if report.result == "Countered" or report.result == "Parried" then
+diff --git a/src/shared/Logic/HitAudioLogic.luau b/src/shared/Logic/HitAudioLogic.luau
+index 42355e9..724b8ed 100644
+--- a/src/shared/Logic/HitAudioLogic.luau
++++ b/src/shared/Logic/HitAudioLogic.luau
+@@ -252,22 +252,28 @@ function HitAudioLogic.thuds(move: MoveShape?): boolean
+ end
+ 
+ -- R-review 2026-10-23 (audio): the thud is decided per landed hit, not per move. A move like Shield's Surge has
+--- four plain hits and one ragdolling hit; only that one (or a downslam hit) thuds. `elapsed` = s since the
+--- attacker's MoveFx arrived; the landed hit is the one whose `at` is nearest (both arrive with the same latency).
+-function HitAudioLogic.hitAt(move: MoveShape?, elapsed: number): Types.Hit?
++-- four plain hits and one ragdolling hit; only that one (or a downslam hit) thuds.
++-- R232 MUST FIX: the landed hit is no longer guessed from the client's arrival time (a delayed or batched ordinary
++-- hit could read as the ragdoll contact). The server names it: HitFx.Move + HitFx.Hit (contactIndex below).
++
++-- Server side: the 1-based index of `hit` in `move.hits` by identity, 0 when it is not one of them.
++function HitAudioLogic.contactIndex(move: MoveShape?, hit: Types.Hit?): number
+ 	local hits = if move then move.hits else nil
+-	if not hits then
+-		return nil
++	if not hits or not hit then
++		return 0
+ 	end
+-	local best: Types.Hit? = nil
+-	local gap = math.huge
+-	for _, hit in hits do
+-		local d = math.abs(hit.at - elapsed)
+-		if d < gap then
+-			best, gap = hit, d
+-		end
++	local index = table.find(hits, hit)
++	return if index and index <= 255 then index else 0
++end
++
++-- Client side: the contact the server's HitFx names, only when it names THIS move (an old projectile landing after
++-- a newer MoveFx, or a counter, never borrows the wrong move's hit). Unknown/0 = nil (no thud, flinch as normal).
++function HitAudioLogic.landedHit(move: MoveShape?, moveId: string?, index: number?): Types.Hit?
++	if not move or moveId == nil or move.id ~= moveId or type(index) ~= "number" or index < 1 then
++		return nil
+ 	end
+-	return best
++	local hits = move.hits
++	return if hits then hits[index] else nil
+ end
+ 
+ function HitAudioLogic.thudsHit(move: MoveShape?, hit: Types.Hit?): boolean
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+index f25149f..6489846 100644
+--- a/tests/HitAudio.spec.luau
++++ b/tests/HitAudio.spec.luau
+@@ -342,14 +342,53 @@ cases["R-review: the thud is per landed hit (a Surge's plain hits stay quiet, it
+ 		hits = { { at = 0.15 }, { at = 0.25 }, { at = 0.35 }, { at = 0.45 }, { at = 0.6, ragdoll = 1 } },
+ 	} :: any
+ 	expect.equal(HitAudioLogic.thuds(surge), true, "the old move-level answer thudded on every hit")
+-	for _, t in { 0.15, 0.27, 0.34, 0.46 } do
+-		expect.equal(HitAudioLogic.thudsHit(surge, HitAudioLogic.hitAt(surge, t)), false, `hit near {t}`)
++	for index = 1, 4 do
++		local hit = HitAudioLogic.landedHit(surge, "Shield.Surge", index)
++		expect.equal(hit, surge.hits[index], `contact {index}`)
++		expect.equal(HitAudioLogic.thudsHit(surge, hit), false, `plain contact {index}`)
+ 	end
+-	expect.equal(HitAudioLogic.thudsHit(surge, HitAudioLogic.hitAt(surge, 0.62)), true, "the ragdoll hit")
++	expect.equal(
++		HitAudioLogic.thudsHit(surge, HitAudioLogic.landedHit(surge, "Shield.Surge", 5)),
++		true,
++		"the ragdoll hit"
++	)
+ 	local slam = { id = "S.M1.Slam", kind = "Melee", hits = { { at = 0.3 } } } :: any
+-	expect.equal(HitAudioLogic.thudsHit(slam, HitAudioLogic.hitAt(slam, 0.3)), true, "the downslam still thuds")
++	expect.equal(
++		HitAudioLogic.thudsHit(slam, HitAudioLogic.landedHit(slam, "S.M1.Slam", 1)),
++		true,
++		"the downslam still thuds"
++	)
+ 	expect.equal(HitAudioLogic.thudsHit(nil, nil), false)
+-	expect.equal(HitAudioLogic.hitAt({ id = "x", kind = "Self" } :: any, 0.2), nil, "no hits, no match")
++	expect.equal(HitAudioLogic.landedHit({ id = "x", kind = "Self" } :: any, "x", 1), nil, "no hits, no match")
++end
++
++-- R232 MUST FIX (Codex R-review 2026-10-23, audio/poses): nearest arrival is not the landed contact.
++cases["R232: a delayed ordinary hit is never the ragdoll contact (server-named identity, not arrival time)"] = function()
++	local surge = {
++		id = "Shield.Surge",
++		kind = "Melee",
++		hits = { { at = 0.15 }, { at = 0.25 }, { at = 0.35 }, { at = 0.45 }, { at = 0.6, ragdoll = 1 } },
++	} :: any
++	-- The review's counterexample: contact 4 (0.45) delivered late, at elapsed 0.55, is still contact 4.
++	expect.equal(HitAudioLogic.hitAt, nil, "the arrival-time matcher is gone")
++	local delayed = HitAudioLogic.landedHit(surge, "Shield.Surge", 4)
++	expect.equal(delayed, surge.hits[4])
++	expect.equal(HitAudioLogic.thudsHit(surge, delayed), false, "a late ordinary hit never thuds")
++	-- Batched: all five arrive in one frame, in any order; each keeps its own identity.
++	for _, index in { 5, 2, 4, 1, 3 } do
++		local hit = HitAudioLogic.landedHit(surge, "Shield.Surge", index)
++		expect.equal(HitAudioLogic.thudsHit(surge, hit), index == 5, `batched contact {index}`)
++	end
++	-- An old projectile/other move's contact after a newer MoveFx: a different move id never borrows this move.
++	expect.equal(HitAudioLogic.landedHit(surge, "Shield.Older", 5), nil, "wrong move id")
++	-- Missing/blocked/unknown contacts: 0, nil and out of range name nothing.
++	expect.equal(HitAudioLogic.landedHit(surge, "Shield.Surge", 0), nil, "Hit 0 (counter / projectile spec)")
++	expect.equal(HitAudioLogic.landedHit(surge, nil, 5), nil, "no Move")
++	expect.equal(HitAudioLogic.landedHit(surge, "Shield.Surge", 6), nil, "out of range")
++	-- Server side: identity by the hit table itself.
++	expect.equal(HitAudioLogic.contactIndex(surge, surge.hits[5]), 5)
++	expect.equal(HitAudioLogic.contactIndex(surge, { at = 0.6, ragdoll = 1 } :: any), 0, "a copy is not a contact")
++	expect.equal(HitAudioLogic.contactIndex(nil, nil), 0)
+ end
+ 
+ cases["R-review: CombatFx cancels before MoveFx early returns, on interrupting hits, and thuds per hit"] = function()
+@@ -368,6 +407,15 @@ cases["R-review: CombatFx cancels before MoveFx early returns, on interrupting h
+ 	)
+ 	expect.truthy(string.find(code, "HitAudioLogic.interrupts(data.Kind)", 1, true), "hits cancel")
+ 	expect.truthy(string.find(code, "HitAudioLogic.thudsHit(", 1, true), "per-hit thud")
++	-- R232: identity from the server's HitFx, no elapsed-time guess anywhere in the hit handler.
++	expect.truthy(
++		string.find(code, "HitAudioLogic.landedHit(landedMove, data.Move, data.Hit)", 1, true),
++		"landed contact from HitFx.Move + HitFx.Hit"
++	)
++	local hitAt = string.find(code, "Net.HitFx.On(function(data)", 1, true)
++	assert(hitAt, "HitFx handler")
++	local handler = string.sub(code, hitAt, (string.find(code, "Net.ProjectileSpawn.On(", hitAt, true)))
++	expect.equal(string.find(handler, "os.clock()", 1, true), nil, "no arrival-time contact guess in HitFx")
+ 	expect.equal(string.find(code, "HitAudioLogic.thuds(", 1, true), nil, "no move-level thud left")
+ 	expect.equal(string.find(code, "moveStarts[model] = ref", 1, true), nil, "starts go through the seam")
+ end
+diff --git a/tests/runtime/hitidentity.scenario.luau b/tests/runtime/hitidentity.scenario.luau
+new file mode 100644
+index 0000000..c2cc306
+--- /dev/null
++++ b/tests/runtime/hitidentity.scenario.luau
+@@ -0,0 +1,55 @@
++-- R232 MUST FIX (Codex R-review 2026-10-23, audio/poses): HitFx names the landed contact (Move + 1-based Hit index)
++-- from the server's own move data, so clients never infer it from arrival time. Presentation only.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++
++local cases = {}
++
++cases["HitFx identity: a two-contact skill names contact 1 then the ragdolling contact 2"] = function(world)
++	local s = Boot.server(world)
++	local player, attacker = Boot.player(s, "Ava", 1001, "Tenfold", v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	local slot = Boot.slotOf(s, attacker, "Tenfold.OrbitDance")
++	Boot.useMove(s, player, slot, FORWARD)
++	world.advance(1)
++	local fx = Boot.hitsOn(s, dummy)
++	assert(#fx == 2, `two contacts, got {#fx}`)
++	for index, packet in fx do
++		assert(packet.Move == "Tenfold.OrbitDance", `contact {index}: Move {packet.Move}`)
++		assert(packet.Hit == index, `contact {index}: Hit {packet.Hit}`)
++	end
++	local HitAudioLogic = world.require("ReplicatedStorage.Shared.Logic.HitAudioLogic")
++	local move
++	for _, candidate in s.MoveLookup.all(attacker.hero) do
++		if candidate.id == "Tenfold.OrbitDance" then
++			move = candidate
++		end
++	end
++	assert(move, "OrbitDance data")
++	-- Deliver them in reverse (late/batched): each still classifies by its own identity.
++	local second = HitAudioLogic.landedHit(move, fx[2].Move, fx[2].Hit)
++	local first = HitAudioLogic.landedHit(move, fx[1].Move, fx[1].Hit)
++	assert(HitAudioLogic.thudsHit(move, second) == true, "the ragdoll contact thuds")
++	assert(HitAudioLogic.thudsHit(move, first) == false, "control: the ordinary contact stays quiet")
++end
++
++cases["HitFx identity: every M1 names its own chain move and contact 1"] = function(world)
++	local s = Boot.server(world)
++	local player, attacker = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	for _ = 1, 4 do
++		Boot.useMove(s, player, 0, FORWARD)
++		world.advance(0.36)
++	end
++	local fx = Boot.hitsOn(s, dummy)
++	assert(#fx == 4, `one HitFx per M1, got {#fx}`)
++	for index, packet in fx do
++		assert(packet.Move == attacker.hero.m1.chain[index].id, `M1 {index}: Move {packet.Move}`)
++		assert(packet.Hit == 1, `M1 {index}: Hit {packet.Hit}`)
++	end
++end
++
++return cases

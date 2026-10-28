@@ -1,0 +1,65 @@
+{
+  "passed": true,
+  "checks": 32,
+  "scope": "integrity/application/static only",
+  "checksPassed": [
+    "frozen dae264d loader SHA-256",
+    "reference Git blob",
+    "proposal Git blob",
+    "proposal SHA-256",
+    "diff SHA-256",
+    "independent loader patch application",
+    "altered preimage rejected",
+    "malformed hunk rejected",
+    "track ancestry removed",
+    "ownership captured only after successful Play",
+    "Animator identity and ancestry both required",
+    "stop clears both maps before protected Stop",
+    "completion and immediate stale ownership checks",
+    "published/review clip construction and warmup unchanged",
+    "exactly one Play, readiness and review gate preserved",
+    "test diff SHA-256",
+    "tests/M1AnimOwnership.spec.luau: independent new-file application",
+    "tests/M1AnimOwnership.spec.luau: postimage blob",
+    "tests/runtime/harness/OwnerAckHarness.luau: independent new-file application",
+    "tests/runtime/harness/OwnerAckHarness.luau: postimage blob",
+    "tests/runtime/run-owner-ack.luau: independent new-file application",
+    "tests/runtime/run-owner-ack.luau: postimage blob",
+    "tests/runtime/owner-ack-harness.scenario.luau: independent new-file application",
+    "tests/runtime/owner-ack-harness.scenario.luau: postimage blob",
+    "six actual-loader behavioral controls prepared",
+    "flag enabled through pre-load Config patch hook",
+    "explicit and partial identities not repaired",
+    "payload copy and per-client nonwrapping IDs",
+    "four independent server/adapter controls prepared",
+    "nested control worlds check server-thread errors",
+    "separate full-suite runner checks errors and empty matches",
+    "default flag is unchanged and off in delivered integration"
+  ],
+  "inventory": [
+    {
+      "path": "src/client/Vfx/M1Anim.luau",
+      "sha256": "b05e948151fb4e91c4340bde60c762dd6ec5da6b3f7b640448553e737d605b8b"
+    },
+    {
+      "path": "tests/M1AnimOwnership.spec.luau",
+      "sha256": "43c6596fa44172e71197b4002dd7a3de90b95be1091cc1219d4be07b17ae29b9"
+    },
+    {
+      "path": "tests/runtime/harness/OwnerAckHarness.luau",
+      "sha256": "12f6e5cda29962938bce369e78bd26fd65e5ba1db0cd21d3c96f17b431dc99a5"
+    },
+    {
+      "path": "tests/runtime/run-owner-ack.luau",
+      "sha256": "210ce31cf334963320dbc63f95fb7b1c565391402a6b5e55bcbc808e92e82c66"
+    },
+    {
+      "path": "tests/runtime/owner-ack-harness.scenario.luau",
+      "sha256": "41e5528465978ea4bf5b40e457ea94a468ca0e8abb46cc59a95ab057485806b2"
+    }
+  ],
+  "unitCasesPrepared": 6,
+  "runtimeCasesPrepared": 4,
+  "luauExecuted": false,
+  "studioExecuted": false
+}

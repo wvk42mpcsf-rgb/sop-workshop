@@ -1,0 +1,18 @@
+ src/shared/Config.luau             |   7 ++
+ src/shared/Data/HeroNames.luau     |  10 +-
+ src/shared/Data/HeroRegistry.luau  |  24 ++++-
+ src/shared/Data/Heroes/Claw.luau   | 205 +++++++++++++++++++++++++++++++++++
+ src/shared/Data/Heroes/Rift.luau   | 158 +++++++++++++++++++++++++++
+ src/shared/Data/Heroes/Rune.luau   | 201 +++++++++++++++++++++++++++++++++++
+ src/shared/Data/Heroes/Shield.luau |  12 ++-
+ src/shared/Data/Heroes/Steel.luau  | 211 +++++++++++++++++++++++++++++++++++++
+ src/shared/Data/Heroes/Storm.luau  | 201 +++++++++++++++++++++++++++++++++++
+ src/shared/Data/Heroes/Swing.luau  | 178 +++++++++++++++++++++++++++++++
+ src/shared/Logic/FeelLogic.luau    |  26 +++++
+ src/shared/Logic/StanceLogic.luau  | 154 ++++++++++++++++++++++++++-
+ tests/Feel.spec.luau               |   6 ++
+ tests/IpBlocklist.spec.luau        | 142 +++++++++++++++++++++++++
+ tests/MoveAudio.spec.luau          |   6 ++
+ tests/Stance.spec.luau             |   4 +-
+ tests/lib/ipBlocklist.luau         | 191 +++++++++++++++++++++++++++++++++
+ 17 files changed, 1725 insertions(+), 11 deletions(-)

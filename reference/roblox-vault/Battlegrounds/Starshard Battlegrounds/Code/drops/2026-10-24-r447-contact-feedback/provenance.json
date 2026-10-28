@@ -1,0 +1,24 @@
+{
+  "base": "e83b9f194839bbf8aad18b069afa420547d3dab4",
+  "author": "Lead Dev's Codex",
+  "files": {
+    "src/shared/Config.luau": {
+      "preimageSha256": "208c70d0ac6505592228d8ba6de3beea895013dd1438ba6894441f7fda28bbbd",
+      "postimageSha256": "36cb18deb5a56277aeead50906e6cdc0a1c7ae60bbc349ea761ca31cf8c72734"
+    },
+    "src/client/Controllers/CombatFx.luau": {
+      "preimageSha256": "15ceeeff072bc3381f8be30a9031973459c6388493e70251056a39dfb8bf238c",
+      "postimageSha256": "b81c92e8144ff2379987b9038f1f2a0475abccded3bb26fd8d8ca8616bf0351b"
+    }
+  },
+  "unchangedDependencies": {
+    "src/client/Vfx/VfxBudget.luau": {
+      "masterRawSha256": "1ca689234fd26b52f90343be818ae88a0968e5eebc266588f054ba2aa40fc5fd",
+      "normalizedSha256": "1ca689234fd26b52f90343be818ae88a0968e5eebc266588f054ba2aa40fc5fd"
+    },
+    "src/shared/Logic/VfxBudgetLogic.luau": {
+      "masterRawSha256": "d82a65e45bbc65b07456908e591e8fe43c596d625723acd6f770d3d1f768ecd3",
+      "normalizedSha256": "d82a65e45bbc65b07456908e591e8fe43c596d625723acd6f770d3d1f768ecd3"
+    }
+  }
+}

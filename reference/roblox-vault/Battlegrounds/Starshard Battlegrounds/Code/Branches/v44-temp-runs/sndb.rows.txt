@@ -1,0 +1,20 @@
+P EDIT-LOADED place=starshard-v44-tmp-sndb-8ee0e70.rbxlx version=0.744.0.7441077
+S SND-LOADED
+P SERVER-LOADED
+P server args ok=true mark=starshard-v44-tmp device=nil
+S SND-INFO role=Parry id=9119747138 ok=true name="Sword Impact 202 (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=BlockThud id=9113516030 ok=true name="Body Hit Some Narrow End Hits 10 (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=Uppercut id=9113530386 ok=true name="Body Kicks 10 (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=GuardBreak id=9119913393 ok=true name="Taillight Break 2 (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=Ragdoll id=9113524242 ok=true name="Body Impact 3 (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=BreakFree id=9114314399 ok=true name="Energy Blasts 4 (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=Surge id=9125973433 ok=true name="Spaceship Blast High Pitch Energy Charge Up  (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=alt-Parry id=9116688837 ok=true name="Metal Impacts 6 (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=alt-Ragdoll id=9113475819 ok=true name="Body Fall Master 28 (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+S SND-INFO role=alt-Surge id=9125544480 ok=true name="Energy Blast Big Deep Horn Swell Reverberant (SFX)" type=3 creator="ProSoundEffects" creatorType=User creatorId=7462895450 publicDomain=true forSale=false price=nil
+P CLIENT-LOADED
+S SND-END reason=complete primaryPass=7
+P server EndTest snd-complete primaryPass=7
+P edit: multiplayer(1) returned true snd-complete primaryPass=7
+P server EndTest called ok=true nil
+P ALLDONE

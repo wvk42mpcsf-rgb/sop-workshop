@@ -1,0 +1,129 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "evidence": [],
+  "id": "S2",
+  "file": "02-hero-swap-behind-picker.json",
+  "category": "camera",
+  "title": "Hero swap behind the picker: the camera is held while the picker is open, then released onto the new hero",
+  "covers": [
+    "R205",
+    "R206",
+    "Lead Dev Oct 23 00:22: 'camera stayed on the old character after a hero swap'",
+    "v15 harness check 4 (FOV race: BACK at 0.1 s)"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "S1 passed in the same session (the player is in the world as Rubblefist)"
+  ],
+  "tools": [
+    "user_keyboard_input",
+    "user_mouse_input",
+    "execute_luau",
+    "get_console_output",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "user_keyboard_input",
+      "do": "key press H (the Select action) to open the picker"
+    },
+    {
+      "n": 2,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\")",
+      "expect": "selectOpen=true, camera.held=true, camera.cameraType='Scriptable', subjectIsCurrentHumanoid=true"
+    },
+    {
+      "n": 3,
+      "tool": "screen_capture",
+      "do": "S2-01-picker-open"
+    },
+    {
+      "n": 4,
+      "tool": "user_mouse_input",
+      "do": "click HeroCard_Shield (locate), then PickerPlay. The server respawns the fighter while the picker still holds the camera"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\") polled every 0.1 s until selectOpen=false (max 5 s); record the time of the CHARACTER n=? line and the time the picker closed"
+    },
+    {
+      "n": 6,
+      "tool": "screen_capture",
+      "do": "S2-02-after-swap"
+    },
+    {
+      "n": 7,
+      "tool": "user_keyboard_input",
+      "do": "W for 1.5 s; then the status read"
+    },
+    {
+      "n": 8,
+      "tool": "screen_capture",
+      "do": "S2-03-walk-as-shieldwright"
+    },
+    {
+      "n": 9,
+      "tool": "user_keyboard_input",
+      "do": "wait 2.5 s (the Select rate limit is burst 3 at 0.5/s), then press H; after 0.1 s click BACK (locate('PickerBack'))"
+    },
+    {
+      "n": 10,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\") at 0.7 s after BACK"
+    },
+    {
+      "n": 11,
+      "tool": "screen_capture",
+      "do": "S2-04-after-back"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "status",
+      "rule": "while the picker is open: held=true, cameraType='Scriptable', and subjectIsCurrentHumanoid=true even after the swap respawn (the subject tracks the newest Humanoid behind the hold)"
+    },
+    {
+      "id": "A2",
+      "source": "console",
+      "rule": "'[SMOKE][client] PICKER closed' comes after '[SMOKE][client] CHARACTER ... hero=Shield' (it closes only after the server confirms)"
+    },
+    {
+      "id": "A3",
+      "source": "status",
+      "rule": "within 1.0 s of the picker closing: held=false, following=true, cameraType='Custom', heroId='Shield', fov=70 (+-0.01)"
+    },
+    {
+      "id": "A4",
+      "source": "status",
+      "rule": "after the W walk: camToRoot < 20 studs"
+    },
+    {
+      "id": "A5",
+      "source": "status",
+      "rule": "BACK at 0.1 s: 0.7 s later held=false, following=true, fov=70 (+-0.01), heroId unchanged ('Shield')"
+    },
+    {
+      "id": "A6",
+      "source": "console",
+      "rule": "no 'CameraFollow: camera not following' warning and no ERRLINE"
+    }
+  ],
+  "screenshots": [
+    "S2-01-picker-open",
+    "S2-02-after-swap",
+    "S2-03-walk-as-shieldwright",
+    "S2-04-after-back"
+  ],
+  "pass_rule": "A1-A6 all true. Any one false = FAIL."
+}

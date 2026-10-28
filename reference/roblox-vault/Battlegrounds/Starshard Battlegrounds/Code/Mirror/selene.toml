@@ -1,0 +1,8 @@
+std = "roblox"
+exclude = ["Packages/**", "ServerPackages/**", "vendor/**", "src/shared/Net/**", "src/server/Net.luau", "src/client/Net.luau"]
+
+[lints]
+# Allow `a; b` on one line in tiny helpers.
+multiple_statements = "allow"
+# Vide/Fusion-style constructors mix properties and children in one table.
+mixed_table = "allow"

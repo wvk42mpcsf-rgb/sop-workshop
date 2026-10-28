@@ -1,0 +1,357 @@
+{
+    "task":  "R457",
+    "status":  "not_run",
+    "sourceHead":  null,
+    "sourceManifestSha256":  null,
+    "instrumentedFeelSha256":  null,
+    "callerScanSha256":  null,
+    "actualLoadedFlags":  null,
+    "ordinaryContactEvidence":  null,
+    "nineUnitCases":  null,
+    "strictAndSuitesOffOn":  null,
+    "callerPolicyDisposition":  null,
+    "naturalZeroReplay":  "not_observed_yet",
+    "defensiveCandidateAccepted":  null,
+    "combinedRegression":  null,
+    "humanDeviceApproval":  null,
+    "defaultChangeAuthorized":  false,
+    "runs":  [
+                 {
+                     "id":  "H1-natural",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H2-owned-zero",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H3-nonzero-replay",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H4-initial-paused",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H5-new-track",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H6-overlap",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H7-external-speed",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H8-stopped",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H9-model-removal",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H10-animator-replacement",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H11-captured-policy",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 },
+                 {
+                     "id":  "H12-no-hit-baseline",
+                     "status":  "not_run",
+                     "flags":  [
+                                   "OFF",
+                                   "ON"
+                               ],
+                     "roles":  [
+                                   "owner-A",
+                                   "owner-B"
+                               ],
+                     "fpsTargets":  [
+                                        30,
+                                        60
+                                    ],
+                     "rttConditions":  [
+                                           "low",
+                                           "controlled-high"
+                                       ],
+                     "repetitions":  3,
+                     "observed":  null,
+                     "traceHashes":  [
+
+                                     ],
+                     "anomalies":  [
+
+                                   ]
+                 }
+             ],
+    "verdict":  "not_run"
+}

@@ -1,0 +1,409 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 16d0074..2b3173e 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -1057,10 +1057,19 @@ function CombatFx.start()
+ 		end
+ 		-- R212 §2f: the attacker hero's tone and, for slams / ragdolling hits, a ground thud (voice-capped too).
+ 		local thud = HitAudioLogic.thudsHit(landedMove, landed) -- per landed hit, by server identity (R232)
+-		HitAudio.cues(data.Position, if attackerHero then attackerHero.id else nil, hitWeight, data.Kind, thud)
+-		if thud and victim then
+-			MoveAudio.noteThud(victim) -- gap 10: no land sound on top of the thud
+-		end
++		-- gap 10 / R232: no land sound on top of a thud that really played (stamped when it plays, on its body)
++		HitAudio.cues(
++			data.Position,
++			if attackerHero then attackerHero.id else nil,
++			hitWeight,
++			data.Kind,
++			thud,
++			if victim
++				then function()
++					MoveAudio.noteThud(victim)
++				end
++				else nil
++		)
+ 		Feel.onHit({
+ 			position = data.Position,
+ 			damage = data.Damage,
+diff --git a/src/client/Vfx/HitAudio.luau b/src/client/Vfx/HitAudio.luau
+index 5aeb0dd..129fbc7 100644
+--- a/src/client/Vfx/HitAudio.luau
++++ b/src/client/Vfx/HitAudio.luau
+@@ -61,7 +61,7 @@ function HitAudio.activeVoices(): number
+ 	return activeVoices
+ end
+ 
+-local function playVoices(position: Vector3, voices: { HitAudioLogic.Voice })
++local function playVoices(position: Vector3, voices: { HitAudioLogic.Voice }, onThud: (() -> ())?)
+ 	if #voices == 0 then
+ 		return -- placeholders (id 0) or the voice cap: silently nothing
+ 	end
+@@ -94,14 +94,22 @@ local function playVoices(position: Vector3, voices: { HitAudioLogic.Voice })
+ 		sound.Parent = emitter
+ 		holdVoice(voice.life)
+ 		DebrisService:AddItem(sound, voice.life)
++		-- R232: the land fallback hears about a GroundThud only when it really starts (admitted, at its tail delay)
++		local thudCallback = if onThud and voice == HitAudioLogic.admittedThud(voices) then onThud else nil
+ 		if voice.delay > 0 then
+ 			task.delay(voice.delay, function()
+ 				if sound.Parent then
+ 					sound:Play()
++					if thudCallback then
++						thudCallback()
++					end
+ 				end
+ 			end)
+ 		else
+ 			sound:Play()
++			if thudCallback then
++				thudCallback()
++			end
+ 		end
+ 	end
+ end
+@@ -110,10 +118,18 @@ function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number
+ 	playVoices(position, HitAudioLogic.plan(weight, kind, activeVoices, VfxBudget.tier(), roll, audio, feel))
+ end
+ 
+-function HitAudio.cues(position: Vector3, heroId: string?, weight: FeelLogic.Weight, kind: number, thud: boolean)
++function HitAudio.cues(
++	position: Vector3,
++	heroId: string?,
++	weight: FeelLogic.Weight,
++	kind: number,
++	thud: boolean,
++	onThud: (() -> ())? -- R232: called when the admitted GroundThud actually plays (never for a denied one)
++)
+ 	playVoices(
+ 		position,
+-		HitAudioLogic.hitCues(heroId, weight, kind, thud, activeVoices, VfxBudget.tier(), roll, audio, feel)
++		HitAudioLogic.hitCues(heroId, weight, kind, thud, activeVoices, VfxBudget.tier(), roll, audio, feel),
++		onThud
+ 	)
+ end
+ 
+diff --git a/src/client/Vfx/MoveAudio.luau b/src/client/Vfx/MoveAudio.luau
+index f40c395..26b4ce5 100644
+--- a/src/client/Vfx/MoveAudio.luau
++++ b/src/client/Vfx/MoveAudio.luau
+@@ -5,8 +5,8 @@
+ --
+ --   MoveAudio.start()                  AudioBus + Heartbeat (steps, ambience, music gain) + character hooks
+ --   MoveAudio.dash(model, move)        CombatFx's MoveFx "Dash.<direction>": side / back / forward zip
+---   MoveAudio.noteThud(model)          CombatFx's HitFx when a GroundThud plays: no land sound on that body for
+---                                      Land.ThudWindow s (never double)
++--   MoveAudio.noteThud(model)          HitAudio, when an admitted GroundThud starts playing (R232: not on hit
++--                                      receipt): no land sound on that body for Land.ThudWindow s (never double)
+ --   MoveAudio.surge(model, heroId)     CombatFx's SurgeCinematic: the music starts after CinematicTime
+ --
+ -- Short sounds share HitAudio's MaxVoices pool with per-row headroom (footsteps drop first); ambience and music
+@@ -119,9 +119,9 @@ local function stopMusic(model: Model, hard: boolean)
+ 		pendingStarts[model] = nil
+ 	end
+ 	local track = tracks[model]
+-	if track and not track.stoppedAt then
+-		track.stoppedAt = os.clock()
+-		track.hard = hard
++	if track then
++		-- R232: a hard stop during the soft Surge-end fade escalates it to the 0.1 s deadline (never extends it)
++		track.stoppedAt, track.hard = MoveAudioLogic.escalateStop(os.clock(), track.stoppedAt, track.hard, hard, music)
+ 	end
+ end
+ 
+@@ -240,6 +240,14 @@ end
+ -- Ambience: wind bed while in the arena, thunder / debris one-shots on their timers; all stop in the picker.
+ local wind: Sound? = nil
+ local nextThunder, nextDebris = 0, 0
++local shots: { [Instance]: true } = {} -- R232: live thunder / debris one-shots (their emitter or sound)
++
++local function stopShots()
++	for item in shots do
++		item:Destroy()
++	end
++	shots = {}
++end
+ 
+ local function oneShot(cue: MoveAudioLogic.RandomCue, position: Vector3?, pitch: number)
+ 	if not MoveAudioLogic.isPlayable(cue.id) then
+@@ -251,6 +259,7 @@ local function oneShot(cue: MoveAudioLogic.RandomCue, position: Vector3?, pitch:
+ 	sound.Volume = cue.volume
+ 	sound.PlaybackSpeed = pitch
+ 	sound.SoundGroup = AudioBus.ambience()
++	local item: Instance = sound
+ 	if position then
+ 		local emitter = Instance.new("Part")
+ 		emitter.Name = "LocalAmbience"
+@@ -261,25 +270,33 @@ local function oneShot(cue: MoveAudioLogic.RandomCue, position: Vector3?, pitch:
+ 		emitter.Parent = workspace
+ 		sound.Parent = emitter
+ 		DebrisService:AddItem(emitter, cue.life)
++		item = emitter
+ 	else
+ 		sound.Parent = AudioBus.ambience()
+ 		DebrisService:AddItem(sound, cue.life)
+ 	end
++	shots[item] = true -- R232: tracked so leaving the arena stops it at once (not after its 3 / 10 s life)
++	task.delay(cue.life, function()
++		shots[item] = nil
++	end)
+ 	sound:Play()
+ end
+ 
+ local function updateAmbience(now: number)
+-	local inPicker = State.selectOpen:get()
++	local inPicker = State.selectOpen:get() == true
+ 	local bed = audio.Ambience.Wind
+-	if inPicker or not MoveAudioLogic.isPlayable(bed.id) then
+-		if wind then
+-			wind:Destroy()
+-			wind = nil
+-		end
++	-- R232: each part on its own id; leaving the arena (the picker) stops the bed AND every live one-shot
++	local windOn, thunderOn, debrisOn = MoveAudioLogic.ambienceGates(inPicker, audio.Ambience)
++	if not windOn and wind then
++		wind:Destroy()
++		wind = nil
++	end
++	if inPicker then
++		stopShots()
+ 		nextThunder, nextDebris = 0, 0
+ 		return
+ 	end
+-	if not wind then
++	if windOn and not wind then
+ 		local made = Instance.new("Sound")
+ 		made.Name = "AmbienceWind"
+ 		made.SoundId = `rbxassetid://{bed.id}`
+@@ -297,12 +314,12 @@ local function updateAmbience(now: number)
+ 		nextThunder = MoveAudioLogic.nextAt(now, thunder, tier, random:NextNumber())
+ 		nextDebris = MoveAudioLogic.nextAt(now, debris, tier, random:NextNumber())
+ 	end
+-	if now >= nextThunder then
++	if thunderOn and now >= nextThunder then
+ 		nextThunder = MoveAudioLogic.nextAt(now, thunder, tier, random:NextNumber())
+ 		local low, high = thunder.pitchMin or 1, thunder.pitchMax or 1
+ 		oneShot(thunder, nil, low + (high - low) * random:NextNumber())
+ 	end
+-	if now >= nextDebris then
++	if debrisOn and now >= nextDebris then
+ 		nextDebris = MoveAudioLogic.nextAt(now, debris, tier, random:NextNumber())
+ 		local ear = listener()
+ 		if ear then
+diff --git a/src/shared/Logic/HitAudioLogic.luau b/src/shared/Logic/HitAudioLogic.luau
+index 54967df..50d85ae 100644
+--- a/src/shared/Logic/HitAudioLogic.luau
++++ b/src/shared/Logic/HitAudioLogic.luau
+@@ -392,4 +392,15 @@ function HitAudioLogic.plan(
+ 	return voices
+ end
+ 
++-- R232 (move-audio MUST FIX): the GroundThud a hitCues plan actually admitted (nil: no thud asked, a soft kind, a
++-- pending id or no voice left). Its `delay` is when it plays; only then is it a thud the land fallback may yield to.
++function HitAudioLogic.admittedThud(voices: { Voice }): Voice?
++	for _, voice in voices do
++		if voice.name == "GroundThud" then
++			return voice
++		end
++	end
++	return nil
++end
++
+ return HitAudioLogic
+diff --git a/src/shared/Logic/MoveAudioLogic.luau b/src/shared/Logic/MoveAudioLogic.luau
+index 554bbb7..716d8ac 100644
+--- a/src/shared/Logic/MoveAudioLogic.luau
++++ b/src/shared/Logic/MoveAudioLogic.luau
+@@ -404,4 +404,42 @@ function MoveAudioLogic.zeroRoles(audio: AudioConfig): { string }
+ 	return zeros
+ end
+ 
++-- ───────── R232 fix round (Codex R-review 2026-10-23, move-audio MUST FIX) ─────────
++
++-- A stop request on a Surge track. A hard stop (death, hero swap, leaving the arena, removal) during a running
++-- soft fade ESCALATES it: the fade continues from the gain it has now and is silent within hardStop (0.1 s),
++-- never later than the soft fade would have been. A soft request never lengthens a stop already running.
++-- Returns the new (stoppedAt, hard) for musicGain.
++function MoveAudioLogic.escalateStop(
++	now: number,
++	stoppedAt: number?,
++	hard: boolean,
++	hardRequested: boolean,
++	music: MusicConfig
++): (number, boolean)
++	if stoppedAt == nil then
++		return now, hardRequested
++	end
++	if hard or not hardRequested then
++		return stoppedAt, hard
++	end
++	local cue = music.Surge
++	local soft = cue.fadeOut
++	local out = if soft > 0 then 1 - math.clamp((now - stoppedAt) / soft, 0, 1) else 0
++	if out * soft <= cue.hardStop then
++		return stoppedAt, hard -- the soft fade already ends inside the hard deadline
++	end
++	-- same out-gain now, then the hard slope: silent at now + out * hardStop (<= hardStop)
++	return now - (1 - out) * cue.hardStop, true
++end
++
++-- Ambience gates: the wind bed and each one-shot timer are gated on their OWN id (a pending Wind no longer
++-- silences picked Thunder / Debris); in the picker (leaving the arena) everything is off.
++function MoveAudioLogic.ambienceGates(inPicker: boolean, ambience: AmbienceConfig): (boolean, boolean, boolean)
++	if inPicker then
++		return false, false, false
++	end
++	return isPlayable(ambience.Wind.id), isPlayable(ambience.Thunder.id), isPlayable(ambience.Debris.id)
++end
++
+ return MoveAudioLogic
+diff --git a/tests/MoveAudio.spec.luau b/tests/MoveAudio.spec.luau
+index 1810249..b26ac99 100644
+--- a/tests/MoveAudio.spec.luau
++++ b/tests/MoveAudio.spec.luau
+@@ -4,6 +4,8 @@
+ local fs = require("@lune/fs")
+ local Config = require("../src/shared/Config")
+ local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local FeelLogic = require("../src/shared/Logic/FeelLogic")
++local HitAudioLogic = require("../src/shared/Logic/HitAudioLogic")
+ local MoveAudioLogic = require("../src/shared/Logic/MoveAudioLogic")
+ local expect = require("./lib/expect")
+ 
+@@ -229,4 +231,136 @@ cases["wiring: buses, side-chain ducks, shared voice pool, hooks from CombatFx,
+ 	expect.truthy(string.find(main, 'start%("MoveAudio", MoveAudio%)') ~= nil)
+ end
+ 
++-- ───────── R232 fix round (Codex R-review 2026-10-23, move-audio MUST FIX) ─────────
++
++local function gainAt(now: number, startedAt: number, stoppedAt: number?, hard: boolean): number
++	return MoveAudioLogic.musicGain(now, startedAt, stoppedAt, hard, music)
++end
++
++cases["R232 MUST FIX 1: a hard stop during the 0.8 s soft fade escalates to silent within 0.1 s, never longer"] = function()
++	local cue = music.Surge
++	expect.equal(cue.fadeOut, 0.8)
++	expect.equal(cue.hardStop, 0.1)
++	local startedAt = 0 -- long past the fade-in
++	for _, event in { "death", "hero swap", "picker", "removal" } do
++		for _, into in { 0, 0.05, 0.2, 0.4, 0.6, 0.69, 0.75 } do
++			local softAt = 10
++			local now = softAt + into
++			local before = gainAt(now, startedAt, softAt, false)
++			local stoppedAt, hard = MoveAudioLogic.escalateStop(now, softAt, false, true, music)
++			local after = gainAt(now, startedAt, stoppedAt, hard)
++			expect.truthy(math.abs(after - before) < 1e-9, `{event} at {into}: no jump ({before} -> {after})`)
++			expect.truthy(
++				gainAt(now + cue.hardStop, startedAt, stoppedAt, hard) < 1e-9,
++				`{event} at {into}: silent by +0.1 s`
++			)
++			-- never later than the soft fade would have ended
++			local softEnd = softAt + cue.fadeOut
++			expect.truthy(gainAt(math.min(softEnd, now + cue.hardStop), startedAt, stoppedAt, hard) < 1e-9)
++			-- control: the old stopMusic ignored the hard request, so the soft fade was still audible at +0.1 s
++			if into < cue.fadeOut - cue.hardStop - 1e-6 then
++				expect.truthy(gainAt(now + cue.hardStop, startedAt, softAt, false) > 0, "control: old clock audible")
++			end
++		end
++	end
++	-- a fresh stop takes the request as is; a soft request never lengthens a running stop; hard stays hard
++	expect.equal(select(2, MoveAudioLogic.escalateStop(5, nil, false, true, music)), true)
++	local at, hard = MoveAudioLogic.escalateStop(5.05, 5, true, false, music)
++	expect.truthy(at == 5 and hard == true)
++	at, hard = MoveAudioLogic.escalateStop(5.3, 5, false, false, music)
++	expect.truthy(at == 5 and hard == false)
++	-- every hard-stop event routes through stopMusic(model, true), which escalates
++	local src = fs.readFile("src/client/Vfx/MoveAudio.luau")
++	expect.truthy(
++		string.find(src, "MoveAudioLogic.escalateStop(os.clock(), track.stoppedAt, track.hard, hard, music)", 1, true),
++		"stopMusic escalates"
++	)
++	expect.equal(
++		select(2, string.gsub(src, "if track and not track%.stoppedAt then", "")),
++		0,
++		"no stop-once guard left"
++	)
++	for _, needle in
++		{
++			"humanoid.Died:Connect(function()\n\t\t\tstopMusic(model, true)",
++			"stopMusic(model, true) -- hero swap",
++			"stopMusic(model, true) -- leaving the arena",
++		}
++	do
++		expect.truthy(string.find(src, needle, 1, true), needle)
++	end
++end
++
++cases["R232 MUST FIX 2: ambience parts gate on their own ids, and leaving the arena stops all of them"] = function()
++	local function ambienceWith(wind: number, thunder: number, debris: number): MoveAudioLogic.AmbienceConfig
++		local a = table.clone(audio.Ambience)
++		a.Wind = table.clone(a.Wind)
++		a.Thunder = table.clone(a.Thunder)
++		a.Debris = table.clone(a.Debris)
++		a.Wind.id, a.Thunder.id, a.Debris.id = wind, thunder, debris
++		return a
++	end
++	-- shipped: all pending, all silent
++	local w, t, d = MoveAudioLogic.ambienceGates(false, audio.Ambience)
++	expect.truthy(not w and not t and not d)
++	-- a pending wind no longer silences picked one-shots (the old early return did)
++	w, t, d = MoveAudioLogic.ambienceGates(false, ambienceWith(0, 111, 222))
++	expect.truthy(not w and t and d, "thunder / debris run without a wind id")
++	w, t, d = MoveAudioLogic.ambienceGates(false, ambienceWith(333, 0, 222))
++	expect.truthy(w and not t and d)
++	w, t, d = MoveAudioLogic.ambienceGates(true, ambienceWith(333, 111, 222))
++	expect.truthy(not w and not t and not d, "picker: everything off")
++	local src = fs.readFile("src/client/Vfx/MoveAudio.luau")
++	expect.truthy(string.find(src, "MoveAudioLogic.ambienceGates(inPicker, audio.Ambience)", 1, true))
++	expect.equal(
++		select(2, string.gsub(src, "if inPicker or not MoveAudioLogic%.isPlayable%(bed%.id%) then", "")),
++		0,
++		"no wind-gated early return"
++	)
++	expect.truthy(string.find(src, "shots[item] = true", 1, true), "one-shots tracked")
++	expect.truthy(string.find(src, "if inPicker then\n\t\tstopShots()", 1, true), "picker stops live one-shots")
++	expect.truthy(string.find(src, "if thunderOn and now >= nextThunder then", 1, true))
++	expect.truthy(string.find(src, "if debrisOn and now >= nextDebris then", 1, true))
++end
++
++cases["R232 MUST FIX 3: only an admitted, playing GroundThud stamps the land window (from its playback time)"] = function()
++	local feel = Config.Feel :: FeelLogic.FeelConfig
++	local hit = Config.Feel.Audio :: HitAudioLogic.AudioConfig
++	local cap = HitAudioLogic.voiceCap("High", hit)
++	local function half(): number
++		return 0.5
++	end
++	local function thudOf(weight, kind, thud, active, config)
++		return HitAudioLogic.admittedThud(
++			HitAudioLogic.hitCues("Stone", weight, kind, thud, active, "High", half, config or hit, feel)
++		)
++	end
++	expect.truthy(HitAudioLogic.isPlayable(hit.Cues.GroundThud.id), "the shipped thud id is set")
++	expect.equal(thudOf("Ender", 0, false, 0), nil, "no thud asked")
++	expect.equal(thudOf("Ender", 0, true, cap), nil, "voice denied")
++	expect.equal(thudOf("Ender", 1, true, 0), nil, "blocked")
++	local pending = table.clone(hit)
++	pending.Cues = table.clone(hit.Cues)
++	pending.Cues.GroundThud = table.clone(hit.Cues.GroundThud)
++	pending.Cues.GroundThud.id = 0
++	expect.equal(thudOf("Ender", 0, true, 0, pending), nil, "pending id")
++	local real = thudOf("Ender", 0, true, 0)
++	assert(real, "a real thud is admitted")
++	expect.truthy(real.delay > 0.05, `the thud waits for the tail ({real.delay} s)`)
++	-- hit at 0, thud plays at real.delay; a landing 0.25 s after the THUD is the double the window prevents
++	local landAt = real.delay + 0.25
++	expect.truthy(MoveAudioLogic.skipLand(real.delay, landAt, move), "stamped at playback: skipped")
++	expect.truthy(not MoveAudioLogic.skipLand(0, landAt, move), "control: the old receipt stamp let the double through")
++	expect.truthy(not MoveAudioLogic.skipLand(nil, 0.03, move), "a landing before the thud plays is not suppressed")
++	-- wiring: HitAudio fires the callback only for the admitted GroundThud, at Play(); CombatFx passes it in
++	local ha = fs.readFile("src/client/Vfx/HitAudio.luau")
++	expect.truthy(
++		string.find(ha, "if onThud and voice == HitAudioLogic.admittedThud(voices) then onThud else nil", 1, true)
++	)
++	expect.truthy(string.find(ha, "sound:Play()\n\t\t\t\t\tif thudCallback then", 1, true), "delayed: at Play")
++	local fx = fs.readFile("src/client/Controllers/CombatFx.luau")
++	expect.equal(select(2, string.gsub(fx, "if thud and victim then", "")), 0, "no receipt-time noteThud")
++	expect.truthy(string.find(fx, "then function()\n\t\t\t\t\tMoveAudio.noteThud(victim)", 1, true))
++end
++
+ return cases

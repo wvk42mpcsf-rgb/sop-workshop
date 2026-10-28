@@ -1,0 +1,253 @@
+From ea3091d6f8d50a89bbf7308d00b8782deaafcd6f Mon Sep 17 00:00:00 2001
+From: Grok Bot <grokbot@local>
+Date: Sat, 24 Oct 2026 14:29:42 -0700
+Subject: [PATCH] R447 contact feedback port, flag OFF (+10-case spec, two
+ source-scan tests adapted)
+
+---
+ src/client/Controllers/CombatFx.luau |  32 ++++++-
+ src/shared/Config.luau               |   2 +
+ tests/ContactFeedback.spec.luau      | 119 +++++++++++++++++++++++++++
+ tests/FxRelevance.spec.luau          |   4 +-
+ tests/VfxBudget.spec.luau            |  21 ++++-
+ 5 files changed, 174 insertions(+), 4 deletions(-)
+ create mode 100644 tests/ContactFeedback.spec.luau
+
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index fdb6b44..dfde46c 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -170,6 +170,34 @@ local function steadyGlow(position: Vector3, color: Color3, size: number, durati
+ 	parkLater(glowPool, ball, duration + 0.05)
+ end
+ 
++-- R447: optional contact feedback uses the existing world-flash/accessibility policy.
++-- One admitted ball only; sounds, sparks and the victim Highlight have their own owners.
++local function contactFlash(position: Vector3, color: Color3, big: boolean)
++	local duration, size = 0.22, if big then 6 else 3.5
++	if not Config.Feel.ContactFeedback.Enabled then
++		if VfxBudget.claim(duration) then
++			flash(position, color, size, duration)
++		end
++		return
++	end
++	local mode = VfxBudget.worldFlashMode()
++	if mode == "none" then
++		return
++	end
++	if mode == "flash" and VfxBudget.reducedMotion() then
++		mode = "steady"
++	end
++	-- Both renderers retain their part for duration + 0.05; hold the slot for that life.
++	if not VfxBudget.claim(duration + 0.05) then
++		return
++	end
++	if mode == "flash" then
++		flash(position, color, size, duration)
++	elseif mode == "steady" then
++		steadyGlow(position, color, size * 0.5, duration)
++	end
++end
++
+ local function shockRing(position: Vector3, color: Color3, radius: number)
+ 	if not VfxBudget.claim(0.4) then
+ 		return
+@@ -1360,8 +1388,8 @@ function CombatFx.start()
+ 		local visible = relevance == "full"
+ 		-- R345 perf: the per-hit Neon ball is the one per-HitFx Part that skipped the budget; it now claims a
+ 		-- VfxBudget slot like shockRing (dropped under Reduced Effects or at the tier cap, e.g. 24 on Low phones).
+-		if visible and VfxBudget.claim(0.22) then
+-			flash(data.Position, color, if big then 6 else 3.5, 0.22)
++		if visible then
++			contactFlash(data.Position, color, big)
+ 		end
+ 		local priority = if involved then Priority.Mine else Priority.Other
+ 		-- (not visible: no popups; involved is always "full", so my own combo count never skips)
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index d634586..4c14e67 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -313,6 +313,8 @@ local Config = {
+ 	Feel = {
+ 		-- R444: preserve the resume speed on zero-speed replay during our own hit-stop.
+ 		HitStopResume = { Enabled = false },
++		-- R447: settings-aware contact ball; private acceptance required before enabling.
++		ContactFeedback = { Enabled = false },
+ 		-- R437: interrupt the single owned movement constraint; private acceptance required.
+ 		MotionHandover = { Enabled = false },
+ 		-- R439: server geometry for final-M1 selection; requires private airborne acceptance.
+diff --git a/tests/ContactFeedback.spec.luau b/tests/ContactFeedback.spec.luau
+new file mode 100644
+index 0000000..d850fcc
+--- /dev/null
++++ b/tests/ContactFeedback.spec.luau
+@@ -0,0 +1,119 @@
++-- Author: Lead Dev's Codex. Prepared, UNRUN. Compile the actual source helper, never a rewritten policy.
++-- Run from the disposable repo root after applying the patch. Full controller/engine checks are separate.
++local fs = require("@lune/fs")
++local luau = require("@lune/luau")
++local cases = {}
++local function fixture(enabled, mode, reducedMotion, admitted)
++	local source = fs.readFile("src/client/Controllers/CombatFx.luau")
++	local first = assert(string.find(source, "-- R447: optional contact feedback", 1, true))
++	local last = assert(string.find(source, "local function shockRing", first, true))
++	local config = { Feel = { ContactFeedback = { Enabled = enabled } } }
++	local state = {
++		mode = mode,
++		reducedMotion = reducedMotion,
++		admitted = admitted ~= false,
++		claims = {},
++		renders = {},
++		policyCalls = 0,
++	}
++	local budget = {
++		claim = function(life)
++			table.insert(state.claims, life)
++			return state.admitted
++		end,
++		worldFlashMode = function()
++			state.policyCalls += 1
++			return state.mode
++		end,
++		reducedMotion = function()
++			return state.reducedMotion
++		end,
++	}
++	local function renderer(kind)
++		return function(position, color, size, duration)
++			table.insert(
++				state.renders,
++				{ kind = kind, position = position, color = color, size = size, duration = duration }
++			)
++		end
++	end
++	local fn = luau.load(luau.compile(string.sub(source, first, last - 1) .. "\nreturn contactFlash\n"), {
++		debugName = "R447 actual CombatFx contactFlash",
++		environment = {
++			Config = config,
++			VfxBudget = budget,
++			flash = renderer("flash"),
++			steadyGlow = renderer("steady"),
++		},
++	})()
++	state.config = config
++	function state.hit(big)
++		fn("contact-position", "server-hit-color", big == true)
++	end
++	return state
++end
++cases["R447 OFF preserves original flash without sampling optional policy"] = function()
++	local f = fixture(false, "none", true)
++	f.hit()
++	assert(#f.renders == 1 and f.renders[1].kind == "flash" and f.policyCalls == 0)
++	assert(f.claims[1] == 0.22 and f.renders[1].size == 3.5)
++end
++cases["R447 OFF respects denied original slot"] = function()
++	local f = fixture(false, "flash", false, false)
++	f.hit()
++	assert(#f.renders == 0 and #f.claims == 1 and f.policyCalls == 0)
++end
++cases["R447 ON ordinary contact keeps original allowed flash"] = function()
++	local f = fixture(true, "flash", false)
++	f.hit()
++	assert(#f.renders == 1 and f.renders[1].kind == "flash" and f.renders[1].size == 3.5)
++end
++cases["R447 ON flashing disabled keeps a dim confirmation"] = function()
++	local f = fixture(true, "steady", false)
++	f.hit()
++	assert(#f.renders == 1 and f.renders[1].kind == "steady" and f.renders[1].size == 1.75)
++end
++cases["R447 ON reduced motion replaces expansion"] = function()
++	local f = fixture(true, "flash", true)
++	f.hit(true)
++	assert(#f.renders == 1 and f.renders[1].kind == "steady" and f.renders[1].size == 3)
++end
++cases["R447 ON reduced effects admits no decorative contact ball"] = function()
++	local f = fixture(true, "none", false)
++	f.hit()
++	assert(#f.renders == 0 and #f.claims == 0 and f.policyCalls == 1)
++end
++cases["R447 ON full budget drops both rendering alternatives"] = function()
++	for _, mode in { "flash", "steady" } do
++		local f = fixture(true, mode, false, false)
++		f.hit()
++		assert(#f.renders == 0 and #f.claims == 1)
++	end
++end
++cases["R447 ON large contact preserves identity and brief life"] = function()
++	local f = fixture(true, "flash", false)
++	f.hit(true)
++	local r = f.renders[1]
++	assert(r.size == 6 and r.duration == 0.22 and r.position == "contact-position" and r.color == "server-hit-color")
++	assert(#f.renders == 1 and #f.claims == 1)
++end
++cases["R447 ON budget covers full retained part life"] = function()
++	for _, mode in { "flash", "steady" } do
++		local f = fixture(true, mode, false)
++		f.hit()
++		assert(math.abs(f.claims[1] - 0.27) < 0.000001 and #f.claims == 1)
++	end
++end
++cases["R447 live preferences and feature flag affect next contact"] = function()
++	local f = fixture(true, "flash", false)
++	f.hit()
++	f.mode = "steady"
++	f.hit()
++	f.mode = "none"
++	f.hit()
++	assert(#f.renders == 2 and f.renders[1].kind == "flash" and f.renders[2].kind == "steady")
++	f.config.Feel.ContactFeedback.Enabled = false
++	f.hit()
++	assert(#f.renders == 3 and f.renders[3].kind == "flash" and f.policyCalls == 3)
++end
++return cases
+diff --git a/tests/FxRelevance.spec.luau b/tests/FxRelevance.spec.luau
+index 019d7a1..8b5640b 100644
+--- a/tests/FxRelevance.spec.luau
++++ b/tests/FxRelevance.spec.luau
+@@ -99,7 +99,9 @@ cases["wiring: VfxBudget owns the client decision; CombatFx gates the HitFx / Mo
+ 	assert(hit)
+ 	local h = string.sub(fx, hit, hit + 6000)
+ 	local rel = string.find(h, "VfxBudget.relevance(data.Position, involved)", 1, true)
+-	local flash = string.find(h, "if visible and VfxBudget.claim(0.22)", 1, true)
++	-- R447: the contact ball goes through contactFlash, which claims in every branch (VfxBudget.spec).
++	local flash = string.find(h, "if visible then", 1, true)
++		and string.find(h, "contactFlash(data.Position, color, big)", 1, true)
+ 	local combo = string.find(h, "State.comboHit:fire(data.Combo)", 1, true)
+ 	assert(rel and flash and combo, "relevance, the gated flash and the combo feed are all there")
+ 	expect.truthy(rel < flash and flash < combo, "decided before any part is built")
+diff --git a/tests/VfxBudget.spec.luau b/tests/VfxBudget.spec.luau
+index 66cf005..da33b7b 100644
+--- a/tests/VfxBudget.spec.luau
++++ b/tests/VfxBudget.spec.luau
+@@ -244,7 +244,26 @@ cases["R345 perf: every per-hit / per-shot flash ball claims a VfxBudget slot (S
+ 		-- codex/fx-cull: the claim now follows the relevance check in the same condition
+ 		expect.truthy(string.find(before, "VfxBudget.claim(", 1, true), `{anchor} sits behind VfxBudget.claim`)
+ 	end
+-	gated("flash(data.Position, color, if big then 6 else 3.5, 0.22)")
++	-- R447: the HitFx contact ball now renders inside contactFlash; every renderer call there sits behind a claim.
++	expect.truthy(string.find(code, "contactFlash(data.Position, color, big)", 1, true), "HitFx uses contactFlash")
++	local cfAt = assert(string.find(code, "local function contactFlash(", 1, true))
++	local cfEnd = assert(string.find(code, "\nend\n", cfAt, true))
++	local cf = string.sub(code, cfAt, cfEnd)
++	local renders = 0
++	for _, anchor in { "flash(position, color, size, duration)", "steadyGlow(position, color, size * 0.5, duration)" } do
++		local from = 1
++		while true do
++			local at = string.find(cf, anchor, from, true)
++			if not at then
++				break
++			end
++			renders += 1
++			local claimAt = string.find(string.sub(cf, 1, at), "VfxBudget.claim(", 1, true)
++			expect.truthy(claimAt, `{anchor} sits behind VfxBudget.claim`)
++			from = at + 1
++		end
++	end
++	expect.equal(renders, 3, "OFF flash, ON flash and ON steady fallback")
+ 	gated("flash(data.Position, shot.part.Color, 3, 0.2)")
+ 	-- Under Reduced Effects claim() is always false, so no per-hit Neon ball is built at all.
+ 	expect.equal(Logic.canClaim(0, 24, true), false, "Reduced Effects: no claim")
+-- 
+2.47.3
+

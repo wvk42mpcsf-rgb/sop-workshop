@@ -1,0 +1,6 @@
+9a10
+> local R442Decoder = require(script.Parent.Test.DecoderProbe)
+829c830
+< Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instances: {Instance})
+---
+> R442Decoder.connect(Reliable.OnServerEvent, function(Player: Player, Buffer: buffer, Instances: {Instance})

@@ -1,0 +1,7 @@
+{
+  "checks": 13,
+  "passed": true,
+  "luauExecuted": false,
+  "studioExecuted": false,
+  "scope": "manifest integrity, exact hunk application, snapshot equivalence, combined CombatFx stack, changed-preimage rejection"
+}
