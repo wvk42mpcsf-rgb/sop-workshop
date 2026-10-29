@@ -4,7 +4,7 @@
   python3 add_feedback.py --area cutscene --signal -2 --source owner \
       --about "Judas v3 cutscene mockup" --words "boring" --by Tab
   --signal  -2 (rejected hard) .. +2 (loved it)
-  --source  owner   = Nguyen's own reaction (quote only words about the game)
+  --source  owner   = the owner's own reaction (quote only words about the game)
             outcome = something measurable (a publish worked, a bug came back, a render broke)
             bot     = a helper bot's own review (counts in reports, never proves a lesson by itself)
   --lesson  G003    optional: the lesson this is evidence for (otherwise patterns decide)

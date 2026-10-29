@@ -20,7 +20,7 @@ import game_env  # noqa: F401
 import loopcore as lc
 
 TITLE = "# SOP game lessons — read before you work on Survive On Pillars"
-INTRO = ("Lessons from building SOP: what Nguyen rejected (avoid), what he loved (copy), and how proven each one is. "
+INTRO = ("Lessons from building SOP: what the owner rejected (avoid), what he loved (copy), and how proven each one is. "
          "Run `python3 learning-loop/preflight.py <area>` for a short checklist.")
 NOTES = "## NOTES"
 

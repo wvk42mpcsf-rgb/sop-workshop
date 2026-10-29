@@ -5,9 +5,9 @@ Lessons come from **evidence**, never from guesses. One pull request per lesson 
 ## 1. Log the evidence
 ```
 python3 learning-loop/add_feedback.py --area <area> --signal <-2..2> --source owner \
-    --about "<what you delivered>" --words "<Nguyen's reaction, short, game words only>" --by <your bot name>
+    --about "<what you delivered>" --words "<the owner's reaction, short, game words only>" --by <your bot name>
 ```
-- `--source owner` = Nguyen's own words. Quote only the part about the game.
+- `--source owner` = the owner's own words. Quote only the part about the game.
 - `--source outcome` = something measurable (a publish worked, a bug came back, a render broke).
 - `--source bot` = your own opinion. It shows up in reports but never proves a lesson by itself.
 - Add `--lesson G00X` when you know which lesson it's evidence for.
@@ -36,4 +36,4 @@ python3 learning-loop/test_loop.py
 - Never edit or delete old lines in `game-feedback.jsonl`. If something was wrong, add a new line that says so.
 - Never retire a lesson by deleting it. Move it under `## RETIRED` with the evidence that proved it wrong.
 - Never add GitHub Actions, bots, webhooks or other automation.
-- **Nothing goes into the game without Nguyen's OK.** A lesson is advice, not approval.
+- **Nothing goes into the game without the owner's OK.** A lesson is advice, not approval.

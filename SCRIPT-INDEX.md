@@ -1,13 +1,14 @@
 # Script index (live-v508)
 
-Where each system lives in `live-v508/` (the code export of v508; the live game is now **v511**, so a few scripts changed since: check `shared-memory/game-facts.md` and `docs/SOP-TEST-CHANGELOG.md`).
+Where each system lives in `live-v508/` (the code export of v508; the live game is now **v511** and the private test place is at **v539**, so many scripts changed since: see [Changed since live-v508](#changed-since-live-v508-private-test-place-up-to-v539) below, `shared-memory/game-facts.md` and `docs/SOP-TEST-CHANGELOG.md`).
 Only enabled scripts are listed. `ServerStorage/` holds disabled archive copies and templates: don't edit those. Full list with sizes: `live-v508/MANIFEST.csv`.
 
-Legend: **server** = ServerScriptService (runs on the server), **client** = StarterPlayer / StarterGui (runs on each player), **shared** = ReplicatedStorage modules. 🔒 = LOCKED: propose changes only, never edit without Nguyen's OK.
+Legend: **server** = ServerScriptService (runs on the server), **client** = StarterPlayer / StarterGui (runs on each player), **shared** = ReplicatedStorage modules. 🔒 = LOCKED: propose changes only, never edit without the owner's OK.
 
 Quick find: blessing `X` usually = `ServerScriptService/XServer.server.lua` + `StarterPlayer/StarterPlayerScripts/XClient.client.lua`. Shared blessing logic is in `KitHandler`, `KitAbilityHandler`, `KitAbilities` and `PassiveKits`; blessings with no own server script (Sloth, Tank's belly flop, Seraph's glide, Necromancer's skeletons) are handled there or in the listed files.
 
 ## Contents
+- [Changed since live-v508 (test place, up to v539)](#changed-since-live-v508-private-test-place-up-to-v539)
 - [Blessing: Kangaroo](#blessing-kangaroo)
 - [Blessing: Flash](#blessing-flash)
 - [Blessing: Tank](#blessing-tank)
@@ -35,6 +36,20 @@ Quick find: blessing `X` usually = `ServerScriptService/XServer.server.lua` + `S
 - [Audio](#audio)
 - [Core / other](#core--other)
 - [Flight library (Seraph glide / flying; vendored)](#flight-library-seraph-glide--flying-vendored)
+
+## Changed since live-v508 (private test place, up to v539)
+The code in `live-v508/` is older than these scripts. Before editing any of them, pull the current copy from the test place, not from this folder. Script names only; balance numbers live in `KitAbilities` and the per-blessing scripts. Updated 2026-10-29 from the build notes.
+
+- v509–v511 (bug sweeps): menus, item ammo, round start, test commands, Shadow Kunai, Judas refund, roll card text. See `shared-memory/decisions.md`. Exact script list not recorded here.
+- v512–v516 (12 new blessing avatars): rigs and textures under the kit rig folder, new animation sets, plus a new client effects script `BlessingSignatureFX` (not in the v508 export). Old rigs moved to ServerStorage `SOPv51x_Removed` folders. Ability gameplay unchanged.
+- v517–v521 (Necromancer, Hot Potato, Seraph, Swimmer looks): textures and animations only, no scripts changed except the Swimmer water dash in v521 (`SwimmerDashServer`, `SwimmerDashClient`).
+- v522–v526 (Swimmer dash rework): `SwimmerDashServer`, `SwimmerDashClient`, `KitAbilities` (Swimmer description, cooldown now 24 s).
+- v527 (Berserker / Flash / Judas abilities): `BerserkerRageServer`, `CombatUtil`, `KitAbilities`, `BlessingSignatureFX`, `FlashServer`, `FlashClient`, `BotAI` (bots lose an invisible Flash), `JudasServer`, `BlessingsView`, `BlessingCatalog` (descriptions).
+- v528–v537 (Chronos one-hourglass, Web Shooter web swing, Phoenix egg rebirth + true-phoenix bird, new oct28 avatars): the Chronos `TemporalStasis` scripts, `WebShooterServer` (several fix passes), `JudasServer` (coin throw + back coin), `FlashServer` (bigger sky bolt), `PhoenixServer` (rebirth rise/glide). New back-bling meshes on the Chronos, Judas and Keyboard Warrior rigs; Judas coin props in a ServerStorage assets folder.
+- v538: Builderman + Keyboard Warrior avatars only, no scripts.
+- v539: `KangarooServer` + `PhoenixServer`: reach raised so Kangaroo hops and Phoenix dives work to and from the middle pillar (it sits ~170 studs from the ring pillars, past the old range).
+
+Every changed script keeps its previous copy in ServerStorage `SOPv<version>_Removed`. Locked (🔒) scripts were not changed in any of these versions.
 
 ## Blessing: Kangaroo
 - server: `live-v508/ServerScriptService/KangarooServer.server.lua`

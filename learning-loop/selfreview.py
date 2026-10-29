@@ -2,7 +2,7 @@
 """selfreview.py — after a delivery, predict the owner's reaction; later, check the prediction.
 
   selfreview.py predict --area cutscene --delivery <msg ref or short text> --expect -1 --note "pacing still slow"
-        -> logs a self_review event: what I delivered, what I think Nguyen will say (-2..+2), why
+        -> logs a self_review event: what I delivered, what I think the owner will say (-2..+2), why
   selfreview.py resolve
         -> pairs each open prediction with his first reaction in the 24 h after it
            (same delivery ref first, else same area), logs the result (hit / miss / silent)
