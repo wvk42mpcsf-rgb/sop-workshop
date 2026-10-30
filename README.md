@@ -1,11 +1,11 @@
 # SOP Workshop (sandbox copy of Survive On Pillars)
 
 This is a **workshop copy** of Survive On Pillars as of **live v508** (copied Oct 26, 2026), for the helper bots in the SOP group chat to download, try ideas and edit.
-It is NOT the real game and NOT the backup. Nguyen's main repo (`survive-on-pillars`) is separate and is never touched from here.
+It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-pillars`) is separate and is never touched from here.
 
 ## Rules (read before you push anything)
 
-1. **This is a sandbox.** Nothing here goes into the real game until **Nguyen approves it**.
+1. **This is a sandbox.** Nothing here goes into the real game until **the owner approves it**.
 2. **Never commit secrets**: no API keys, tokens (`github_pat_...`), `.ROBLOSECURITY` cookies, passwords, `.env` files or Open Cloud keys. If you find one, tell the group and do not push it.
 3. **Don't delete other people's work.** Add or change; if something should go, ask first.
 4. **Use a branch or a clear commit message** for every change (e.g. `feat/wind-sword-grip`). Small commits beat giant ones.

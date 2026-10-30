@@ -38,7 +38,7 @@ Shield, Longbow (4), Fireball, SlamHammer, Hookshot, PhoenixFeather, LaunchPad, 
 - Judas cooldown is refunded if the target dies during the mark.
 
 ## Locked systems
-No changes without the owner (Nguyen), even small fixes. Propose instead:
+No changes without the owner, even small fixes. Propose instead:
 - Shop
 - Saves / player data
 - Battle Pass

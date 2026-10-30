@@ -42,3 +42,17 @@ Format: `## YYYY-MM-DD — version`, then what was decided/changed and who OK'd 
 - Abilities: Berserker rage look, Flash Lightning Cloak (invisible with outline, bots lose her), Judas Thirty Pieces (homing coin, teleport-behind shove), Chronos single hourglass that flies back onto his back, Web Shooter Web Swing (rope swing, strain meter, web snaps, 6 s regrow), Phoenix egg rebirth that hatches a flying true-phoenix bird.
 - v539: Kangaroo hop and Phoenix dive can reach to and from the middle pillar.
 - Asked for by the owner as one overnight job (avatars + abilities, then bug sweeps). Not yet reviewed by him in game. Real-client checks passed for most; Builderman's avatar still needs a real-client clip; known small mesh flaws are listed for follow-up.
+
+## 2026-10-29 — v540–v557 (bug fixes, avatar detail passes, texture re-bake; test place only)
+- Web Shooter (v540–v542): on a pillar top the web always targets the nearest standing pillar; the lifesaver reel replaces a free web when nothing is aimed; swing end and lifesaver move his body on the server along a path (server physics could not move a client-owned body).
+- Chronos (v543, v545): walk/run hip swing toned down so his split coat no longer tears open; coat parts made double-sided so the back is no longer see-through.
+- Seraph (v544): neck rotation in her dive and prayer-bow animations reduced so her new head no longer sinks into her collar.
+- Texture fixes (v546–v550): Flash soles, Builderman teeth/neck strip/wave clip, Web Shooter hood smudge, Chronos hip slivers, Phoenix wing clasp; face smears on several avatars; seam padding on 47 textures; black hair-tip and edge chips cleaned.
+- v551: the two test blessings were removed from the catalog and the blessings list (copies kept in ServerStorage). Blessing total is 17.
+- Re-bake (v552, v553, v556, v557): body and head textures re-baked onto clean UV layouts for Chronos, Judas, Berserker, Builderman, Keyboard Warrior and Phoenix (human form). Same mesh, same look; cleaner at low graphics quality. A part was only swapped when measured at least 8% cleaner at low resolution and identical at full. Flash, Web Shooter, Seraph, the Phoenix bird and the egg/nest kept their textures (re-bake was not better). Old parts kept in ServerStorage for rollback.
+- INCIDENT (v554, v555): a second AI editor published a tiny place and then a bare baseplate with its own blessing script over the test place, replacing the whole game. Restored as v556 from the last good build. v557 added the remaining re-bake fix.
+- Decision (owner, 2026-10-29): only ONE editor publishes at a time; the other stops while someone is testing or publishing.
+- Decision (2026-10-29): always download the exact highest version number before building (the "latest" download link can serve a stale copy), build on top of it, and never publish a blank or baseplate place. Re-check the version right before publishing and verify the whole game after.
+- Decision (2026-10-29): new blessings go inside the existing blessing system (the catalog and the blessings list), never as a separate script with its own leaderstats.
+- Decision (owner, 2026-10-29 evening): Tab's publishing and test joins are paused while the other editor tests. A newer full-size version from the other editor went live after v557; the next build must start from whatever is highest at that moment.
+- Asked for by the owner ("keep on rebaking and fixing the avatars"). Re-bakes after v552 were not yet checked in a real client when work paused.

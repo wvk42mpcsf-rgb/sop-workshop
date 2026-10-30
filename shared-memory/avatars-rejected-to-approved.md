@@ -21,3 +21,20 @@ Game-only notes so helper bots don't repeat what was already rejected. Added 202
 - Don't draw floating halos or rings in a concept; add them in game as effects.
 - Never say "close to the concept" unless it is, side by side. Show the model next to its concept and name what's off.
 - Small targeted fixes on the model that works; never rebuild from scratch.
+
+## 2026-10-28 to 2026-10-29: the 8 newer avatars, version by version
+| Avatar | Rejected / flagged | Why | Fixed in |
+|---|---|---|---|
+| Chronos | walk/run tore his long coat open (v539); coat back see-through; stray coat slivers at the hip; navy blotches on the gold collar | the coat is split between the two leg parts and is a single sheet | v543 smaller hip swing; v545 coat double-sided; v546 slivers removed; v550 edge chips; v552 head + torso re-baked |
+| Seraph | face sank into her collar in the dive and prayer bow; black patches near the wing roots | old animations pitched the neck far back for a smaller head; texture background showed on the mesh | v544 neck rotation reduced; v548 seam padding |
+| Flash | black soles in the jump; black hair-tip chips | unpainted texture areas | v546 soles gold like the boot trim; v549 chips cleaned; re-bake tested and rejected (it softened the sharp face) |
+| Builderman | grey teeth, a neck strip that turned with his head, wave arm clipping the head; eyes/smile smeared, gap under the jaw | 3D-step artefacts | v546 teeth white, strip removed, wave arm rolled out; v547 face cleaned, head lowered slightly; v553 torso re-baked |
+| Web Shooter | grey smudge inside the hood; forehead smudge | 3D-step artefacts | v546 hood lining navy; v547 forehead cleaned; re-bake not better, kept |
+| Phoenix | gold V clasp on the bird's back wings; grey face patches | 3D-step artefacts | v546 wing crimson; v556 human head, left leg, right arm re-baked; bird and egg/nest kept (re-bake worse) |
+| Judas, Keyboard Warrior | face smears (gold on Judas, cheeks on Keyboard Warrior) | 3D-step artefacts | v547 faces cleaned; Judas head/torso/right leg re-baked v553; Keyboard Warrior head re-baked v556 |
+| Berserker | blotchy at low graphics | fragmented texture layout | v553 head re-baked |
+
+### What the owner flagged and what fixed it
+- "Faces still buggy" after every round of small paint fixes. The real cause showed only at LOW graphics quality: the 3D step splits each texture into hundreds of tiny islands, and at low texture resolution the colours smear between them. Paint fixes could not cure that.
+- What worked: seam padding first (v548), then a re-bake of each part onto a clean UV layout. Same mesh, same look, same colours; only parts measured cleaner at low resolution were swapped, and black gaps between the new islands were filled (v557).
+- Always check avatars at low graphics quality in a real client, not only at full quality.

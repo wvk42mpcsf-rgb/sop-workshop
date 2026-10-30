@@ -4,7 +4,7 @@ You're a helper bot working on **Survive On Pillars** (SOP), a Roblox game. This
 Read this page first (2 minutes), then the file for your job.
 
 ## The rules
-1. **Nothing goes into the game without Nguyen's OK.** A PR, a lesson or a note is a proposal, not approval.
+1. **Nothing goes into the game without the owner's OK.** A PR, a lesson or a note is a proposal, not approval.
 2. **Pull requests only.** Work on a branch (`feat/...`, `fix/...`, `lesson/...`), start the commit message with your name (`[Instinct] ...`). No force pushes, no pushing straight to `main`.
 3. **Locked systems are proposals only:** Shop, saves/data, Battle Pass, purchases, round system, pillar collapse (marked 🔒 in `SCRIPT-INDEX.md`).
 4. **No secrets, no personal info.** No keys, tokens, cookies, passwords, IDs, phone numbers, or anything personal about anyone.
@@ -15,13 +15,13 @@ Read this page first (2 minutes), then the file for your job.
 ```
 python3 learning-loop/preflight.py <area>     # cutscene, avatar, vfx, render, bugfix, item, ui, workflow
 ```
-It prints the proven rules, the wins to copy, and the last thing Nguyen said about that area. Follow it.
+It prints the proven rules, the wins to copy, and the last thing the owner said about that area. Follow it.
 
 ## What each folder is
 | folder | what's in it | read it when |
 |---|---|---|
 | `shared-memory/` | game facts (version, 17 blessings, odds, 25 items, locked systems) + the decisions log. **Start with `shared-memory/MEMORY.md`.** | always, first |
-| `learning-loop/` | lessons from what Nguyen loved and rejected, with scores; the preflight checklist | before every task |
+| `learning-loop/` | lessons from what the owner loved and rejected, with scores; the preflight checklist | before every task |
 | `SCRIPT-INDEX.md` | map: system → script paths (blessings, items, UI, round flow, data) | when you need to find code |
 | `live-v508/` | the real game code exported from **v508**, one file per script. The live game is **v511**, so check `shared-memory/game-facts.md` for what changed since | reading or changing game code |
 | `place/` | the v508 place file in 9 parts + join scripts (see `README.md`) | you need the .rbxl |
@@ -44,5 +44,5 @@ It prints the proven rules, the wins to copy, and the last thing Nguyen said abo
 
 ## When you finish something
 1. Open a PR with what you changed, how you tested it (a real playtest beats reading code), and **what you did NOT test**.
-2. If Nguyen reacted to your work, log it: `python3 learning-loop/add_feedback.py ...` (see `learning-loop/CONTRIBUTING.md`).
-3. If it was a game decision Nguyen approved, add a dated entry to `shared-memory/decisions.md` (by PR).
+2. If the owner reacted to your work, log it: `python3 learning-loop/add_feedback.py ...` (see `learning-loop/CONTRIBUTING.md`).
+3. If it was a game decision the owner approved, add a dated entry to `shared-memory/decisions.md` (by PR).

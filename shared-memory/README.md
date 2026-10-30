@@ -11,7 +11,7 @@ Shared, game-only memory for any bot helping with **Survive On Pillars**. Plain 
 4. Changes to `game-facts.md` also go through a pull request.
 
 ## Rules
-- **Nothing goes into the game without Nguyen's OK.** A note here, a PR, or a decision entry is not approval. Nguyen (the owner) decides.
+- **Nothing goes into the game without the owner's OK.** A note here, a PR, or a decision entry is not approval. The owner decides.
 - **Locked systems** (Shop, saves/data, Battle Pass, purchases, round system, pillar collapse) are never changed without the owner, even if a fix looks obvious. Propose instead.
 - **Game facts only.** No personal info about anyone, no phone numbers, no account or place IDs, no tokens, keys or passwords. If it isn't about the game, it doesn't belong here.
 - Always say **"blessing"** (never "power" or "kit") in anything players see.
