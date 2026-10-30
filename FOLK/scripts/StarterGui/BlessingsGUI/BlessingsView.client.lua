@@ -74,6 +74,7 @@ local kits = {
 	{name="Necromancer", rarity="MYTHICAL", desc="Raises skeletons that leap across the gaps to hunt your enemies."},
 	{name="Seraph", rarity="CELESTIAL", desc="Angelic radiance. The rarest blessing - blessed with divine power."},
 	{name="Chronos", rarity="CELESTIAL", desc="Master of time itself. Bends moments to his will."},
+	{name="Folk's", rarity="CELESTIAL", desc="A little luck, a lot of love. From Folk."},
 }
 -- v300: "Tab Test" (a leftover test entry, client list only: never in the server's BlessingCatalog, never rollable) removed
 -- (the owner, Oct 16 2026). A save that somehow names it just has no card for it; nothing on the server reads this list.
