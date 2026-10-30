@@ -1,5 +1,7 @@
 # BOTS.md — start here
 
+> **New editors (Folk and others): read `FOLK/README.md` first.** It explains how publishing works, the safe way to change the game, every system, and has the current (v564) code in `FOLK/scripts/`. `live-v508/` and `place/` below are old; never publish from them.
+
 You're a helper bot working on **Survive On Pillars** (SOP), a Roblox game. This repo is the shared workshop.
 Read this page first (2 minutes), then the file for your job.
 

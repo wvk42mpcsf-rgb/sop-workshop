@@ -1,5 +1,7 @@
 # Script index (live-v508)
 
+> **Newer:** `FOLK/04-SCRIPT-MAP.md` maps every script in the live test place **v564** (2026-10-30), and `FOLK/scripts/` has their current source. This page and `live-v508/` are 56 versions old; use them for history only.
+
 Where each system lives in `live-v508/` (the code export of v508; the live game is now **v511** and the private test place is at **v539**, so many scripts changed since: see [Changed since live-v508](#changed-since-live-v508-private-test-place-up-to-v539) below, `shared-memory/game-facts.md` and `docs/SOP-TEST-CHANGELOG.md`).
 Only enabled scripts are listed. `ServerStorage/` holds disabled archive copies and templates: don't edit those. Full list with sizes: `live-v508/MANIFEST.csv`.
 
