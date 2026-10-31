@@ -18,6 +18,13 @@ Found by reading the code (not by playing). "Fixed" = live; see CHANGES.md for v
 | KangarooServer | Cooldown lost if the Bound errored | low |
 | ItemClient | "power-up" toast text | low |
 
+| TemporalStasisServer | ACTIVE bar stuck when body vanished at the snap (v575) | low |
+| SpectateFocus | Fast next/prev switching ignored (v575) | low |
+| Flight.client (Seraph) | Camera step not cleaned on body swap without death (v575) | low |
+
+## Checked, not a bug
+- RoundUILocalScript winner panel: already scaled to the screen by DP.panelFactor(560, 420) through its UIScale. No change.
+
 ## Open (not fixed)
 | Where | Bug | Severity | Why not fixed / suggested fix |
 |---|---|---|---|

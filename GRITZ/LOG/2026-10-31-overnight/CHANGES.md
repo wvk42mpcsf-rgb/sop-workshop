@@ -23,6 +23,9 @@ Every change was made inside the exact live file, verified with tools/verify-pla
 | v573 | IndexGUI.IndexView | New Index (v6 design) | Owner-approved redesign | compile check, every SopUI call confirmed to exist, verify |
 | v574 | DailyRewardsGUI.DailyView | New Daily Rewards (v3) | Owner-approved redesign | same |
 | v574 | BrainrotUI.RewardsView | New Free Rolls (v3) | Owner-approved redesign | same |
+| v575 | TemporalStasisServer | If the caster's body is gone at the snap, send a 0.2 s cooldown to clear the stuck ACTIVE bar | Bar stayed on ACTIVE with no freeze | compile, verify, re-download identical |
+| v575 | SpectateFocus | Only repeat taps on the SAME fighter use the 0.15 s throttle; switching to a different fighter allowed every 0.05 s | Fast next/prev: second tap ignored, phone could show empty sea | same |
+| v575 | StarterCharacterScripts.Flight (Seraph) | Also stop flight and clean up the camera step when the character is removed without dying | Old camera bind could keep running after a morph / round teleport | same |
 
 Drafts of the three new panels are on branches gritz/index-v6, gritz/daily-v3, gritz/freerolls-v3 (GRITZ/drafts/).
 
