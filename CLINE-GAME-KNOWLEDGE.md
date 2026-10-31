@@ -78,11 +78,16 @@ Docs and the live place have drifted apart — worth resolving before any edit:
 
 | Claim | Where | Reality check |
 |---|---|---|
-| live = **v567** | `CLINE/*.md`, `README` path | true only until Oct 31 morning |
+| live = **v567** | `CLINE/*.md` handbook | true only until Oct 31 morning — **live is v592** (see the sweep log) |
 | v568–v574 published | `CLINE/LOG/.../VERSIONS.md` | each verified before/after (scripts, 17 rigs, 374 textured, PRIVATE) |
-| v575 written | `CHANGES.md` (Chronos bar, Spectate, Seraph camera) | `VERSIONS.md` rows say v575 published; the 7:49 AM check says live was still v574 and **v575 did not exist**. One of the two is wrong. |
-| **v576** is the base Tab fixed on | `LOG/2026-10-31-tab-abilities/BUGS.md` | **provenance not documented anywhere** — no VERSIONS row, no CHANGES row. Whoever published v576 is unaccounted for. |
-| v577, v578 published | same | Tab's ability sweep (23 fixes + owner's 10:01 AM yeses) |
+| v575 written | `CHANGES.md` | `VERSIONS.md` rows say v575 published; the 7:49 AM check says **v575 did not exist**. One of the two is wrong. |
+| **v576** is the base Tab fixed on | `LOG/2026-10-31-tab-abilities/BUGS.md` | provenance not documented — no VERSIONS row, no CHANGES row |
+| v577, v578 | same file | Tab's ability sweep (23 fixes + owner's 10:01 AM yeses) |
+| **v579–v588** | **nowhere in the repo** | Tab's animation pass (all 17 `Animate` scripts, Phantom/Phoenix anim ids) + full avatar texture redo (old parts in `SOPAvatarFix_Old`, +170 textured) |
+| v589 | `LOG/2026-10-31-cline-v589-test-blessing.md` | Cline: `Cline Test` test blessing (removed again in v591) |
+| v590 | not logged by its author | v589 + Tab's 3 rig animation id fixes (Builderman jump/fall, Tank fall, Web Shooter fall) |
+| v591 | exact copy of v588 | removes the test blessing — and silently reverted v590 too |
+| **v592** | `LOG/2026-10-31-cline-v592-bug-sweep.md` | Cline bug sweep: Phantom name tag, Necromancer failure reasons, Seraph glide freeze/lobby |
 
 **Consequence:** the first task with a key is a pure read — probe N, N+1, … to find the true
 highest version, download it by number, run `CLINE/tools/verify-place.luau`, and diff the script
