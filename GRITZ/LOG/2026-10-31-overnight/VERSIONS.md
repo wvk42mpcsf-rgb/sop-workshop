@@ -13,6 +13,8 @@ Check before every publish: live version probed by number (the asset delivery AP
 | v573 | v572 | new Index | 1279 | 17 | 374 (110) | 9 / 20 | yes | PRIVATE |
 | v574 | v573 | new Daily Rewards + Free Rolls | 1281 | 17 | 374 (110) | 9 / 20 | yes | PRIVATE |
 
+Morning check (Oct 31, 7:49 AM ET): live is still v574 (v575 does not exist). The v574 download is byte-identical to the published candidate. verify-place: 1281 scripts, 17 rigs, 374 textured mesh (110 rigs), 9 decals / 20 beams, "looks like the full game". No publish after v574: the check landed at the 8 AM stop time, so nothing new was pushed.
+
 Script counts grow only by the disabled backup copies in ServerStorage.SOPv5xx_Removed.
 
 Rollback: publish the previous version's file again (v573 undoes the new Daily/Free Rolls; v572 also undoes the new Index; v567 is the fully known-good pre-Gritz build).
