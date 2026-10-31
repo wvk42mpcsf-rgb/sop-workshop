@@ -12,13 +12,13 @@ The owner approves everything; editors propose.
 
 **Authority order when two files disagree (newest wins):**
 
-1. `GRITZ/LOG/2026-10-31-tab-abilities/BUGS.md` — v576 base, fixes in v577/v578 (newest)
-2. `GRITZ/LOG/2026-10-31-overnight/*` — v567→v575 (VERSIONS, CHANGES, BUGS, BALANCE, PROPOSALS)
-3. `GRITZ/*.md` handbook — written against **v567**; solid on rules, drifts on version numbers
+1. `CLINE/LOG/2026-10-31-tab-abilities/BUGS.md` — v576 base, fixes in v577/v578 (newest)
+2. `CLINE/LOG/2026-10-31-overnight/*` — v567→v575 (VERSIONS, CHANGES, BUGS, BALANCE, PROPOSALS)
+3. `CLINE/*.md` handbook — written against **v567**; solid on rules, drifts on version numbers
 4. `shared-memory/` — last synced at v511/v516 (Oct 26–27); `SCRIPT-INDEX.md`, `live-v508/`,
    `place/` (v508) are **history only — never build or publish from them**
 
-Folders: `GRITZ/` (handbook + v567 script export + verify tool + blessing cards + playbooks),
+Folders: `CLINE/` (handbook + v567 script export + verify tool + blessing cards + playbooks),
 `shared-memory/`, `learning-loop/` (scored owner feedback, `preflight.py`), `docs/` (a 638 KB
 changelog, audits, art rules), `reference/roblox-vault/` (general Roblox knowledge, other games),
 `tools/` + `scripts/` (scratch/older helpers), `blender/`, `cutscenes/`, `ui/`, `place/`, `live-v508/`.
@@ -78,15 +78,15 @@ Docs and the live place have drifted apart — worth resolving before any edit:
 
 | Claim | Where | Reality check |
 |---|---|---|
-| live = **v567** | `GRITZ/*.md`, `README` path | true only until Oct 31 morning |
-| v568–v574 published | `GRITZ/LOG/.../VERSIONS.md` | each verified before/after (scripts, 17 rigs, 374 textured, PRIVATE) |
+| live = **v567** | `CLINE/*.md`, `README` path | true only until Oct 31 morning |
+| v568–v574 published | `CLINE/LOG/.../VERSIONS.md` | each verified before/after (scripts, 17 rigs, 374 textured, PRIVATE) |
 | v575 written | `CHANGES.md` (Chronos bar, Spectate, Seraph camera) | `VERSIONS.md` rows say v575 published; the 7:49 AM check says live was still v574 and **v575 did not exist**. One of the two is wrong. |
 | **v576** is the base Tab fixed on | `LOG/2026-10-31-tab-abilities/BUGS.md` | **provenance not documented anywhere** — no VERSIONS row, no CHANGES row. Whoever published v576 is unaccounted for. |
 | v577, v578 published | same | Tab's ability sweep (23 fixes + owner's 10:01 AM yeses) |
 
 **Consequence:** the first task with a key is a pure read — probe N, N+1, … to find the true
-highest version, download it by number, run `GRITZ/tools/verify-place.luau`, and diff the script
-list against `GRITZ/scripts/` (v567) + the CHANGES tables (v568–v578) to see what is really live.
+highest version, download it by number, run `CLINE/tools/verify-place.luau`, and diff the script
+list against `CLINE/scripts/` (v567) + the CHANGES tables (v568–v578) to see what is really live.
 Do not trust any single doc for "what version are we on".
 
 ## 4. The rules that actually matter (and why each exists)
@@ -103,7 +103,7 @@ players who join in between. Four incidents in 48 h produced the rules:
 
 Mandatory pre/post-publish numbers (v567 baseline): ~31.6 MB, **1,263 scripts**, **17 rigs**,
 **374 textured MeshParts (110 in KitRigs)**, 9 textured Decals, 20 textured Beams, universe
-`visibility = PRIVATE`. `GRITZ/tools/verify-place.luau` prints exactly these and ends with
+`visibility = PRIVATE`. `CLINE/tools/verify-place.luau` prints exactly these and ends with
 `RESULT: looks like the full game` or `NOT SAFE TO PUBLISH`.
 
 **LOCKED — propose only, never edit:** Shop (`ShopGui`, `ShopConfig`, `ShopService`,
@@ -193,7 +193,7 @@ three lobby tips for the first 30 s; "How to play" signs in the lobby.
 **Risks I would flag before touching anything:**
 
 1. **v576 provenance is undocumented** — someone published between Gritz and Tab. Resolve first.
-2. **Docs drift**: `GRITZ/*.md` says v567 live; VERSIONS.md contradicts itself on v575. Any
+2. **Docs drift**: `CLINE/*.md` says v567 live; VERSIONS.md contradicts itself on v575. Any
    "verify against the handbook" step can silently validate the wrong baseline.
 3. **Nothing since v567 was seen in a real client** (Gritz literally could not run the client;
    Tab's v577/v578 also say "not tested in a real client"). 30+ changes — Chronos freeze
@@ -217,7 +217,7 @@ session cookie is account-takeover-grade, which the repo rules forbid outright.
 
 **My planned first pass (read-only, zero publish):**
 probe to the true live version → download it by number → `verify-place` → dump the script list and
-diff against `GRITZ/scripts/` (v567) and the v568–v578 change tables → write one honest
+diff against `CLINE/scripts/` (v567) and the v568–v578 change tables → write one honest
 "what is actually live vs what the docs claim" report, with the version's numbers.
 
 **Then, on an explicit yes per item:** one change set, inside a fresh download of the top version,
@@ -228,7 +228,7 @@ rollback version number.
 0.11.1 (linux-x86_64, from its GitHub releases) installs and runs the repo's own checker. Proof:
 joining `place/surviveonpillars-TEST.rbxl.part*` rebuilt the v508 file byte-exactly (SHA-256
 `77b491dc…fcc9b`, 26,390,199 bytes, matching `place/README-PARTS.md`), and
-`lune run GRITZ/tools/verify-place.luau` reported `bytes 26390199 / scripts 1168 / kitrigs 10 /
+`lune run CLINE/tools/verify-place.luau` reported `bytes 26390199 / scripts 1168 / kitrigs 10 /
 textured_mesh 223 (50 in rigs) / decal 9 / beam 20 → RESULT: NOT SAFE TO PUBLISH`. That is the
 correct answer for v508 (it predates the 7 newer avatars), which also confirms the checker is
 discriminating rather than rubber-stamping. The same command with the live file is the first read

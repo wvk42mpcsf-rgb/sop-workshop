@@ -110,9 +110,9 @@ Each blessing has its own card in [`blessings/`](blessings/) (rarity, ability, c
 | Other places that list blessings | `ServerScriptService.AbilityFX` (cast colour), `StarterGui.PlayerCard.PlayerCardUi_DarkTech.client.lua` (art), `ReplicatedStorage.BattlePassData` (rewards), `ReplicatedStorage.KitAvatarDefs` (old armour overlay palettes, not used for the new avatars) | |
 | Owner test helpers | `ServerScriptService.DevKitGrant` | Gives every blessing and test rolls to the owner's own account only. |
 
-## How to add a new blessing (worked example: "Gritz Test")
+## How to add a new blessing (worked example: "Cline Test")
 
-"Gritz Test" is an example name. **Only add a blessing when the owner asks for one.** This is the correct way (the step-by-step checklist version is `playbooks/add-a-blessing.md`). Do **not** make a separate script with its own leaderstats or its own random buffs: the game already has a blessing system and a leaderstats folder, and a second one clashes (and a place file with only that script wipes the game).
+"Cline Test" is an example name. **Only add a blessing when the owner asks for one.** This is the correct way (the step-by-step checklist version is `playbooks/add-a-blessing.md`). Do **not** make a separate script with its own leaderstats or its own random buffs: the game already has a blessing system and a leaderstats folder, and a second one clashes (and a place file with only that script wipes the game).
 
 Before you start: tell the owner, follow every step in 01-SAFETY.md, and ask him two questions, because they change the game for every player: **which rarity**, and **whether it should be rollable** (in `KIT_POOL`) or only granted for testing. Adding a blessing also changes the "own all 17" Index milestone into "own 17 of 18" unless he says otherwise.
 
@@ -120,22 +120,22 @@ Inside the downloaded place file:
 
 1. **Catalog** — `ReplicatedStorage.BlessingCatalog`, add one line to `List` in its rarity group:
    ```lua
-   { name = "Gritz Test", rarity = "COMMON", desc = "Test blessing: dash forward and shove anyone in front of you." },
+   { name = "Cline Test", rarity = "COMMON", desc = "Test blessing: dash forward and shove anyone in front of you." },
    ```
 2. **Stats** — `ServerScriptService.KitManager`, add to `KitManager.Kits` (without this `setKit` refuses it):
    ```lua
-   ["Gritz Test"] = {name = "Gritz Test", walkSpeedBonus = 2, jumpPowerBonus = 4, mass = 1.0},
+   ["Cline Test"] = {name = "Cline Test", walkSpeedBonus = 2, jumpPowerBonus = 4, mass = 1.0},
    ```
-3. **Owned list** — `ServerScriptService.InventoryManager` `kitRarities`: add `["Gritz Test"] = "COMMON"`. Also `KIT_RARITIES` in `KitHandler`.
+3. **Owned list** — `ServerScriptService.InventoryManager` `kitRarities`: add `["Cline Test"] = "COMMON"`. Also `KIT_RARITIES` in `KitHandler`.
 4. **Roll pool (only if the owner wants it rollable)** — `KitHandler` `KIT_POOL`. The weights are percentages and each tier's total must stay the same, so **split the tier**, do not add on top. Four Commons share 60: weight 15 each (and change the other three from 20 to 15). If it is test-only, leave `KIT_POOL` alone and grant it to the test account only (for example from `DevKitGrant`, which already only touches the owner's own account).
 5. **Ability data** — `ReplicatedStorage.KitAbilities`:
    ```lua
-   ["Gritz Test"] = { name = "Gritz Dash", emoji = "🧪", cooldown = 12, kind = "speed", power = 40, duration = 2,
+   ["Cline Test"] = { name = "Cline Dash", emoji = "🧪", cooldown = 12, kind = "speed", power = 40, duration = 2,
        desc = "Dash forward fast for 2 s." },
    ```
-   Using an existing `kind` (here `speed`, run by `KitAbilityHandler`) means no new server code. For a new kind, write a new `ServerScriptService.GritzTestServer` the same way the others do: wait for `ReplicatedStorage.UseKitAbility`, `if KitManager:getKitName(player) ~= "Gritz Test" then return end`, check `AntiCheat:isSane`, check `InRound` and not `RoundFrozen`, keep your own cooldown, and tell the client with your own RemoteEvent (`GritzTestEvent`). Use `CombatUtil` for knockback and speed changes so it works on bots and stacks with the speed system, and `KnockTag` so knock-offs are credited.
+   Using an existing `kind` (here `speed`, run by `KitAbilityHandler`) means no new server code. For a new kind, write a new `ServerScriptService.ClineTestServer` the same way the others do: wait for `ReplicatedStorage.UseKitAbility`, `if KitManager:getKitName(player) ~= "Cline Test" then return end`, check `AntiCheat:isSane`, check `InRound` and not `RoundFrozen`, keep your own cooldown, and tell the client with your own RemoteEvent (`ClineTestEvent`). Use `CombatUtil` for knockback and speed changes so it works on bots and stacks with the speed system, and `KnockTag` so knock-offs are credited.
 6. **Cards and art** — add the name to the `BL_ART` table and the kits list in `StarterGui.BlessingsGUI.BlessingsView`, the art table in `IndexGUI.IndexView`, `KitAbilitySkin` and the player card. Use a picture you made and uploaded yourself (never a paid/UGC asset). Until there is one, leave it out; the cards fall back to no picture.
-7. **Avatar** — make it with the locked method (05-AVATARS.md) and put the rig at `ServerStorage.KitRigs["Gritz Test"]`, built like the others: R6 parts, `Skin_*` MeshParts, a Humanoid, the `Animate` LocalScript copied from an existing rig. **If there is no rig, `KitMorph.equip` does nothing and the player plays as their normal avatar** — that is safe for a test, so a test blessing can ship without an avatar.
+7. **Avatar** — make it with the locked method (05-AVATARS.md) and put the rig at `ServerStorage.KitRigs["Cline Test"]`, built like the others: R6 parts, `Skin_*` MeshParts, a Humanoid, the `Animate` LocalScript copied from an existing rig. **If there is no rig, `KitMorph.equip` does nothing and the player plays as their normal avatar** — that is safe for a test, so a test blessing can ship without an avatar.
 8. **Roll screen** — `RollView` is LOCKED. The new blessing still rolls without touching it (the result card shows the name, no picture, and the odds popup will not list it). Adding it there needs the owner's yes.
 9. **Cutscene** — none. Cutscenes are only for Legendary and up, and only after the owner gives a plot.
 10. **Words** — every player-facing string says "blessing". Search your new text for "power" and "kit".

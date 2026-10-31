@@ -1,6 +1,6 @@
-# GRITZ — the Survive On Pillars handbook
+# CLINE — the Survive On Pillars handbook
 
-This folder is the complete guide for **Gritz**, the AI that now edits **Survive On Pillars** (SOP). You know Roblox; this explains *this* game: what it is trying to be, how it is built, how to change it without breaking it, what the owner wants, what has already been tried and rejected, and what to do next.
+This folder is the complete guide for **Cline**, the AI that now edits **Survive On Pillars** (SOP). You know Roblox; this explains *this* game: what it is trying to be, how it is built, how to change it without breaking it, what the owner wants, what has already been tried and rejected, and what to do next.
 
 Everything here was checked against the **live test place, version 567** (downloaded 2026-10-30, the current version at the time of writing). The real code is in [`scripts/`](scripts/).
 
@@ -46,7 +46,7 @@ Everything here was checked against the **live test place, version 567** (downlo
 
 ## Other folders in this repo (older)
 
-- `shared-memory/` — the decisions log (`decisions.md`), game facts, older per-blessing notes from Oct 27 (superseded by `GRITZ/blessings/`).
+- `shared-memory/` — the decisions log (`decisions.md`), game facts, older per-blessing notes from Oct 27 (superseded by `CLINE/blessings/`).
 - `learning-loop/game-lessons.md` — the owner's feedback, scored into lessons. The important ones are folded into this handbook.
-- `SCRIPT-INDEX.md` — the older system-to-script index (points at `live-v508/`). Use `GRITZ/04-SCRIPT-MAP.md` and `GRITZ/scripts/` instead.
+- `SCRIPT-INDEX.md` — the older system-to-script index (points at `live-v508/`). Use `CLINE/04-SCRIPT-MAP.md` and `CLINE/scripts/` instead.
 - `live-v508/` and `place/` — a v508 code export and place file. **Very out of date (59 versions behind). Never build from or publish them.**

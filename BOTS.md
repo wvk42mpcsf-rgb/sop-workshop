@@ -1,6 +1,6 @@
 # BOTS.md — start here
 
-> **New editors (Gritz and others): read `GRITZ/00-START-HERE.md` first, then `GRITZ/01-SAFETY.md`.** `GRITZ/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current (v567) code in `GRITZ/scripts/`. `live-v508/` and `place/` below are very old; never build from or publish them.
+> **New editors (Cline and others): read `CLINE/00-START-HERE.md` first, then `CLINE/01-SAFETY.md`.** `CLINE/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current (v567) code in `CLINE/scripts/`. `live-v508/` and `place/` below are very old; never build from or publish them.
 
 You're a helper bot working on **Survive On Pillars** (SOP), a Roblox game. This repo is the shared workshop.
 Read this page first (2 minutes), then the file for your job.

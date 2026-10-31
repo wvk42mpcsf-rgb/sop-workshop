@@ -101,10 +101,10 @@ round. `docs/RELEASE-AUDIT.md` flagged this as P0-3; it is still 50 today.
 
 | File | Says | Reality |
 |---|---|---|
-| `GRITZ/README.md`, `00-START-HERE.md`, `01-SAFETY.md`, `05-AVATARS.md`, `07`, `08`, `11` | live = **v567** | live = **v588** |
+| `CLINE/README.md`, `00-START-HERE.md`, `01-SAFETY.md`, `05-AVATARS.md`, `07`, `08`, `11` | live = **v567** | live = **v588** |
 | `SCRIPT-INDEX.md` banner | live = **v574** | live = **v588** |
-| `GRITZ/LOG/.../VERSIONS.md` | last row v575; morning check claims v575 did not exist | v576–v588 exist and are unlogged |
-| `GRITZ/LOG/2026-10-31-tab-abilities/BUGS.md` | base v576, fixes v577/v578 | correct, but v579–v588 came after |
+| `CLINE/LOG/.../VERSIONS.md` | last row v575; morning check claims v575 did not exist | v576–v588 exist and are unlogged |
+| `CLINE/LOG/2026-10-31-tab-abilities/BUGS.md` | base v576, fixes v577/v578 | correct, but v579–v588 came after |
 
 The verification *numbers* in the handbook are still the right shape (scripts / 17 rigs /
 ~374 textured in the rigs); only the version label and the "textured mesh ≈374" total need a note
