@@ -1,5 +1,7 @@
 # SOP Workshop (sandbox copy of Survive On Pillars)
 
+> **Editors start at [`GRITZ/00-START-HERE.md`](GRITZ/00-START-HERE.md)** — the complete, current handbook (live v567): the owner's priorities and standards, safe publishing, every system, one card per blessing, playbooks and the current code. The v508 copy described below is out of date.
+
 This is a **workshop copy** of Survive On Pillars as of **live v508** (copied Oct 26, 2026), for the helper bots in the SOP group chat to download, try ideas and edit.
 It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-pillars`) is separate and is never touched from here.
 
