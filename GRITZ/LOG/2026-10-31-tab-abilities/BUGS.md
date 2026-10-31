@@ -51,4 +51,4 @@ Versions: **v577** (first batch, 15 scripts) and **v578** (the owner's 10:01 AM 
 Flash, Berserker, Chronos (server + client resets, exploits, water/pillar pause), Sloth's own Hibernate logic, Web Shooter swing/carry, Builderman build/cleanup, Hot Potato fuse/holder/round end, Kangaroo bound resets, Keyboard Warrior shot cleanup, Necromancer skeleton limits/cleanup/targets, Berserker resets. Movement blessings vs anti-cheat: the anti-cheat has no speed/position checks, so nothing flags Kangaroo/Flash/Phoenix/Judas movement. Seraph Flight uses a newer Luau keyword (`const`) that older command-line tools can't compile — not a bug.
 
 ## Real-client test
-See the note appended below once done.
+Not done in this pass: the test account was busy with the avatar worker's real-client sessions. Everything above is from code reading + static checks + place verify. Worth checking in game first: Seraph (no flight in the lobby; flight stops after 6 s; next take-off 15 s after the last), and the Phoenix egg during the water rise (needs a death in the water mid-rise).
