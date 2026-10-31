@@ -124,3 +124,39 @@ yes. One publish once someone says go; the exact ids are above. Worth a written 
 | v590 | v589 + Tab's animation ids (above) |
 | v591 | exact v588 file again — removes the test blessing (and, unintentionally, v590) |
 | **v592** | **this sweep: 3 bug fixes** |
+
+## v593 — the two decisions the owner made (2026-10-31)
+
+Owner picked **(c)** for Phoenix and **(b)** for Hot Potato. Both published in **v593**
+(re-downloaded byte-identical, PRIVATE, 1,367 scripts / 17 rigs / 544 textured / 110 in rigs).
+Rollback: publish v592. Items **#1, #3, #6 stay as they are** (owner); **#5 retracted** (above).
+
+### Phoenix — dive now resumes after Chronos's freeze (owner: option c)
+
+Was: `still(r)` included `not frozen(char)`, so a freeze mid-cast or mid-dive **aborted** the dive —
+Phoenix dropped out of the sky where he froze and the 16 s cooldown was already spent.
+
+Now: `still` no longer tests the freeze. A new `holdFrozen(r)` waits in place while frozen and
+returns `false` only for real endings (round over, `RoundFrozen`, kit changed, character gone,
+released). The dive's progress clock subtracts the paused time (`r.frozenAcc`), so it **carries on
+from the exact point it stopped** instead of skipping ahead — without that subtraction a 7 s freeze
+would have jumped `u` most of the way across the flight in a single frame. The cast clock pauses the
+same way.
+
+### Hot Potato — a drowning holder still detonates (owner: option b)
+
+Was: `if not root then removeBomb(b, "holder gone")` — the potato vanished with the holder, the
+splash never happened and the last passer got no credit.
+
+Now: if the holder's body is still there but the Humanoid is dead (`WaterDeath` sets `Health = 0` on
+drown), the potato **explodes where he went in**. `explode(b)` already handles a missing root
+(`pos = b.body.Position`), already credits `b.passer`, and already splashes everyone inside
+`CFG.SPLASH_R` (8 studs, power 46). Body destroyed / player left the game still just removes the
+bomb, as before.
+
+Checked before publishing: `verify-place` v592 → v593 (bytes +42,341, scripts 1,365 → **1,367** = the
+two backups, rigs / textured / decal / beam unchanged), full source diff = `PhoenixServer` +
+`HotPotatoServer` only, all 1,367 scripts compile, secret scan clean. **Not tested in a real client**
+— no Roblox client in this sandbox. To see it: Chronos must freeze Phoenix mid-dive; a Hot Potato
+holder must be knocked into the sea with the fuse still running.
+
