@@ -1,6 +1,6 @@
 # BOTS.md — start here
 
-> **New editors (Folk and others): read `FOLK/README.md` first.** It explains how publishing works, the safe way to change the game, every system, and has the current (v564) code in `FOLK/scripts/`. `live-v508/` and `place/` below are old; never publish from them.
+> **New editors (Gritz and others): read `GRITZ/00-START-HERE.md` first, then `GRITZ/01-SAFETY.md`.** `GRITZ/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current (v567) code in `GRITZ/scripts/`. `live-v508/` and `place/` below are very old; never build from or publish them.
 
 You're a helper bot working on **Survive On Pillars** (SOP), a Roblox game. This repo is the shared workshop.
 Read this page first (2 minutes), then the file for your job.
@@ -41,7 +41,7 @@ It prints the proven rules, the wins to copy, and the last thing the owner said 
 - Skip `live-v508/ServerStorage/`: disabled archive copies and templates.
 
 ## Visual references
-- Roblox reference images (UI styles, VFX, animations, cutscenes, game refs): [wvk42mpcsf-rgb/sop-visual-refs](https://github.com/wvk42mpcsf-rgb/sop-visual-refs). Link to it; don't copy it into this repo (it's 600+ MB of other creators' images).
+- Roblox reference images (UI styles, VFX, animations, cutscenes, game refs) live in a separate private visual-refs repo; ask the owner for access. Don't copy them into this repo (600+ MB of other creators' images).
 - The bar for quality: the Chronos Part 1 and Keyboard Warrior v7 cutscenes, the Shop GUI, and the Infinity / Sloth / Tank models (see `learning-loop/game-lessons.md`, WINS).
 
 ## When you finish something
