@@ -1,4 +1,4 @@
-# Bugs (Gritz, Oct 30-31 2026)
+# Bugs (previous AI editor, Oct 30-31 2026)
 
 Found by reading the code (not by playing). "Fixed" = live; see CHANGES.md for versions.
 

@@ -1,11 +1,11 @@
-# Changes (Gritz, Oct 30-31 2026)
+# Changes (previous AI editor, Oct 30-31 2026)
 
 Every change was made inside the exact live file, verified with tools/verify-place.luau, and every locked script stayed byte-identical. Originals are in ServerStorage.SOPv5xx_Removed folders. None of this was tested in a real client.
 
 | Version | Script | What | Why | How checked |
 |---|---|---|---|---|
-| v568 | KitManager, BlessingsGUI.BlessingsView | Test blessing "Gritz Test" (test-only, owner account) | Owner asked for a test | Owner confirmed in game; removed in v569 |
-| v569 | (whole file) | Re-publish of v567 | Remove Gritz Test | Byte-identical to v567 |
+| v568 | KitManager, BlessingsGUI.BlessingsView | A test blessing (test-only, owner account) | Owner asked for a test | Owner confirmed in game; removed in v569 |
+| v569 | (whole file) | Re-publish of v567 | Remove the test blessing | Byte-identical to v567 |
 | v570 | SwimmerDashServer | Dash stops when RoundFrozen | Dash kept steering after the round froze | code review, compile, verify |
 | v570 | KitAbilityHandler (doSloth) | Round end releases Hibernate | Sloth arrived in lobby anchored up to 5 s | same |
 | v570 | WebShooterServer | Fling still applied when carry to target fails | Player dropped off the web into the sea | same |
@@ -27,6 +27,6 @@ Every change was made inside the exact live file, verified with tools/verify-pla
 | v575 | SpectateFocus | Only repeat taps on the SAME fighter use the 0.15 s throttle; switching to a different fighter allowed every 0.05 s | Fast next/prev: second tap ignored, phone could show empty sea | same |
 | v575 | StarterCharacterScripts.Flight (Seraph) | Also stop flight and clean up the camera step when the character is removed without dying | Old camera bind could keep running after a morph / round teleport | same |
 
-Drafts of the three new panels are on branches gritz/index-v6, gritz/daily-v3, gritz/freerolls-v3 (GRITZ/drafts/).
+Drafts of the three new panels are on branches gritz/index-v6, gritz/daily-v3, gritz/freerolls-v3 (drafts folder on those branches).
 
 Sources: Roblox Creator Hub (TweenService, UI on all devices, Open Cloud place publishing / asset delivery) and DevForum threads are linked in PROPOSALS.md.

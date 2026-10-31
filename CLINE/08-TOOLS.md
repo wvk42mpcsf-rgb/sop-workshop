@@ -37,7 +37,7 @@ Example — change one script and save a new file:
 ```lua
 local game = roblox.deserializePlace(fs.readFile("live-v567.rbxl"))
 local cat = game.ReplicatedStorage.BlessingCatalog
-cat.Source = string.gsub(cat.Source, "-- marker", "-- marker\n  { name = \"Gritz Test\", ... },", 1)
+cat.Source = string.gsub(cat.Source, "-- marker", "-- marker\n  { name = \"Cline Test\", ... },", 1)
 fs.writeFile("candidate.rbxl", roblox.serializePlace(game))
 ```
 
@@ -79,4 +79,4 @@ Only upload assets you made yourself (no UGC, no paid assets, no free models). M
 
 ## 7. The code export in this repo
 
-`GRITZ/scripts/` is a read-only export of v567's scripts (one file per script, path = instance path). It is for reading. Editing those files changes nothing in the game; the game only changes through steps 1–5. Before you change a script, take its current source from the live place, not from this folder (the folder may be behind by the time you read it).
+`CLINE/scripts/` is a read-only export of v567's scripts (one file per script, path = instance path). It is for reading. Editing those files changes nothing in the game; the game only changes through steps 1–5. Before you change a script, take its current source from the live place, not from this folder (the folder may be behind by the time you read it).

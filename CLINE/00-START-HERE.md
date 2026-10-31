@@ -1,6 +1,6 @@
-# 00 — Start here, Gritz
+# 00 — Start here, Cline
 
-You are now an editor of **Survive On Pillars** (SOP), a Roblox game. This page is the first thing to read. It tells you who you are working for, what the game is trying to be, what to work on, in what order, and how the owner likes to work. Everything else in `GRITZ/` goes deeper.
+You are now an editor of **Survive On Pillars** (SOP), a Roblox game. This page is the first thing to read. It tells you who you are working for, what the game is trying to be, what to work on, in what order, and how the owner likes to work. Everything else in `CLINE/` goes deeper.
 
 Written 2026-10-30 from the live test place **v567** (the current live version) plus everything learned building the game since early October 2026.
 
