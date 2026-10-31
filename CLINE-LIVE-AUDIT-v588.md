@@ -9,11 +9,10 @@ inspection of the downloaded file.
 | Call | Result |
 |---|---|
 | `GET asset-delivery-api/v1/assetId/<place>/version/<n>` | **works** (place read / asset delivery) |
-| `GET cloud/v2/universes/<universe>` | `{"errors":[{"code":0,"message":"Invalid authentication data provided"}]}` — no universe-read scope |
-
-So today the key is **read-only for the place itself**: I can find and download any version, but I
-cannot publish (needs `universe-places:write`) and cannot read the universe object to confirm
-`visibility = PRIVATE`. Both of those are one extra scope away when the owner wants them.
+| `GET cloud/v2/universes/<universe>` | **works** (universe read) — first attempt returned `Invalid authentication data provided`, then it started working; almost certainly key propagation, not a scope problem |
+| `GET cloud/v2/universes/<u>/places/<p>` | **works** (place metadata) |
+| `GET .../places/<p>/versions` (listing) | 404 with an empty error body — this key cannot list versions through the Cloud API; the asset-delivery probe is the only way in |
+| publish (`POST universes/v1/<u>/places/<p>/versions`) | **not tested** — a real publish is the destructive step, and a deliberately malformed probe is not worth the risk of creating a version. Whether the key has `universe-places:write` will show the first time we publish with an explicit yes |
 
 ## 2. The true live version
 
@@ -68,7 +67,26 @@ textures. The previous parts were kept in a new `ServerStorage.SOPAvatarFix_Old`
 `PhantomServer`, `PhoenixServer`. Round system, saves, shop, water, cutscenes and HUD are
 byte-identical to v578.
 
-## 4. Other checks
+## 4. Universe and place settings (read from the Cloud API)
+
+| Field | Value | Note |
+|---|---|---|
+| Universe | `10770059892`, "SOP test", owner `users/681077373` | created 2026-10-09 |
+| **visibility** | **PRIVATE** | the post-publish check can now be automated |
+| Root place | `124238640493920`, `root: true` | last updated 2026-10-31 18:43 UTC (= the v588 publish) |
+| **serverSize** | **50** | 12 pillars only — see the risk below |
+| ageRating | `AGE_RATING_13_PLUS` | questionnaire has been answered (not unrated) |
+| **voiceChatEnabled** | **true** | a launch decision for the owner, not a bug |
+| Devices | desktop, mobile, tablet, console, **VR** all enabled | |
+| Display name / description | "SOP test" / "sop test" | still the test store page (`docs/launch/LAUNCH-DRAFTS.md` has drafts) |
+
+**Risk worth fixing before launch:** `RoundSystem` places player *i* on
+`shuffledPlats[((i-1) % #shuffledPlats) + 1]` — with 12 pillars, player 13 lands on top of
+player 1. `serverSize` is 50, so up to 38 players can stack. Either set the server size to 12
+(bots fill the rest, which the game already does) or guard extra players into spectate for the
+round. `docs/RELEASE-AUDIT.md` flagged this as P0-3; it is still 50 today.
+
+## 5. Other checks
 
 - **Secrets in live scripts**: 0 hits for `ROBLOSECURITY` / `ghp_` / `github_pat_` / `api-key` /
   `webhook` / `password` outside `ServerStorage`.
@@ -76,11 +94,10 @@ byte-identical to v578.
   `RollView`: `Infinity … "Boundless energy. Power that never runs out."` and
   `Seraph … "… blessed with divine power."`. This is the known item that needs the owner's yes on
   one exact string change; the catalog and Blessings panel are already clean (v572).
-- **Privacy**: the universe object is not readable with this key. The public `games` API returns
-  placeholder data and zero votes, which is consistent with an unlisted/private experience but is
-  not proof. Confirm with a key that has universe read, or by eye in the Creator Dashboard.
+- **Privacy: confirmed `visibility = PRIVATE`** from the Cloud API (section 4). The public `games`
+  API returns placeholder data and zero votes, which matches an unlisted experience.
 
-## 5. Docs that are now wrong (worth one small PR by whoever owns them)
+## 6. Docs that are now wrong (worth one small PR by whoever owns them)
 
 | File | Says | Reality |
 |---|---|---|
@@ -93,13 +110,13 @@ The verification *numbers* in the handbook are still the right shape (scripts / 
 ~374 textured in the rigs); only the version label and the "textured mesh ≈374" total need a note
 that rollback folders add to the total.
 
-## 6. Rollback targets, as of now
+## 7. Rollback targets, as of now
 
 v588 is verified full-game. If something looks wrong in game, the versions to republish in order of
 least loss: **v587 → v578** (undoes the animation/texture pass) → **v575/v574** (undoes the new
 Index, Daily Rewards and Free Rolls) → **v567** (the fully known-good pre-Gritz build).
 
-## 7. Nothing else was touched
+## 8. Nothing else was touched
 
 No publish, no PATCH, no data-store access, no asset upload, no test join. The audit ran entirely on
 downloads of versions 578 and 588 kept outside the repo.
