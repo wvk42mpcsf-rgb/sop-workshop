@@ -111,9 +111,8 @@ also removed the work in v590. Recovered from the downloads:
 
 Tab's notes in v590: *"jump+fall arms lowered (jump had a T-pose frame; raised arms pushed the arm
 straps up beside the head)"*, Tank *"fall arms lowered further (~55 deg down)"*, Web Shooter
-*"(~40 deg down)"*. I have **not** re-applied them — that is a looks change on avatars and needs a
-yes. One publish once someone says go; the exact ids are above. Worth a written rule as well:
-**rolling back by re-publishing an old version discards everything published in between.**
+*"(~40 deg down)"*. **Resolved in v594 (Tab, 2026-10-31)** — all four ids are present in the v594 download and were carried forward into v595, so this note can close.
+Rule to keep: **rolling back by re-publishing an old version discards everything published in between.**
 
 ## Versions, for the record
 
