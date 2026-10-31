@@ -229,8 +229,9 @@ diff against `CLINE/scripts/` (v567) and the v568–v578 change tables → write
 verify before/after, publish, re-download and byte-compare, confirm PRIVATE, and hand back the
 rollback version number.
 
-**Tooling note for this workspace (checked, not assumed):** no Roblox Studio here, but `lune`
-0.11.1 (linux-x86_64, from its GitHub releases) installs and runs the repo's own checker. Proof:
+## 9. Tooling note (checked, not assumed)
+
+No Roblox Studio here, but `lune` 0.11.1 (linux-x86_64, from its GitHub releases) installs and runs the repo's own checker. Proof:
 joining `place/surviveonpillars-TEST.rbxl.part*` rebuilt the v508 file byte-exactly (SHA-256
 `77b491dc…fcc9b`, 26,390,199 bytes, matching `place/README-PARTS.md`), and
 `lune run CLINE/tools/verify-place.luau` reported `bytes 26390199 / scripts 1168 / kitrigs 10 /
@@ -239,3 +240,12 @@ correct answer for v508 (it predates the 7 newer avatars), which also confirms t
 discriminating rather than rubber-stamping. The same command with the live file is the first read
 when the key arrives. Any path that is not the one that downloaded the file must re-check the
 texture counts — that is the v562–v566 trap.
+
+## 10. Voice rule (owner instruction, 2026-10-31)
+
+Owner asked Cline to use `JuliusBrussee/caveman` (v4.0.1, Apache-2.0). Adopted **as a style**, not as an install:
+
+- Chat replies go terse: answer first, no ceremony, one idea per sentence.
+- **Payload stays verbatim**: versions, counts (1,365 scripts / 544 textured / 110 in rigs), paths, commands, error text, commit format (`[Cline] ...`). One changed character breaks a publish check.
+- Safety lines stay full sentences: publish/rollback, locked systems, secrets, "not tested".
+- **No hooks or installer run.** The repo ships Claude Code / Cursor `SessionStart` + `UserPromptSubmit` hooks that run bundled Node on every prompt. This sandbox is neither host, so the hooks would change nothing except add third-party code execution. Voice applied by hand.
