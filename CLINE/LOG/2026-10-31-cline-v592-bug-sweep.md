@@ -74,7 +74,10 @@ unchanged (544 / 110 / 9 / 20 before and after).
   every respawn; nothing is left anchored.
 - **Necromancer charge/skeleton caps** are enforced (`MAX_CHARGES` 8, `MAX_SKELETONS` 10).
 
-## Looks wrong but may be intentional — needs the owner's call
+## Looks wrong but may be intentional — owner answered 2026-10-31
+
+Owner: **#1, #3, #6 are fine — leave as they are.** **#2 and #4 are the open ones** (no decision
+yet). **#5 was Cline's error and is retracted** (see below).
 
 1. **Tank's Belly Flop ignores the Wind Sword parry and the gum bubble**, while Kangaroo's stomp
    respects both. Inconsistent — or a deliberate "Tank is unblockable" identity?
@@ -85,8 +88,11 @@ unchanged (544 / 110 / 9 / 20 before and after).
    here only so it is written down.
 4. **Hot Potato: if the holder falls in the water mid-round**, the bomb is removed with the holder
    instead of exploding, so the last passer gets no blast credit.
-5. **"Frozen" rules differ between abilities**: some refuse and refund the cooldown, others refuse
-   and keep it. Worth one rule from the owner: *frozen = refunded*, or *frozen = spent*?
+5. ~~"Frozen" rules differ between abilities~~ — **WRONG, retracted 2026-10-31.** Re-read all ten
+   ability servers: every press path checks the freeze *before* setting `readyAt`, so pressing Q
+   while frozen is free everywhere; and every mid-cast freeze keeps the cooldown everywhere
+   (`readyAt` is only cleared on round end / leaving). There is no inconsistency. What differs is
+   only what the *ability* loses, not what the *cooldown* costs.
 6. **Cooldowns count wall-clock time**, so a 7 s Chronos freeze eats 7 s of a 15–25 s cooldown.
    Fine if intended.
 
