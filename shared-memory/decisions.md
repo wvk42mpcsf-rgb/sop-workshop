@@ -56,3 +56,9 @@ Format: `## YYYY-MM-DD — version`, then what was decided/changed and who OK'd 
 - Decision (2026-10-29): new blessings go inside the existing blessing system (the catalog and the blessings list), never as a separate script with its own leaderstats.
 - Decision (owner, 2026-10-29 evening): Tab's publishing and test joins are paused while the other editor tests. A newer full-size version from the other editor went live after v557; the next build must start from whatever is highest at that moment.
 - Asked for by the owner ("keep on rebaking and fixing the avatars"). Re-bakes after v552 were not yet checked in a real client when work paused.
+
+## 2026-10-30 / 2026-10-31
+- INCIDENT (v562-v566, 2026-10-30): re-saved copies from a previous editor kept every script but lost ALL textures (374 textured mesh parts -> 0, including all 110 on the avatar rigs). Pillars, icons, water and blessing avatars looked broken in game. v567 (byte-identical to the last good build v557) restored it; the owner confirmed the game looked right again.
+- Decision (2026-10-30): a version only counts as good when scripts (~1,263), the 17 avatar rigs AND the textured mesh parts (~374) are all there, before and after every publish. File size and script count alone are not proof. GRITZ/tools/verify-place.luau checks all of it.
+- Decision (owner, 2026-10-30 evening): the previous editor is out; Gritz is the main editor. GRITZ/ is the handbook home (FOLK/ removed). One publisher at a time still holds.
+- Overnight 2026-10-31 (Gritz, see GRITZ/LOG/2026-10-31-overnight/): v568-v574 published, each verified before and after (17 rigs, 374 textured parts, PRIVATE). 15 bug fixes, new Index (v573), new Daily Rewards + Free Rolls panels (v574), Infinity/Seraph descriptions reworded without "power" in the catalog and Blessings panel (the locked roll screen still has the old text and needs the owner's yes). Nothing was tested in a real client yet. Rollback targets: v573, v572, v567.
