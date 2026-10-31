@@ -74,13 +74,13 @@ byte-identical to v578.
 | Universe | `10770059892`, "SOP test", owner `users/681077373` | created 2026-10-09 |
 | **visibility** | **PRIVATE** | the post-publish check can now be automated |
 | Root place | `124238640493920`, `root: true` | last updated 2026-10-31 18:43 UTC (= the v588 publish) |
-| **serverSize** | **50** | 12 pillars only — see the risk below |
+| **serverSize** | **12** (was 50) | fixed 2026-10-31 with `PATCH cloud/v2/universes/<u>/places/<p>?updateMask=serverSize` `{"serverSize":12}` → read back 12; PRIVATE unchanged |
 | ageRating | `AGE_RATING_13_PLUS` | questionnaire has been answered (not unrated) |
 | **voiceChatEnabled** | **true** | a launch decision for the owner, not a bug |
 | Devices | desktop, mobile, tablet, console, **VR** all enabled | |
 | Display name / description | "SOP test" / "sop test" | still the test store page (`docs/launch/LAUNCH-DRAFTS.md` has drafts) |
 
-**Risk worth fixing before launch:** `RoundSystem` places player *i* on
+**Resolved 2026-10-31 (was P0-3):** `serverSize` is now **12**, matching the 12 pillars, so the stacking case below cannot happen in a live server. Original note kept for the record: `RoundSystem` places player *i* on
 `shuffledPlats[((i-1) % #shuffledPlats) + 1]` — with 12 pillars, player 13 lands on top of
 player 1. `serverSize` is 50, so up to 38 players can stack. Either set the server size to 12
 (bots fill the rest, which the game already does) or guard extra players into spectate for the
