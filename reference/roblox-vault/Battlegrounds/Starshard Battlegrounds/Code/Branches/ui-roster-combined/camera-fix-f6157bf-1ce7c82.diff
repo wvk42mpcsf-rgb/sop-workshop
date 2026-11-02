@@ -1,0 +1,316 @@
+diff --git a/net/game.blink b/net/game.blink
+index 90f3902..3e2fc6d 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -53,6 +53,16 @@ event ActivateSurge {
+     Data: boolean
+ }
+ 
++-- v26: the client says whether it is framing for phone landscape. Player.DevCameraOcclusionMode can only be set by
++-- the server (a LocalScript write errors: "lacking capability RobloxScript"), so the server sets Invisicam (walls
++-- fade, the camera never pulls into the head) or the place default. Cosmetic, own camera only.
++event SetCameraFraming {
++    From: Client,
++    Type: Reliable,
++    Call: SingleAsync,
++    Data: boolean
++}
++
+ -- R178: RequestId is the client's own counter (nonzero u32, new per PLAY). The server only echoes it back in
+ -- HeroSelected; it is never trusted for anything else.
+ event SelectHero {
+diff --git a/src/client/Controllers/CameraFollow.luau b/src/client/Controllers/CameraFollow.luau
+index 28b88b8..70c003b 100644
+--- a/src/client/Controllers/CameraFollow.luau
++++ b/src/client/Controllers/CameraFollow.luau
+@@ -12,9 +12,17 @@
+ --                                         the held camera now and again on any replaced CurrentCamera
+ --   CameraFollow.release(reason)          back to Custom on the current Humanoid
+ --   CameraFollow.status()                 { held, cameraType, hasHumanoid, following } for Studio checks
++--   CameraFollow.framing()                the current phone framing plan (CameraFollowLogic.framing)
++-- v26 phone framing: in phone landscape the zoom floor is Config.Camera.Phone.MinZoom, the Humanoid gets the shoulder
++-- CameraOffset and occlusion is Invisicam (walls fade, the camera never pulls into the head). Leaving phone landscape
++-- restores the place defaults captured at start. Still no FOV or CFrame writes.
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
++local UserInputService = game:GetService("UserInputService")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local Net = require(script.Parent.Parent.Net)
+ 
+ local Logic = require(ReplicatedStorage.Shared.Logic.CameraFollowLogic)
+ 
+@@ -25,6 +33,54 @@ local started = false
+ local watched: Camera? = nil
+ local watchers: { RBXScriptConnection } = {}
+ local characterWatch: RBXScriptConnection? = nil
++local offsetWatch: RBXScriptConnection? = nil
++local offsetWatched: Humanoid? = nil
++local defaultMinZoom = player.CameraMinZoomDistance
++local sentInvisicam = false -- the server starts every player on the place default occlusion mode
++local plan: Logic.Framing? = nil
++
++local function currentFraming(): Logic.Framing
++	local camera = workspace.CurrentCamera
++	local size = if camera then camera.ViewportSize else Vector2.new(1920, 1080)
++	return Logic.framing(size.X, size.Y, UserInputService.TouchEnabled, defaultMinZoom, Config.Camera.Phone)
++end
++
++local function applyFraming()
++	local f = currentFraming()
++	plan = f
++	if player.CameraMinZoomDistance ~= f.minZoom then
++		player.CameraMinZoomDistance = f.minZoom
++	end
++	-- Occlusion mode is server-only (a client write errors), so ask the server; send only on change.
++	if sentInvisicam ~= f.invisicam then
++		sentInvisicam = f.invisicam
++		Net.SetCameraFraming.Fire(f.invisicam)
++	end
++	local character = player.Character
++	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
++	if humanoid then
++		local offset = Vector3.new(f.offset[1], f.offset[2], f.offset[3])
++		if humanoid.CameraOffset ~= offset then
++			humanoid.CameraOffset = offset
++		end
++		-- A rig rebuild or a server replication can reset the offset; put the plan back (no write when equal).
++		if offsetWatched ~= humanoid then
++			if offsetWatch then
++				offsetWatch:Disconnect()
++			end
++			offsetWatched = humanoid
++			offsetWatch = humanoid:GetPropertyChangedSignal("CameraOffset"):Connect(function()
++				local want = plan
++				if want and offsetWatched == humanoid then
++					local v = Vector3.new(want.offset[1], want.offset[2], want.offset[3])
++					if humanoid.CameraOffset ~= v then
++						humanoid.CameraOffset = v
++					end
++				end
++			end)
++		end
++	end
++end
+ 
+ local function kind(cameraType: Enum.CameraType): Logic.Kind
+ 	if cameraType == Enum.CameraType.Custom then
+@@ -85,7 +141,9 @@ local function watch(camera: Camera?)
+ 	if camera then
+ 		table.insert(watchers, camera:GetPropertyChangedSignal("CameraType"):Connect(core.propertyChanged))
+ 		table.insert(watchers, camera:GetPropertyChangedSignal("CameraSubject"):Connect(core.propertyChanged))
++		table.insert(watchers, camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyFraming))
+ 	end
++	applyFraming()
+ end
+ 
+ -- R206: no WaitForChild timeout. Any Humanoid added to the CURRENT character (however late) re-points the camera;
+@@ -97,9 +155,11 @@ local function onCharacter(character: Model)
+ 	characterWatch = character.ChildAdded:Connect(function(child)
+ 		if child:IsA("Humanoid") and player.Character == character then
+ 			core.humanoidAdded()
++			applyFraming()
+ 		end
+ 	end)
+ 	core.characterAdded()
++	applyFraming()
+ end
+ 
+ function CameraFollow.start()
+@@ -140,6 +200,10 @@ function CameraFollow.release(reason: string)
+ 	core.release(reason)
+ end
+ 
++function CameraFollow.framing(): Logic.Framing
++	return plan or currentFraming()
++end
++
+ function CameraFollow.held(): boolean
+ 	return core.held()
+ end
+diff --git a/src/server/Main.server.luau b/src/server/Main.server.luau
+index 0315202..b802681 100644
+--- a/src/server/Main.server.luau
++++ b/src/server/Main.server.luau
+@@ -4,6 +4,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
+ local RunService = game:GetService("RunService")
+ local ServerStorage = game:GetService("ServerStorage")
+ 
++local CameraService = require(script.Parent.Services.CameraService)
+ local CombatService = require(script.Parent.Services.CombatService)
+ local DataService = require(script.Parent.Services.DataService)
+ local DummyService = require(script.Parent.Services.DummyService)
+@@ -37,6 +38,7 @@ start("CombatService", CombatService)
+ start("HeroService", HeroService)
+ start("MonetizationService", MonetizationService)
+ start("DummyService", DummyService)
++start("CameraService", CameraService)
+ script:SetAttribute("BootOk", bootOk)
+ 
+ -- A prompt at the foot of the Starshard Spire plays the Sovereign Null arrival preview (client-only VFX,
+diff --git a/src/server/Services/CameraService.luau b/src/server/Services/CameraService.luau
+new file mode 100644
+index 0000000..a3dd6ff
+--- /dev/null
++++ b/src/server/Services/CameraService.luau
+@@ -0,0 +1,30 @@
++--!strict
++-- v26 phone framing, server half. Player.DevCameraOcclusionMode can only be written by the server, so the client's
++-- CameraFollow sends SetCameraFraming(true) in phone landscape (Invisicam: walls fade instead of pulling the camera
++-- into the hero's head, Lead Dev's v23 shot 08) and false when it leaves. Cosmetic and own-camera only; the place
++-- default (StarterPlayer.DevCameraOcclusionMode) is restored on false.
++local Players = game:GetService("Players")
++local ServerScriptService = game:GetService("ServerScriptService")
++local StarterPlayer = game:GetService("StarterPlayer")
++
++local Net = require(ServerScriptService.Server.Net)
++
++local CameraService = {}
++
++function CameraService.modeFor(invisicam: boolean, default: Enum.DevCameraOcclusionMode): Enum.DevCameraOcclusionMode
++	return if invisicam then Enum.DevCameraOcclusionMode.Invisicam else default
++end
++
++function CameraService.start()
++	Net.SetCameraFraming.On(function(player: Player, invisicam: boolean)
++		if typeof(invisicam) ~= "boolean" or player.Parent ~= Players then
++			return
++		end
++		local mode = CameraService.modeFor(invisicam, StarterPlayer.DevCameraOcclusionMode)
++		if player.DevCameraOcclusionMode ~= mode then
++			player.DevCameraOcclusionMode = mode
++		end
++	end)
++end
++
++return CameraService
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 2bca2dc..580564b 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -777,6 +777,15 @@ local Config = {
+ 	-- Config.Surge.CinematicTime. Reveal shake is degrees of rotation at RevealAt (0 on Low or Reduced Shake).
+ 	Camera = {
+ 		BaseFov = 70,
++		-- v26 phone framing (Cozmo's camera research, Lead Dev's v23 shot 08: the camera pulled in until it sat inside
++		-- the hero's head). Phone landscape only (touch, wider than tall, short side <= MaxShortSide px). Applied by
++		-- Controllers/CameraFollow through CameraFollowLogic.framing; never touches FOV (SurgeCamera keeps BaseFov).
++		Phone = {
++			MaxShortSide = 500, -- px; phones in landscape are ~360-430 tall, tablets 700+
++			MinZoom = 11, -- studs: the closest the follow camera may sit (Roblox default zoom 12.5 is unchanged)
++			ShoulderOffset = { 1.5, 1.5, 0 }, -- Humanoid.CameraOffset (right, up, back) so the hero isn't under the thumb
++			Invisicam = true, -- walls behind the hero fade instead of pulling the camera into the head
++		},
+ 		Surge = {
+ 			Beats = {
+ 				{ 0, 0.3, 0, -8 }, -- Gather
+diff --git a/src/shared/Logic/CameraFollowLogic.luau b/src/shared/Logic/CameraFollowLogic.luau
+index f7ffe49..a758325 100644
+--- a/src/shared/Logic/CameraFollowLogic.luau
++++ b/src/shared/Logic/CameraFollowLogic.luau
+@@ -231,4 +231,31 @@ function Logic.core(env: Env): Core
+ 	return core
+ end
+ 
++-- v26 phone framing. Pure: the controller passes the viewport, touch and the place defaults; the plan says what the
++-- player's zoom floor, the Humanoid's CameraOffset and the occlusion mode should be. Static values (no motion), so
++-- Reduced Motion and the Low tier need no special case; FOV is never part of it (SurgeCamera owns FOV).
++export type PhoneConfig = { MaxShortSide: number, MinZoom: number, ShoulderOffset: { number }, Invisicam: boolean }
++export type Framing = {
++	phone: boolean,
++	minZoom: number, -- Player.CameraMinZoomDistance
++	offset: { number }, -- Humanoid.CameraOffset {x, y, z}
++	invisicam: boolean, -- Player.DevCameraOcclusionMode = Invisicam (else the place default)
++}
++
++function Logic.isPhoneLandscape(width: number, height: number, touch: boolean, cfg: PhoneConfig): boolean
++	return touch and width > height and height > 0 and height <= cfg.MaxShortSide
++end
++
++function Logic.framing(width: number, height: number, touch: boolean, defaultMinZoom: number, cfg: PhoneConfig): Framing
++	if Logic.isPhoneLandscape(width, height, touch, cfg) then
++		return {
++			phone = true,
++			minZoom = math.max(defaultMinZoom, cfg.MinZoom),
++			offset = { cfg.ShoulderOffset[1], cfg.ShoulderOffset[2], cfg.ShoulderOffset[3] },
++			invisicam = cfg.Invisicam,
++		}
++	end
++	return { phone = false, minZoom = defaultMinZoom, offset = { 0, 0, 0 }, invisicam = false }
++end
++
+ return Logic
+diff --git a/tests/CameraFollow.spec.luau b/tests/CameraFollow.spec.luau
+index 353b89e..a37803e 100644
+--- a/tests/CameraFollow.spec.luau
++++ b/tests/CameraFollow.spec.luau
+@@ -589,4 +589,68 @@ cases["audit: only Controllers/CameraFollow writes CameraType / CameraSubject; t
+ 	expect.truthy(string.find(main, 'start("CameraFollow", CameraFollow)', 1, true), "Main starts CameraFollow")
+ end
+ 
++-- v26 phone framing (Lead Dev's v23 shot 08: on a phone the camera pulled in until it sat inside the hero's head).
++local PHONE = Config.Camera.Phone
++
++cases["phone framing: phone landscape gets the 11 stud floor, the shoulder offset and Invisicam"] = function()
++	expect.truthy(PHONE.MinZoom >= 10 and PHONE.MinZoom <= 12, "floor in Cozmo's 10-12 stud range")
++	for _, size in { { 736, 414 }, { 844, 390 }, { 932, 430 }, { 667, 375 }, { 800, 360 } } do
++		local f = Logic.framing(size[1], size[2], true, 6, PHONE)
++		expect.truthy(f.phone, `{size[1]}x{size[2]} is a phone`)
++		expect.equal(f.minZoom, 11)
++		expect.equal(f.offset[1], 1.5)
++		expect.equal(f.offset[2], 1.5)
++		expect.equal(f.offset[3], 0)
++		expect.truthy(f.invisicam, "walls fade instead of pulling the camera in")
++	end
++	-- a place floor already above the phone floor is kept
++	expect.equal(Logic.framing(736, 414, true, 14, PHONE).minZoom, 14)
++end
++
++cases["phone framing: desktop, tablets and portrait keep the place defaults"] = function()
++	for _, c in
++		{
++			{ 1920, 1080, false },
++			{ 736, 414, false }, -- small desktop window, no touch
++			{ 1280, 720, true }, -- tablet / big touch screen
++			{ 1024, 768, true },
++			{ 414, 736, true }, -- portrait phone
++		}
++	do
++		local f = Logic.framing(c[1], c[2], c[3], 6, PHONE)
++		expect.truthy(not f.phone, `{c[1]}x{c[2]} touch={c[3]} is not phone landscape`)
++		expect.equal(f.minZoom, 6)
++		expect.equal(f.offset[1] + f.offset[2] + f.offset[3], 0)
++		expect.truthy(not f.invisicam)
++	end
++end
++
++cases["phone framing: the floor keeps the camera out of the head at base FOV"] = function()
++	-- the follow camera sits at least MinZoom from the focus; the head (2 studs) plus the shoulder offset stays far
++	-- outside it, and the framing never carries an FOV (SurgeCamera keeps Config.Camera.BaseFov exactly).
++	local f = Logic.framing(844, 390, true, 6, PHONE)
++	local offset = math.sqrt(f.offset[1] ^ 2 + f.offset[2] ^ 2 + f.offset[3] ^ 2)
++	expect.truthy(f.minZoom - offset > 2 * 2, "camera clears the head with margin")
++	expect.equal((f :: any).fov, nil)
++	expect.equal(Config.Camera.BaseFov, 70)
++	local controller = fs.readFile("src/client/Controllers/CameraFollow.luau")
++	expect.truthy(string.find(controller, "Logic.framing(", 1, true), "the controller applies the pure plan")
++	expect.truthy(string.find(controller, "defaultMinZoom", 1, true), "and restores the place floor off phone")
++	expect.equal(string.find(controller, "CFrame%s*=[^=]"), nil, "CameraFollow still never writes the camera CFrame")
++end
++
++cases["phone framing: the occlusion mode is server-owned (a LocalScript write errors in Studio)"] = function()
++	local controller = fs.readFile("src/client/Controllers/CameraFollow.luau")
++	expect.equal(string.find(controller, "DevCameraOcclusionMode%s*=[^=]"), nil, "the client never writes it")
++	expect.truthy(string.find(controller, "Net.SetCameraFraming.Fire(", 1, true), "the client asks the server")
++	local service = fs.readFile("src/server/Services/CameraService.luau")
++	expect.truthy(string.find(service, "Net.SetCameraFraming.On(", 1, true))
++	expect.truthy(string.find(service, "StarterPlayer.DevCameraOcclusionMode", 1, true), "false restores the default")
++	expect.truthy(string.find(service, 'typeof(invisicam) ~= "boolean"', 1, true), "bad payloads are ignored")
++	local main = fs.readFile("src/server/Main.server.luau")
++	expect.truthy(string.find(main, 'start("CameraService", CameraService)', 1, true), "the service boots")
++	local schema = fs.readFile("net/game.blink")
++	expect.truthy(string.find(schema, "event SetCameraFraming", 1, true))
++end
++
+ return cases

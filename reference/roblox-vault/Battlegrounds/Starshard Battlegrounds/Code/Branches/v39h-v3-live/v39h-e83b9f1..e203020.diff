@@ -1,0 +1,351 @@
+diff --git a/default.project.json b/default.project.json
+index 978baf6..2ebbffe 100644
+--- a/default.project.json
++++ b/default.project.json
+@@ -8,11 +8,7 @@
+         "$className": "Folder",
+         "spr": { "$path": "vendor/spr/spr.luau" }
+       },
+-      "Shared": { "$path": "src/shared" },
+-      "StudioAnims": {
+-        "$className": "Folder",
+-        "M1v3": { "$path": "assets/animations/m1-v3" }
+-      }
++      "Shared": { "$path": "src/shared" }
+     },
+     "ServerScriptService": {
+       "ServerPackages": { "$path": "ServerPackages" },
+diff --git a/src/client/Vfx/M1Anim.luau b/src/client/Vfx/M1Anim.luau
+index 0ea0cc0..d9c1722 100644
+--- a/src/client/Vfx/M1Anim.luau
++++ b/src/client/Vfx/M1Anim.luau
+@@ -1,12 +1,10 @@
+ --!strict
+--- v39c/v39d (codex/v39-m1-anim, codex/v39d-m1v3-neon): plays Claude's authored M1 clips. Default: set v2 from its
+--- published Animation ids (Config.Feel.M1Anim.Clips). v39d review: in Studio only, with the Workspace bool attribute
+--- Config.Feel.M1Anim.Review.Attribute true, set v3 plays instead from KeyframeSequenceProvider temp ids
+--- (ReplicatedStorage.StudioAnims.<Review.Set>, never uploaded; a live server strips that folder at boot). Loaded on
+--- the attacker's Animator and played over the move's own duration. Cosmetic, client-only: the server's hit timing
+--- and validation never read it. With the flag off, a bad id, or any load / play failure, play returns false and
+--- CombatFx keeps its pose path. v39d: start() preloads the published clips and primes every character's tracks at
+--- spawn, so the first swing of a session is not still loading.
++-- v39c/v39d/v39h (codex/v39-m1-anim, codex/v39d-m1v3-neon, codex/v39h-v3-live): plays Claude's authored M1 clips
++-- from their published Animation ids (Config.Feel.M1Anim.Clips; set v3 since v39h, the v39d Studio-only review
++-- route is gone). Loaded on the attacker's Animator and played over the move's own duration. Cosmetic, client-only:
++-- the server's hit timing and validation never read it. With the flag off, a bad id, or any load / play failure,
++-- play returns false and CombatFx keeps its pose path. v39d: start() preloads the published clips and primes every
++-- character's tracks at spawn, so the first swing of a session is not still loading.
+ local ContentProvider = game:GetService("ContentProvider")
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+@@ -19,7 +17,6 @@ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ local M1Anim = {}
+ 
+ local cfg = Config.Feel.M1Anim :: M1AnimLogic.AnimConfig
+-local isStudio = RunService:IsStudio()
+ 
+ type Clip = { animation: Animation, length: number }
+ local clips: { [string]: Clip } = {} -- "<set>/<name>" -> clip
+@@ -33,14 +30,6 @@ function M1Anim.active(): boolean
+ 	return M1AnimLogic.active(cfg, workspace:GetAttribute(cfg.Attribute))
+ end
+ 
+--- The set that plays now: the Studio-only review set while its attribute is on, else the published set.
+-local function currentSet(): string
+-	if M1AnimLogic.reviewOn(isStudio, workspace:GetAttribute(cfg.Review.Attribute)) then
+-		return cfg.Review.Set
+-	end
+-	return cfg.Set
+-end
+-
+ local function published(name: string): Clip?
+ 	local ref = cfg.Clips[name]
+ 	if not (ref and M1AnimLogic.validId(ref.id)) then
+@@ -53,39 +42,13 @@ local function published(name: string): Clip?
+ 	return { animation = animation, length = ref.length }
+ end
+ 
+--- Studio only (the caller checks): a temp id for the review set's KeyframeSequence, local to this client.
+-local function review(name: string): Clip?
+-	local root = ReplicatedStorage:FindFirstChild("StudioAnims")
+-	local set = if root then root:FindFirstChild(cfg.Review.Set) else nil
+-	local sequence = if set then set:FindFirstChild(name) else nil
+-	if not (sequence and sequence:IsA("KeyframeSequence")) then
+-		warn(`[M1Anim] review clip {name} not found in ReplicatedStorage.StudioAnims.{cfg.Review.Set}`)
+-		return nil
+-	end
+-	local ok, id = pcall(function()
+-		return game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(sequence)
+-	end)
+-	if not ok or type(id) ~= "string" then
+-		warn(`[M1Anim] RegisterKeyframeSequence failed for {name}: {id}`)
+-		return nil
+-	end
+-	local length = 0
+-	for _, keyframe in sequence:GetKeyframes() do
+-		length = math.max(length, (keyframe :: Keyframe).Time)
+-	end
+-	local animation = Instance.new("Animation")
+-	animation.Name = name
+-	animation.AnimationId = id
+-	return { animation = animation, length = length }
+-end
+-
+ local function clip(set: string, name: string): Clip?
+ 	local key = `{set}/{name}`
+ 	if clips[key] or missing[key] then
+ 		return clips[key]
+ 	end
+ 	missing[key] = true
+-	local entry = if set == cfg.Review.Set and isStudio then review(name) else published(name)
++	local entry = published(name)
+ 	if entry then
+ 		missing[key] = nil
+ 		clips[key] = entry
+@@ -149,18 +112,11 @@ local function prime(character: Model)
+ 	if not (animator and animator:IsA("Animator")) then
+ 		return
+ 	end
+-	-- R430: in Studio, also the review set when its folder is present (the A/B toggle is then warm too)
+-	local root = ReplicatedStorage:FindFirstChild("StudioAnims")
+-	local sets = { cfg.Set }
+-	if isStudio and root and root:FindFirstChild(cfg.Review.Set) then
+-		table.insert(sets, cfg.Review.Set)
+-	end
+-	for _, set in sets do
+-		for _, name in allNames() do
+-			local entry = clip(set, name)
+-			if entry then
+-				track(animator, `{set}/{name}`, entry)
+-			end
++	local set = cfg.Set
++	for _, name in allNames() do
++		local entry = clip(set, name)
++		if entry then
++			track(animator, `{set}/{name}`, entry)
+ 		end
+ 	end
+ end
+@@ -175,7 +131,7 @@ local function watch(player: Player)
+ end
+ 
+ -- v39d: fetch the published clips once at boot (ContentProvider:PreloadAsync yields, so on its own thread) and
+--- prime each character's tracks at spawn. Review temp ids need no fetch.
++-- prime each character's tracks at spawn.
+ function M1Anim.start()
+ 	local animations: { Instance } = {}
+ 	for _, name in allNames() do
+@@ -237,7 +193,7 @@ function M1Anim.play(model: Model, hero: Types.Hero, move: Types.Move): boolean
+ 		return false
+ 	end
+ 	local name = M1AnimLogic.clipFor(hero, move)
+-	local set = currentSet()
++	local set = cfg.Set
+ 	local entry = if name then clip(set, name) else nil
+ 	local animator = animatorOf(model)
+ 	local loaded = if name and entry and animator then track(animator, `{set}/{name}`, entry) else nil
+diff --git a/src/server/Main.server.luau b/src/server/Main.server.luau
+index f0bf051..4bc74b3 100644
+--- a/src/server/Main.server.luau
++++ b/src/server/Main.server.luau
+@@ -44,15 +44,6 @@ start("DummyService", DummyService)
+ start("CameraService", CameraService)
+ script:SetAttribute("BootOk", bootOk)
+ 
+--- v39d (codex/v39d-m1v3-neon): ReplicatedStorage.StudioAnims holds the NOT-uploaded M1 set v3 for a Studio-only
+--- side-by-side (the client review toggle); a live server removes it before anyone joins, so it never replicates.
+-if not RunService:IsStudio() then
+-	local studioAnims = game:GetService("ReplicatedStorage"):FindFirstChild("StudioAnims")
+-	if studioAnims then
+-		studioAnims:Destroy()
+-	end
+-end
+-
+ -- A prompt at the foot of the Starshard Spire plays the Sovereign Null arrival preview (client-only VFX,
+ -- Client/Vfx/Auras.bossIntro). The raid itself is not in v0.1.
+ local anchor = Instance.new("Part")
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index f390d7c..ead11a5 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -819,29 +819,27 @@ local Config = {
+ 			},
+ 			Entry = 0.06, -- gap 5 fix: the stance hands a curve-driven joint to the curve over this (the legacy blend-in)
+ 		},
+-		-- v39c (codex/v39-m1-anim): Claude's authored M1 clips (set v2, self-made), published as Animation assets on
+-		-- the game owner's account (Assets/Upload Log.md) and played by id on each client's Animator (Client/Vfx/M1Anim).
++		-- v39c (codex/v39-m1-anim): Claude's authored M1 clips, published as Animation assets on the game owner's
++		-- account (Assets/Upload Log.md) and played by id on each client's Animator (Client/Vfx/M1Anim). v39h
++		-- (codex/v39h-v3-live): set v3 (assets/animations/m1-v3: feet stay on the floor, half the step-in) is now
++		-- uploaded and live; the v39d Studio-only review toggle (KeyframeSequenceProvider temp ids, StudioAnims) is gone.
+ 		-- Cosmetic only: hit timing, ranges and validation stay on the server. Any load / play failure falls back to the
+-		-- PoseCurves / pose path above. ON for the v39c private test build; set Enabled = false to ship the pose path
++		-- PoseCurves / pose path above. ON for the private test build; set Enabled = false to ship the pose path
+ 		-- only, or with Enabled = false put a boolean attribute <Attribute> = true on Workspace to turn clips on per
+-		-- client. The source KeyframeSequences stay in assets/animations/m1-v2 (tests check Clips against them); a new
+-		-- set (v3) keeps the six clip names and one "Hit" marker each, gets uploaded, and replaces the ids here.
++		-- client. The source KeyframeSequences stay in assets/animations/<set> (tests check Clips against them); a new
++		-- set keeps the six clip names and one "Hit" marker each, gets uploaded, and replaces the ids here.
+ 		M1Anim = {
+ 			Enabled = true,
+ 			Attribute = "StarshardM1Anim",
+-			Set = "M1v2",
+-			Clips = { -- name -> published Animation id and authored length (s, the last keyframe)
+-				SSB_M1_1_Straight = { id = "rbxassetid://128551904943775", length = 0.32 },
+-				SSB_M1_2_Hook = { id = "rbxassetid://138807584495608", length = 0.32 },
+-				SSB_M1_3_BodyShot = { id = "rbxassetid://96054027037554", length = 0.32 },
+-				SSB_M1_4_Finisher = { id = "rbxassetid://113852754664169", length = 0.5 },
+-				SSB_M1_Launcher = { id = "rbxassetid://81422880721381", length = 0.45 },
+-				SSB_M1_Downslam = { id = "rbxassetid://74069071934831", length = 0.45 },
++			Set = "M1v3",
++			Clips = { -- name -> published Animation id and authored length (s, the last keyframe); set v3
++				SSB_M1_1_Straight = { id = "rbxassetid://131249546798128", length = 0.32 },
++				SSB_M1_2_Hook = { id = "rbxassetid://72475005980242", length = 0.32 },
++				SSB_M1_3_BodyShot = { id = "rbxassetid://110091313831409", length = 0.32 },
++				SSB_M1_4_Finisher = { id = "rbxassetid://73103642872982", length = 0.5 },
++				SSB_M1_Launcher = { id = "rbxassetid://125482734018420", length = 0.45 },
++				SSB_M1_Downslam = { id = "rbxassetid://134787357411618", length = 0.45 },
+ 			},
+-			-- v39d: Claude's v3 set (assets/animations/m1-v3: feet stay on the floor, half the step-in), NOT uploaded.
+-			-- In Studio only, a Workspace bool attribute <Attribute> = true plays it from KeyframeSequenceProvider temp
+-			-- ids (ReplicatedStorage.StudioAnims.<Set>) instead of the v2 ids above; a live server strips StudioAnims.
+-			Review = { Set = "M1v3", Attribute = "StarshardM1v3" },
+ 			FadeIn = 0.05, -- s, Play's fadeTime
+ 			FadeOut = 0.1, -- s, Stop's fadeTime when a non-M1 pose or a limp takes over
+ 		},
+@@ -849,7 +847,8 @@ local Config = {
+ 		-- core pop and the M1 launcher pillar on LANDED contact (HitFx Kind 0), drawn with handle adornments (no
+ 		-- parts, no Neon material, no asset ids), one VfxBudget.claim per burst. OFF by default; a Workspace bool
+ 		-- attribute <Attribute> = true turns it on per client for the side-by-side. Values: NeonImpactLogic.DEFAULTS.
+-		NeonImpact = { Enabled = false, Attribute = "StarshardNeonImpact" },
++		-- v39h (codex/v39h-v3-live): ON for the private test place only (Lead Dev's go); flip back before any public build.
++		NeonImpact = { Enabled = true, Attribute = "StarshardNeonImpact" },
+ 		-- v39d (R423 01, Lead Dev's Codex): Client/Controllers/Input holds ONE newest attack press made in the last Window s
+ 		-- of our locally predicted recovery and sends it at the edge (fresh aim / jump). Client input timing only: the
+ 		-- server still decides busy and cooldowns. OFF by default; a Workspace bool attribute <Attribute> turns it on.
+diff --git a/src/shared/Logic/M1AnimLogic.luau b/src/shared/Logic/M1AnimLogic.luau
+index df2a19f..0b5103d 100644
+--- a/src/shared/Logic/M1AnimLogic.luau
++++ b/src/shared/Logic/M1AnimLogic.luau
+@@ -1,21 +1,17 @@
+ --!strict
+--- v39c/v39d (codex/v39-m1-anim, codex/v39d-m1v3-neon): which authored M1 clip plays for a move, whether clips are on, and the playback speed.
++-- v39c/v39d/v39h (codex/v39-m1-anim, codex/v39d-m1v3-neon, codex/v39h-v3-live): which authored M1 clip plays for a move, whether clips are on, and the playback speed.
+ -- Pure; Client/Vfx/M1Anim plays the published clips. Config.Feel.M1Anim documents the flag and the ids.
+--- Clip names are the KeyframeSequence names in every set (v2 now, v3 later): a new set keeps these six names.
++-- Clip names are the KeyframeSequence names in every set (v2, v3 live in v39h): a new set keeps these six names.
+ local Types = require("../Data/Types")
+ 
+ local M1AnimLogic = {}
+ 
+ export type ClipRef = { id: string, length: number }
+--- v39d: a Studio-only review set (KeyframeSequenceProvider temp ids from ReplicatedStorage.StudioAnims.<Set>),
+--- picked over the published ids while the Workspace bool attribute <Attribute> is true. Never outside Studio.
+-export type ReviewConfig = { Set: string, Attribute: string }
+ export type AnimConfig = {
+ 	Enabled: boolean,
+ 	Attribute: string,
+ 	Set: string,
+ 	Clips: { [string]: ClipRef },
+-	Review: ReviewConfig,
+ 	FadeIn: number,
+ 	FadeOut: number,
+ }
+@@ -51,11 +47,6 @@ function M1AnimLogic.active(cfg: AnimConfig, attribute: any): boolean
+ 	return cfg.Enabled == true or attribute == true
+ end
+ 
+--- v39d: the Studio-only review set plays instead of the published ids only in Studio with a boolean true attribute.
+-function M1AnimLogic.reviewOn(isStudio: boolean, attribute: any): boolean
+-	return isStudio == true and attribute == true
+-end
+-
+ -- A usable published Animation id: "rbxassetid://" and digits only, nothing else.
+ function M1AnimLogic.validId(id: any): boolean
+ 	return type(id) == "string" and string.match(id, "^rbxassetid://%d+$") ~= nil
+diff --git a/tests/M1Anim.spec.luau b/tests/M1Anim.spec.luau
+index 34c6d4c..63840f3 100644
+--- a/tests/M1Anim.spec.luau
++++ b/tests/M1Anim.spec.luau
+@@ -1,4 +1,4 @@
+--- v39b/v39c (codex/v39-m1-anim): the authored M1 clips. The pure gate / clip map / speed (M1AnimLogic), the flag
++-- v39b/v39c/v39h (codex/v39-m1-anim, codex/v39h-v3-live): the authored M1 clips (set v3 published since v39h). The pure gate / clip map / speed (M1AnimLogic), the flag
+ -- (on for the v39c private test build), the published ids (Config.Feel.M1Anim.Clips: one valid rbxassetid per clip,
+ -- a length equal to the source file's), and the source clip files themselves (assets/animations/<set>, so a v3 set is
+ -- held to the same rules): R15 joints in the R15 hierarchy, one "Hit" marker on the move's own contact share, a
+@@ -60,7 +60,7 @@ local function referenceMoves(): { [string]: any }
+ end
+ 
+ function cases.onForTheTestBuild()
+-	expect.equal(cfg.Enabled, true, "Config.Feel.M1Anim.Enabled is on for the v39c private test build")
++	expect.equal(cfg.Enabled, true, "Config.Feel.M1Anim.Enabled is on for the private test build")
+ 	expect.equal(cfg.Attribute, "StarshardM1Anim", "Workspace attribute name")
+ 	expect.truthy(cfg.FadeIn > 0 and cfg.FadeIn <= 0.1, "fade-in is short (clips are 0.32 s)")
+ end
+@@ -190,26 +190,19 @@ function cases.clipFilesAreSafeR15()
+ 	auditSet(cfg.Set, true)
+ end
+ 
+-function cases.reviewSetIsSafeR15()
+-	expect.equal(cfg.Review.Set, "M1v3", "the Studio review set")
+-	expect.truthy(cfg.Review.Set ~= cfg.Set, "the review set is not the published set")
+-	auditSet(cfg.Review.Set, false)
+-end
+-
+-function cases.reviewGate()
+-	expect.equal(cfg.Review.Attribute, "StarshardM1v3", "review attribute name")
+-	expect.equal(M1AnimLogic.reviewOn(true, true), true, "Studio + attribute: review set")
+-	expect.equal(M1AnimLogic.reviewOn(false, true), false, "a live server never plays the review set")
+-	expect.equal(M1AnimLogic.reviewOn(true, nil), false, "Studio, no attribute: published set")
+-	expect.equal(M1AnimLogic.reviewOn(true, "true"), false, "a string is not a boolean true")
++-- v39h: v2 stays a valid source set (rollback), held to the same file rules.
++function cases.previousSetIsSafeR15()
++	expect.equal(cfg.Set, "M1v3", "v39h: set v3 is the published set")
++	auditSet("M1v2", false)
+ end
+ 
+ function cases.sourceAudit()
+ 	local player = fs.readFile("src/client/Vfx/M1Anim.luau")
+-	-- v39d: the temp-id route exists for the Studio review set only, behind IsStudio + the review attribute.
+-	local _, registers = string.gsub(player, ":RegisterKeyframeSequence%(", "")
+-	expect.equal(registers, 1, "one temp-id call site")
+-	expect.truthy(string.find(player, "M1AnimLogic.reviewOn(isStudio", 1, true), "review set is Studio-gated")
++	-- v39h: published ids only, no temp-id route and no Studio-only branch.
++	expect.truthy(not string.find(player, "RegisterKeyframeSequence", 1, true), "no temp-id route")
++	expect.truthy(not string.find(player, "KeyframeSequenceProvider", 1, true), "no KeyframeSequenceProvider")
++	expect.truthy(not string.find(player, "IsStudio", 1, true), "no Studio-only branch")
++	expect.truthy(not string.find(player, "StudioAnims", 1, true), "no StudioAnims lookup")
+ 	expect.truthy(string.find(player, "ContentProvider:PreloadAsync", 1, true), "published clips are preloaded")
+ 	expect.truthy(string.find(player, "RunService.Stepped", 1, true), "R423: interrupted clips stop")
+ 	expect.truthy(string.find(player, "M1AnimLogic.validId(ref.id)", 1, true), "ids are validated before use")
+@@ -233,15 +226,12 @@ function cases.sourceAudit()
+ 	expect.truthy(string.find(fx, "M1Anim.isPlaying(model)", 1, true), "a playing clip suppresses the stance")
+ 
+ 	local main = fs.readFile("src/server/Main.server.luau")
+-	local stripAt = string.find(main, "StudioAnims", 1, true)
+-	expect.truthy(stripAt ~= nil, "the server strips StudioAnims")
+-	expect.truthy(string.find(main, "IsStudio()", 1, true), "the strip runs outside Studio")
++	expect.truthy(not string.find(main, "StudioAnims", 1, true), "v39h: nothing to strip any more")
+ 	expect.truthy(not string.find(main, "M1Anim", 1, true), "the server never reads the clips")
+ 	expect.truthy(string.find(fx, "M1Anim.start()", 1, true), "CombatFx starts the preload")
+ 	expect.truthy(string.find(fx, "M1Anim.stop(mine)", 1, true), "R423: a refused press stops its clip")
+ 	local project = serde.decode("json", fs.readFile("default.project.json"))
+-	local folder = project.tree.ReplicatedStorage.StudioAnims
+-	expect.truthy(folder ~= nil and folder.M1v3 ~= nil, "the review clips ride in StudioAnims (stripped live)")
++	expect.equal(project.tree.ReplicatedStorage.StudioAnims, nil, "v39h: no StudioAnims in the shipped place")
+ end
+ 
+ return cases
+diff --git a/tests/NeonImpactLogic.spec.luau b/tests/NeonImpactLogic.spec.luau
+index bec35aa..6eef432 100644
+--- a/tests/NeonImpactLogic.spec.luau
++++ b/tests/NeonImpactLogic.spec.luau
+@@ -110,7 +110,7 @@ end
+ 
+ function cases.flag()
+ 	local Config = require("../src/shared/Config")
+-	expect.equal(Config.Feel.NeonImpact.Enabled, false, "off by default")
++	expect.equal(Config.Feel.NeonImpact.Enabled, true, "v39h: on for the private test place build")
+ 	expect.equal(Logic.active(false, nil), false, "off")
+ 	expect.equal(Logic.active(false, true), true, "attribute on")
+ 	expect.equal(Logic.active(false, "true"), false, "string is not true")

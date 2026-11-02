@@ -1,0 +1,453 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 2367b75..7e732f2 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -26,6 +26,7 @@ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local ConfirmBeat = require(script.Parent.Parent.Vfx.ConfirmBeat)
++local ConfirmLogic = require(ReplicatedStorage.Shared.Logic.ConfirmLogic)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
+@@ -253,6 +254,7 @@ type Active = {
+ 	predicted: number?, -- gap 1: the PredictLogic generation of a pose started on our own press (nil once adopted)
+ 	fadeFrom: number?, -- gap 1: os.clock() the server refused that press; the pose blends out from here
+ 	last: { [Motor6D]: CFrame }?, -- gap 5: what this pose last wrote per joint (where the return to stance starts)
++	wallClock: boolean?, -- R232: Recoil / PushOut keep their contract length through hit-stop
+ }
+ local posing: { [Model]: Active } = {}
+ 
+@@ -355,6 +357,7 @@ local function playPose(model: Model, poseName: string, duration: number, exact:
+ 		motors = motors,
+ 		startedAt = os.clock(),
+ 		duration = if exact then math.max(duration, 0.05) else math.max(duration, 0.2),
++		wallClock = PoseCurveLogic.wallClock(poseName),
+ 	}
+ end
+ 
+@@ -425,9 +428,8 @@ local function applyPoses(_time: number, dt: number)
+ 	local t = os.clock()
+ 	applyReturns(t) -- under this frame's poses: a joint a new pose drives is overwritten below
+ 	for model, active in posing do
+-		if Feel.frozen(model) then
+-			active.startedAt += dt -- hit-stop: hold the pose where it is
+-		end
++		-- hit-stop: hold the pose where it is (R232: not the wall-clock Recoil / PushOut)
++		active.startedAt += PoseCurveLogic.freezeShift(Feel.frozen(model), active.wallClock, dt)
+ 		local age = t - active.startedAt
+ 		local fade = poseFade(active, t)
+ 		if model.Parent == nil or isLimp(model) then
+@@ -1035,11 +1037,18 @@ function CombatFx.start()
+ 			mine ~= nil and victim == mine,
+ 			attackerGlow
+ 		)
+-		local hitPunch: SurgeCameraLogic.PunchKind? = SurgeCameraLogic.punchForHit(
+-			hitWeight,
++		-- R232: the confirm beat owns a Finisher's camera; the ordinary Ender punch is not stacked on top of it.
++		local hitPunch: SurgeCameraLogic.PunchKind? = ConfirmLogic.ordinaryPunch(
++			data.Finisher,
+ 			data.Kind,
+ 			mine ~= nil and attacker == mine,
+-			mine ~= nil and victim == mine -- gap 4: the blocker's own perfect block
++			mine ~= nil and victim == mine,
++			SurgeCameraLogic.punchForHit(
++				hitWeight,
++				data.Kind,
++				mine ~= nil and attacker == mine,
++				mine ~= nil and victim == mine -- gap 4: the blocker's own perfect block
++			)
+ 		)
+ 		if hitPunch then
+ 			SurgeCamera.punch(hitPunch)
+diff --git a/src/client/Vfx/ImpactFrames.luau b/src/client/Vfx/ImpactFrames.luau
+index d48e414..6b3c9cd 100644
+--- a/src/client/Vfx/ImpactFrames.luau
++++ b/src/client/Vfx/ImpactFrames.luau
+@@ -68,6 +68,7 @@ function ImpactFrames.onHit(weight: string?, kind: number, attacker: Model?)
+ 		flashingLights = ImpactFrames.flashingLights(),
+ 		reducedEffects = VfxBudget.reducedEffects(),
+ 		tier = VfxBudget.tier(),
++		reducedMotion = VfxBudget.reducedMotion(), -- R232: the white parry path's RM gate
+ 	}, budget, config)
+ 	if not token then
+ 		return
+@@ -119,6 +120,20 @@ function ImpactFrames.start()
+ 			ImpactFrames.cancel()
+ 		end
+ 	end)
++	-- R232: live Reduced Motion / Flashing Lights / Reduced Effects reconciliation (a white cue cut on RM on)
++	local function reconcile()
++		if
++			Logic.reconcile(
++				controller,
++				ImpactFrames.flashingLights(),
++				VfxBudget.reducedEffects(),
++				VfxBudget.reducedMotion()
++			)
++		then
++			ImpactFrames.cancel()
++		end
++	end
++	VfxBudget.onMotionChanged(reconcile)
+ 	player.CharacterRemoving:Connect(ImpactFrames.cancel)
+ 	player.CharacterAdded:Connect(function(character)
+ 		task.spawn(hookCharacter, character)
+diff --git a/src/shared/Logic/ConfirmLogic.luau b/src/shared/Logic/ConfirmLogic.luau
+index caafee4..2e97c86 100644
+--- a/src/shared/Logic/ConfirmLogic.luau
++++ b/src/shared/Logic/ConfirmLogic.luau
+@@ -86,4 +86,22 @@ function ConfirmLogic.cutOnFighter(wasSurge: boolean?, isSurge: boolean?, wasHer
+ 	return wasHero ~= nil and isHero ~= wasHero
+ end
+ 
++-- R232 (Codex R-review, block-vfx-fix MUST FIX 1): a Finisher that gives the local player the confirm beat OWNS
++-- that hit's camera. The ordinary punch the same HitFx would earn (the attacker's "Ender") is dropped, so the
++-- attacker reads exactly the Confirm curve (64 at 0.10 s, not 67.375) and attacker and victim see the same beat.
++-- Every other hit keeps its ordinary punch unchanged. Applies whether or not this beat was deduped or its camera
++-- part gated off (one beat per finisher moment, never a second FOV kick on top).
++function ConfirmLogic.ordinaryPunch<P>(
++	finisher: boolean?,
++	kind: number,
++	mineAttacker: boolean,
++	mineVictim: boolean,
++	ordinary: P?
++): P?
++	if ConfirmLogic.involved(finisher, kind, mineAttacker, mineVictim) then
++		return nil
++	end
++	return ordinary
++end
++
+ return ConfirmLogic
+diff --git a/src/shared/Logic/ImpactFrameLogic.luau b/src/shared/Logic/ImpactFrameLogic.luau
+index a62b16a..e18b103 100644
+--- a/src/shared/Logic/ImpactFrameLogic.luau
++++ b/src/shared/Logic/ImpactFrameLogic.luau
+@@ -43,6 +43,7 @@ export type Request = {
+ 	flashingLights: boolean,
+ 	reducedEffects: boolean,
+ 	tier: string,
++	reducedMotion: boolean?, -- R232: Roblox Reduced Motion (gates the white parry path only)
+ }
+ 
+ export type Controller = {
+@@ -50,9 +51,10 @@ export type Controller = {
+ 	active: number?, -- slot token of the cue on screen
+ 	lastAttacker: any?,
+ 	lastAt: number,
++	white: boolean?, -- R232: the cue on screen is the white parry path
+ }
+ 
+-export type Reason = "play" | "ineligible" | "off" | "tier" | "duplicate" | "rate" | "budget"
++export type Reason = "play" | "ineligible" | "off" | "motion" | "tier" | "duplicate" | "rate" | "budget"
+ 
+ export type Peak = { tint: { number }, saturation: number, contrast: number, brightness: number }
+ 
+@@ -64,6 +66,33 @@ function ImpactFrameLogic.eligible(weight: string?, kind: number): boolean
+ 	return (kind == 0 or kind == 4) and weight == "Ender"
+ end
+ 
++-- R232 (Codex R-review, block-vfx-fix MUST FIX 3): the perfect-block cue (Kind 2, parryPeak) is a neutral WHITE
++-- brightness lift, so it takes the agreed white-flash Reduced Motion gate: FL on, RE off AND RM off. The graded
++-- (hero-tint, Brightness 0) ender / guard-break cues keep their existing FL + RE switch.
++function ImpactFrameLogic.isWhite(kind: number): boolean
++	return kind == 2
++end
++
++function ImpactFrameLogic.whiteAllowed(kind: number, reducedMotion: boolean): boolean
++	return not (ImpactFrameLogic.isWhite(kind) and reducedMotion)
++end
++
++-- A live settings change: true when the cue on screen must be cut now (FL off, RE on, or RM on for a white cue).
++function ImpactFrameLogic.reconcile(
++	c: Controller,
++	flashingLights: boolean,
++	reducedEffects: boolean,
++	reducedMotion: boolean
++): boolean
++	if c.active == nil then
++		return false
++	end
++	if not ImpactFrameLogic.enabled(flashingLights, reducedEffects) then
++		return true
++	end
++	return c.white == true and reducedMotion
++end
++
+ -- Flashing Lights on AND Reduced Effects off.
+ function ImpactFrameLogic.enabled(flashingLights: boolean, reducedEffects: boolean): boolean
+ 	return flashingLights and not reducedEffects
+@@ -108,6 +137,9 @@ function ImpactFrameLogic.request(c: Controller, r: Request, budget: Budget, con
+ 	if not ImpactFrameLogic.enabled(r.flashingLights, r.reducedEffects) then
+ 		return nil, "off"
+ 	end
++	if not ImpactFrameLogic.whiteAllowed(r.kind, r.reducedMotion == true) then
++		return nil, "motion" -- R232: no white pulse under Reduced Motion (S11)
++	end
+ 	if r.tier == "Low" then
+ 		return nil, "tier" -- the drop's phone rule: skip the grade on Low
+ 	end
+@@ -126,6 +158,7 @@ function ImpactFrameLogic.request(c: Controller, r: Request, budget: Budget, con
+ 		budget.release(old)
+ 	end
+ 	c.active = token
++	c.white = ImpactFrameLogic.isWhite(r.kind)
+ 	table.insert(c.times, r.now)
+ 	c.lastAttacker = r.attacker
+ 	c.lastAt = r.now
+@@ -138,6 +171,7 @@ function ImpactFrameLogic.finish(c: Controller, token: number, budget: Budget):
+ 		return false
+ 	end
+ 	c.active = nil
++	c.white = nil
+ 	budget.release(token)
+ 	return true
+ end
+@@ -149,6 +183,7 @@ function ImpactFrameLogic.cancel(c: Controller, budget: Budget): boolean
+ 		return false
+ 	end
+ 	c.active = nil
++	c.white = nil
+ 	budget.release(token)
+ 	return true
+ end
+diff --git a/src/shared/Logic/PoseCurveLogic.luau b/src/shared/Logic/PoseCurveLogic.luau
+index 91b8f93..c5c6188 100644
+--- a/src/shared/Logic/PoseCurveLogic.luau
++++ b/src/shared/Logic/PoseCurveLogic.luau
+@@ -404,4 +404,22 @@ function PoseCurveLogic.compose(
+ 		* CFrame.Angles(math.rad(angles.x * strike), math.rad(angles.y * strike), math.rad(angles.z * strike))
+ end
+ 
++-- R232 (Codex R-review, block-vfx-fix MUST FIX 2): the perfect-block reactions run on the wall clock. Recoil
++-- (Config.Parry.AttackerStun, 0.6 s) and PushOut (ParryFeel.PushOut, 0.15 s) are the S14 contract lengths; a
++-- hit-stop freeze must not stretch them (the 90 ms parry freeze made them ~0.69 / ~0.24 s). Every other pose keeps
++-- holding through hit-stop as before.
++PoseCurveLogic.WALL_CLOCK = table.freeze({ Recoil = true, PushOut = true })
++
++function PoseCurveLogic.wallClock(poseName: string): boolean
++	return PoseCurveLogic.WALL_CLOCK[poseName] == true
++end
++
++-- How far a pose's start moves this frame: dt while its rig is frozen (hold where it is), 0 for wall-clock poses.
++function PoseCurveLogic.freezeShift(frozen: boolean, wallClock: boolean?, dt: number): number
++	if frozen and wallClock ~= true then
++		return dt
++	end
++	return 0
++end
++
+ return table.freeze(PoseCurveLogic)
+diff --git a/tests/BlockFeel.spec.luau b/tests/BlockFeel.spec.luau
+index 941ad5d..c315c04 100644
+--- a/tests/BlockFeel.spec.luau
++++ b/tests/BlockFeel.spec.luau
+@@ -9,6 +9,7 @@ local HeroRegistry = require("../src/shared/Data/HeroRegistry")
+ local HitAudioLogic = require("../src/shared/Logic/HitAudioLogic")
+ local HitVfxLogic = require("../src/shared/Logic/HitVfxLogic")
+ local ImpactFrameLogic = require("../src/shared/Logic/ImpactFrameLogic")
++local PoseCurveLogic = require("../src/shared/Logic/PoseCurveLogic")
+ local SurgeCameraLogic = require("../src/shared/Logic/SurgeCameraLogic")
+ local VfxLogic = require("../src/shared/Logic/VfxBudgetLogic")
+ local expect = require("./lib/expect")
+@@ -327,4 +328,178 @@ cases["gap 8: vignette tops out at 0.25 and is exactly 0 from 0.35 s; cuts on Su
+ 	expect.equal(FeelLogic.hitStopForWeight("Ender", 0, tune), 0.14)
+ end
+ 
++-- ───────── R232 fix round (Codex R-review 2026-10-23, block-vfx-fix MUST FIX 1-3) ─────────
++
++-- The HitFx handler's camera half, exactly as CombatFx runs it (pinned by the audit below): ConfirmBeat.onHit admits
++-- the Confirm beat, then the ordinary punch. `arbitrate` false = the 9b2f4ee/3e52ce1 handler (the control).
++local function handlerCamera(
++	punches: SurgeCameraLogic.PunchState,
++	beat: ConfirmLogic.State,
++	now: number,
++	finisher: boolean?,
++	weight: string,
++	kind: number,
++	mineAttacker: boolean,
++	mineVictim: boolean,
++	arbitrate: boolean
++)
++	if
++		ConfirmLogic.involved(finisher, kind, mineAttacker, mineVictim) and ConfirmLogic.accept(beat, now, confirmCfg)
++	then
++		local camera =
++			ConfirmLogic.parts({ tier = "High", reducedEffects = false, reducedMotion = false, cameraMotion = 1 })
++		if camera then
++			SurgeCameraLogic.addPunch(punches, now, "Confirm", 1, punchCfg)
++		end
++	end
++	local ordinary = SurgeCameraLogic.punchForHit(weight, kind, mineAttacker, mineVictim)
++	local hitPunch = if arbitrate
++		then ConfirmLogic.ordinaryPunch(finisher, kind, mineAttacker, mineVictim, ordinary)
++		else ordinary
++	if hitPunch then
++		SurgeCameraLogic.addPunch(punches, now, hitPunch, 1, punchCfg)
++	end
++end
++
++local function fovAt(punches: SurgeCameraLogic.PunchState, now: number): number
++	local offset = SurgeCameraLogic.punchOffset(punches, now, punchCfg)
++	return SurgeCameraLogic.combine(70, offset, 70, punchCfg)
++end
++
++cases["R232 MUST FIX 1: a Finisher's confirm beat owns the camera (attacker 64 at 0.10 s, same as the victim)"] = function()
++	local views = {}
++	for _, role in { "attacker", "victim" } do
++		local punches, beat = SurgeCameraLogic.newPunches(), ConfirmLogic.newState()
++		handlerCamera(punches, beat, T0, true, "Ender", 0, role == "attacker", role == "victim", true)
++		views[role] = punches
++		expect.equal(#punches.punches, 1, `{role}: one beat, no stacked ordinary punch`)
++		expect.equal(punches.punches[1].kind, "Confirm")
++	end
++	for i = 0, 22 do -- (sampling prunes, so in time order)
++		local now = T0 + i * 0.01
++		expect.truthy(near(fovAt(views.attacker, now), fovAt(views.victim, now), 1e-9), `same beat at {i * 0.01}`)
++	end
++	local a10 = fovAt(views.attacker, T0 + 0.1 - 1e-6)
++	expect.truthy(near(a10, 64, 1e-3), `attacker 64 at 0.10 s, got {a10}`)
++	local a22 = fovAt(views.attacker, T0 + 0.22 - 1e-6)
++	expect.truthy(near(a22, 74, 1e-3), `attacker 74 at 0.22 s, got {a22}`)
++	for i = 23, 40 do
++		local now = T0 + i * 0.01
++		expect.truthy(near(fovAt(views.attacker, now), fovAt(views.victim, now), 1e-9), `same beat at {i * 0.01}`)
++	end
++	expect.equal(fovAt(views.attacker, T0 + 0.35), 70) -- exactly BaseFov
++	-- control: the unarbitrated handler stacks the Ender punch (Codex's 67.375 at 0.10 s); the test can see it
++	local old = SurgeCameraLogic.newPunches()
++	handlerCamera(old, ConfirmLogic.newState(), T0, true, "Ender", 0, true, false, false)
++	local o10 = fovAt(old, T0 + 0.1 - 1e-6)
++	expect.truthy(o10 > 66, `control: the stacked attacker view is off 64 (got {o10})`)
++	-- unchanged elsewhere: a non-finisher Ender, a spectator-less finisher Heavy, the blocker's own Parry
++	expect.equal(ConfirmLogic.ordinaryPunch(nil, 0, true, false, "Ender"), "Ender")
++	expect.equal(ConfirmLogic.ordinaryPunch(false, 0, true, false, "Heavy"), "Heavy")
++	expect.equal(ConfirmLogic.ordinaryPunch(true, 2, false, true, "Parry"), "Parry")
++	expect.equal(ConfirmLogic.ordinaryPunch(true, 0, false, false, nil), nil)
++	-- a repeat finisher inside the dedupe window: still one beat, no ordinary punch sneaks in
++	local punches, beat = SurgeCameraLogic.newPunches(), ConfirmLogic.newState()
++	handlerCamera(punches, beat, T0, true, "Ender", 0, true, false, true)
++	handlerCamera(punches, beat, T0 + 0.2, true, "Ender", 0, true, false, true)
++	expect.equal(#punches.punches, 1)
++	-- the real handler: Confirm first, then the arbitrated ordinary punch
++	local fx = fs.readFile("src/client/Controllers/CombatFx.luau")
++	local confirmAt = string.find(fx, "ConfirmBeat.onHit(", 1, true)
++	local arbitrateAt = string.find(
++		fx,
++		"local hitPunch: SurgeCameraLogic.PunchKind? = ConfirmLogic.ordinaryPunch(\n\t\t\tdata.Finisher,",
++		1,
++		true
++	)
++	expect.truthy(
++		confirmAt and arbitrateAt and confirmAt < arbitrateAt,
++		"CombatFx arbitrates the ordinary punch after ConfirmBeat"
++	)
++	expect.truthy(string.find(fx, "SurgeCameraLogic.punchForHit(\n\t\t\t\thitWeight,", 1, true), "inside ordinaryPunch")
++end
++
++-- Frame loop of CombatFx.applyPoses' clock for one pose: returns the wall time the pose ends (age > duration).
++local function poseEnd(poseName: string, duration: number, freeze: number): number
++	local dt = 1 / 60
++	local startedAt, t = 0, 0
++	local wall = PoseCurveLogic.wallClock(poseName)
++	for _ = 1, 600 do
++		t += dt
++		startedAt += PoseCurveLogic.freezeShift(t <= freeze + 1e-9, wall, dt)
++		if t - startedAt > duration then
++			return t
++		end
++	end
++	return math.huge
++end
++
++cases["R232 MUST FIX 2: Recoil 0.6 s and PushOut 0.15 s run on the wall clock through the 90 ms parry freeze"] = function()
++	local freeze = 0.09
++	local recoil = poseEnd("Recoil", Config.Parry.AttackerStun, freeze)
++	local push = poseEnd("PushOut", Config.Feel.ParryFeel.PushOut, freeze)
++	expect.truthy(recoil <= 0.6 + 1 / 60 + 1e-9, `Recoil ends at {recoil} s, contract 0.6`)
++	expect.truthy(push <= 0.15 + 1 / 60 + 1e-9, `PushOut ends at {push} s, contract 0.15`)
++	-- control: a hit-stop-held pose (an attack) still holds, so it is the old clock that stretched them
++	local held = poseEnd("Jab", Config.Parry.AttackerStun, freeze)
++	expect.truthy(held >= 0.6 + freeze - 1 / 60, `an ordinary pose still holds through the freeze ({held})`)
++	expect.equal(PoseCurveLogic.freezeShift(true, nil, 0.1), 0.1)
++	expect.equal(PoseCurveLogic.freezeShift(false, nil, 0.1), 0)
++	expect.equal(PoseCurveLogic.freezeShift(true, true, 0.1), 0)
++	local fx = fs.readFile("src/client/Controllers/CombatFx.luau")
++	expect.truthy(string.find(fx, "wallClock = PoseCurveLogic.wallClock(poseName),", 1, true), "playPose tags the pose")
++	expect.truthy(
++		string.find(
++			fx,
++			"active.startedAt += PoseCurveLogic.freezeShift(Feel.frozen(model), active.wallClock, dt)",
++			1,
++			true
++		),
++		"applyPoses uses the wall-clock rule"
++	)
++	expect.equal(select(2, string.gsub(fx, "active%.startedAt %+= dt", "")), 0, "no unconditional freeze shift left")
++end
++
++cases["R232 MUST FIX 3: the white parry path takes the Reduced Motion gate (8 FL/RM/RE cells, graded control, live)"] = function()
++	for _, lights in { false, true } do
++		for _, motion in { false, true } do
++			for _, effects in { false, true } do
++				local c = ImpactFrameLogic.newController()
++				local _, budget = fakeBudget()
++				local r = parry(T0, lights, "a")
++				r.reducedEffects = effects
++				r.reducedMotion = motion
++				local token, reason = ImpactFrameLogic.request(c, r, budget, impactCfg)
++				local want = lights and not motion and not effects
++				expect.equal(token ~= nil, want, `parry FL={lights} RM={motion} RE={effects}: {reason}`)
++				-- control: the graded guard-break cue (Brightness 0, not white) keeps FL + RE only
++				local g = ImpactFrameLogic.newController()
++				local _, gb = fakeBudget()
++				local gr = parry(T0, lights, "a")
++				gr.kind, gr.reducedEffects, gr.reducedMotion = 3, effects, motion
++				local gt = ImpactFrameLogic.request(g, gr, gb, impactCfg)
++				expect.equal(gt ~= nil, lights and not effects, `graded FL={lights} RM={motion} RE={effects}`)
++			end
++		end
++	end
++	-- live: RM switched on while a white cue plays cuts it; the graded cue rides through RM; FL off / RE on cut both
++	local c = ImpactFrameLogic.newController()
++	local _, budget = fakeBudget()
++	expect.truthy(ImpactFrameLogic.request(c, parry(T0, true, "a"), budget, impactCfg))
++	expect.equal(ImpactFrameLogic.reconcile(c, true, false, false), false)
++	expect.equal(ImpactFrameLogic.reconcile(c, true, false, true), true)
++	expect.truthy(ImpactFrameLogic.cancel(c, budget))
++	expect.equal(ImpactFrameLogic.reconcile(c, true, false, true), false, "nothing on screen")
++	local g = ImpactFrameLogic.newController()
++	local gr = parry(T0, true, "a")
++	gr.kind = 3
++	expect.truthy(ImpactFrameLogic.request(g, gr, budget, impactCfg))
++	expect.equal(ImpactFrameLogic.reconcile(g, true, false, true), false)
++	expect.equal(ImpactFrameLogic.reconcile(g, false, false, false), true)
++	expect.equal(ImpactFrameLogic.reconcile(g, true, true, false), true)
++	local src = fs.readFile("src/client/Vfx/ImpactFrames.luau")
++	expect.truthy(string.find(src, "reducedMotion = VfxBudget.reducedMotion(),", 1, true), "onHit passes RM")
++	expect.truthy(string.find(src, "VfxBudget.onMotionChanged(reconcile)", 1, true), "live RM reconciliation")
++end
++
+ return cases
+diff --git a/tests/PoseCurve.spec.luau b/tests/PoseCurve.spec.luau
+index 7244c8f..819f37d 100644
+--- a/tests/PoseCurve.spec.luau
++++ b/tests/PoseCurve.spec.luau
+@@ -214,7 +214,15 @@ cases["R213 audit: CombatFx applies the curve behind the flag, keeps hit-stop, a
+ 		"flag on flinches"
+ 	)
+ 	expect.truthy(string.find(src, "PoseCurveLogic.sample(curve, age)", 1, true) ~= nil)
+-	expect.truthy(string.find(src, "active.startedAt += dt -- hit-stop", 1, true) ~= nil, "hit-stop still holds poses")
++	expect.truthy(
++		string.find(
++			src,
++			"active.startedAt += PoseCurveLogic.freezeShift(Feel.frozen(model), active.wallClock, dt)",
++			1,
++			true
++		) ~= nil,
++		"hit-stop still holds poses (R232: all but the wall-clock Recoil / PushOut)"
++	)
+ 	-- every curve pose names a real R15 joint, and the attack poses carry hips, root and neck
+ 	local joints = {
+ 		RightShoulder = true,

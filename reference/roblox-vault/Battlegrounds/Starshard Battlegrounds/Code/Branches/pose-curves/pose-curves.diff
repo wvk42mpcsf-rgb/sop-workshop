@@ -1,0 +1,906 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 806e900..920b743 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -28,6 +28,7 @@ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
+ local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+ local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
++local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
+ local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+ local State = require(script.Parent.Parent.State)
+ local SurgeCamera = require(script.Parent.SurgeCamera)
+@@ -216,9 +217,159 @@ local POSES: { [string]: Pose } = {
+ 	},
+ }
+ 
+-type Active = { motors: { [Motor6D]: CFrame }, startedAt: number, duration: number }
++-- R213 pose curves (Combat Feel Plan step 3): the A/B heroes' attack poses, in degrees so the curve can scale
++-- them past 1 (the 110% snap) and below 0 (the wind-up counter-pull) exactly. Adds hips, Root yaw and Neck (the neck
++-- turns against the waist and root so the head stays on the target). R15 joint names, as POSES above.
++type CurvePose = { [string]: Vector3 }
++local CURVE_POSES: { [string]: CurvePose } = {
++	JabRight = {
++		RightShoulder = Vector3.new(90, 0, 0),
++		LeftShoulder = Vector3.new(20, 0, 0),
++		Waist = Vector3.new(0, -25, 0),
++		Root = Vector3.new(0, -12, 0),
++		Neck = Vector3.new(0, 25, 0),
++		LeftHip = Vector3.new(-15, 0, 0),
++		RightHip = Vector3.new(10, 0, 0),
++	},
++	JabLeft = {
++		LeftShoulder = Vector3.new(90, 0, 0),
++		RightShoulder = Vector3.new(20, 0, 0),
++		Waist = Vector3.new(0, 25, 0),
++		Root = Vector3.new(0, 12, 0),
++		Neck = Vector3.new(0, -25, 0),
++		RightHip = Vector3.new(-15, 0, 0),
++		LeftHip = Vector3.new(10, 0, 0),
++	},
++	Heavy = {
++		RightShoulder = Vector3.new(120, 0, -20),
++		LeftShoulder = Vector3.new(120, 0, 20),
++		Waist = Vector3.new(-15, 0, 0),
++		Root = Vector3.new(-6, 0, 0),
++		Neck = Vector3.new(12, 0, 0),
++		LeftHip = Vector3.new(-20, 0, 0),
++		RightHip = Vector3.new(15, 0, 0),
++	},
++	Rush = {
++		RightShoulder = Vector3.new(60, 0, 0),
++		LeftShoulder = Vector3.new(60, 0, 0),
++		Waist = Vector3.new(-25, 0, 0),
++		Root = Vector3.new(-8, 0, 0),
++		Neck = Vector3.new(20, 0, 0),
++		LeftHip = Vector3.new(-20, 0, 0),
++		RightHip = Vector3.new(20, 0, 0),
++	},
++	-- Victim flinch: two light sides (away from the attacker) and one heavy stagger back.
++	FlinchLeft = {
++		Waist = Vector3.new(0, 0, 12),
++		Neck = Vector3.new(0, 0, 10),
++		Root = Vector3.new(0, 10, 0),
++	},
++	FlinchRight = {
++		Waist = Vector3.new(0, 0, -12),
++		Neck = Vector3.new(0, 0, -10),
++		Root = Vector3.new(0, -10, 0),
++	},
++	Stagger = {
++		Waist = Vector3.new(14, 0, 0),
++		Neck = Vector3.new(12, 0, 0),
++		Root = Vector3.new(6, 0, 0),
++		LeftShoulder = Vector3.new(-15, 0, 0),
++		RightShoulder = Vector3.new(-15, 0, 0),
++	},
++}
++
++local curveConfig = Config.Feel.PoseCurves :: PoseCurveLogic.CurveConfig
++
++local function maxAngle(pose: CurvePose): number
++	local most = 0
++	for _, a in pose do
++		most = math.max(most, math.abs(a.X), math.abs(a.Y), math.abs(a.Z))
++	end
++	return most
++end
++
++local function scaled(angles: Vector3, s: number): CFrame
++	return CFrame.Angles(math.rad(angles.X * s), math.rad(angles.Y * s), math.rad(angles.Z * s))
++end
++
++type Active = {
++	motors: { [Motor6D]: CFrame },
++	startedAt: number,
++	duration: number,
++	curve: PoseCurveLogic.Curve?, -- R213: an attack pose on the curve
++	flinch: PoseCurveLogic.FlinchShape?, -- R213: a victim flinch
++	angles: { [Motor6D]: Vector3 }?,
++	root: Motor6D?,
++}
+ local posing: { [Model]: Active } = {}
+ 
++-- Clears the joints a replaced pose was driving, so a new pose on fewer joints never leaves one bent.
++local function clearPose(model: Model)
++	local active = posing[model]
++	if active then
++		for motor in active.motors do
++			motor.Transform = CFrame.new()
++		end
++		posing[model] = nil
++	end
++end
++
++local function findMotors(model: Model, pose: CurvePose): ({ [Motor6D]: CFrame }, { [Motor6D]: Vector3 }, Motor6D?)
++	local motors: { [Motor6D]: CFrame } = {}
++	local angles: { [Motor6D]: Vector3 } = {}
++	local root: Motor6D? = nil
++	for name, value in pose do
++		local motor = model:FindFirstChild(name, true)
++		if motor and motor:IsA("Motor6D") then
++			motors[motor] = CFrame.new()
++			angles[motor] = value
++			if name == "Root" then
++				root = motor
++			end
++		end
++	end
++	return motors, angles, root
++end
++
++local function playCurvePose(model: Model, poseName: string, curve: PoseCurveLogic.Curve)
++	clearPose(model)
++	local motors, angles, root = findMotors(model, CURVE_POSES[poseName])
++	posing[model] = {
++		motors = motors,
++		startedAt = os.clock(),
++		duration = curve.duration,
++		curve = curve,
++		angles = angles,
++		root = root,
++	}
++end
++
++-- R-review: a KO'd or ragdolled rig is limp; it gets no swing pose and no flinch.
++local function isLimp(model: Model): boolean
++	local humanoid = model:FindFirstChildOfClass("Humanoid")
++	return PoseCurveLogic.limp(model:GetAttribute("Ragdolled"), if humanoid then humanoid.Health else nil)
++end
++
++local function playFlinch(model: Model, poseName: string, shape: PoseCurveLogic.FlinchShape)
++	if isLimp(model) then
++		return
++	end
++	local active = posing[model]
++	if active and active.flinch == nil and os.clock() - active.startedAt < active.duration then
++		return -- the victim is mid-attack: its own swing wins over the flinch
++	end
++	clearPose(model)
++	local motors, angles, root = findMotors(model, CURVE_POSES[poseName])
++	posing[model] = {
++		motors = motors,
++		startedAt = os.clock(),
++		duration = PoseCurveLogic.flinchLength(shape),
++		flinch = shape,
++		angles = angles,
++		root = root,
++	}
++end
++
+ local function poseFor(move: Types.Move?, id: string): string
+ 	if not move then
+ 		return if string.find(id, "Dash", 1, true) then "Rush" else "Power"
+@@ -246,6 +397,7 @@ local function playPose(model: Model, poseName: string, duration: number)
+ 	if not pose then
+ 		return
+ 	end
++	clearPose(model)
+ 	local motors: { [Motor6D]: CFrame } = {}
+ 	for name, offset in pose do
+ 		local motor = model:FindFirstChild(name, true)
+@@ -256,7 +408,28 @@ local function playPose(model: Model, poseName: string, duration: number)
+ 	posing[model] = { motors = motors, startedAt = os.clock(), duration = math.max(duration, 0.2) }
+ end
+ 
+--- Applied after the Animator each frame (Stepped), blending in fast and out slowly.
++-- The attack pose for a move start: the R213 curve for the A/B heroes (when the move has a contact inside its
++-- duration and the pose has a curve version), else today's blend.
++local function startPose(model: Model, hero: Types.Hero?, move: Types.Move?, id: string)
++	if isLimp(model) then
++		clearPose(model)
++		return
++	end
++	local poseName = poseFor(move, id)
++	local curvePose = CURVE_POSES[poseName]
++	if hero and move and curvePose and PoseCurveLogic.enabled(hero.id, curveConfig) then
++		local weight: PoseCurveLogic.Weight = PoseCurveLogic.moveWeight(move, FeelLogic.chainIndexOf(hero, move))
++		local curve = PoseCurveLogic.curve(move, weight, maxAngle(curvePose), curveConfig)
++		if curve then
++			playCurvePose(model, poseName, curve)
++			return
++		end
++	end
++	playPose(model, poseName, if move then move.duration else 0.3)
++end
++
++-- Applied after the Animator each frame (Stepped). Legacy poses blend in fast and out slowly; curve poses and
++-- flinches follow PoseCurveLogic. Hit-stop holds every kind where it is.
+ local function applyPoses(_time: number, dt: number)
+ 	local t = os.clock()
+ 	for model, active in posing do
+@@ -264,13 +437,29 @@ local function applyPoses(_time: number, dt: number)
+ 			active.startedAt += dt -- hit-stop: hold the pose where it is
+ 		end
+ 		local age = t - active.startedAt
+-		if model.Parent == nil or age > active.duration then
++		if model.Parent == nil or age > active.duration or isLimp(model) then
+ 			for motor in active.motors do
+ 				motor.Transform = CFrame.new()
+ 			end
+ 			posing[model] = nil
+ 			continue
+ 		end
++		local angles = active.angles
++		local curve, flinch = active.curve, active.flinch
++		if angles and (curve or flinch) then
++			local strike, dip = 0, 0
++			if curve then
++				local sample = PoseCurveLogic.sample(curve, age)
++				strike, dip = sample.strike, sample.dip
++			elseif flinch then
++				strike = PoseCurveLogic.flinch(age, flinch)
++			end
++			for motor, value in angles do
++				local lift = if motor == active.root and dip ~= 0 then CFrame.new(0, -dip, 0) else CFrame.new()
++				motor.Transform = lift * scaled(value, strike)
++			end
++			continue
++		end
+ 		local blendIn = math.clamp(age / 0.06, 0, 1)
+ 		local blendOut = math.clamp((active.duration - age) / (active.duration * 0.5), 0, 1)
+ 		local alpha = math.min(blendIn, blendOut)
+@@ -540,7 +729,7 @@ function CombatFx.start()
+ 		local hero = heroOf(model)
+ 		local move = if hero then moveById(hero, data.Move) else nil
+ 		local glow = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
+-		playPose(model, poseFor(move, data.Move), if move then move.duration else 0.3)
++		startPose(model, hero, move, data.Move)
+ 		if faded[model] and not (move and move.selfStatus and move.selfStatus.kind == "Fade") then
+ 			setFade(model, false)
+ 		end
+@@ -656,8 +845,24 @@ function CombatFx.start()
+ 		local hitWeight: FeelLogic.Weight =
+ 			FeelLogic.hitWeight(data.Damage, data.Kind, big, data.Weight, Config.Feel :: FeelLogic.FeelConfig)
+ 		HitAudio.play(data.Position, hitWeight, data.Kind)
+-		-- R212 §2f: the attacker hero's tone and, for slams / ragdolling hits, a ground thud (voice-capped too).
++		-- R213: the victim flinches on landed hits and guard breaks when the attacker is an A/B curve hero (two light
++		-- sides away from the attacker, one heavy stagger). Ragdolling hits go limp instead.
+ 		local attackerHero = heroOf(attacker)
++		if
++			victim
++			and attacker
++			and PoseCurveLogic.shouldFlinch(
++				data.Kind,
++				PoseCurveLogic.enabled(if attackerHero then attackerHero.id else nil, curveConfig),
++				HitAudioLogic.thudsHit(if ref then ref.move else nil, landed), -- per landed hit (R-review)
++				isLimp(victim)
++			)
++		then
++			local side = victim:GetPivot().RightVector:Dot(attacker:GetPivot().Position - victim:GetPivot().Position)
++			local shape = if hitWeight == "Light" then curveConfig.Flinch.Light else curveConfig.Flinch.Heavy
++			playFlinch(victim, PoseCurveLogic.flinchPose(hitWeight, side), shape)
++		end
++		-- R212 §2f: the attacker hero's tone and, for slams / ragdolling hits, a ground thud (voice-capped too).
+ 		HitAudio.cues(
+ 			data.Position,
+ 			if attackerHero then attackerHero.id else nil,
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 5c0e231..8cc573c 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -296,6 +296,26 @@ local Config = {
+ 			-- Empty since R213 (all ten hero tones filled); the gate still applies to any future 0.
+ 			PendingIds = {},
+ 		},
++		-- R213 pose-curves branch (Combat Feel Plan step 3, spec A2-A4): attack poses as anticipation -> snap ->
++		-- contact hold -> recover, plus hips / root / neck and a victim flinch. Client-side only; every phase comes from
++		-- the move's own hits[i].at and duration (already x the hero's pace), so no server timing changes. R211 A/B:
++		-- on for two heroes only (Rubblefist = Stone, Shieldwright = Shield); the others keep the old blend until
++		-- Lead Dev compares them side by side. All numbers are PROPOSALS for Lead Dev's OK.
++		PoseCurves = {
++			Heroes = { Stone = true, Shield = true },
++			Anticipation = 0.5, -- share of the first contact time spent winding up (spec 40-55%)
++			CounterPullDeg = 20, -- largest wind-up angle, opposite the strike (spec 15-25 deg)
++			RootDip = 0.2, -- studs the root drops at the end of the wind-up
++			SnapTime = 1 / 30, -- the snap is the last ~2 frames at 60 Hz before contact
++			Overshoot = 1.1, -- the strike passes the pose by 10% at contact, then settles
++			Hold = { Light = 0.06, Heavy = 0.09, Ender = 0.12 }, -- contact hold by weight (hit-stop adds on top)
++			HoldShare = 0.5, -- the hold never takes more than half of the time after the last contact
++			BetweenHits = 0.7, -- multi-hit moves ease back to 70% between contacts, then snap again
++			Flinch = {
++				Light = { snap = 0.04, hold = 0.05, recover = 0.18 },
++				Heavy = { snap = 0.05, hold = 0.08, recover = 0.28 },
++			},
++		},
+ 	},
+ 	-- Client VFX budget (Lead Dev's Codex vfx-budget drop, R139; feel-integration branch). Tiers are Controllers/Quality's
+ 	-- (GraphicsTier: Low = graphics 1-3 or small touch screens, Medium = 4-6 or touch, High = 7-10); particle scale,
+diff --git a/src/shared/Logic/PoseCurveLogic.luau b/src/shared/Logic/PoseCurveLogic.luau
+new file mode 100644
+index 0000000..de9a3ff
+--- /dev/null
++++ b/src/shared/Logic/PoseCurveLogic.luau
+@@ -0,0 +1,256 @@
++--!strict
++-- R213 pose-curves branch (Combat Feel Plan step 3, spec A2-A4): the pure timing curve behind CombatFx's attack
++-- poses and the victim flinch. CombatFx only applies what this returns to Motor6D.Transform.
++--
++-- An attack pose is scaled by one number per frame, `strike`:
++--   anticipation  0 .. Anticipation x at1: eases out to -pull (the pose mirrored, at most CounterPullDeg), with
++--                 the root dipping RootDip studs;
++--   wind-up held  until SnapTime before the contact;
++--   snap          to Overshoot (110%) exactly at hits[i].at (ease in, so it accelerates into the contact);
++--   contact hold  settles from Overshoot to 1 over Hold[weight] (capped by HoldShare of the time left);
++--   between hits  multi-hit moves ease to BetweenHits, then snap again onto the next hit's own at;
++--   recover       ease in-out from 1 to 0 by the move's duration.
++-- Every time comes from the move's own hits[i].at and duration, which Common.m1 already multiplies by the hero's
++-- pace, so a slow Stone (1.15) and a quick Talonix (0.94) contact exactly on the server's at. Hit-stop is applied
++-- by the caller (it shifts the start while the fighter is frozen), never here.
++--
++-- Presentation-clock contract (R-review 2026-10-23, recorded): `age` is os.clock() since the MoveFx arrived,
++-- minus every frame the posed fighter spent frozen in hit-stop (CombatFx.applyPoses shifts startedAt by dt while
++-- Feel.frozen(model)). So poses stop with hit-stop and resume; contacts stay on the server's at plus the frozen
++-- time. Audio cues (whoosh, thud) and the hit-vfx smear run on real time (task.delay from the MoveFx), not
++-- shifted by hit-stop, and are cancelled through HitAudioLogic's swing seam instead.
++--
++-- Tight multi-hit gaps (R-review): when the gap to the next contact is shorter than hold + snap, both are capped
++-- to that gap (hold at most GapHoldShare of it, snap the rest) and the snap starts from the value the curve
++-- actually holds there, so the scale never jumps between hits.
++local Types = require("../Data/Types")
++
++export type Weight = "Light" | "Heavy" | "Ender"
++export type FlinchShape = { snap: number, hold: number, recover: number }
++export type CurveConfig = {
++	Heroes: { [string]: boolean },
++	Anticipation: number,
++	CounterPullDeg: number,
++	RootDip: number,
++	SnapTime: number,
++	Overshoot: number,
++	Hold: { Light: number, Heavy: number, Ender: number },
++	HoldShare: number,
++	BetweenHits: number,
++	Flinch: { Light: FlinchShape, Heavy: FlinchShape },
++}
++export type Curve = {
++	contacts: { number }, -- seconds from the move start, one per hit (sorted)
++	duration: number,
++	anticEnd: number,
++	snap: number, -- seconds before each contact the snap starts
++	hold: number,
++	pull: number, -- the wind-up scale (negative), so the largest joint angle is CounterPullDeg
++	overshoot: number,
++	between: number,
++	dip: number,
++}
++export type Sample = { strike: number, dip: number }
++
++local GAP_HOLD_SHARE = 0.5 -- of a between-hits gap that the contact hold may take (the snap gets the rest)
++
++local PoseCurveLogic = {}
++
++local function finite(x: number, default: number): number
++	if x ~= x or x == math.huge or x == -math.huge then
++		return default
++	end
++	return x
++end
++
++local function easeOut(t: number): number
++	t = math.clamp(t, 0, 1)
++	return 1 - (1 - t) * (1 - t)
++end
++
++local function easeIn(t: number): number
++	t = math.clamp(t, 0, 1)
++	return t * t
++end
++
++local function easeInOut(t: number): number
++	t = math.clamp(t, 0, 1)
++	return t * t * (3 - 2 * t)
++end
++
++local function lerp(a: number, b: number, t: number): number
++	return a + (b - a) * t
++end
++
++-- Whether the per-hero A/B flag puts this hero on curves (R211: Stone and Shield only).
++function PoseCurveLogic.enabled(heroId: string?, cfg: CurveConfig): boolean
++	return heroId ~= nil and cfg.Heroes[heroId] == true
++end
++
++-- The hold weight of a move: the launcher and slam are M1 enders; chain 4, grabs and ragdolling hits are heavy.
++function PoseCurveLogic.moveWeight(move: Types.Move, chainIndex: number?): Weight
++	local id = move.id
++	if string.sub(id, -12) == ".M1.Launcher" or string.sub(id, -8) == ".M1.Slam" then
++		return "Ender"
++	end
++	if chainIndex == 4 or move.kind == "Grab" then
++		return "Heavy"
++	end
++	local hits = move.hits
++	if hits then
++		for _, hit in hits do
++			if (hit.ragdoll or 0) > 0 then
++				return "Heavy"
++			end
++		end
++	end
++	return "Light"
++end
++
++-- Builds the curve for one move start, or nil when the move has no contact inside its duration (the caller then
++-- keeps the old blend). `maxAngleDeg` is the pose's largest joint angle.
++function PoseCurveLogic.curve(move: Types.Move, weight: Weight, maxAngleDeg: number, cfg: CurveConfig): Curve?
++	local duration = finite(move.duration, 0)
++	local hits = move.hits
++	if duration <= 0 or not hits or #hits == 0 then
++		return nil
++	end
++	local contacts = {}
++	for _, hit in hits do
++		local at = finite(hit.at, -1)
++		if at > 0 and at < duration then
++			table.insert(contacts, at)
++		end
++	end
++	if #contacts == 0 then
++		return nil
++	end
++	table.sort(contacts)
++	local first, last = contacts[1], contacts[#contacts]
++	local anticEnd = first * math.clamp(cfg.Anticipation, 0, 0.9)
++	local snap = math.clamp(cfg.SnapTime, 0, first - anticEnd)
++	local hold = math.min(cfg.Hold[weight] or cfg.Hold.Light, (duration - last) * math.clamp(cfg.HoldShare, 0, 1))
++	local pull = if maxAngleDeg > 0 then -math.min(cfg.CounterPullDeg / maxAngleDeg, 1) else 0
++	return {
++		contacts = contacts,
++		duration = duration,
++		anticEnd = anticEnd,
++		snap = snap,
++		hold = math.max(hold, 0),
++		pull = pull,
++		overshoot = cfg.Overshoot,
++		between = cfg.BetweenHits,
++		dip = cfg.RootDip,
++	}
++end
++
++-- The pose scale at `age` seconds after the move start. 0 at the start and from the duration on; never NaN.
++function PoseCurveLogic.sample(curve: Curve, age: number): Sample
++	age = finite(age, 0)
++	local contacts = curve.contacts
++	local first = contacts[1]
++	if age <= 0 or age >= curve.duration then
++		return { strike = 0, dip = 0 }
++	end
++	-- Before the first contact: wind up, hold the wind-up, then snap.
++	if age < first then
++		local snapStart = first - curve.snap
++		if age < curve.anticEnd then
++			local t = if curve.anticEnd > 0 then age / curve.anticEnd else 1
++			local e = easeOut(t)
++			return { strike = curve.pull * e, dip = curve.dip * e }
++		elseif age < snapStart or curve.snap <= 0 then
++			return { strike = curve.pull, dip = curve.dip }
++		end
++		local t = easeIn((age - snapStart) / curve.snap)
++		return { strike = lerp(curve.pull, curve.overshoot, t), dip = curve.dip * (1 - t) }
++	end
++	-- From a contact on: hold (settle), then either the next hit's dip + snap, or the recover.
++	local index = 1
++	for i = #contacts, 1, -1 do
++		if age >= contacts[i] then
++			index = i
++			break
++		end
++	end
++	local at = contacts[index]
++	local nextAt = contacts[index + 1]
++	-- R-review: hold and snap are capped to the gap to the next contact, so the settle always finishes and the snap
++	-- always starts before that contact (no jump when gap < hold + snap).
++	local gap = if nextAt then nextAt - at else math.huge
++	local hold = math.min(curve.hold, gap * GAP_HOLD_SHARE)
++	local holdEnd = at + hold
++	if age < holdEnd then
++		local t = if hold > 0 then (age - at) / hold else 1
++		return { strike = lerp(curve.overshoot, 1, easeOut(t)), dip = 0 }
++	end
++	if nextAt then
++		local snap = math.min(curve.snap, nextAt - holdEnd)
++		local snapStart = nextAt - snap
++		local span = snapStart - holdEnd
++		if age < snapStart then
++			local t = if span > 0 then (age - holdEnd) / span else 1
++			return { strike = lerp(1, curve.between, easeInOut(t)), dip = 0 }
++		end
++		-- from the value actually held at snapStart: `between` after a between phase, 1 straight off the hold
++		local from = if span > 0 then curve.between else 1
++		local t = if snap > 0 then easeIn((age - snapStart) / snap) else 1
++		return { strike = lerp(from, curve.overshoot, t), dip = 0 }
++	end
++	local span = curve.duration - holdEnd
++	local t = if span > 0 then (age - holdEnd) / span else 1
++	return { strike = 1 - easeInOut(t), dip = 0 }
++end
++
++-- The victim flinch scale at `age`: a fast snap in, a short hold, an eased recover. 0 outside; never NaN.
++function PoseCurveLogic.flinch(age: number, shape: FlinchShape): number
++	age = finite(age, 0)
++	local total = shape.snap + shape.hold + shape.recover
++	if age <= 0 or age >= total then
++		return 0
++	end
++	if age < shape.snap then
++		return easeOut(age / shape.snap)
++	elseif age < shape.snap + shape.hold then
++		return 1
++	end
++	return 1 - easeInOut((age - shape.snap - shape.hold) / shape.recover)
++end
++
++function PoseCurveLogic.flinchLength(shape: FlinchShape): number
++	return shape.snap + shape.hold + shape.recover
++end
++
++-- Light hits flinch to the side away from the attacker (2 sides); heavy and ender hits stagger back.
++-- `side` is the attacker's position along the victim's right vector (positive = attacker on the right).
++function PoseCurveLogic.flinchPose(weight: Weight, side: number): "FlinchLeft" | "FlinchRight" | "Stagger"
++	if weight ~= "Light" then
++		return "Stagger"
++	end
++	return if side > 0 then "FlinchLeft" else "FlinchRight"
++end
++
++-- R-review: a KO'd (Health <= 0) or ragdolled (the server's "Ragdolled" attribute) fighter is limp. A limp
++-- fighter gets no swing pose and no flinch, and any pose it had is cleared the frame it goes limp.
++function PoseCurveLogic.limp(ragdolled: any, health: number?): boolean
++	return ragdolled == true or (health ~= nil and health <= 0)
++end
++
++-- R-review: whether one landed hit flinches its victim. Per hit, not per move: a Surge's plain hits flinch and only
++-- its ragdolling hit (`goesLimp`, HitAudioLogic.thudsHit) skips; a victim that is already limp (a second attacker
++-- landing during the ragdoll) never flinches.
++function PoseCurveLogic.shouldFlinch(
++	kind: number,
++	attackerOnCurves: boolean,
++	goesLimp: boolean,
++	victimLimp: boolean
++): boolean
++	return PoseCurveLogic.flinches(kind) and attackerOnCurves and not goesLimp and not victimLimp
++end
++
++-- Which hit kinds flinch: a landed hit (0) and a guard break (3). Blocked, parried, counter, immune don't.
++function PoseCurveLogic.flinches(kind: number): boolean
++	return kind == 0 or kind == 3
++end
++
++return table.freeze(PoseCurveLogic)
+diff --git a/tests/PoseCurve.spec.luau b/tests/PoseCurve.spec.luau
+new file mode 100644
+index 0000000..c37ed33
+--- /dev/null
++++ b/tests/PoseCurve.spec.luau
+@@ -0,0 +1,330 @@
++-- R213 pose-curves branch (Combat Feel Plan step 3, spec A2-A4): the pure curve behind CombatFx's attack poses and
++-- the victim flinch. Phase boundaries just before / on / just after, 0 at neutral, never NaN, contact exactly on the
++-- move's own (pace-scaled) at, the R211 two-hero A/B flag, and a source audit that CombatFx only applies it.
++local Config = require("../src/shared/Config")
++local PoseCurveLogic = require("../src/shared/Logic/PoseCurveLogic")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cfg = Config.Feel.PoseCurves :: PoseCurveLogic.CurveConfig
++local cases = {}
++local EPS = 1e-6
++
++local function near(a: number, b: number, msg: string)
++	expect.truthy(math.abs(a - b) < 1e-9, `{msg}: expected {b}, got {a}`)
++end
++
++local function isNumber(x: number): boolean
++	return x == x and x ~= math.huge and x ~= -math.huge
++end
++
++local function move(at: { number }, duration: number, id: string?): any
++	local hits = {}
++	for _, a in at do
++		table.insert(hits, { at = a })
++	end
++	return { id = id or "T.M1.1", kind = "Melee", duration = duration, hits = hits }
++end
++
++local function allMoves(hero: any): { any }
++	local out = {}
++	for _, m in hero.m1.chain do
++		table.insert(out, m)
++	end
++	table.insert(out, hero.m1.launcher)
++	table.insert(out, hero.m1.slam)
++	for _, m in hero.skills do
++		table.insert(out, m)
++	end
++	for _, m in hero.surge.skills do
++		table.insert(out, m)
++	end
++	return out
++end
++
++cases["R213 A/B flag: curves are on for Stone and Shield only (R211); every other hero keeps today's poses"] = function()
++	local on = {}
++	for id, flag in cfg.Heroes do
++		expect.equal(flag, true, id)
++		table.insert(on, id)
++	end
++	table.sort(on)
++	expect.equal(table.concat(on, ","), "Shield,Stone")
++	for _, id in { "Ember", "Ferrovane", "Hexcharge", "Hopscotch", "Prism", "Talonix", "Tenfold", "Common" } do
++		expect.equal(PoseCurveLogic.enabled(id, cfg), false, id)
++	end
++	expect.equal(PoseCurveLogic.enabled(nil, cfg), false)
++	expect.equal(PoseCurveLogic.enabled("Stone", cfg), true)
++	expect.equal(PoseCurveLogic.enabled("Shield", cfg), true)
++end
++
++cases["R213 phases: wind-up, held, snap to 110% exactly on at, hold, recover to 0 at duration"] = function()
++	local c = PoseCurveLogic.curve(move({ 0.12 }, 0.32), "Light", 90, cfg) :: PoseCurveLogic.Curve
++	expect.truthy(c ~= nil)
++	local pull = -cfg.CounterPullDeg / 90
++	near(c.pull, pull, "counter-pull sized to CounterPullDeg")
++	-- neutral at both ends
++	expect.equal(PoseCurveLogic.sample(c, 0).strike, 0)
++	expect.equal(PoseCurveLogic.sample(c, 0.32).strike, 0)
++	expect.equal(PoseCurveLogic.sample(c, 0.5).strike, 0)
++	-- anticipation ends at 50% of at, fully pulled back with the root dipped
++	local anticEnd = 0.12 * cfg.Anticipation
++	local mid = PoseCurveLogic.sample(c, anticEnd * 0.5)
++	expect.truthy(mid.strike < 0 and mid.strike > pull, "mid wind-up is between 0 and the full pull")
++	local wound = PoseCurveLogic.sample(c, anticEnd + EPS)
++	near(wound.strike, pull, "wound up")
++	near(wound.dip, cfg.RootDip, "root dipped")
++	-- still wound just before the snap starts, then the snap reaches the overshoot exactly on at
++	local snapStart = 0.12 - cfg.SnapTime
++	near(PoseCurveLogic.sample(c, snapStart - EPS).strike, pull, "held until the snap")
++	expect.truthy(PoseCurveLogic.sample(c, 0.12 - EPS).strike > 1, "just before at it is already past the pose")
++	near(PoseCurveLogic.sample(c, 0.12).strike, cfg.Overshoot, "overshoot on at")
++	near(PoseCurveLogic.sample(c, 0.12).dip, 0, "the dip is spent by contact")
++	-- hold: settles from 1.1 to 1 over the Light hold, then recovers
++	local holdEnd = 0.12 + cfg.Hold.Light
++	local justAfter = PoseCurveLogic.sample(c, 0.12 + EPS).strike
++	expect.truthy(justAfter > 1 and justAfter <= cfg.Overshoot, "just after at it is still past the pose")
++	near(PoseCurveLogic.sample(c, holdEnd).strike, 1, "settled at the end of the hold")
++	local recovering = PoseCurveLogic.sample(c, (holdEnd + 0.32) / 2).strike
++	expect.truthy(recovering > 0 and recovering < 1, "recovering")
++	expect.truthy(PoseCurveLogic.sample(c, 0.32 - EPS).strike < 0.01, "back to neutral by the duration")
++end
++
++cases["R213 hold: 60 / 90 / 120 ms by weight, capped at HoldShare of the time after contact"] = function()
++	for weight, ms in { Light = 0.06, Heavy = 0.09, Ender = 0.12 } do
++		local c = PoseCurveLogic.curve(move({ 0.15 }, 0.6), weight :: any, 90, cfg) :: PoseCurveLogic.Curve
++		near(c.hold, ms, weight)
++	end
++	-- a short tail: 0.45 - 0.15 = 0.3 s; Ender 0.12 fits; a 0.2 s tail caps it at 0.1
++	local short = PoseCurveLogic.curve(move({ 0.15 }, 0.35), "Ender", 90, cfg) :: PoseCurveLogic.Curve
++	near(short.hold, 0.1, "capped")
++end
++
++cases["R213 weights: launcher / slam are enders, chain 4 / grab / ragdoll heavy, the rest light"] = function()
++	expect.equal(PoseCurveLogic.moveWeight(move({ 0.1 }, 0.3, "Stone.M1.Launcher"), nil), "Ender")
++	expect.equal(PoseCurveLogic.moveWeight(move({ 0.1 }, 0.3, "Stone.M1.Slam"), nil), "Ender")
++	expect.equal(PoseCurveLogic.moveWeight(move({ 0.1 }, 0.3, "Stone.M1.4"), 4), "Heavy")
++	expect.equal(
++		PoseCurveLogic.moveWeight({ id = "S.Grab", kind = "Grab", duration = 1, hits = {} } :: any, nil),
++		"Heavy"
++	)
++	local rag = { id = "S.X", kind = "Melee", duration = 1, hits = { { at = 0.2, ragdoll = 1 } } } :: any
++	expect.equal(PoseCurveLogic.moveWeight(rag, nil), "Heavy")
++	expect.equal(PoseCurveLogic.moveWeight(move({ 0.1 }, 0.3, "Stone.M1.2"), 2), "Light")
++end
++
++cases["R213 pace (R211): the snap lands on the move's own at for pace 1 / 1.15 / 0.94 / 0.95"] = function()
++	local Common = require("../src/shared/Data/Heroes/Common")
++	for _, pace in { 1, 1.15, 0.94, 0.95 } do
++		local set = Common.m1({ prefix = "T", names = { "a", "b", "c", "d" }, speed = pace } :: any)
++		local all = table.clone(set.chain)
++		table.insert(all, set.launcher)
++		table.insert(all, set.slam)
++		for index, m in all do
++			local c = PoseCurveLogic.curve(m :: any, "Light", 90, cfg) :: PoseCurveLogic.Curve
++			expect.truthy(c ~= nil, `pace {pace} move {index}`)
++			local at = (m.hits :: any)[1].at
++			near(c.contacts[1], at, `contact = server at, pace {pace} move {index}`)
++			near(c.duration, m.duration, `duration, pace {pace} move {index}`)
++			near(PoseCurveLogic.sample(c, at).strike, cfg.Overshoot, `peak on at, pace {pace} move {index}`)
++			expect.truthy(PoseCurveLogic.sample(c, at - cfg.SnapTime - EPS).strike < 0, "still wound up")
++		end
++	end
++	-- the slower hero winds up longer: Stone's first contact is 1.15x the standard one
++	local std = Common.m1({ prefix = "A", names = { "a", "b", "c", "d" }, speed = 1 } :: any)
++	local slow = Common.m1({ prefix = "B", names = { "a", "b", "c", "d" }, speed = 1.15 } :: any)
++	local a = PoseCurveLogic.curve(std.chain[1] :: any, "Light", 90, cfg) :: PoseCurveLogic.Curve
++	local b = PoseCurveLogic.curve(slow.chain[1] :: any, "Light", 90, cfg) :: PoseCurveLogic.Curve
++	near(b.anticEnd, a.anticEnd * 1.15, "wind-up scales with pace")
++end
++
++cases["R213 multi-hit: the snap and the hold land on each hit's own at; between hits it eases to 70%"] = function()
++	local c = PoseCurveLogic.curve(move({ 0.1, 0.3, 0.5 }, 0.8), "Light", 90, cfg) :: PoseCurveLogic.Curve
++	for _, at in { 0.1, 0.3, 0.5 } do
++		near(PoseCurveLogic.sample(c, at).strike, cfg.Overshoot, `peak on {at}`)
++	end
++	local gap = PoseCurveLogic.sample(c, 0.3 - cfg.SnapTime - EPS).strike
++	expect.truthy(math.abs(gap - cfg.BetweenHits) < 1e-3, `eased to BetweenHits between hits, got {gap}`)
++	-- contacts are sorted even when the data isn't
++	local unsorted = PoseCurveLogic.curve(move({ 0.5, 0.1 }, 0.8), "Light", 90, cfg) :: PoseCurveLogic.Curve
++	expect.equal(unsorted.contacts[1], 0.1)
++end
++
++cases["R213 never NaN: no hits, zero / negative / NaN times, contact past the duration, zero-angle poses"] = function()
++	expect.equal(PoseCurveLogic.curve({ id = "X", kind = "Self", duration = 0.5 } :: any, "Light", 90, cfg), nil)
++	expect.equal(PoseCurveLogic.curve(move({}, 0.5), "Light", 90, cfg), nil)
++	expect.equal(PoseCurveLogic.curve(move({ 0.6 }, 0.5), "Light", 90, cfg), nil, "contact past the duration")
++	expect.equal(PoseCurveLogic.curve(move({ 0 }, 0.5), "Light", 90, cfg), nil, "contact at 0")
++	expect.equal(PoseCurveLogic.curve(move({ 0.1 }, 0), "Light", 90, cfg), nil, "zero duration")
++	expect.equal(PoseCurveLogic.curve(move({ 0 / 0 }, 0.5), "Light", 90, cfg), nil, "NaN at")
++	local tiny = PoseCurveLogic.curve(move({ 0.001 }, 0.002), "Ender", 0, cfg) :: PoseCurveLogic.Curve
++	expect.equal(tiny.pull, 0, "a zero-angle pose has no counter-pull")
++	for _, age in { -1, 0, 0.0005, 0.001, 0.0015, 0.002, 1, 0 / 0, math.huge } do
++		local s = PoseCurveLogic.sample(tiny, age)
++		expect.truthy(isNumber(s.strike) and isNumber(s.dip), `age {age}`)
++	end
++end
++
++cases["R213 real heroes: every Stone and Shield move samples finite and peaks on each contact"] = function()
++	for _, name in { "Stone", "Shield" } do
++		local hero = require(`../src/shared/Data/Heroes/{name}`) :: any
++		for _, m in allMoves(hero) do
++			local c = PoseCurveLogic.curve(m, PoseCurveLogic.moveWeight(m, nil), 120, cfg)
++			if c then
++				for step = 0, 100 do
++					local s = PoseCurveLogic.sample(c, c.duration * step / 100)
++					expect.truthy(isNumber(s.strike) and isNumber(s.dip), `{m.id} step {step}`)
++					expect.truthy(s.strike <= cfg.Overshoot + 1e-9 and s.strike >= c.pull - 1e-9, m.id)
++				end
++				for _, at in c.contacts do
++					near(PoseCurveLogic.sample(c, at).strike, cfg.Overshoot, `{m.id} peak at {at}`)
++				end
++			end
++		end
++	end
++end
++
++cases["R213 victim flinch: snap in, hold, eased recover; two light sides away from the attacker, heavy stagger"] = function()
++	local light = cfg.Flinch.Light
++	expect.equal(PoseCurveLogic.flinch(0, light), 0)
++	near(PoseCurveLogic.flinch(light.snap, light), 1, "snapped in")
++	near(PoseCurveLogic.flinch(light.snap + light.hold - EPS, light), 1, "holding")
++	local mid = PoseCurveLogic.flinch(light.snap + light.hold + light.recover / 2, light)
++	expect.truthy(mid > 0 and mid < 1)
++	expect.equal(PoseCurveLogic.flinch(PoseCurveLogic.flinchLength(light), light), 0)
++	expect.equal(PoseCurveLogic.flinch(0 / 0, light), 0)
++	expect.truthy(PoseCurveLogic.flinchLength(cfg.Flinch.Heavy) > PoseCurveLogic.flinchLength(light))
++	expect.equal(PoseCurveLogic.flinchPose("Light", 3), "FlinchLeft", "attacker on the right: lean left")
++	expect.equal(PoseCurveLogic.flinchPose("Light", -3), "FlinchRight")
++	expect.equal(PoseCurveLogic.flinchPose("Heavy", 3), "Stagger")
++	expect.equal(PoseCurveLogic.flinchPose("Ender", -3), "Stagger")
++	-- only landed hits and guard breaks flinch
++	for kind, want in { [0] = true, [1] = false, [2] = false, [3] = true, [4] = false, [5] = false } do
++		expect.equal(PoseCurveLogic.flinches(kind), want, `kind {kind}`)
++	end
++end
++
++cases["R213 audit: CombatFx applies the curve behind the flag, keeps hit-stop, and touches no server timing"] = function()
++	local src = fs.readFile("src/client/Controllers/CombatFx.luau")
++	expect.truthy(string.find(src, "PoseCurveLogic.enabled(hero.id, curveConfig)", 1, true) ~= nil, "flag on attacks")
++	expect.truthy(
++		string.find(src, "PoseCurveLogic.enabled(if attackerHero then attackerHero.id else nil, curveConfig)", 1, true)
++			~= nil,
++		"flag on flinches"
++	)
++	expect.truthy(string.find(src, "PoseCurveLogic.sample(curve, age)", 1, true) ~= nil)
++	expect.truthy(string.find(src, "active.startedAt += dt -- hit-stop", 1, true) ~= nil, "hit-stop still holds poses")
++	-- every curve pose names a real R15 joint, and the attack poses carry hips, root and neck
++	local joints = {
++		RightShoulder = true,
++		LeftShoulder = true,
++		Waist = true,
++		Neck = true,
++		Root = true,
++		LeftHip = true,
++		RightHip = true,
++	}
++	local first = string.find(src, "local CURVE_POSES", 1, true) :: number
++	local last = string.find(src, "local curveConfig", first, true) :: number
++	local block = string.sub(src, first, last)
++	local count = 0
++	for name in string.gmatch(block, "\n\t\t(%u%a+) = Vector3%.new") do
++		count += 1
++		expect.truthy(joints[name], `unknown joint {name}`)
++	end
++	expect.truthy(count >= 30, "the curve poses were found")
++	for _, pose in { "JabRight", "JabLeft", "Heavy", "Rush" } do
++		local at = string.find(block, "\n\t" .. pose .. " = {", 1, true) :: number
++		local body = string.sub(block, at, string.find(block, "\n\t},", at, true) :: number)
++		for _, joint in { "Root", "Neck", "LeftHip", "RightHip" } do
++			expect.truthy(string.find(body, `\t{joint} = `, 1, true) ~= nil, `{pose} has {joint}`)
++		end
++	end
++	local server = fs.readDir("src/server")
++	expect.truthy(#server > 0)
++	for _, file in { "src/shared/Data/Heroes/Common.luau", "src/shared/Data/Heroes/Stone.luau" } do
++		expect.equal(string.find(fs.readFile(file), "PoseCurve", 1, true), nil, `{file} untouched`)
++	end
++end
++
++-- ── R-review 2026-10-23 (Audio and Pose Review) ──
++
++local function maxStep(c: PoseCurveLogic.Curve): (number, number)
++	local worst, at = 0, 0
++	local prev = PoseCurveLogic.sample(c, 0).strike
++	-- 0.1 ms steps: the fastest designed slope (the ~2-frame snap) moves < 0.01 per step; a jump does not shrink.
++	local steps = math.floor(c.duration / 0.0001)
++	for i = 1, steps do
++		local strike = PoseCurveLogic.sample(c, i * 0.0001).strike
++		local d = math.abs(strike - prev)
++		if d > worst then
++			worst, at = d, i * 0.0001
++		end
++		prev = strike
++	end
++	return worst, at
++end
++
++cases["R-review: tight multi-hit gaps never jump (gap < hold + snap is capped to the gap)"] = function()
++	-- Shield's Surge shape: four quick hits and a ragdoll hit, gaps of 0.1 s and 0.15 s.
++	local surge = move({ 0.15, 0.25, 0.35, 0.45, 0.6 }, 0.9, "Shield.Surge")
++	for _, weight in { "Light", "Heavy", "Ender" } :: { PoseCurveLogic.Weight } do
++		local c = PoseCurveLogic.curve(surge, weight, 90, cfg) :: PoseCurveLogic.Curve
++		if weight == "Ender" then
++			expect.truthy(c.hold + c.snap > 0.1, "Ender: the case really is tighter than hold + snap")
++		end
++		local worst, at = maxStep(c)
++		expect.truthy(worst < 0.02, `{weight}: a {worst} jump at {at} s`)
++		for _, contact in c.contacts do
++			near(
++				PoseCurveLogic.sample(c, contact).strike,
++				c.overshoot,
++				`{weight}: overshoot on the contact at {contact}`
++			)
++		end
++	end
++	-- the very tight case: hits 30 ms apart still land on overshoot with no jump
++	local c = PoseCurveLogic.curve(move({ 0.2, 0.23, 0.26 }, 0.6), "Ender", 90, cfg) :: PoseCurveLogic.Curve
++	local worst = maxStep(c)
++	expect.truthy(worst < 0.02, `30 ms gaps: {worst}`)
++end
++
++cases["R-review: wide gaps keep the full hold, between-hits ease and snap (unchanged)"] = function()
++	local c = PoseCurveLogic.curve(move({ 0.2, 0.8 }, 1.2), "Light", 90, cfg) :: PoseCurveLogic.Curve
++	near(PoseCurveLogic.sample(c, 0.2 + c.hold).strike, 1, "the hold settles to 1")
++	near(PoseCurveLogic.sample(c, 0.8 - c.snap).strike, c.between, "between-hits value before the snap")
++	near(PoseCurveLogic.sample(c, 0.8).strike, c.overshoot, "snap onto the second contact")
++end
++
++cases["R-review: a KO'd or ragdolled fighter is limp (no swing pose, no flinch)"] = function()
++	expect.equal(PoseCurveLogic.limp(nil, 100), false)
++	expect.equal(PoseCurveLogic.limp(true, 100), true, "ragdolled")
++	expect.equal(PoseCurveLogic.limp(false, 0), true, "KO'd")
++	expect.equal(PoseCurveLogic.limp(nil, nil), false, "no Humanoid: not limp")
++	expect.equal(PoseCurveLogic.limp("yes", 50), false, "only a real true attribute counts")
++end
++
++cases["R-review: flinch is decided per hit; a second attacker landing during the ragdoll never flinches"] = function()
++	expect.equal(PoseCurveLogic.shouldFlinch(0, true, false, false), true, "a Surge's plain hit flinches")
++	expect.equal(PoseCurveLogic.shouldFlinch(0, true, true, false), false, "its ragdolling hit goes limp instead")
++	expect.equal(PoseCurveLogic.shouldFlinch(0, true, false, true), false, "second attacker, victim already ragdolled")
++	expect.equal(PoseCurveLogic.shouldFlinch(3, true, false, false), true, "guard break")
++	expect.equal(PoseCurveLogic.shouldFlinch(1, true, false, false), false, "blocked")
++	expect.equal(PoseCurveLogic.shouldFlinch(0, false, false, false), false, "attacker not on curves")
++end
++
++cases["R-review: CombatFx gates swing poses, flinches and live poses on limp, and flinches per hit"] = function()
++	local code = string.gsub(fs.readFile("src/client/Controllers/CombatFx.luau"), "%-%-[^\n]*", "")
++	local function body(header: string): string
++		local s = string.find(code, header, 1, true)
++		assert(s, header)
++		return string.sub(code, s, s + 400)
++	end
++	expect.truthy(string.find(body("local function startPose("), "if isLimp(model) then", 1, true), "startPose")
++	expect.truthy(string.find(body("local function playFlinch("), "if isLimp(model) then", 1, true), "playFlinch")
++	expect.truthy(string.find(body("local function applyPoses("), "or isLimp(model) then", 1, true), "clears on KO")
++	expect.truthy(string.find(code, "PoseCurveLogic.shouldFlinch(", 1, true))
++	expect.equal(string.find(code, "HitAudioLogic.thuds(", 1, true), nil, "no move-level skip left")
++end
++
++return cases

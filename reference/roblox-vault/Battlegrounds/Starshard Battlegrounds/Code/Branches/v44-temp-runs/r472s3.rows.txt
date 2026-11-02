@@ -1,0 +1,30 @@
+P EDIT-LOADED place=starshard-v44-tmp-r472s3-on-d4d6b3c.rbxlx version=0.744.0.7441077
+S KIT-LOADED build=v44-d4d6b3c-s3-on
+P SERVER-LOADED
+P server args ok=true mark=starshard-v44-tmp device=nil
+S PLUGIN-SERVER-MARKER present=true
+S CLIENT-KIT-LOADED client
+S CLIENT-KIT-LOADED client
+P CLIENT-LOADED
+P CLIENT-LOADED
+S BOOT players=2 NetAtomic=true AjuRagdoll=true netProbe=true atomicLoaded=true listeners=[true,true,true,true,true,true,true,true,false,true,true] build=v44-d4d6b3c-s3-on
+S HIT M1x4/A>B att=A vic=B hits=4 damage=13.0 vicHpDelta=-13.0 attHpDelta=0.0 ragdolled=true ragFrames=34 ragToggles=2 maxReleasedDuringRagdoll=12/14 exactPair=12 motor6d=0 animc=15 rootJointChanged=false minPartsDuringRagdoll=30 partsBefore=30 maxLimbDistFromRoot=3.06 restoreMismatches=0/15 releasedAfter=0 socketsUnchanged=true ragdolledNow=false modelAlive=true CLIENT{ragFrames=6 physicsFrames=6 statesDuringRagdoll=Physics maxTorsoTiltDeg=75.0 maxHeadDrop=1.26 rootDropY=2.47 maxCollidingLimbs=15 recovered=true finalState=Running finalTiltDeg=2.6 walkSpeed=16.0}
+S S3 V1-control-M1 start dist=3.50
+S S3-ROW V1-control-M1 A.hpDelta=0.0 B.hpDelta=0.0
+S S3 V2-fresh-stance-M1 start dist=3.50
+S S3-ROW V2-fresh-stance-M1 A.hpDelta=0.0 B.hpDelta=0.0
+S HIT Skill4-pre/B>A att=B vic=A hits=1 damage=13.0 vicHpDelta=-13.0 attHpDelta=0.0 ragdolled=true ragFrames=62 ragToggles=2 maxReleasedDuringRagdoll=12/14 exactPair=12 motor6d=0 animc=15 rootJointChanged=false minPartsDuringRagdoll=30 partsBefore=30 maxLimbDistFromRoot=3.02 restoreMismatches=0/15 releasedAfter=0 socketsUnchanged=true ragdolledNow=false modelAlive=true CLIENT{ragFrames=16 physicsFrames=16 statesDuringRagdoll=Physics maxTorsoTiltDeg=89.6 maxHeadDrop=1.47 rootDropY=2.32 maxCollidingLimbs=15 recovered=true finalState=Running finalTiltDeg=1.8 walkSpeed=16.0}
+S S3 V3-after-Skill4-stance-M1 start dist=3.50
+S S3-ROW V3-after-Skill4-stance-M1 A.hpDelta=0.0 B.hpDelta=0.0
+S S3 V4-fresh-stance-M1x4 start dist=3.50
+S S3-ROW V4-fresh-stance-M1x4 A.hpDelta=0.0 B.hpDelta=0.0
+S FPS role=A frames=75 window=5.00s medianDt=0.0665 fps=15.0 p95Dt=0.0680
+S FPS role=B frames=75 window=5.00s medianDt=0.0668 fps=15.0 p95Dt=0.0682
+S CLIENT-END role=A clientErrors=13 samples=[Roblox][CoreGui.RobloxGui.Modules.PlayerPermissionsModule] Invalid value for enum CreatorType | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.Thunks.MakePlayerInfoRequests] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.Components.Connection.PlayerServiceConnector] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.Components.Connection.EventConnections] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.Components.Presentation.PlayerListApp] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.PlayerListSwitcher] Requested module experienced an error while loading | [Roblox][CoreGui.RobloxGui.Modules.PlayerList.PlayerListController] Requested module experienced an error while loadi
+S CLIENT-END role=B clientErrors=1 samples=Players.Player1.PlayerScripts.ChatScript:116: Error calling SetCore CoreGuiChatConnections: SetCore: CoreGuiChatConnections has not been registered by the CoreS
+S CLIENT-ENDS A=true B=true
+S END reason=ok serverErrors=0 samples=
+P server EndTest ok
+P edit: multiplayer(2) returned true ok
+P server EndTest called ok=true nil
+P ALLDONE

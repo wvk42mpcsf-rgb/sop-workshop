@@ -1,0 +1,128 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "evidence": [],
+  "id": "S6",
+  "file": "06-low-two-minutes-no-errors.json",
+  "category": "stability",
+  "title": "2 minutes on Low (idle + fight) with no console errors",
+  "covers": [
+    "check.sh is static/Lune-only (the recurring gap)",
+    "Boot R133",
+    "VfxBudget Low caps under a long run"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "tier forced to Low (as S4)"
+  ],
+  "tools": [
+    "execute_luau",
+    "user_keyboard_input",
+    "user_mouse_input",
+    "get_console_output",
+    "screen_capture",
+    "subagent (playtest), optional, for the free-play minute only"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('mark','S6') (zeroes ERRLINE/WARN counters and starts the frame-time sampler); execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\")",
+      "expect": "tier='Low'"
+    },
+    {
+      "n": 2,
+      "tool": "screen_capture",
+      "do": "S6-01-t0"
+    },
+    {
+      "n": 3,
+      "tool": "user_keyboard_input",
+      "do": "0-30 s IDLE: no input"
+    },
+    {
+      "n": 4,
+      "tool": "get_console_output",
+      "do": "checkpoint read at 30 s (the console buffer may be bounded, so read every 30 s)"
+    },
+    {
+      "n": 5,
+      "tool": "user_mouse_input / user_keyboard_input",
+      "do": "30-90 s FIGHT next to the dummies: M1 chains (re-place after finishers), keys 1-4 (skills), Q (dash), hold F (block) 1 s, G (Surge, if the meter allows), H then BACK once. Optional: hand this minute to the playtest subagent with the same deny list and the instruction 'fight the dummies, don't touch menus other than the hero picker'"
+    },
+    {
+      "n": 6,
+      "tool": "screen_capture",
+      "do": "S6-02-t60 (mid-fight)"
+    },
+    {
+      "n": 7,
+      "tool": "get_console_output",
+      "do": "checkpoint reads at 60 s and 90 s"
+    },
+    {
+      "n": 8,
+      "tool": "user_keyboard_input",
+      "do": "90-120 s IDLE"
+    },
+    {
+      "n": 9,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('report','S6'); Server: return the server probe error count"
+    },
+    {
+      "n": 10,
+      "tool": "screen_capture",
+      "do": "S6-03-t120"
+    },
+    {
+      "n": 11,
+      "tool": "get_console_output",
+      "do": "final full read into evidence"
+    },
+    {
+      "n": 12,
+      "tool": "start_stop_play",
+      "do": "stop; get_studio_state shows Edit"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "console",
+      "rule": "0 MessageError lines from game scripts over 120 s (client + server ERRLINE = 0). Allow-listed Studio noise doesn't count: 'Wrap-deformer fetching meshes', '[ProfileStore]: Roblox API services unavailable', 'Redundant Flag ID', 'RobloxStudioPluginOTADownloadLock', chat/social HttpError"
+    },
+    {
+      "id": "A2",
+      "source": "console",
+      "rule": "no '[Boot]' FAILED, no 'BootError_', no 'CameraFollow: camera not following', no 'Failed to load sound'"
+    },
+    {
+      "id": "A3",
+      "source": "status",
+      "rule": "tier='Low' throughout; popupMaxLive <= 4; activeFx never above the Low cap from GraphicsTier.budget.Low"
+    },
+    {
+      "id": "A4",
+      "source": "status",
+      "rule": "the fight really happened: >= 10 HIT lines, >= 1 skill cast and >= 1 dash logged in 30-90 s"
+    },
+    {
+      "id": "A5",
+      "source": "status",
+      "rule": "informational only: p95 frame time and the max - report it, don't fail on it (Studio on Lead Dev's PC isn't a phone)"
+    }
+  ],
+  "screenshots": [
+    "S6-01-t0",
+    "S6-02-t60",
+    "S6-03-t120"
+  ],
+  "pass_rule": "A1-A4 all true. A5 is recorded only."
+}

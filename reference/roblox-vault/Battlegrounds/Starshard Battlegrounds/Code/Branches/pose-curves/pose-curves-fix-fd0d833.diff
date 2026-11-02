@@ -1,0 +1,58 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 1db7cfc..da8bbae 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -857,7 +857,7 @@ function CombatFx.start()
+ 			and PoseCurveLogic.shouldFlinch(
+ 				data.Kind,
+ 				PoseCurveLogic.enabled(if attackerHero then attackerHero.id else nil, curveConfig),
+-				HitAudioLogic.thudsHit(if ref then ref.move else nil, landed), -- per landed hit (R-review)
++				HitAudioLogic.thudsHit(landedMove, landed), -- the server-named contact (R232), not arrival time
+ 				isLimp(victim)
+ 			)
+ 		then
+diff --git a/tests/PoseCurve.spec.luau b/tests/PoseCurve.spec.luau
+index c37ed33..33f42f7 100644
+--- a/tests/PoseCurve.spec.luau
++++ b/tests/PoseCurve.spec.luau
+@@ -2,6 +2,7 @@
+ -- the victim flinch. Phase boundaries just before / on / just after, 0 at neutral, never NaN, contact exactly on the
+ -- move's own (pace-scaled) at, the R211 two-hero A/B flag, and a source audit that CombatFx only applies it.
+ local Config = require("../src/shared/Config")
++local HitAudioLogic = require("../src/shared/Logic/HitAudioLogic")
+ local PoseCurveLogic = require("../src/shared/Logic/PoseCurveLogic")
+ local expect = require("./lib/expect")
+ local fs = require("@lune/fs")
+@@ -327,4 +328,32 @@ cases["R-review: CombatFx gates swing poses, flinches and live poses on limp, an
+ 	expect.equal(string.find(code, "HitAudioLogic.thuds(", 1, true), nil, "no move-level skip left")
+ end
+ 
++-- R232 MUST FIX (Codex R-review 2026-10-23, inherited by poses): flinch classification uses the server-named
++-- contact (HitFx.Move + HitFx.Hit), so a delayed ordinary hit is never mistaken for the ragdoll contact.
++cases["R232: a delayed ordinary Surge hit still flinches; only the named ragdoll contact goes limp"] = function()
++	local surge = {
++		id = "Shield.Surge",
++		kind = "Melee",
++		hits = { { at = 0.15 }, { at = 0.25 }, { at = 0.35 }, { at = 0.45 }, { at = 0.6, ragdoll = 1 } },
++	} :: any
++	local function flinch(index: number): boolean
++		local landed = HitAudioLogic.landedHit(surge, "Shield.Surge", index)
++		return PoseCurveLogic.shouldFlinch(0, true, HitAudioLogic.thudsHit(surge, landed), false)
++	end
++	expect.equal(flinch(4), true, "contact 4 arriving at elapsed 0.55 is still contact 4: it flinches")
++	expect.equal(flinch(5), false, "control: the ragdoll contact goes limp")
++	for _, index in { 3, 1, 2 } do
++		expect.equal(flinch(index), true, `batched contact {index}`)
++	end
++end
++
++cases["R232: CombatFx's flinch reads the server-named contact, never the attacker's last MoveFx"] = function()
++	local code = string.gsub(fs.readFile("src/client/Controllers/CombatFx.luau"), "%-%-[^\n]*", "")
++	local s = string.find(code, "PoseCurveLogic.shouldFlinch(", 1, true)
++	assert(s, "shouldFlinch call")
++	local call = string.sub(code, s, (string.find(code, ")\n", s, true)) or s + 300)
++	expect.truthy(string.find(call, "HitAudioLogic.thudsHit(landedMove, landed)", 1, true), "server identity")
++	expect.equal(string.find(call, "ref.move", 1, true), nil, "no arrival-time ref in the flinch decision")
++end
++
+ return cases

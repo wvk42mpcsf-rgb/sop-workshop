@@ -1,0 +1,531 @@
+--!strict
+-- Every tunable number in one place. Designers change values here; logic never hard-codes them.
+-- Units: seconds, studs, and damage in percent of a 100 HP bar. Sources for the genre conventions are in the
+-- vault note "Research - Battlegrounds Genre"; the values themselves are ours (Design Doc §3).
+
+local Config = {
+	Fighter = {
+		MaxHealth = 100,
+		RespawnDelay = 3,
+		SpawnProtection = 2, -- broken early by attacking
+		KoRagdollTime = 1.0,
+		HeroSwapCombatLock = 5, -- can't swap heroes within this many seconds of taking or dealing damage
+		SprintMultiplier = 1.5,
+	},
+	M1 = {
+		ChainResetTime = 1.4, -- idle time that restarts the chain at hit 1
+		AirborneHeight = 3.6, -- studs between the root and the floor before an M1 counts as airborne
+	},
+	Block = {
+		ArcDot = 0.0, -- 180 degree front arc: dot(look, toAttacker) must exceed this
+		WalkSpeedFactor = 0.4,
+		GuardMax = 100,
+		GuardRegenPerSecond = 15, -- R029
+		GuardRegenDelay = 1.2, -- R029: regen starts after this long without blocking or being hit
+		GuardBreakStun = 1.0, -- R029
+		GuardBreakBlockLockout = 3, -- R029: can't block again this soon after a guard break
+		GuardRefillAfterBreak = 70,
+		M1GuardDamage = 12, -- R029: guard damage of an M1 when the hit doesn't set guardDamage
+		SkillGuardDamage = 25, -- R029: skills do 20-35 (set per move); this is the default
+		ChipFraction = 0.1, -- R029: blocked hits deal 10% chip damage that never counts toward the combo cap
+	},
+	Parry = {
+		Window = 0.18,
+		MaxPingGrace = 0.06, -- extra window: half the defender's ping, capped here
+		AttackerStun = 0.6,
+		GuardRefund = 30,
+		Lockout = 1.5, -- a parry (or a failed tap) can't be attempted again this soon
+		CounterWindow = 0.25, -- R029: after a perfect block the blocker can attack straight out of block
+	},
+	Dash = {
+		SideCooldown = 2.0,
+		FrontBackCooldown = 4.5,
+		SideDistance = 12,
+		FrontDistance = 18,
+		BackDistance = 16,
+		Duration = 0.22,
+		IFrames = 0.15,
+		LowHealthDistanceFactor = 0.6, -- side dash distance at 0 HP (linear from 1.0 at full HP)
+		FrontStrikeDamage = 4,
+		FrontStrikeStun = 0.45,
+	},
+	Evasive = {
+		Max = 100,
+		PerDamageTaken = 1.3,
+		LowHealthThreshold = 40,
+		LowHealthMultiplier = 2,
+		IFrames = 0.8,
+		PushRadius = 9,
+		PushSpeed = 38,
+	},
+	Surge = {
+		Max = 100,
+		DamageForFull = 260, -- dealt damage that fills the meter
+		TakenFraction = 0.2, -- damage taken counts at this fraction
+		Duration = 45,
+		CinematicTime = 1.2,
+		Heal = 15,
+		M1Multiplier = 1.25,
+		SharedLockout = 2.5, -- after any Surge skill, the other Surge skills wait this long (keeps true combos fair)
+	},
+	Stun = {
+		DecayPerHit = 0.9, -- each extra stun inside one combo lasts this fraction of the previous scale
+		ComboWindow = 0.35, -- R029: a combo resets this long after the target leaves stun
+		AutoBreakFree = 2.4, -- continuous hit-stun after which the victim breaks free for free
+		WakeImmunity = 0.5, -- R029: after a ragdoll ends, immune to stun for this long
+		MaxRagdoll = 1.5, -- R029: ragdoll cap
+		M1 = 0.40, -- R029: M1 hits 1-3 hitstun
+		M1Finisher = 0.75, -- R029: 4th M1 (ragdoll) time
+		M1FinisherKnockback = 55, -- R029: studs/s horizontal
+		M1FinisherLift = 18, -- R029: studs/s up
+		SkillDefault = 0.55, -- R029: default skill hitstun (Common.skillHit)
+		SkillKnockbackDefault = 35, -- R029: default skill knockback (Common.skillHit)
+	},
+	ComboCap = {
+		Normal = 35,
+		Surge = 45,
+		ImmunityAfterCap = 0.6, -- R029: once the cap is hit, the target can't be hit for this long
+	},
+	CrowdGuard = {
+		Window = 3, -- seconds an attacker counts as "recent"
+		DamageMultiplier = 0.75,
+		StunMultiplier = 0.6,
+		EvasiveMultiplier = 2,
+	},
+	Hitbox = {
+		TargetRadius = 2.6, -- treats the victim as a sphere of this radius around the root
+		LagCompensationCap = 0.15, -- R029: rewind = min(ping / 2 + RewindExtra, cap)
+		RewindExtra = 0.05, -- R029
+		RealDistanceSlack = 4, -- R029: un-rewound distance must be within move reach + this
+		HistoryLength = 1.0, -- R029: about 1 s of root history
+		LineOfSightPadding = 1.5,
+		RushTolerance = 2, -- R076: a rush sweep may reach at most the move's `rush` + this from its trusted start
+		TargetHalfHeight = 2.5, -- R085: a rush sweep reaches targets within box.y / 2 + this vertically
+	},
+	Projectile = {
+		MaxLifetime = 3, -- R029
+		MaxActive = 64,
+	},
+	Rate = {
+		ActionBurst = 12, -- token bucket for every combat request
+		ActionPerSecond = 9,
+		SelectBurst = 3,
+		SelectPerSecond = 0.5,
+		ShopBurst = 3, -- Shop clicks (purchase prompts and cosmetic picks)
+		ShopPerSecond = 0.5,
+	},
+	Movement = {
+		Tolerance = 1.35,
+		Slack = 6,
+		SampleInterval = 0.25,
+		MaxStrikes = 3, -- consecutive illegal samples before the player is snapped back
+		-- R080-R097: vertical limits, the trust window and directional grants (MoveGuard).
+		VerticalSlack = 4,
+		RiseSpeed = 50, -- jump launch speed (JumpPower 50); R094: the rise budget is this jump's arc under gravity
+		FallSpeed = 250, -- studs/s down (trusted-position clamp only; the guard never punishes falling)
+		TrustWindow = 0.35, -- a hit origin may sit at most this many seconds of walking from the last legal sample
+		TrustSlack = 2, -- R097: slack for hit origins and victims (the guard keeps Slack)
+		MinDriftSpeed = 4, -- R097: studs/s always allowed (pushed around while stunned or ragdolled)
+		SpeedLag = 0.1, -- R097: a server slowdown counts this long (+ ping, max 0.3) after it was set
+		JumpTolerance = 1.1, -- R110: the jump arc's factor (gravity and JumpPower are server-set, so known exactly)
+		JumpSlack = 2, -- R110: studs on top of the jump arc (was VerticalSlack 4 with the 1.35 Tolerance: ~2x a jump)
+		MaxGrantLag = 0.3, -- R115: grant clocks run up to this far (the round trip) behind server time
+		GrantLagMargin = 0.02, -- R115: jitter margin taken off the measured ping for that
+		GroundProbe = 4.5, -- R100: studs below the root a sample looks for ground (the root sits 3 above the floor)
+		KnockDrive = 0.12, -- seconds a knockback drives the body (Controllers/Motion)
+		PushMomentum = 0.05, -- seconds of carry after a lunge ends (a grounded humanoid stops almost at once)
+		GrantTolerance = 1.1, -- the server knows a grant's exact distance; this only covers jitter
+		ImpulseMomentum = 0.35, -- seconds of slide after a knockback
+		AllowanceGrace = 0.6, -- seconds a grant's WINDOW outlives its move (network delay); never more distance
+	},
+	Rewards = {
+		ShardsPerKo = 10,
+		AssistWindow = 15,
+		SamePairCooldown = 60, -- no Shards for KOing the same player again this soon
+		DummyShards = 0, -- training dummies never pay out
+	},
+	Net = {
+		StateRate = 12, -- HUD state updates per second, only when something changed
+	},
+	Data = {
+		StoreName = "StarshardPlayers_v1",
+		Version = 1,
+		ReceiptSaveTimeout = 10, -- R125: seconds ProcessReceipt waits for the save holding a receipt
+	},
+	Map = {
+		KillHeight = -60,
+	},
+	-- v0.14 world look: look-dev v3 "golden storm", variant goldenstorm-a (Lead Dev's pick, "golden but make more
+	-- stormy"; Visual Direction/Look-dev v3 Golden Storm - 2026-10-22). Applied by WorldService.applyLighting.
+	-- LightingStyle Realistic / PrioritizeLightingQuality are place properties our Rojo 7.4.4 can't set and scripts
+	-- can't write, so the place keeps Technology = Future (default.project.json). RGB triples.
+	Lighting = {
+		ClockTime = 17.6,
+		GeographicLatitude = 35,
+		Brightness = 3.6,
+		Ambient = { 82, 80, 86 },
+		OutdoorAmbient = { 132, 124, 124 },
+		ColorShiftTop = { 255, 172, 104 }, -- warm low sun on lit faces
+		ColorShiftBottom = { 64, 70, 92 }, -- cool storm-slate shade
+		ExposureCompensation = 0.25,
+		EnvironmentDiffuseScale = 1,
+		EnvironmentSpecularScale = 1,
+		ShadowSoftness = 0.15,
+		Atmosphere = {
+			Density = 0.34,
+			Offset = 0.12,
+			Color = { 236, 142, 96 },
+			Decay = { 100, 84, 92 },
+			Glare = 1.4,
+			Haze = 2.4,
+		},
+		Clouds = { Cover = 0.72, Density = 0.95, Color = { 104, 96, 98 } }, -- on Terrain
+		Sky = { SunAngularSize = 26, MoonAngularSize = 8, StarCount = 0 }, -- built-in default skybox textures
+		Bloom = { Intensity = 0.4, Size = 24, Threshold = 1.4 }, -- Intensity is scaled by the quality tier
+		ColorCorrection = { TintColor = { 255, 228, 202 }, Saturation = 0.08, Contrast = 0.18, Brightness = 0.02 },
+		SunRays = { Intensity = 0.35, Spread = 0.5 },
+	},
+	-- Client-only combat feel (Lead Dev's Codex drop, R134; feel-integration branch). Seconds and degrees.
+	Feel = {
+		HitStopLight = 0.04,
+		HitStopHeavy = 0.09,
+		HitStopEnder = 0.14,
+		HitStopMax = 0.14,
+		-- Gap 4 (codex/block-vfx-fix): client presentation only (the server never waits on these). A perfect block
+		-- (HitFx Kind 2) pauses both bodies for the Heavy slot; a plain block (Kind 1) gets a shorter 30 ms tick.
+		HitStopParry = 0.09,
+		HitStopBlock = 0.03,
+		HitStopDamageScale = 0.004,
+		HitStopHeavyDamage = 8,
+		HitStopEnderDamage = 14,
+		ShakeLight = 0.6,
+		ShakeHeavy = 1.6,
+		ShakeEnder = 3,
+		ShakeFalloff = { near = 20, far = 120 },
+		ShakeDuration = 0.22,
+		-- R177: the impact-frame trigger, cap and values moved to Config.ImpactFrame; these two stay as hard caps.
+		ImpactFrameContrastMax = 0.2,
+		ImpactFrameBrightnessMax = 0.1,
+		DebrisLife = 2.5,
+		DebrisCount = { Low = 0, Medium = 6, High = 12 },
+		-- R136: no attacker-guess keys any more; HitFx carries Attacker and Weight from the server.
+		-- R137 hit audio (Lead Dev's Codex drop): snap, body, tail. Every id is a 0 placeholder and is skipped
+		-- silently; real ids must be Lead Dev's own uploads or free Creator Store sounds, chosen after a Studio listen.
+		-- R212 hit-audio branch: every id below is a free, public Roblox licensed-catalog SFX uploaded by
+		-- ProSoundEffects (Roblox's SFX partner, creator id 7462895450; Roblox: partner audio "will remain public and
+		-- usable by anyone in any experience"). Each was checked 2026-10-23 (economy v2 IsPublicDomain = true, no price;
+		-- toolbox isFree = true). Picked by title and category only: Lead Dev still listens in Studio before keeping one.
+		-- Titles, creators and links: vault Code/Branches/hit-audio/BRANCH.md. A 0 is a slot nobody has verified yet;
+		-- it must be listed in PendingIds (tests/HitAudioIds.spec.luau fails on an unlisted 0 or a 0 in a core role).
+		Audio = {
+			Layers = {
+				{
+					name = "Snap",
+					id = 9117970227, -- "Punch Kit Beefy Hit 8 (SFX)", ProSoundEffects
+					volume = 0.48,
+					pitch = 1.12,
+					volumeJitter = 0.06,
+					pitchJitter = 0.08,
+					life = 0.45,
+				},
+				{
+					name = "Body",
+					id = 9117969717, -- "Punch Kit Beefy Hit 3 (SFX)", ProSoundEffects
+					volume = 0.62,
+					pitch = 0.92,
+					volumeJitter = 0.07,
+					pitchJitter = 0.06,
+					life = 0.8,
+				},
+				{
+					name = "Tail",
+					id = 9117969990, -- "Punch Kit Beefy Hit 6 (SFX)", ProSoundEffects (played pitched down)
+					volume = 0.38,
+					pitch = 0.78,
+					volumeJitter = 0.06,
+					pitchJitter = 0.1,
+					life = 1.1,
+				},
+			},
+			Scales = {
+				Light = { 0.8, 0.72, 0.45 },
+				Heavy = { 1, 1, 0.85 },
+				Ender = { 1.15, 1.25, 1.2 },
+			},
+			-- Voices at once, per quality tier: the drop's 12 (four full hit stacks) on High, fewer on phones.
+			MaxVoices = { Low = 6, Medium = 9, High = 12 },
+			RollOffMin = 5,
+			RollOffMax = 70,
+			-- Move Feel Spec §2f cues (PROPOSAL volumes/pitches from the spec; Lead Dev tunes in Studio).
+			Cues = {
+				-- Air swish at SmearOn: `lead` s before the move's first contact (its own hits[1].at, already x pace).
+				-- Plays only with `Headroom` voices to spare, so it is the first sound dropped under load.
+				Whoosh = {
+					id = 9126013477, -- "Swish Med High End Sharp Swords Fast Punches (SFX)", ProSoundEffects
+					volume = 0.35,
+					pitch = { Light = 1.1, Heavy = 0.9, Ender = 0.8 },
+					pitchJitter = 0.05,
+					lead = 0.03,
+					life = 0.5,
+					Headroom = 3,
+				},
+				-- Per-hero tone on the attacker's landed hits (not blocked/parried/immune), keyed by hero id.
+				HeroTone = {
+					volume = 0.25,
+					pitch = 1,
+					pitchJitter = 0.04,
+					life = 0.9,
+					ids = {
+						Stone = 9118598279, -- "Rock Hit Dirt Impact 14 (SFX)", ProSoundEffects
+						Ember = 9114444008, -- "Fire Whoosh 3 (SFX)", ProSoundEffects
+						Shield = 9119072660, -- "Shield Clang As Hit Metal Sword Hubcap 1 (SFX)", ProSoundEffects
+						Ferrovane = 9113133466, -- "Anvil Hits Ringing Metal Clinks Blacksmith 4 (SFX)", ProSoundEffects
+						Prism = 9114596533, -- "Glass Clinks 19 (SFX)", ProSoundEffects
+						Tenfold = 9120994644, -- "Zip Bys Airy Rips 44 (SFX)", ProSoundEffects
+						Talonix = 9118327718, -- "Robot Servo 3 (SFX)", ProSoundEffects
+						Hexcharge = 9114277757, -- "Electric Zaps 12 (SFX)", ProSoundEffects
+						Hopscotch = 9126089814, -- "Synth Zip Short High Pitch Ascending Bursts (SFX)", ProSoundEffects
+					},
+				},
+				-- Low thump on slams and ragdolling hits, after the hit-stop tail delay.
+				GroundThud = {
+					id = 9118616114, -- "Rock Impact Dirt Hard Muted Thuds 1 (SFX)", ProSoundEffects
+					volume = 0.5,
+					pitch = 0.9,
+					pitchJitter = 0.05,
+					life = 0.9,
+				},
+				-- Gap 4 (codex/block-vfx-fix): a perfect block's own bright "ting" and a plain block's dull thud.
+				-- PENDING (0): Lead Dev picks both in Studio. While an id is 0 the hit plays the old light stack, so a
+				-- block never goes silent; once filled, that cue REPLACES the snap/body/tail layers for its kind.
+				Parry = { id = 0, volume = 0.55, pitch = 1.25, pitchJitter = 0.04, life = 0.8 },
+				BlockThud = { id = 0, volume = 0.45, pitch = 0.8, pitchJitter = 0.05, life = 0.6 },
+			},
+			-- Slots deliberately left 0 for a human to fill in Studio (free Creator Store / own upload only).
+			-- Empty since R213 (all ten hero tones filled); the gate still applies to any future 0.
+			PendingIds = { "BlockThud", "Parry" }, -- gap 4: Lead Dev's Studio pick
+		},
+		-- R213 pose-curves branch (Combat Feel Plan step 3, spec A2-A4): attack poses as anticipation -> snap ->
+		-- contact hold -> recover, plus hips / root / neck and a victim flinch. Client-side only; every phase comes from
+		-- the move's own hits[i].at and duration (already x the hero's pace), so no server timing changes. R211 A/B:
+		-- on for two heroes only (Rubblefist = Stone, Shieldwright = Shield); the others keep the old blend until
+		-- Lead Dev compares them side by side. All numbers are PROPOSALS for Lead Dev's OK.
+		PoseCurves = {
+			Heroes = { Stone = true, Shield = true },
+			Anticipation = 0.5, -- share of the first contact time spent winding up (spec 40-55%)
+			CounterPullDeg = 20, -- largest wind-up angle, opposite the strike (spec 15-25 deg)
+			RootDip = 0.2, -- studs the root drops at the end of the wind-up
+			SnapTime = 1 / 30, -- the snap is the last ~2 frames at 60 Hz before contact
+			Overshoot = 1.1, -- the strike passes the pose by 10% at contact, then settles
+			Hold = { Light = 0.06, Heavy = 0.09, Ender = 0.12 }, -- contact hold by weight (hit-stop adds on top)
+			HoldShare = 0.5, -- the hold never takes more than half of the time after the last contact
+			BetweenHits = 0.7, -- multi-hit moves ease back to 70% between contacts, then snap again
+			Flinch = {
+				Light = { snap = 0.04, hold = 0.05, recover = 0.18 },
+				Heavy = { snap = 0.05, hold = 0.08, recover = 0.28 },
+			},
+		},
+		-- Combat Feel Plan step 4 (codex/hit-vfx), PROPOSALS for Lead Dev; client-only (Shared/Logic/HitVfxLogic,
+		-- Vfx/HitVfx). Every cosmetic here goes through Vfx/VfxBudget.
+		-- Flash: the victim's Highlight (a VfxBudget Highlight slot) for FlashLife s on a landed hit / guard break /
+		-- counter. White fill only with Flashing Lights on (and Reduced Effects off), and then also inside the
+		-- ImpactFrames rate counter (2 per rolling second); otherwise an outline-only tint in the attacker hero's glow.
+		-- A model that already holds a highlight (target, Surge cue) is left alone. FlashPriority sits under the
+		-- Surge cue (Config.Ui.SurgeCuePriority 5).
+		-- Sparks: authored burst per weight in the attacker hero's glow plus a white core (CoreShare of it), sized by
+		-- VfxBudget.burst (Low half, Reduced Effects 10%); Reduced Motion x ReducedMotionSparkScale; one claim each.
+		-- Smear: one pooled Trail on the striking hand from SmearOn (the whoosh lead before first contact) for
+		-- SmearLife s; never under Reduced Effects / Reduced Motion or on Low; on a phone only your own swings.
+		HitVfx = {
+			FlashLife = { Light = 0.08, Heavy = 0.1, Ender = 0.12 },
+			FlashPriority = 1,
+			Sparks = { Light = 8, Heavy = 11, Ender = 14 },
+			CoreShare = 0.35,
+			ReducedMotionSparkScale = 0.5,
+			SparkLife = 0.2,
+			SparkSpeed = { 18, 30 },
+			SmearLife = 0.1,
+			SmearWidth = 1.1,
+			-- Gap 4: a plain block (Kind 1) throws a few sparks on the guard side only (between the blocker and the
+			-- attacker, GuardSideOffset studs out from the blocker's root), same budget rules as hit sparks.
+			BlockSparks = 4,
+			GuardSideOffset = 1.4,
+		},
+		-- Gap 4 (codex/block-vfx-fix), client presentation only: on a perfect block (HitFx Kind 2) the attacker's arms
+		-- are thrown back RecoilDegrees for Config.Parry.AttackerStun (the server's own stun, read, never changed)
+		-- and the blocker shoves out of Guard for PushOut s. The +2 deg FOV punch is Config.Camera.Punch.Parry.
+		ParryFeel = {
+			RecoilDegrees = 30,
+			PushOut = 0.15,
+		},
+		-- Gap 8 (codex/block-vfx-fix): the Surge confirm beat. A server HitFx with Finisher = true (a Surge skill's
+		-- ender that landed, Shared/Logic/ConfirmLogic.serverFinisher) gives the attacker and the victim ONLY a
+		-- Duration-s beat: the camera curve is Config.Camera.Punch.Confirm (SurgeCamera's offset channel, back to
+		-- exactly BaseFov), a hero-tint vignette at VignetteAlpha (off on Low and under Reduced Effects) and the
+		-- existing Ender hit-stop (HitStopEnder). Reduced Motion / Camera Motion 0 drop the camera part only.
+		-- Two confirms within Dedupe s = one beat. Death, respawn, hero swap, the picker or Surge ending cut it.
+		-- No server pause and no timing change: Finisher is a presentation flag only.
+		Confirm = {
+			Duration = 0.35,
+			Dedupe = 0.5,
+			VignetteAlpha = 0.25,
+			VignetteFadeIn = 0.05,
+			VignetteFadeOut = 0.1,
+			VignetteDepth = 0.22, -- share of the screen each edge gradient covers
+		},
+		-- Gap 1 (Claude's Feel Gap Review 2026-10-23, codex/predicted-pose): your OWN attack pose, whoosh and smear
+		-- start on the press (Shared/Logic/PredictLogic); the server's MoveFx adopts it (same age, no restart, no second
+		-- whoosh) within AdoptWindow. No MoveFx within min(round trip, RejectPingCap) + RejectBase = refused: the pose
+		-- blends out over BlendOut. Client presentation only; the press, the server and every timing are unchanged.
+		Predict = {
+			Enabled = true,
+			AdoptWindow = 0.4,
+			RejectBase = 0.15,
+			RejectPingCap = 0.3,
+			BlendOut = 0.08,
+		},
+		-- Gap 3 (codex/guard-feedback): the server mirrors "is blocking" onto the model as the replicated attributes
+		-- Guarding / GuardLow (guard below LowFraction of Block.GuardMax) so everyone sees a block. Clients snap into
+		-- the Guard pose over SnapIn and out over Release; the hero-tint shimmer (Medium / High, VfxBudget slot) gets
+		-- its crack overlay while GuardLow. Presentation only: no block, guard or timing rule reads these.
+		Guard = {
+			LowFraction = 0.30,
+			SnapIn = 0.06,
+			Release = 0.06,
+			ShimmerTransparency = 0.82,
+			ShimmerForward = 1.6,
+		},
+		-- Gap 5 (codex/guard-feedback, Claude's Starshard Hero Stance Spec 2026-10-23): the procedural per-hero idle
+		-- stance + upper-body run style (Shared/Logic/StanceLogic, client Vfx/Stance), until Lead Dev publishes real idle /
+		-- run clips for the Animate ids. Presentation only: WalkSpeed is READ (v = speed / hero walkSpeed), never set.
+		-- Stance weight = 1 - smoothstep(StanceFrom, StanceTo, v), run weight = smoothstep(RunFrom, RunTo, v), each
+		-- moving at most 1 per WeightRate s; both 0 airborne / ragdolled / stunned / Surge cinematic / guarding.
+		-- Attack poses blend FROM the stance and hand back to it over Return s (smoothstep). Breathing adds
+		-- BreathAmp studs on Root and BreathWaist degrees on Waist over each hero's loop. LOD: beyond LodCore studs
+		-- only Root / Waist / shoulders, beyond LodOff none (your own fighter always full).
+		Stance = {
+			Enabled = true,
+			BreathAmp = 0.05,
+			BreathWaist = 2,
+			StanceFrom = 0.25,
+			StanceTo = 0.55,
+			RunFrom = 0.35,
+			RunTo = 0.65,
+			WeightRate = 0.2,
+			Return = 0.25,
+			LodCore = 60,
+			LodOff = 120,
+		},
+	},
+	-- Client VFX budget (Lead Dev's Codex vfx-budget drop, R139; feel-integration branch). Tiers are Controllers/Quality's
+	-- (GraphicsTier: Low = graphics 1-3 or small touch screens, Medium = 4-6 or touch, High = 7-10); particle scale,
+	-- the shadow gate and the concurrent-effect cap stay in GraphicsTier.budget so nothing is capped twice.
+	-- R177 camera (Lead Dev's Codex surge-camera drop, Claude's R171 §2d). BaseFov is the one baseline every FOV
+	-- writer restores to; the Surge camera (Controllers/SurgeCamera, Shared/Logic/SurgeCameraLogic) only adds
+	-- offsets to it and never reads the camera's current (possibly mid-tween) FOV.
+	-- Surge beats are { start, end, from, to } in seconds / FOV degrees, smoothstepped; they end at
+	-- Config.Surge.CinematicTime. Reveal shake is degrees of rotation at RevealAt (0 on Low or Reduced Shake).
+	Camera = {
+		BaseFov = 70,
+		Surge = {
+			Beats = {
+				{ 0, 0.3, 0, -8 }, -- Gather
+				{ 0.3, 0.5, -8, -10 }, -- Resolve
+				{ 0.5, 0.8, -10, 2 }, -- Release
+				{ 0.8, 1.2, 2, 0 }, -- Return
+			},
+			RevealAt = 0.5,
+			RevealShake = 0.6,
+			LowScale = 0.5,
+			ReducedShakeScale = 0.5,
+		},
+		-- Combat Feel Plan step 4 (codex/hit-vfx), PROPOSALS for Lead Dev: FOV punch on the LOCAL player's own
+		-- server-confirmed Heavy / Ender hits and dashes, written only by Controllers/SurgeCamera
+		-- (Shared/Logic/SurgeCameraLogic). Degrees and seconds. Dash rise = Config.Dash.Duration (0.22).
+		-- Sum and Surge total clamped to Min..Max; Low x LowScale; none while the picker / CameraFollow holds the
+		-- camera, under Reduced Motion / Reduced Effects or at Camera Motion 0 (otherwise x Camera Motion).
+		Punch = {
+			Heavy = { peak = 2, rise = 0.05, fall = 0.15 },
+			Ender = { peak = 4, rise = 0.05, fall = 0.2 },
+			Dash = { peak = 3, rise = 0.22, fall = 0.18 },
+			-- Gap 4: the BLOCKER's own perfect block (never the attacker or a spectator).
+			Parry = { peak = 2, rise = 0.05, fall = 0.15 },
+			-- Gap 8: the Surge confirm beat, as {from, to, startOffset, endOffset} segments (0.35 s total):
+			-- -6 deg over 0.1 s, then +4, then exactly 0. peak / rise / fall are unused when `beats` is set.
+			Confirm = {
+				peak = 0,
+				rise = 0,
+				fall = 0.35,
+				beats = { { 0, 0.1, 0, -6 }, { 0.1, 0.22, -6, 4 }, { 0.22, 0.35, 4, 0 } },
+			},
+			Max = 6,
+			Min = -12,
+			LowScale = 0.5,
+			MaxActive = 4,
+		},
+	},
+	-- R177 impact frames (Lead Dev's Codex impact-frames drop, Claude's R171 rules; Shared/Logic/ImpactFrameLogic).
+	-- Only a server Ender or a guard break, at most PerSecond in any rolling Window (WCAG 2.3.1 allows < 3/s),
+	-- one VfxBudget slot each, one reusable ColorCorrectionEffect. Values are the drop's Ender row: about 3 frames,
+	-- accent blended 55% toward neutral, no brightness (no white flash, never inverted).
+	-- Flashing Lights is a client setting with no menu yet: the LocalPlayer attribute "FlashingLights" (boolean).
+	-- Missing attribute = FlashingLightsDefault, which is the safe choice (off) until the settings menu ships.
+	ImpactFrame = {
+		PerSecond = 2,
+		Window = 1,
+		Duration = 0.05,
+		DedupeWindow = 0.1,
+		MinGap = 0.5, -- R178: at least 0.5 s between accepted cues (a refused cue never moves this)
+		NeutralBlend = 0.55,
+		Saturation = 0.15,
+		Contrast = 0.1,
+		Brightness = 0,
+		FlashingLightsDefault = false,
+		ParryBrightness = 0.08, -- gap 4: perfect-block white flash (Flashing Lights on only; <= ImpactFrameBrightnessMax)
+	},
+	Vfx = {
+		EmitterRateMax = 100, -- particles per second per emitter
+		ReducedRateScale = 0.1, -- Reduced Effects: 10% of emitter rates and bursts
+		HighlightCap = { Low = 8, Medium = 10, High = 12 },
+		ReducedHighlightCap = 1, -- Reduced Effects keeps only the local player's target highlighted
+		PoolMax = 16, -- idle Beams / Trails kept per template
+		-- R178 projectile flight extras (Lead Dev's Codex projectile-vfx-cap drop; unmeasured starting values, tune
+		-- down after the phone frame-time check). Per viewing client across ALL players and moves: Trails / lights.
+		-- Phone = touch-capable device (conservative). Reduced Effects = 0 / 0; lights also need auras + Flashing Lights.
+		FlightCaps = {
+			Phone = {
+				Low = { trails = 4, lights = 0 },
+				Medium = { trails = 6, lights = 1 },
+				High = { trails = 8, lights = 2 },
+			},
+			Desktop = {
+				Low = { trails = 6, lights = 0 },
+				Medium = { trails = 10, lights = 2 },
+				High = { trails = 16, lights = 4 },
+			},
+		},
+		FlightCandidateMax = 128,
+		FlightRebalanceSeconds = 0.1,
+		FlightDistance = { Phone = 160, Desktop = 240 }, -- studs from the camera; cosmetic only, not a gameplay range
+		FlightLight = { Range = 8, Brightness = 1.5 }, -- Shadows off, no flicker
+	},
+	-- codex/ui-polish (TikTok triage in Battlegrounds Collab, UI Polish Spec, Claude R192). Client presentation
+	-- numbers only: nothing here is read by the server, combat timing, hit-stop or balance.
+	-- PopupCap: live billboard popups (damage numbers, hit words, combo counts, BONKED!) per viewing client, one
+	-- pool owned by Vfx/VfxBudget (Shared/Logic/PopupPool). The combo count comes only from the server's HitFx.Combo.
+	-- MinTouch: every HUD/picker touch target. MenuPop: Polish.menu opens from this scale, so anything inside a
+	-- popped panel is authored at least MenuTargetMin (46 x 0.96 = 44.2 px at the smallest frame).
+	-- CameraMotionAttribute: the Settings Menu Spec §3 LocalPlayer attribute (0-1, default 1; no menu yet).
+	Ui = {
+		PopupCap = { Low = 4, Medium = 6, High = 8 },
+		PopupLife = 0.9, -- s a popup stays (same as the old Debris time)
+		ComboMin = 3, -- smallest server combo count that shows a combo popup
+		MinTouch = 44,
+		MenuPop = 0.96,
+		MenuTargetMin = 46,
+		CameraMotionAttribute = "Set_CameraMotion",
+		SurgeCuePriority = 5, -- steady enemy-Surge outline on Low / Reduced Effects (VfxBudget highlight pool)
+	},
+}
+
+return table.freeze(Config)

@@ -1,0 +1,17 @@
+ net/game.blink                         |  13 ++
+ src/client/Controllers/CombatFx.luau   | 109 +++++++++-
+ src/client/Controllers/Input.luau      |  97 ++++++++-
+ src/client/Controllers/Motion.luau     |  87 +++++++-
+ src/client/State.luau                  |   3 +
+ src/server/Combat/Fighter.luau         |  15 +-
+ src/server/Services/CombatService.luau | 130 ++++++++++-
+ src/shared/Config.luau                 | 132 +++++++++---
+ src/shared/Data/Types.luau             |   1 +
+ src/shared/Logic/CombatRules.luau      |  27 ++-
+ src/shared/Logic/MovementFeel.luau     | 382 +++++++++++++++++++++++++++++++++
+ src/shared/Logic/StunTracker.luau      |  19 +-
+ tests/MoveAudio.spec.luau              |  37 +++-
+ tests/MoveAudioIds.spec.luau           |  33 ++-
+ tests/MovementFeel.spec.luau           | 360 +++++++++++++++++++++++++++++++
+ tests/runtime/movement.scenario.luau   | 323 ++++++++++++++++++++++++++++
+ 16 files changed, 1708 insertions(+), 60 deletions(-)

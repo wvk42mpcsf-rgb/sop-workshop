@@ -1,0 +1,4 @@
+--!strict
+-- Replaces Roblox's default "Health" character script, which slowly regenerates Humanoid health.
+-- In Starshard Battlegrounds the server's CombatService owns every hit point, so this script is empty
+-- on purpose: same name, no regeneration.

@@ -1,0 +1,73 @@
+diff --git a/src/shared/Data/AnimationLibrary.luau b/src/shared/Data/AnimationLibrary.luau
+index 52b17e6..80ef9f2 100644
+--- a/src/shared/Data/AnimationLibrary.luau
++++ b/src/shared/Data/AnimationLibrary.luau
+@@ -45,6 +45,32 @@ AnimationLibrary.Clips = {
+ 	BreakFree = clip(0.35, "Action3"),
+ } :: { [string]: Clip }
+ 
++-- v46 (codex/v46-anim-ids): the published ids on Lead Dev's [removed] account (Assets/Upload Log.md, approval
++-- t230u/t231u). Enabled stays false, so nothing plays them until Lead Dev A/Bs the clips and turns the flag on. M1 steps
++-- use set v3 with the v3.2 Finisher (toe fix; v3.1 119088272875640 is the fallback). Clips not listed stay 0.
++AnimationLibrary.Uploaded = {
++	M1_1 = 131249546798128, -- SSB_M1_1_Straight_v3
++	M1_2 = 72475005980242, -- SSB_M1_2_Hook_v3
++	M1_3 = 110091313831409, -- SSB_M1_3_BodyShot_v3
++	M1_4 = 122712257939775, -- SSB_M1_4_Finisher_v3_2
++	Launcher = 125482734018420, -- SSB_M1_Launcher_v3
++	Downslam = 134787357411618, -- SSB_M1_Downslam_v3
++	ReactLightFromLeft = 116840277578387, -- SSB_React_Light_FromLeft
++	ReactLightFromRight = 127308753279462, -- SSB_React_Light_FromRight
++	ReactHeavy = 99232881840563, -- SSB_React_Heavy_Stagger
++	Getup = 88116182449440, -- SSB_Getup_KneelRise
++	ReactLightFront = 75182654681735, -- SSB_React_Light_Front
++	ReactGuardBreak = 89553620444882, -- SSB_React_GuardBreak
++	ReactKnockbackAir = 116970556762528, -- SSB_React_Knockback_Air
++} :: { [string]: number }
++
++for name, id in AnimationLibrary.Uploaded do
++	local c = AnimationLibrary.Clips[name]
++	if c then
++		c.id = id
++	end
++end
++
+ -- The clip for an M1 chain step (1..4) or its extenders; nil when that step has no clip.
+ function AnimationLibrary.m1(chainIndex: number?, launcher: boolean?, downslam: boolean?): string?
+ 	if downslam then
+diff --git a/tests/AnimationLibrary.spec.luau b/tests/AnimationLibrary.spec.luau
+index ee6b3da..e4c84ad 100644
+--- a/tests/AnimationLibrary.spec.luau
++++ b/tests/AnimationLibrary.spec.luau
+@@ -14,12 +14,16 @@ local function code(path: string): string
+ 	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
+ end
+ 
+-cases["animation library: flag OFF and every id 0 (nothing available)"] = function()
++cases["animation library: flag OFF, uploaded ids wired, the rest 0 (nothing available)"] = function()
+ 	expect.equal(AnimationLibrary.Enabled, false)
+-	local n = 0
++	local n, wired = 0, 0
+ 	for name, clip in AnimationLibrary.Clips do
+ 		n += 1
+-		expect.equal(clip.id, 0, `{name} id`)
++		local want = AnimationLibrary.Uploaded[name] or 0
++		expect.equal(clip.id, want, `{name} id`)
++		if want > 0 then
++			wired += 1
++		end
+ 		expect.equal(AnimationLibrary.available(name), false, `{name} available`)
+ 		expect.truthy(clip.length > 0, `{name} length`)
+ 		if clip.hit then
+@@ -27,6 +31,11 @@ cases["animation library: flag OFF and every id 0 (nothing available)"] = functi
+ 		end
+ 	end
+ 	expect.equal(n, 20, "20 clips (17 + react v2)")
++	expect.equal(wired, 13, "13 published ids")
++	for name in AnimationLibrary.Uploaded do
++		expect.truthy(AnimationLibrary.Clips[name] ~= nil, `{name} is a library clip`)
++	end
++	expect.equal(AnimationLibrary.Clips.M1_4.id, 122712257939775, "Finisher is v3.2")
+ end
+ 
+ cases["animation library: m1 picks Downslam > Launcher > chain step"] = function()

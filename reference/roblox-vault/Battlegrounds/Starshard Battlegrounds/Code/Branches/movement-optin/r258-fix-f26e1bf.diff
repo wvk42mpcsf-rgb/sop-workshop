@@ -1,0 +1,468 @@
+From f26e1bfb11975e63a55dee268c00c95ca94c9088 Mon Sep 17 00:00:00 2001
+From: Codex Roblox Developer <[removed]>
+Date: Fri, 23 Oct 2026 07:30:15 -0700
+Subject: [PATCH] R258 MUST FIX: a predicted dash hands over to any later
+ authoritative motion
+
+Client Motion now has one release path (releasePrediction): any Knockback (hit, stun, ragdoll, recover), a Lunge
+that is not the dash's echo, KO (Humanoid.Died / Health <= 0), a server snapshot in Stunned/Ragdolled/Cinematic/KO
+received after the press, and a rig replacement (CharacterAdded, or player.Character changing first) cancel the
+pending expiry (MovementFeel.cancel, no origin returned) and destroy the predicted LinearVelocity before the new
+motion is applied. The refusal snap-back only ever writes to the same root the prediction started on. Matched-echo
+adoption (no double drive) and refusal-only snap-back are unchanged.
+
+Tests: tests/runtime/motion-handover.scenario.luau runs the REAL Controllers/Motion (Codex's probe now stays at the
+ragdoll position; Lunge, KO, stun snapshot, CharacterAdded and early rig-swap cases; no-pending, matched-echo and
+refusal controls) + a MovementFeel.cancel/supersedingPhase unit case. Comment-only nit: trustedPosition is not
+special-cased during the refused-dash forgiveness window (Fighter, CombatService, Motion comments softened).
+---
+ src/client/Controllers/Motion.luau          |  64 +++++-
+ src/server/Combat/Fighter.luau              |   3 +-
+ src/server/Services/CombatService.luau      |   2 +-
+ src/shared/Logic/MovementFeel.luau          |  15 ++
+ tests/MovementFeel.spec.luau                |  12 +
+ tests/runtime/motion-handover.scenario.luau | 230 ++++++++++++++++++++
+ 6 files changed, 317 insertions(+), 9 deletions(-)
+ create mode 100644 tests/runtime/motion-handover.scenario.luau
+
+diff --git a/src/client/Controllers/Motion.luau b/src/client/Controllers/Motion.luau
+index aff55b5..da393d6 100644
+--- a/src/client/Controllers/Motion.luau
++++ b/src/client/Controllers/Motion.luau
+@@ -21,6 +21,9 @@ local lungeToken = 0
+ local dashConfig = (Config.Feel.Movement :: MovementFeel.MovementConfig).Dash
+ local predictions = MovementFeel.new()
+ local predictedMover: LinearVelocity? = nil
++-- R258: the rig the prediction was started on. Its origin is only ever written back to this same root, so a
++-- stale prediction can never move a replacement rig (respawn / hero swap).
++local predictedRoot: BasePart? = nil
+ 
+ local function parts(): (Humanoid?, BasePart?)
+ 	local character = player.Character
+@@ -84,6 +87,20 @@ local function networkPing(): number
+ 	return if ok and type(ping) == "number" then ping * 2 else 0 -- one way -> round trip
+ end
+ 
++-- R258: the single ownership handover. Any authoritative motion that supersedes a predicted dash (a hit,
++-- Knockback, ragdoll or stun, a Lunge that is not its echo, KO, a new rig) drops the pending expiry and stops
++-- the predicted mover BEFORE the new motion is applied, so the expiry can never rewind it to the old origin and
++-- the predicted LinearVelocity can never fight the authoritative launch.
++local function releasePrediction()
++	MovementFeel.cancel(predictions)
++	local mover = predictedMover
++	predictedMover = nil
++	predictedRoot = nil
++	if mover and mover.Parent then
++		mover:Destroy()
++	end
++end
++
+ -- Gap 2: start a side / back dash on the press. Only when the server would accept it as far as this client
+ -- knows (fighter free or blocking, that dash's cooldown done, nothing pending); the server still decides, and a
+ -- refused dash is put back by the Heartbeat below. The forward dash (an attack) is never predicted.
+@@ -108,6 +125,7 @@ function Motion.predictDash(direction: number, aim: Vector3): boolean
+ 	local velocity = Vector3.new(world.x, 0, world.z) * speed
+ 	lungeToken += 1
+ 	predictedMover = drive(root, velocity, Config.Dash.Duration, lungeToken)
++	predictedRoot = root
+ 	MovementFeel.predict(
+ 		predictions,
+ 		"Dash",
+@@ -128,14 +146,18 @@ function Motion.start()
+ 			return
+ 		end
+ 		if MovementFeel.adopt(predictions, feel(data.Velocity), os.clock(), dashConfig) then
+-			predictedMover = nil
+-			return -- gap 2: the server's echo of the dash we are already doing
++			-- Gap 2: the server's echo of the dash we are already doing (no second drive). The mover keeps
++			-- running out its own timer but stays tracked, so a later hit can still stop it.
++			return
+ 		end
++		releasePrediction() -- R258: a Lunge that is not the echo supersedes the prediction
+ 		lungeToken += 1
+ 		drive(root, data.Velocity, math.clamp(data.Duration, 0.05, 1), lungeToken)
+ 	end)
+ 
+ 	Net.Knockback.On(function(data)
++		-- R258: every authoritative Knockback (hit, stun, ragdoll, or the recover/stop) supersedes a predicted dash.
++		releasePrediction()
+ 		local humanoid, root = parts()
+ 		if not (humanoid and root) then
+ 			return
+@@ -164,28 +186,56 @@ function Motion.start()
+ 	end)
+ 
+ 	-- Gap 2: a predicted dash the server never echoed was refused: stop it and stand back where it started
+-	-- (the server's movement guard forgives that trip; it never moved the trusted position).
++	-- (the server's movement guard holds its last legal spot and forgives that trip for a short window).
+ 	RunService.Heartbeat:Connect(function()
++		local pending = predictions.pending
++		if pending then
++			-- R258: KO, a new rig, or a server snapshot (received after the press) in a phase only the server
++			-- moves the body in also supersede the prediction, even if their Knockback has not arrived yet.
++			local humanoid, root = parts()
++			local fighter = State.fighter:get()
++			if
++				not (humanoid and root)
++				or humanoid.Health <= 0
++				or root ~= predictedRoot
++				or (fighter ~= nil and fighter.ReceivedAt > pending.at and MovementFeel.supersedingPhase(fighter.Phase))
++			then
++				releasePrediction()
++				return
++			end
++		end
+ 		local refused = MovementFeel.expire(predictions, os.clock())
+ 		if not refused then
+ 			return
+ 		end
++		local target = predictedRoot
+ 		local mover = predictedMover
+ 		predictedMover = nil
++		predictedRoot = nil
+ 		if mover and mover.Parent then
+ 			mover:Destroy()
+ 		end
+ 		local _, root = parts()
+-		if root then
++		if root and root == target then
+ 			local origin = Vector3.new(refused.origin.x, refused.origin.y, refused.origin.z)
+ 			root.CFrame = root.CFrame.Rotation + origin
+ 			root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+ 		end
+ 	end)
+-	player.CharacterAdded:Connect(function()
+-		predictions.pending = nil
+-		predictedMover = nil
++	-- R258: a new rig (respawn, hero swap) and a KO end any prediction; the old rig's origin is never written.
++	local function watch(character: Model)
++		local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
++		if humanoid and humanoid:IsA("Humanoid") then
++			humanoid.Died:Connect(releasePrediction)
++		end
++	end
++	player.CharacterAdded:Connect(function(character)
++		releasePrediction()
++		task.spawn(watch, character)
+ 	end)
++	if player.Character then
++		task.spawn(watch, player.Character)
++	end
+ 
+ 	-- Hover: hold altitude while the server says the Hover status is active.
+ 	RunService.Heartbeat:Connect(function()
+diff --git a/src/server/Combat/Fighter.luau b/src/server/Combat/Fighter.luau
+index 05d5617..f7e5660 100644
+--- a/src/server/Combat/Fighter.luau
++++ b/src/server/Combat/Fighter.luau
+@@ -38,7 +38,8 @@ export type Fighter = {
+ 	airborneAt: number, -- R100: when that was (one jump arc is measured from here, not from each sample)
+ 	launched: boolean, -- R101: a knock replaced its velocity in the air, so no jump arc until it lands again
+ 	-- codex/movement-optin gap 2: a refused predicted dash may stand out of bounds until forgiveUntil (no strike;
+-	-- trustedPosition still ignores it). forgiveArmedAt rate-limits that (Feel.Movement.Dash.ForgiveEvery).
++	-- the guard holds lastLegal). trustedPosition is not special-cased for that window: it still follows any
++	-- grant the server gave earlier. forgiveArmedAt rate-limits it (Feel.Movement.Dash.ForgiveEvery).
+ 	forgiveUntil: number,
+ 	forgiveArmedAt: number,
+ 	lastStepAt: number, -- gap 6: when this fighter last stepped in on an M1
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index c0db82f..5071d39 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -772,7 +772,7 @@ function CombatService.dash(fighter: Fighter, direction: number, aim: Vector3)
+ 	if not distance then
+ 		-- Gap 2: the owner may already be moving (a predicted side / back dash the server refused). Its client puts
+ 		-- it back; until then (ping + ServerForgive) out-of-bounds samples are not strikes, at most once per
+-		-- ForgiveEvery. Hit origins keep using the trusted position the whole time.
++		-- ForgiveEvery. Hit origins keep using Fighter.trustedPosition, which is not special-cased for this window.
+ 		if predicted and reason ~= "bad_direction" and t - fighter.forgiveArmedAt >= movementFeel.Dash.ForgiveEvery then
+ 			fighter.forgiveArmedAt = t
+ 			fighter.forgiveUntil = t + MovementFeel.forgiveWindow(Fighter.ping(fighter), movementFeel.Dash)
+diff --git a/src/shared/Logic/MovementFeel.luau b/src/shared/Logic/MovementFeel.luau
+index 074b197..f63a78b 100644
+--- a/src/shared/Logic/MovementFeel.luau
++++ b/src/shared/Logic/MovementFeel.luau
+@@ -193,6 +193,21 @@ function MovementFeel.expire(state: Predictions, now: number): Pending?
+ 	return nil
+ end
+ 
++-- An authoritative motion (hit, Knockback, ragdoll, stun, a Lunge that is not this prediction's echo, KO or a
++-- new rig) superseded the prediction: drop it WITHOUT returning its origin, so nothing ever puts the body back
++-- there. True when there was one to drop.
++function MovementFeel.cancel(state: Predictions): boolean
++	local had = state.pending ~= nil
++	state.pending = nil
++	return had
++end
++
++-- FighterState phases the server only sets for motion it owns (3 Stunned, 4 Ragdolled, 5 SurgeCinematic, 6 KO):
++-- a snapshot in one of these, received after the press, supersedes a predicted dash.
++function MovementFeel.supersedingPhase(phase: number): boolean
++	return phase == 3 or phase == 4 or phase == 5 or phase == 6
++end
++
+ -- Server: how long a refused predicted dash may stand out of bounds before the guard counts it.
+ function MovementFeel.forgiveWindow(ping: number, config: DashConfig): number
+ 	return math.clamp(ping, 0, 0.3) + config.ServerForgive
+diff --git a/tests/MovementFeel.spec.luau b/tests/MovementFeel.spec.luau
+index 33a9f87..19fe604 100644
+--- a/tests/MovementFeel.spec.luau
++++ b/tests/MovementFeel.spec.luau
+@@ -339,6 +339,18 @@ cases["gap 9a (d): Destructible chips: none untagged / skipped / Reduced Effects
+ 	expect.truthy(debris and string.find(debris, "p.CanCollide = false", 1, true), "chips never collide")
+ end
+ 
++cases["R258: cancel drops a pending prediction without an origin; superseding phases are 3-6 only"] = function()
++	local state = MovementFeel.new()
++	expect.equal(MovementFeel.cancel(state), false, "nothing to cancel")
++	MovementFeel.predict(state, "Dash", v(54.5, 0, 0), ORIGIN, 5, 0.15, cfg.Dash)
++	expect.equal(MovementFeel.cancel(state), true)
++	expect.equal(state.pending, nil)
++	expect.equal(MovementFeel.expire(state, 99), nil, "a cancelled prediction never expires into a snap-back")
++	for phase = 0, 6 do
++		expect.equal(MovementFeel.supersedingPhase(phase), phase >= 3, `phase {phase}`)
++	end
++end
++
+ -- ───────── wiring greps (client) ─────────
+ 
+ cases["wiring: client predicts visuals / position only; aim help, dash and pin hooks in place"] = function()
+diff --git a/tests/runtime/motion-handover.scenario.luau b/tests/runtime/motion-handover.scenario.luau
+new file mode 100644
+index 0000000..39bb891
+--- /dev/null
++++ b/tests/runtime/motion-handover.scenario.luau
+@@ -0,0 +1,230 @@
++-- R258 (Codex's R252 movement review, MUST FIX): the REAL client Controllers/Motion hands a predicted side dash
++-- over to any later authoritative motion. Loads src/client/Controllers/Motion.luau with mocked Net/State on the
++-- fake world (the server fighter is unregistered so its guard corrections can't explain any result). Physics is
++-- not simulated, so "where the hit sent the body" is placed with PivotTo, as in Codex's probe.
++local fs = require("@lune/fs")
++local luau = require("@lune/luau")
++local roblox = require("@lune/roblox")
++local Boot = require("./harness/Boot")
++
++local CFrame = roblox.CFrame
++local Vector3 = roblox.Vector3
++local FORWARD = Vector3.new(0, 0, -1)
++local LEFT = 2 -- Dash.LEFT: with aim -Z this predicts a -X velocity
++
++local cases = {}
++
++local function setup(world: any, name: string, userId: number)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, name, userId, nil, Vector3.new(0, 3, 0), FORWARD, 0.15)
++	s.CombatService.unregister(fighter)
++	rawget(world.game:GetService("Players"), "__").props.LocalPlayer = player
++	local callbacks: { [string]: (any) -> () } = {}
++	local net = {
++		Lunge = {
++			On = function(fn)
++				callbacks.lunge = fn
++			end,
++		},
++		Knockback = {
++			On = function(fn)
++				callbacks.knock = fn
++			end,
++		},
++	}
++	local snapshot = { Phase = 0, Hp = 100, Cooldowns = {}, ReceivedAt = -math.huge, Statuses = {} }
++	local state = {
++		fighter = {
++			get = function()
++				return snapshot
++			end,
++		},
++		dashIntent = { fire = function() end },
++	}
++	local env = table.clone(world.globals)
++	env.script = { Parent = { Parent = { Net = "HandoverNet", State = "HandoverState" } } }
++	env.require = function(ref)
++		if ref == "HandoverNet" then
++			return net
++		elseif ref == "HandoverState" then
++			return state
++		end
++		return world.require(ref:GetFullName())
++	end
++	local motion = luau.load(fs.readFile("src/client/Controllers/Motion.luau"), {
++		environment = env,
++		debugName = "Controllers/Motion (R258 handover)",
++	})()
++	motion.start()
++	world.advance(0.05)
++	return {
++		s = s,
++		player = player,
++		fighter = fighter,
++		motion = motion,
++		callbacks = callbacks,
++		snapshot = snapshot,
++	}
++end
++
++local function root(c: any): any
++	return c.player.Character:FindFirstChild("HumanoidRootPart")
++end
++
++local function mover(c: any): any
++	local r = root(c)
++	return r and r:FindFirstChild("MotionVelocity")
++end
++
++local function place(c: any, at: any)
++	c.player.Character:PivotTo(CFrame.new(at))
++end
++
++local function near(a: any, b: any): boolean
++	return (a - b).Magnitude < 1e-3
++end
++
++-- Long enough for any pending expiry (0.3 s ping cap + RefuseAfter) and the dash mover to be over.
++local PAST_DEADLINE = 0.8
++
++cases["R258 probe: a ragdoll Knockback after a predicted dash stays at the ragdoll position"] = function(world)
++	local c = setup(world, "Probe", 2001)
++	local origin = root(c).Position
++	assert(c.motion.predictDash(LEFT, FORWARD), "prediction started")
++	assert(mover(c) ~= nil, "predicted mover running")
++	world.advance(0.05)
++	c.callbacks.knock({ Velocity = Vector3.new(0, 30, -50), Ragdoll = 0.8, Stun = 0.8 })
++	assert(mover(c) == nil, "the predicted mover must not survive the authoritative ragdoll")
++	local displaced = origin + Vector3.new(0, 4, -10) -- (0,7,-10), Codex's probe
++	place(c, displaced)
++	world.advance(0.1)
++	assert(near(root(c).Position, displaced), "no early snap")
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, displaced), `rewound to {root(c).Position}; must stay at {displaced}`)
++	assert(mover(c) == nil, "no stale mover")
++	world.assertClean("R258 probe")
++end
++
++cases["R258 control: the same ragdoll with no pending prediction never rewinds"] = function(world)
++	local c = setup(world, "Control", 2002)
++	local origin = root(c).Position
++	c.callbacks.knock({ Velocity = Vector3.new(0, 30, -50), Ragdoll = 0.8, Stun = 0.8 })
++	local destination = origin + Vector3.new(0, 4, -10)
++	place(c, destination)
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, destination), "control: the knockback position stays")
++	world.assertClean("R258 control")
++end
++
++cases["R258: a later Lunge that is not the dash's echo takes over (no old-origin write)"] = function(world)
++	local c = setup(world, "Lunger", 2003)
++	local origin = root(c).Position
++	assert(c.motion.predictDash(LEFT, FORWARD))
++	world.advance(0.05)
++	local lunge = Vector3.new(0, 0, -60)
++	c.callbacks.lunge({ Velocity = lunge, Duration = 0.2 })
++	local m = mover(c)
++	assert(m ~= nil and near(m.VectorVelocity, lunge), "only the server's Lunge drives the body")
++	local landed = origin + Vector3.new(0, 0, -12)
++	place(c, landed)
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, landed), `rewound to {root(c).Position}; the Lunge must stand`)
++	assert(mover(c) == nil, "the Lunge mover ended on its own timer; nothing stale left")
++	world.assertClean("R258 lunge")
++end
++
++cases["R258: a KO before the expiry ends the prediction (no old-origin write, no mover)"] = function(world)
++	local c = setup(world, "Knocked", 2004)
++	local origin = root(c).Position
++	assert(c.motion.predictDash(LEFT, FORWARD))
++	world.advance(0.05)
++	local humanoid = c.player.Character:FindFirstChildOfClass("Humanoid")
++	humanoid.Health = 0
++	world.advance(0.01)
++	assert(mover(c) == nil, "a KO stops the predicted mover")
++	local fallen = origin + Vector3.new(-3, 0, -2)
++	place(c, fallen)
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, fallen), `KO body rewound to {root(c).Position}`)
++	world.assertClean("R258 KO")
++end
++
++cases["R258: a server stun snapshot after the press also supersedes the prediction"] = function(world)
++	local c = setup(world, "Stunned", 2005)
++	local origin = root(c).Position
++	assert(c.motion.predictDash(LEFT, FORWARD))
++	world.advance(0.05)
++	c.snapshot.Phase = 3
++	c.snapshot.ReceivedAt = os.clock() + 1 -- received after the press, whatever the clock base
++	world.advance(0.01)
++	assert(mover(c) == nil, "a stun snapshot stops the predicted mover")
++	local held = origin + Vector3.new(-2, 0, 0)
++	place(c, held)
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, held), "stun: no rewind")
++	world.assertClean("R258 stun snapshot")
++end
++
++cases["R258: a rig replacement (CharacterAdded) never receives the old rig's origin"] = function(world)
++	local c = setup(world, "Respawned", 2006)
++	local oldRoot = root(c)
++	assert(c.motion.predictDash(LEFT, FORWARD))
++	world.advance(0.05)
++	c.player:LoadCharacterAsync()
++	local newRoot = root(c)
++	assert(newRoot ~= nil and newRoot ~= oldRoot, "a new rig")
++	assert(oldRoot:FindFirstChild("MotionVelocity") == nil, "old rig's predicted mover released")
++	local spawnAt = Vector3.new(20, 3, 20)
++	place(c, spawnAt)
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, spawnAt), `new rig moved to {root(c).Position}`)
++	assert(mover(c) == nil, "no mover on the new rig")
++	world.assertClean("R258 rig replacement")
++end
++
++cases["R258: a rig swapped before its CharacterAdded is delivered is never moved by the stale prediction"] = function(
++	world
++)
++	local c = setup(world, "Swapped", 2008)
++	local oldRig = c.player.Character
++	assert(c.motion.predictDash(LEFT, FORWARD))
++	world.advance(0.05)
++	-- The engine has already pointed player.Character at the new rig; the CharacterAdded signal has not run.
++	local rig = world.makeRig()
++	rig.Name = "Swapped"
++	rig.Parent = workspace
++	c.player.Character = rig
++	local spawnAt = Vector3.new(-20, 3, 15)
++	place(c, spawnAt)
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, spawnAt), `replacement rig moved to {root(c).Position}`)
++	assert(oldRig.HumanoidRootPart:FindFirstChild("MotionVelocity") == nil, "old rig's mover released")
++	world.assertClean("R258 early rig swap")
++end
++
++cases["R258 controls: a matched echo is adopted (no double drive); a genuine refusal still snaps back"] = function(
++	world
++)
++	local c = setup(world, "Echo", 2007)
++	local origin = root(c).Position
++	assert(c.motion.predictDash(LEFT, FORWARD))
++	local predicted = mover(c)
++	assert(predicted ~= nil)
++	c.callbacks.lunge({ Velocity = predicted.VectorVelocity, Duration = c.s.Config.Dash.Duration })
++	assert(mover(c) == predicted, "the echo is adopted, not driven a second time")
++	local moved = origin + Vector3.new(-8, 0, 0)
++	place(c, moved)
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, moved), "an adopted dash is never snapped back")
++	-- A refused prediction (no echo, nothing superseding) still goes back where it started.
++	local start = root(c).Position
++	assert(c.motion.predictDash(1, FORWARD), "second prediction (back dash)")
++	world.advance(0.05)
++	place(c, start + Vector3.new(0, 0, 6))
++	world.advance(PAST_DEADLINE)
++	assert(near(root(c).Position, start), `refusal snap-back went to {root(c).Position}`)
++	assert(mover(c) == nil)
++	world.assertClean("R258 controls")
++end
++
++return cases
+-- 
+2.47.3
+

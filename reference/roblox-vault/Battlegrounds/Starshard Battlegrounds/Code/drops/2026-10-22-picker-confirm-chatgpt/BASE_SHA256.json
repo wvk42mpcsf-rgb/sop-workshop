@@ -1,0 +1,12 @@
+{
+  "net/game.blink": "71646b464fb9e9a71b278ff52ee979c9380329477c70a23b335271a581c7c209",
+  "src/client/State.luau": "c5f35b156e9afec56151ecdd02ad1e06a49b7ebf8c2c96bf3e9d79916bcb22fa",
+  "src/client/UI/CharacterSelect.luau": "29126a2ef76e447a9d45c0634bce0eca3bbea5e6863ce3cf5842d5ab8b1956c5",
+  "src/client/UI/Hud.luau": "954352e9d113efe9589db6aff0cea952ae5f9a0e53cd927123b389b8d7930b7e",
+  "src/server/Services/HeroService.luau": "948764da3e63292880347e5c2853b14d4ea70d3f4484f487572c63aa825ec9fb",
+  "src/shared/Logic/PickerLogic.luau": null,
+  "tests/Picker.spec.luau": null,
+  "tests/picker/SelectionService.spec.luau": null,
+  "tests/picker/ServerHarness.luau": null,
+  "tests/picker/run.luau": null
+}

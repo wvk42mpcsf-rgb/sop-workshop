@@ -1,0 +1,244 @@
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 60ead2e..3aa1f13 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -383,10 +383,10 @@ local Config = {
+ 				Chips = 6, -- the most chips per pin (Feel.debris: no collision, 0 on Low, none under Reduced Effects)
+ 			},
+ 		},
+-		HitStopLight = 0.04,
++		HitStopLight = 0.05, -- Feel v40 (Claude R410; was 0.04)
+ 		HitStopHeavy = 0.09,
+-		HitStopEnder = 0.14,
+-		HitStopMax = 0.14,
++		HitStopEnder = 0.15, -- Feel v40 (was 0.14)
++		HitStopMax = 0.15, -- Feel v40 (was 0.14)
+ 		-- Gap 4 (codex/block-vfx-fix): client presentation only (the server never waits on these). A perfect block
+ 		-- (HitFx Kind 2) pauses both bodies for the Heavy slot; a plain block (Kind 1) gets a shorter 30 ms tick.
+ 		HitStopParry = 0.09,
+@@ -396,7 +396,7 @@ local Config = {
+ 		HitStopEnderDamage = 14,
+ 		ShakeLight = 0.6,
+ 		ShakeHeavy = 1.6,
+-		ShakeEnder = 3,
++		ShakeEnder = 3.5, -- Feel v40 (was 3)
+ 		ShakeFalloff = { near = 20, far = 120 },
+ 		ShakeDuration = 0.22,
+ 		-- graphics-r1 feel pass (Roblox Dev "Starshard Graphics + Feel Tips" 2026-10-23, proposals): per-weight shake
+@@ -1000,7 +1000,7 @@ local Config = {
+ 		-- camera, under Reduced Motion / Reduced Effects or at Camera Motion 0 (otherwise x Camera Motion).
+ 		Punch = {
+ 			Heavy = { peak = 2, rise = 0.05, fall = 0.15 },
+-			Ender = { peak = 4, rise = 0.05, fall = 0.2 },
++			Ender = { peak = 5, rise = 0.05, fall = 0.24 }, -- Feel v40 (was peak 4, fall 0.2)
+ 			Dash = { peak = 3, rise = 0.22, fall = 0.18 },
+ 			-- Gap 4: the BLOCKER's own perfect block (never the attacker or a spectator).
+ 			Parry = { peak = 2, rise = 0.05, fall = 0.15 },
+diff --git a/tests/BlockFeel.spec.luau b/tests/BlockFeel.spec.luau
+index 6a78b23..bf29130 100644
+--- a/tests/BlockFeel.spec.luau
++++ b/tests/BlockFeel.spec.luau
+@@ -341,8 +341,8 @@ cases["gap 8: vignette tops out at 0.25 and is exactly 0 from 0.35 s; cuts on Su
+ 	local camera = strip(fs.readFile("src/client/Controllers/SurgeCamera.luau"))
+ 	expect.truthy(string.find(camera, 'Logic.clearKind(punches, "Confirm")', 1, true) ~= nil)
+ 	-- the Ender hit-stop slot is the existing one (no new freeze)
+-	expect.equal(tune.HitStopEnder, 0.14)
+-	expect.equal(FeelLogic.hitStopForWeight("Ender", 0, tune), 0.14)
++	expect.equal(tune.HitStopEnder, 0.15) -- Feel v40 (was 0.14)
++	expect.equal(FeelLogic.hitStopForWeight("Ender", 0, tune), 0.15)
+ end
+ 
+ -- ───────── R232 fix round (Codex R-review 2026-10-23, block-vfx-fix MUST FIX 1-3) ─────────
+diff --git a/tests/Feel.spec.luau b/tests/Feel.spec.luau
+index 5e6d9d7..0537cdb 100644
+--- a/tests/Feel.spec.luau
++++ b/tests/Feel.spec.luau
+@@ -30,10 +30,11 @@ cases["drop: debris budget follows quality tier"] = function()
+ 	expect.equal(FeelLogic.debrisBudget("Bogus", tune), 0)
+ end
+ 
+-cases["review: M1 hits stay light (~40-55 ms), big hits are heavy (90 ms), guard breaks are enders (140 ms)"] = function()
++-- Feel v40 (Claude drop 2026-10-24): Light 0.05 + damage x 0.004, Ender / Max 0.15.
++cases["review: M1 hits stay light (~50-70 ms), big hits are heavy (90 ms), guard breaks are enders (150 ms)"] = function()
+ 	for _, damage in { 3, 4 } do
+ 		local stop = FeelLogic.hitStopForDamage(damage, 0, false, tune)
+-		expect.truthy(stop >= 0.04 and stop < 0.06, `M1 damage {damage} gave {stop}`)
++		expect.truthy(stop >= 0.05 and stop < 0.07 and stop < tune.HitStopHeavy, `M1 damage {damage} gave {stop}`)
+ 	end
+ 	expect.equal(FeelLogic.hitStopForDamage(9, 0, true, tune), tune.HitStopHeavy)
+ 	expect.equal(FeelLogic.hitStopForDamage(5, 3, true, tune), tune.HitStopEnder)
+@@ -53,7 +54,7 @@ end
+ 
+ cases["review: every Feel tunable stays inside the kid-safe caps"] = function()
+ 	expect.truthy(tune.HitStopMax <= 0.15)
+-	expect.truthy(tune.ShakeEnder <= 3)
++	expect.truthy(tune.ShakeEnder <= 3.5) -- Feel v40 raised Ender 3 -> 3.5 (still x Camera Motion, 0 under Reduced Motion)
+ 	expect.truthy(tune.ImpactFrameContrastMax <= 0.25 and tune.ImpactFrameBrightnessMax <= 0.15)
+ 	expect.truthy(tune.DebrisCount.Low == 0)
+ end
+@@ -61,7 +62,7 @@ end
+ -- R135: the drop's 4th case ("Rubblefist M1 chain uses 40, 90, and 140 ms hit-stop tiers"), adapted to §7:
+ -- M1 1-3 light (40 ms), the chain's last M1 heavy (90 ms), ender hits 140 ms. The drop had M1 3 at 90 and M1 4
+ -- at 140, which is one tier heavier than Claude's spec on both.
+-cases["drop (adapted): Rubblefist M1 chain uses the 40 / 90 / 140 ms tiers from §7"] = function()
++cases["drop (adapted): Rubblefist M1 chain uses the 50 / 90 / 150 ms tiers (Feel v40; was 40 / 90 / 140)"] = function()
+ 	local stone = HeroRegistry.get("Stone")
+ 	assert(stone, "Rubblefist (Stone) is registered")
+ 	local length = #stone.m1.chain
+@@ -69,10 +70,10 @@ cases["drop (adapted): Rubblefist M1 chain uses the 40 / 90 / 140 ms tiers from
+ 	for index = 1, length do
+ 		local weight = FeelLogic.moveWeight(index, length, nil)
+ 		local stop = FeelLogic.hitStopForWeight(weight, 0, tune)
+-		expect.equal(stop, if index < length then 0.04 else 0.09)
++		expect.equal(stop, if index < length then 0.05 else 0.09)
+ 	end
+ 	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.moveWeight(nil, length, nil), 0, tune), 0.09) -- launcher/slam
+-	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.moveWeight(nil, length, true), 0, tune), 0.14) -- ender hit
++	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.moveWeight(nil, length, true), 0, tune), 0.15) -- ender hit
+ end
+ 
+ cases["R136: the client presents the server's Weight as sent; soft kinds stay light, guard breaks are enders"] = function()
+diff --git a/tests/FeelRecipes.spec.luau b/tests/FeelRecipes.spec.luau
+index f53be31..a1a5ffe 100644
+--- a/tests/FeelRecipes.spec.luau
++++ b/tests/FeelRecipes.spec.luau
+@@ -12,7 +12,7 @@ local function near(a: number, b: number, msg: string)
+ 	expect.truthy(math.abs(a - b) < 1e-6, `{msg}: {a} vs {b}`)
+ end
+ 
+-cases["shake profiles: Light 0.6/0.12/22, Heavy 1.6/0.20/18 bias 0.6, Ender 3.0/0.28/14 bias 0.4"] = function()
++cases["shake profiles: Light 0.6/0.12/22, Heavy 1.6/0.20/18 bias 0.6, Ender 3.5/0.28/14 bias 0.4 (Feel v40)"] = function()
+ 	local l = FeelLogic.shakeProfile("Light", 0, tune)
+ 	local h = FeelLogic.shakeProfile("Heavy", 0, tune)
+ 	local e = FeelLogic.shakeProfile("Ender", 0, tune)
+@@ -21,7 +21,7 @@ cases["shake profiles: Light 0.6/0.12/22, Heavy 1.6/0.20/18 bias 0.6, Ender 3.0/
+ 	expect.equal(l.freq, 22)
+ 	near(h.peak, 1.6, "heavy peak")
+ 	near(h.bias, 0.6, "heavy bias")
+-	near(e.peak, 3, "ender peak")
++	near(e.peak, 3.5, "ender peak")
+ 	near(e.duration, 0.28, "ender T")
+ 	expect.truthy(FeelLogic.shakeProfile("Ender", 1, tune).peak <= 0.6, "a blocked hit never shakes like an Ender")
+ end
+@@ -60,7 +60,7 @@ cases["combo hit-stop: x0.9 per hit, Light floor 0.6, Heavy floor 0.7, Ender nev
+ 	near(FeelLogic.attackerShare("Light", tune), 1, "light share")
+ 	near(FeelLogic.attackerShare("Heavy", tune), 0.85, "heavy share")
+ 	near(FeelLogic.attackerShare("Ender", tune), 0.7, "ender share")
+-	expect.truthy(tune.HitStopEnder <= tune.HitStopMax, "finisher 140 ms within the cap")
++	expect.truthy(tune.HitStopEnder <= tune.HitStopMax, "finisher 150 ms within the cap")
+ end
+ 
+ cases["finisher dim: Ender only, no white, skipped under Reduced Motion / Reduced Effects"] = function()
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+index d36399a..0ff5104 100644
+--- a/tests/HitAudio.spec.luau
++++ b/tests/HitAudio.spec.luau
+@@ -26,10 +26,10 @@ local function withIds(ids: { number }): HitAudioLogic.AudioConfig
+ 	return clone
+ end
+ 
+-cases["drop: hit weights map to the 40/90/140 ms feel tiers"] = function()
+-	expect.equal(HitAudioLogic.tailDelay("Light", 0, feel), 0.04)
++cases["drop: hit weights map to the 50/90/150 ms feel tiers (Feel v40)"] = function()
++	expect.equal(HitAudioLogic.tailDelay("Light", 0, feel), 0.05)
+ 	expect.equal(HitAudioLogic.tailDelay("Heavy", 0, feel), 0.09)
+-	expect.equal(HitAudioLogic.tailDelay("Ender", 0, feel), 0.14)
++	expect.equal(HitAudioLogic.tailDelay("Ender", 0, feel), 0.15)
+ end
+ 
+ cases["drop: three layer balance grows with hit weight"] = function()
+diff --git a/tests/HitVfx.spec.luau b/tests/HitVfx.spec.luau
+index 373921d..5fbcde0 100644
+--- a/tests/HitVfx.spec.luau
++++ b/tests/HitVfx.spec.luau
+@@ -9,6 +9,10 @@ local Surge = require("../src/shared/Logic/SurgeCameraLogic")
+ local expect = require("./lib/expect")
+ 
+ local punch = Config.Camera.Punch :: Surge.PunchConfig
++-- Feel v40: Ender expectations follow Config (pinned separately in the "plan's kicks" case); ENDER_END is just past
++-- the envelope so "exactly 0 after" still checks the end.
++local ENDER_PEAK = punch.Ender.peak
++local ENDER_END = punch.Ender.rise + punch.Ender.fall + 0.01
+ local surgeConfig = Config.Camera.Surge :: Surge.SurgeConfig
+ local vfx = Config.Feel.HitVfx :: Logic.HitVfxConfig
+ local BASE = Config.Camera.BaseFov
+@@ -24,12 +28,13 @@ local function prefs(over: { [string]: any }?): Surge.PunchPrefs
+ 	return p
+ end
+ 
+-cases["punch: the plan's kicks (Heavy +2 50/150, Ender +4 50/200, Dash +3 over Dash.Duration / 180) and +6/-12"] = function()
++-- Feel v40 (Claude drop 2026-10-24): Ender punch +5 rise 0.05 fall 0.24 (was +4 / 0.2).
++cases["punch: the plan's kicks (Heavy +2 50/150, Ender +5 50/240, Dash +3 over Dash.Duration / 180) and +6/-12"] = function()
+ 	expect.equal(punch.Heavy.peak, 2)
+ 	expect.equal(punch.Heavy.rise, 0.05)
+ 	expect.equal(punch.Heavy.fall, 0.15)
+-	expect.equal(punch.Ender.peak, 4)
+-	expect.equal(punch.Ender.fall, 0.2)
++	expect.equal(punch.Ender.peak, 5)
++	expect.equal(punch.Ender.fall, 0.24)
+ 	expect.equal(punch.Dash.peak, 3)
+ 	expect.equal(punch.Dash.rise, Config.Dash.Duration)
+ 	expect.equal(punch.Dash.fall, 0.18)
+@@ -72,8 +77,8 @@ cases["punch sum: overlapping enders clamp at +6, Low halves, and the channel en
+ 		Surge.addPunch(state, 0, "Ender", 1, punch)
+ 	end
+ 	local peak = Surge.punchOffset(state, 0.05, punch)
+-	expect.equal(peak, 6, "3 x 4 = 12 clamps to +6")
+-	local off, done = Surge.punchOffset(state, 0.26, punch)
++	expect.equal(peak, 6, "3 x 5 = 15 clamps to +6")
++	local off, done = Surge.punchOffset(state, ENDER_END, punch)
+ 	expect.equal(off, 0)
+ 	expect.equal(done, true)
+ 	expect.equal(#state.punches, 0)
+@@ -271,22 +276,22 @@ cases["R-review 1: a live +4 Ender follows High->Low and motion 1->0.25 at once,
+ 	local state = Surge.newPunches()
+ 	local base = Config.Camera.BaseFov
+ 	expect.truthy(Surge.addPunch(state, 0, "Ender", Surge.punchAmplitude(prefs(), punch), punch))
+-	expect.equal(state.punches[1].peak, 4, "the stored peak is unscaled")
++	expect.equal(state.punches[1].peak, ENDER_PEAK, "the stored peak is unscaled")
+ 	local full = Surge.punchOffset(state, 0.05, punch, Surge.punchAmplitude(prefs(), punch))
+-	expect.truthy(math.abs(full - 4) < EPS, `full +4, got {full}`)
++	expect.truthy(math.abs(full - ENDER_PEAK) < EPS, `full +{ENDER_PEAK}, got {full}`)
+ 	local low = Surge.punchOffset(state, 0.05, punch, Surge.punchAmplitude(prefs({ tier = "Low" }), punch))
+-	expect.truthy(math.abs(low - 2) < EPS, `High -> Low halves it now, got {low}`)
++	expect.truthy(math.abs(low - ENDER_PEAK * 0.5) < EPS, `High -> Low halves it now, got {low}`)
+ 	local calm = Surge.punchOffset(state, 0.05, punch, Surge.punchAmplitude(prefs({ cameraMotion = 0.25 }), punch))
+-	expect.truthy(math.abs(calm - 1) < EPS, `motion 0.25 gives +1 now, got {calm}`)
+-	expect.equal(state.punches[1].peak, 4, "rescaling never writes into the punch (no drift toward 0)")
++	expect.truthy(math.abs(calm - ENDER_PEAK * 0.25) < EPS, `motion 0.25 gives a quarter now, got {calm}`)
++	expect.equal(state.punches[1].peak, ENDER_PEAK, "rescaling never writes into the punch (no drift toward 0)")
+ 	for _ = 1, 50 do -- many live changes back and forth: the output is still the exact product, never decayed
+ 		Surge.punchOffset(state, 0.05, punch, 0.25)
+ 		Surge.punchOffset(state, 0.05, punch, 1)
+ 	end
+-	expect.truthy(math.abs(Surge.punchOffset(state, 0.05, punch, 1) - 4) < EPS, "no accumulated drift")
++	expect.truthy(math.abs(Surge.punchOffset(state, 0.05, punch, 1) - ENDER_PEAK) < EPS, "no accumulated drift")
+ 	local fov = Surge.combine(base, Surge.punchOffset(state, 0.05, punch, 1), base, punch)
+ 	expect.truthy(fov <= base + punch.Max, "clamped")
+-	local off, done = Surge.punchOffset(state, 0.26, punch, 0.25)
++	local off, done = Surge.punchOffset(state, ENDER_END, punch, 0.25)
+ 	expect.equal(off, 0)
+ 	expect.equal(done, true)
+ 	expect.equal(Surge.combine(base, off, base, punch), base, "exactly BaseFov after")
+@@ -296,10 +301,10 @@ cases["R-review 1: Low->High never jumps a playing punch up (no-jump policy); th
+ 	local state = Surge.newPunches()
+ 	Surge.addPunch(state, 0, "Ender", Surge.punchAmplitude(prefs({ tier = "Low" }), punch), punch)
+ 	local after = Surge.punchOffset(state, 0.05, punch, Surge.punchAmplitude(prefs(), punch))
+-	expect.truthy(math.abs(after - 2) < EPS, `stays at its Low +2, got {after}`)
++	expect.truthy(math.abs(after - ENDER_PEAK * 0.5) < EPS, `stays at its Low half, got {after}`)
+ 	Surge.addPunch(state, 1, "Ender", 1, punch)
+ 	local fresh = Surge.punchOffset(state, 1.05, punch, 1)
+-	expect.truthy(math.abs(fresh - 4) < EPS, "a new punch starts at the new scale")
++	expect.truthy(math.abs(fresh - ENDER_PEAK) < EPS, "a new punch starts at the new scale")
+ 	expect.equal(Surge.liveScale(1, 0.5), 0.5)
+ 	expect.equal(Surge.liveScale(0.5, 1), 0.5)
+ 	expect.equal(Surge.liveScale(0 / 0, 1), 0, "NaN-safe")
+@@ -632,7 +637,7 @@ cases["R232: never-reach-zero = no rescale drift; Camera Motion 0 clears a playi
+ 		Surge.punchOffset(state, 0.05, punch, 0.3)
+ 		Surge.punchOffset(state, 0.05, punch, 1)
+ 	end
+-	expect.truthy(math.abs(Surge.punchOffset(state, 0.05, punch, 1) - 4) < EPS, "no drift after 400 rescales")
++	expect.truthy(math.abs(Surge.punchOffset(state, 0.05, punch, 1) - ENDER_PEAK) < EPS, "no drift after 400 rescales")
+ 	local zero = Surge.punchAmplitude(prefs({ cameraMotion = 0 }), punch)
+ 	expect.equal(zero, 0, "Camera Motion 0 amplitude is exactly 0")
+ 	expect.equal(Surge.punchOffset(state, 0.05, punch, zero), 0, "and the live offset is exactly 0")

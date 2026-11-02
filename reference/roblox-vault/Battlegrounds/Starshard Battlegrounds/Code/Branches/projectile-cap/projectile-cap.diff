@@ -1,0 +1,1409 @@
+diff --git a/net/game.blink b/net/game.blink
+index ee12e91..a41988e 100644
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -187,6 +187,7 @@ event ProjectileSpawn {
+         Radius: f32,
+         Color: vector,
+         ServerTime: f64, -- workspace:GetServerTimeNow() at launch; clients extrapolate (no per-frame sync)
++        Owner: f64, -- R178: the thrower's UserId, set by the server only (0 = dummy / unknown). Cosmetic: VFX priority
+     }
+ }
+ 
+@@ -209,6 +210,7 @@ event ProjectileRedirect {
+         Origin: vector,
+         Velocity: vector,
+         ServerTime: f64,
++        Owner: f64, -- R178: the current owner's UserId (a reflection changes it; 0 = dummy / unknown). Cosmetic only
+     }
+ }
+ 
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 31a5faa..9439a9c 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -5,6 +5,7 @@
+ -- Kid-friendly hit language: stars, rings and comic words in the hero's colors, never blood.
+ -- R139: cosmetic extras (swing arcs, shock rings, projectile trails and lights) are budgeted by Vfx/VfxBudget, the
+ -- one client budget owner; the hit flash and damage numbers are combat readability and always show.
++-- R178: projectile flight Trails and lights are capped across every shot in flight (VfxBudget.requestFlight).
+ local Debris = game:GetService("Debris")
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+@@ -96,6 +97,25 @@ local function flash(position: Vector3, color: Color3, size: number, duration: n
+ 	Debris:AddItem(ball, duration + 0.05)
+ end
+ 
++-- R178 review: the Flashing Lights OFF stand-in for a big flash: no size burst, starts dim, fades linearly.
++local function steadyGlow(position: Vector3, color: Color3, size: number, duration: number)
++	local ball = Instance.new("Part")
++	ball.Shape = Enum.PartType.Ball
++	ball.Material = Enum.Material.SmoothPlastic
++	ball.Color = color
++	ball.Size = Vector3.one * size
++	ball.Anchored = true
++	ball.CanCollide = false
++	ball.CanQuery = false
++	ball.CanTouch = false
++	ball.CastShadow = false
++	ball.Position = position
++	ball.Transparency = 0.75
++	ball.Parent = folder()
++	TweenService:Create(ball, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
++	Debris:AddItem(ball, duration + 0.05)
++end
++
+ local function shockRing(position: Vector3, color: Color3, radius: number)
+ 	if not VfxBudget.claim(0.4) then
+ 		return
+@@ -316,8 +336,9 @@ type Shot = {
+ 	origin: Vector3,
+ 	velocity: Vector3,
+ 	launchedAt: number,
+-	trail: (Beam | Trail)?, -- pooled by VfxBudget (R139); handed back before the part is destroyed
+-	trailToken: number,
++	-- R178: the shot's flight Trail + light lease from VfxBudget (globally capped per tier; nil = no lease). The
++	-- core Part never depends on it. Released before the Part is destroyed.
++	flight: VfxBudget.FlightHandle?,
+ }
+ local shots: { [number]: Shot } = {}
+ 
+@@ -328,11 +349,17 @@ SHOT_TRAIL.Lifetime = 0.25
+ SHOT_TRAIL.LightEmission = 1
+ SHOT_TRAIL.Transparency = NumberSequence.new(0.2, 1)
+ 
++-- os.clock() at which a shot launched at server time `launchedAt` stops being drawn (the core timeout below).
++local function flightExpiry(launchedAt: number): number
++	local remaining = Config.Projectile.MaxLifetime * 2 - (workspace:GetServerTimeNow() - launchedAt)
++	return os.clock() + math.max(0, remaining)
++end
++
+ local function endShot(shot: Shot)
+-	local trail = shot.trail
+-	if trail then
+-		VfxBudget.release(trail, shot.trailToken)
+-		shot.trail = nil
++	local flight = shot.flight
++	shot.flight = nil
++	if flight then
++		flight.release() -- before the Part (and the Trail's attachments) go
+ 	end
+ 	shot.part:Destroy()
+ end
+@@ -357,11 +384,13 @@ local function spawnShot(
+ 	velocity: Vector3,
+ 	radius: number,
+ 	color: Color3,
+-	launchedAt: number
++	launchedAt: number,
++	ownerUserId: number
+ )
+ 	local old = shots[id]
+ 	if old then
+-		endShot(old)
++		endShot(old) -- duplicate id: the old lease goes first
++		shots[id] = nil
+ 	end
+ 	local part = Instance.new("Part")
+ 	part.Shape = Enum.PartType.Ball
+@@ -379,27 +408,28 @@ local function spawnShot(
+ 	local a1 = Instance.new("Attachment")
+ 	a1.Position = Vector3.new(0, -part.Size.Y * 0.35, 0)
+ 	a1.Parent = part
+-	-- Pooled; nil under Reduced Effects. The lifetime timer is only a backstop: endShot hands it back first.
+-	local trail, trailToken = VfxBudget.acquire(SHOT_TRAIL, part, Config.Projectile.MaxLifetime * 2 + 1, a0, a1)
+-	if trail then
+-		(trail :: Trail).Color = ColorSequence.new(color)
+-	end
+-	if VfxBudget.budget().auras and not VfxBudget.reducedEffects() then
+-		local glow = Instance.new("PointLight")
+-		glow.Color = color
+-		glow.Range = 8
+-		glow.Brightness = 1.5
+-		glow.Parent = part
+-	end
+ 	part.Position = origin
+ 	part.Parent = folder()
++	-- R178: the Trail and the light come from VfxBudget's flight ledger (caps across all shots; no PointLight is
++	-- made here any more). An already-expired spawn gets no lease; the core timeout below still applies.
++	local expiresAt = flightExpiry(launchedAt)
++	local flight = if expiresAt > os.clock()
++		then VfxBudget.requestFlight({
++			parent = part,
++			template = SHOT_TRAIL,
++			a0 = a0,
++			a1 = a1,
++			color = color,
++			ownerUserId = ownerUserId,
++			expiresAt = expiresAt,
++		})
++		else nil
+ 	shots[id] = {
+ 		part = part,
+ 		origin = origin,
+ 		velocity = velocity,
+ 		launchedAt = launchedAt,
+-		trail = trail,
+-		trailToken = trailToken,
++		flight = flight,
+ 	}
+ end
+ 
+@@ -572,7 +602,7 @@ function CombatFx.start()
+ 
+ 	Net.ProjectileSpawn.On(function(data)
+ 		local color = Color3.fromRGB(data.Color.X, data.Color.Y, data.Color.Z)
+-		spawnShot(data.Id, data.Origin, data.Velocity, data.Radius, color, data.ServerTime)
++		spawnShot(data.Id, data.Origin, data.Velocity, data.Radius, color, data.ServerTime, data.Owner)
+ 	end)
+ 	Net.ProjectileRedirect.On(function(data)
+ 		local shot = shots[data.Id]
+@@ -580,6 +610,10 @@ function CombatFx.start()
+ 			shot.origin = data.Origin
+ 			shot.velocity = data.Velocity
+ 			shot.launchedAt = data.ServerTime
++			local flight = shot.flight
++			if flight then
++				flight.redirect(data.Owner, flightExpiry(data.ServerTime)) -- a reflection hands ownership over
++			end
+ 		end
+ 	end)
+ 	Net.ProjectileEnd.On(function(data)
+@@ -604,7 +638,13 @@ function CombatFx.start()
+ 			return
+ 		end
+ 		startAura(model, hero)
+-		flash(model:GetPivot().Position, HeroLook.paletteColor(hero, "glow"), 14, 0.6)
++		-- R178 review: the big world flash respects Reduced Effects (none) and Flashing Lights OFF (steady glow).
++		local mode = VfxBudget.worldFlashMode()
++		if mode == "flash" then
++			flash(model:GetPivot().Position, HeroLook.paletteColor(hero, "glow"), 14, 0.6)
++		elseif mode == "steady" then
++			steadyGlow(model:GetPivot().Position, HeroLook.paletteColor(hero, "glow"), 7, 0.6)
++		end
+ 		shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), HeroLook.paletteColor(hero, "aura"), 16)
+ 		if model == player.Character then
+ 			State.banner:fire({
+diff --git a/src/client/Vfx/ImpactFrames.luau b/src/client/Vfx/ImpactFrames.luau
+index fc81da0..ff08f8d 100644
+--- a/src/client/Vfx/ImpactFrames.luau
++++ b/src/client/Vfx/ImpactFrames.luau
+@@ -35,12 +35,9 @@ local function neutral()
+ 	end
+ end
+ 
++-- R178: VfxBudget reads the setting (flight lights follow it too); one reading, not two.
+ function ImpactFrames.flashingLights(): boolean
+-	local value = Players.LocalPlayer:GetAttribute(ATTRIBUTE)
+-	if type(value) == "boolean" then
+-		return value
+-	end
+-	return config.FlashingLightsDefault
++	return VfxBudget.flashingLights()
+ end
+ 
+ function ImpactFrames.cancel()
+diff --git a/src/client/Vfx/VfxBudget.luau b/src/client/Vfx/VfxBudget.luau
+index 87210db..66780d3 100644
+--- a/src/client/Vfx/VfxBudget.luau
++++ b/src/client/Vfx/VfxBudget.luau
+@@ -15,9 +15,12 @@
+ --   VfxBudget.gradeEffect(create) -> ColorCorrectionEffect?  the one reusable impact-frame grade (R177)
+ --   VfxBudget.acquire(template, parent, life, a0?, a1?) -> (effect?, token) / release(effect, token?)
+ --   VfxBudget.highlight(model, opts?) / unhighlight(model)
++--   VfxBudget.requestFlight(req) -> FlightHandle?    R178 projectile flight Trail + light, globally capped per tier
++--   VfxBudget.flightCounts() -> (trails, lights, candidates) / flashingLights()
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
++local UserInputService = game:GetService("UserInputService")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local GraphicsTier = require(ReplicatedStorage.Shared.Logic.GraphicsTier)
+@@ -28,6 +31,7 @@ local VfxBudget = {}
+ 
+ local config = Config.Vfx :: Logic.VfxConfig
+ local REBALANCE_EVERY = 0.5 -- s between distance re-sorts while any highlight is requested
++local FLASHING_LIGHTS = "FlashingLights" -- LocalPlayer attribute (Vfx/ImpactFrames reads it through here)
+ 
+ local started = false
+ local reduced = false
+@@ -304,6 +308,300 @@ function VfxBudget.highlightCount(): number
+ 	return highlightCount
+ end
+ 
++-- ───────── projectile flight extras (R178) ─────────
++-- Lead Dev's Codex projectile-vfx-cap drop. Each shot's core Part (and its two Attachments) is always drawn by
++-- CombatFx; it asks here for its flight extras: one pooled Trail and at most one PointLight. A bounded candidate
++-- ledger (VfxBudgetLogic, 128) ranks every shot in flight (own visible shot first, unknown owners never local) and
++-- only the best `FlightCaps` hold extras. Reconciled on admission / end (next Heartbeat), on settings and quality
++-- changes (at once), and every FlightRebalanceSeconds for camera movement. A separate ledger from claim()/claimSlot().
++
++export type FlightRequest = {
++	parent: BasePart, -- the shot's core Part (already parented and positioned)
++	template: Beam | Trail,
++	a0: Attachment,
++	a1: Attachment,
++	color: Color3,
++	ownerUserId: number?, -- ProjectileSpawn.Owner (server-set); nil / 0 = unknown
++	expiresAt: number, -- os.clock() after which the shot can hold no extras
++}
++
++export type FlightHandle = {
++	release: () -> (), -- idempotent; call BEFORE destroying the Part
++	redirect: (ownerUserId: number?, expiresAt: number) -> (), -- ProjectileRedirect (reflection moves ownership)
++}
++
++type FlightEntry = {
++	key: number,
++	request: FlightRequest,
++	trail: (Beam | Trail)?,
++	trailToken: number,
++	light: PointLight?,
++	connections: { RBXScriptConnection },
++}
++
++local flightLedger = Logic.newFlightLedger(config.FlightCandidateMax)
++local flightEntries: { [number]: FlightEntry } = {}
++local flightDirty = false
++local flightTrails = 0
++local flightLights = 0
++
++function VfxBudget.flashingLights(): boolean
++	local value = Players.LocalPlayer:GetAttribute(FLASHING_LIGHTS)
++	if type(value) == "boolean" then
++		return value
++	end
++	return Config.ImpactFrame.FlashingLightsDefault
++end
++
++-- R178 review: how a decorative world flash (the Surge cinematic) may show right now.
++function VfxBudget.worldFlashMode(): Logic.FlashMode
++	return Logic.worldFlashMode(reduced, VfxBudget.flashingLights())
++end
++
++local function isPhone(): boolean
++	return UserInputService.TouchEnabled -- touch-capable counts as phone for this cosmetic policy (the drop)
++end
++
++local function flightCap(): Logic.FlightCap
++	return Logic.flightCap(
++		Quality.tier(),
++		isPhone(),
++		reduced,
++		Quality.budget().auras,
++		VfxBudget.flashingLights(),
++		config
++	)
++end
++
++local function localUserId(): number
++	local me = Players.LocalPlayer
++	return if me then me.UserId else 0
++end
++
++local function flightSample(): (Logic.FlightSample, Camera?)
++	local camera = workspace.CurrentCamera
++	return {
++		now = os.clock(),
++		localUserId = localUserId(),
++		hasCamera = camera ~= nil,
++		maxDistance = Logic.flightDistance(isPhone(), config),
++	},
++		camera
++end
++
++-- Camera sample for one point: (onScreen, distance). Behind the camera is off-screen; no camera = nowhere.
++local function look(camera: Camera?, position: Vector3): (boolean, number)
++	if not camera then
++		return false, math.huge
++	end
++	local _, onScreen = camera:WorldToViewportPoint(position)
++	return onScreen, (position - camera.CFrame.Position).Magnitude
++end
++
++local function dropTrail(entry: FlightEntry)
++	local trail = entry.trail
++	if trail then
++		entry.trail = nil
++		flightTrails -= 1
++		VfxBudget.release(trail, entry.trailToken)
++	end
++end
++
++local function dropLight(entry: FlightEntry)
++	local light = entry.light
++	if light then
++		entry.light = nil
++		flightLights -= 1
++		light:Destroy()
++	end
++end
++
++local function partReady(entry: FlightEntry): boolean
++	local r = entry.request
++	return r.parent.Parent ~= nil and r.a0.Parent == r.parent and r.a1.Parent == r.parent
++end
++
++-- One pooled Trail for a selected shot. False = setup failed (the candidate is marked broken and skipped).
++local function takeTrail(entry: FlightEntry, now: number): boolean
++	if not partReady(entry) then
++		return false
++	end
++	local r = entry.request
++	local ok, effect, token = pcall(function()
++		-- The lifetime timer is only a backstop past the shot's own expiry; the ledger hands it back first.
++		return VfxBudget.acquire(r.template, r.parent, math.max(0, r.expiresAt - now) + 1, r.a0, r.a1)
++	end)
++	if not ok or not effect then
++		return false
++	end
++	local colored = pcall(function()
++		(effect :: any).Color = ColorSequence.new(r.color) -- every checkout gets this shot's colour
++	end)
++	if not colored then
++		VfxBudget.release(effect, token)
++		return false
++	end
++	entry.trail = effect
++	entry.trailToken = token
++	flightTrails += 1
++	return true
++end
++
++local function takeLight(entry: FlightEntry): boolean
++	local r = entry.request
++	local ok, light = pcall(function()
++		local glow = Instance.new("PointLight")
++		glow.Name = "LocalShotLight"
++		glow.Color = r.color
++		glow.Range = math.min(8, config.FlightLight.Range)
++		glow.Brightness = math.min(1.5, config.FlightLight.Brightness)
++		glow.Shadows = false
++		glow.Parent = r.parent
++		return glow
++	end)
++	if not ok then
++		return false
++	end
++	entry.light = light
++	flightLights += 1
++	return true
++end
++
++local function forget(key: number)
++	local entry = flightEntries[key]
++	if not entry then
++		return
++	end
++	flightEntries[key] = nil
++	Logic.removeFlight(flightLedger, key)
++	for _, connection in entry.connections do
++		connection:Disconnect()
++	end
++	table.clear(entry.connections)
++	dropLight(entry)
++	dropTrail(entry)
++end
++
++-- Desired sets first, release losers, then acquire winners within the hard caps. Never yields.
++local function reconcileFlight()
++	flightDirty = false
++	if next(flightEntries) == nil then
++		return
++	end
++	local cap = flightCap()
++	local sample, camera = flightSample()
++	for key, entry in flightEntries do
++		local candidate = flightLedger.entries[key]
++		if not candidate or candidate.expiresAt <= sample.now or entry.request.parent.Parent == nil then
++			forget(key)
++			continue
++		end
++		local trail = entry.trail
++		if trail and not Logic.isOut(pool, trail, entry.trailToken) then
++			-- acquire()'s lifetime backstop (or a Reduced Effects detach) already took it back: forget the stale
++			-- lease so the counters stay true and the shot can get a fresh Trail below.
++			entry.trail = nil
++			flightTrails -= 1
++		end
++		candidate.onScreen, candidate.distance = look(camera, entry.request.parent.Position)
++	end
++	for _ = 1, 4 do -- a failed setup marks its candidate broken and the next one may take the slot
++		local selection = Logic.selectFlight(Logic.flightList(flightLedger), cap, sample)
++		local held: Logic.FlightHeld = {}
++		for key, entry in flightEntries do
++			held[key] = { trail = entry.trail ~= nil, light = entry.light ~= nil }
++		end
++		local plan = Logic.planFlight(held, selection)
++		for _, key in plan.releaseLights do
++			dropLight(flightEntries[key])
++		end
++		for _, key in plan.releaseTrails do
++			dropTrail(flightEntries[key])
++		end
++		local failed = false
++		for _, key in plan.acquireTrails do
++			local entry = flightEntries[key]
++			if flightTrails < cap.trails and not takeTrail(entry, sample.now) then
++				flightLedger.entries[key].broken = true
++				failed = true
++			end
++		end
++		for _, key in plan.acquireLights do
++			local entry = flightEntries[key]
++			if entry.trail and flightLights < cap.lights and not takeLight(entry) then
++				flightLedger.entries[key].broken = true
++				dropTrail(entry)
++				failed = true
++			end
++		end
++		if not failed then
++			break
++		end
++	end
++end
++
++-- Asks for one shot's flight extras. nil = no lease at all (expired, unreadable position, ledger full of
++-- better-ranked shots); the core Part still draws either way. Extras may come and go with the caps until release.
++function VfxBudget.requestFlight(request: FlightRequest): FlightHandle?
++	local sample, camera = flightSample()
++	local onScreen, distance = look(camera, request.parent.Position)
++	local key, evicted = Logic.admitFlight(flightLedger, {
++		ownerUserId = request.ownerUserId,
++		expiresAt = request.expiresAt,
++		onScreen = onScreen,
++		distance = distance,
++	}, sample)
++	if evicted then
++		forget(evicted)
++	end
++	if not key then
++		return nil
++	end
++	local entry: FlightEntry = {
++		key = key,
++		request = request,
++		trail = nil,
++		trailToken = 0,
++		light = nil,
++		connections = {},
++	}
++	flightEntries[key] = entry
++	local function release()
++		if flightEntries[key] == entry then -- this generation only: a stale end can't revoke a newer lease
++			forget(key)
++			flightDirty = true
++		end
++	end
++	local part = request.parent
++	table.insert(entry.connections, part.Destroying:Connect(release))
++	table.insert(
++		entry.connections,
++		part.AncestryChanged:Connect(function()
++			if not part:IsDescendantOf(game) then
++				release()
++			end
++		end)
++	)
++	flightDirty = true
++	return {
++		release = release,
++		redirect = function(ownerUserId: number?, expiresAt: number)
++			local candidate = flightLedger.entries[key]
++			if candidate and flightEntries[key] == entry then
++				candidate.ownerUserId = ownerUserId
++				candidate.expiresAt = expiresAt
++				entry.request.expiresAt = expiresAt
++				flightDirty = true
++			end
++		end,
++	}
++end
++
++-- Checked-out flight Trails, live flight lights, and candidates in the ledger (inspection / phone check P4).
++function VfxBudget.flightCounts(): (number, number, number)
++	return flightTrails, flightLights, flightLedger.count
++end
++
+ -- ───────── lifecycle ─────────
+ 
+ function VfxBudget.setReducedEffects(on: boolean)
+@@ -311,6 +609,7 @@ function VfxBudget.setReducedEffects(on: boolean)
+ 		return
+ 	end
+ 	reduced = on
++	reconcileFlight() -- flight extras go (or come back within the caps) now, before the generic detach below
+ 	if on then
+ 		for item in pool.out do
+ 			detach(item :: any) -- active Beams / Trails go dark now; their timers still return them to the pool
+@@ -328,6 +627,8 @@ function VfxBudget.start()
+ 	end
+ 	started = true
+ 	Quality.onChanged(rebalance)
++	Quality.onChanged(reconcileFlight)
++	Players.LocalPlayer:GetAttributeChangedSignal(FLASHING_LIGHTS):Connect(reconcileFlight)
+ 	Players.PlayerRemoving:Connect(function(leaving)
+ 		local character = leaving.Character
+ 		if character then
+@@ -335,12 +636,18 @@ function VfxBudget.start()
+ 		end
+ 	end)
+ 	local elapsed = 0
+-	RunService.Heartbeat:Connect(function(dt)
++	local flightElapsed = 0
++	RunService.Heartbeat:Connect(function(dt) -- the one shared heartbeat (never one per projectile)
+ 		elapsed += dt
+ 		if elapsed >= REBALANCE_EVERY then
+ 			elapsed = 0
+ 			rebalance()
+ 		end
++		flightElapsed += dt
++		if flightDirty or (flightElapsed >= config.FlightRebalanceSeconds and next(flightEntries) ~= nil) then
++			flightElapsed = 0
++			reconcileFlight()
++		end
+ 	end)
+ end
+ 
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index be1be69..4497b24 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -79,6 +79,13 @@ local function flat(direction: Vector3): Vector3
+ 	return if f.Magnitude > 1e-3 then f.Unit else Vector3.new(0, 0, -1)
+ end
+ 
++-- R178: ProjectileSpawn/Redirect.Owner, from the server's own projectile record (never client input). Cosmetic:
++-- clients only use it to keep their own shot's flight Trail last when VFX caps bite. 0 = dummy / unknown.
++local function ownerUserId(fighter: Fighter.Fighter): number
++	local owner = fighter.player
++	return if owner then owner.UserId else 0
++end
++
+ local function rgbVector(rgb: { number }): Vector3
+ 	return Vector3.new(rgb[1] or 255, rgb[2] or 255, rgb[3] or 255)
+ end
+@@ -903,6 +910,7 @@ function CombatService.start()
+ 				Radius = projectile.spec.radius,
+ 				Color = rgbVector(projectile.owner.hero.palette.glow),
+ 				ServerTime = workspace:GetServerTimeNow(),
++				Owner = ownerUserId(projectile.owner),
+ 			})
+ 		end,
+ 		redirected = function(projectile)
+@@ -911,6 +919,7 @@ function CombatService.start()
+ 				Origin = projectile.position,
+ 				Velocity = projectile.velocity,
+ 				ServerTime = workspace:GetServerTimeNow(),
++				Owner = ownerUserId(projectile.owner),
+ 			})
+ 		end,
+ 		ended = function(projectile)
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index bfbb87e..b589645 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -282,6 +282,7 @@ local Config = {
+ 		Window = 1,
+ 		Duration = 0.05,
+ 		DedupeWindow = 0.1,
++		MinGap = 0.5, -- R178: at least 0.5 s between accepted cues (a refused cue never moves this)
+ 		NeutralBlend = 0.55,
+ 		Saturation = 0.15,
+ 		Contrast = 0.1,
+@@ -294,6 +295,25 @@ local Config = {
+ 		HighlightCap = { Low = 8, Medium = 10, High = 12 },
+ 		ReducedHighlightCap = 1, -- Reduced Effects keeps only the local player's target highlighted
+ 		PoolMax = 16, -- idle Beams / Trails kept per template
++		-- R178 projectile flight extras (Lead Dev's Codex projectile-vfx-cap drop; unmeasured starting values, tune
++		-- down after the phone frame-time check). Per viewing client across ALL players and moves: Trails / lights.
++		-- Phone = touch-capable device (conservative). Reduced Effects = 0 / 0; lights also need auras + Flashing Lights.
++		FlightCaps = {
++			Phone = {
++				Low = { trails = 4, lights = 0 },
++				Medium = { trails = 6, lights = 1 },
++				High = { trails = 8, lights = 2 },
++			},
++			Desktop = {
++				Low = { trails = 6, lights = 0 },
++				Medium = { trails = 10, lights = 2 },
++				High = { trails = 16, lights = 4 },
++			},
++		},
++		FlightCandidateMax = 128,
++		FlightRebalanceSeconds = 0.1,
++		FlightDistance = { Phone = 160, Desktop = 240 }, -- studs from the camera; cosmetic only, not a gameplay range
++		FlightLight = { Range = 8, Brightness = 1.5 }, -- Shadows off, no flicker
+ 	},
+ }
+ 
+diff --git a/src/shared/Logic/ImpactFrameLogic.luau b/src/shared/Logic/ImpactFrameLogic.luau
+index f1a5eae..c6ed76b 100644
+--- a/src/shared/Logic/ImpactFrameLogic.luau
++++ b/src/shared/Logic/ImpactFrameLogic.luau
+@@ -4,7 +4,9 @@
+ --   * Trigger: only a server-confirmed Ender (HitFx.Weight, set by FeelLogic.serverWeight from server move data) or a
+ --     guard break (HitFx.Kind 3). Blocked, parried and immune hits, plain Light/Heavy hits, a missing Weight and
+ --     anything the client computes itself (damage, `big`) never trigger it.
+---   * At most `PerSecond` cues in any rolling `Window` (2 per 1 s: under WCAG 2.3.1's 3 flashes a second).
++--   * At most `PerSecond` cues in any rolling `Window` (2 per 1 s: under WCAG 2.3.1's 3 flashes a second), and at
++--     least `MinGap` (0.5 s) between accepted cues (R178 projectile-vfx-cap drop). Only an accepted cue moves
++--     either; projectile flight extras use a separate VfxBudget ledger and can neither take nor free these.
+ --   * Every cue takes a VfxBudget slot; a denied slot means no cue (no fallback). The slot is handed back when the
+ --     cue ends, is replaced by a newer cue, or is cancelled (settings change, death, teardown).
+ --   * Off entirely while Flashing Lights is off or Reduced Effects is on. Hit audio is not affected (R142).
+@@ -18,6 +20,7 @@ export type ImpactConfig = {
+ 	Window: number,
+ 	Duration: number,
+ 	DedupeWindow: number,
++	MinGap: number,
+ 	NeutralBlend: number,
+ 	Saturation: number,
+ 	Contrast: number,
+@@ -100,7 +103,7 @@ function ImpactFrameLogic.request(c: Controller, r: Request, budget: Budget, con
+ 	if r.attacker ~= nil and r.attacker == c.lastAttacker and r.now - c.lastAt < config.DedupeWindow then
+ 		return nil, "duplicate" -- one cue per impact moment (an AoE ender sends one HitFx per victim)
+ 	end
+-	if not ImpactFrameLogic.underCap(c, r.now, config) then
++	if not ImpactFrameLogic.underCap(c, r.now, config) or r.now - c.lastAt < config.MinGap then
+ 		return nil, "rate"
+ 	end
+ 	local token = budget.claim()
+diff --git a/src/shared/Logic/VfxBudgetLogic.luau b/src/shared/Logic/VfxBudgetLogic.luau
+index 576e6cb..c912169 100644
+--- a/src/shared/Logic/VfxBudgetLogic.luau
++++ b/src/shared/Logic/VfxBudgetLogic.luau
+@@ -25,8 +25,17 @@ export type VfxConfig = {
+ 	HighlightCap: { Low: number, Medium: number, High: number },
+ 	ReducedHighlightCap: number,
+ 	PoolMax: number, -- idle Beams/Trails kept per template
++	FlightCaps: { Phone: FlightCapTable, Desktop: FlightCapTable },
++	FlightCandidateMax: number, -- bounded cosmetic bookkeeping (not a cap on core projectile Parts)
++	FlightRebalanceSeconds: number, -- camera / distance re-sort period while any shot is in flight
++	FlightDistance: { Phone: number, Desktop: number }, -- no flight extras beyond this many studs from the camera
++	FlightLight: { Range: number, Brightness: number },
+ }
+ 
++-- Flight extras one viewing client may show at once, across ALL players and ALL projectile moves.
++export type FlightCap = { trails: number, lights: number }
++export type FlightCapTable = { Low: FlightCap, Medium: FlightCap, High: FlightCap }
++
+ export type HighlightRequest = {
+ 	target: any,
+ 	isLocalTarget: boolean?,
+@@ -230,4 +239,267 @@ function VfxBudgetLogic.idleCount(pool: Pool, template: any): number
+ 	return if idle then #idle else 0
+ end
+ 
++-- ───────── projectile flight extras (R178) ─────────
++-- Lead Dev's Codex projectile-vfx-cap drop. Before this, every shot took a pooled Trail and (Medium/High) its own
++-- PointLight with no global active cap; windups claim the shared maxActiveFx slots but flight extras did not. The
++-- flight ledger below is a SEPARATE ledger inside the same VfxBudget owner: it never opens, closes or counts the
++-- claim()/claimSlot() slots that windups and impact frames use, so neither can starve or reset the other.
++-- Only cosmetics are capped: the core projectile Part, its path, hits and the server are never touched here.
++
++-- The tier's caps on this device. Reduced Effects: 0 / 0. Lights also need the tier's `auras` gate AND Flashing
++-- Lights on (the drop: Flashing Lights off disables flight lights; Trails stay, steady). Lights never exceed Trails.
++function VfxBudgetLogic.flightCap(
++	tier: string,
++	isPhone: boolean,
++	reducedEffects: boolean,
++	auras: boolean,
++	flashingLights: boolean,
++	config: VfxConfig
++): FlightCap
++	if reducedEffects then
++		return { trails = 0, lights = 0 }
++	end
++	local tableFor = (if isPhone then config.FlightCaps.Phone else config.FlightCaps.Desktop) :: { [string]: FlightCap }
++	local cap = tableFor[tier] or tableFor.Low
++	local trails = math.max(0, math.floor(cap.trails))
++	local lights = if auras and flashingLights then math.clamp(math.floor(cap.lights), 0, trails) else 0
++	return { trails = trails, lights = lights }
++end
++
++function VfxBudgetLogic.flightDistance(isPhone: boolean, config: VfxConfig): number
++	return if isPhone then config.FlightDistance.Phone else config.FlightDistance.Desktop
++end
++
++-- One shot's request for flight extras. `key` is the manager's unique generation (never reused), `seq` the
++-- admission order. onScreen / distance are the latest camera sample (behind the camera = off-screen).
++export type FlightCandidate = {
++	key: number,
++	seq: number,
++	ownerUserId: number?, -- server-set (ProjectileSpawn.Owner); nil / 0 = unknown, never treated as local
++	expiresAt: number,
++	onScreen: boolean,
++	distance: number,
++	broken: boolean?, -- its setup failed (parent or attachments gone): no extras, the next candidate takes the slot
++}
++
++export type FlightSample = {
++	now: number,
++	localUserId: number, -- 0 = no local player (never matches)
++	hasCamera: boolean,
++	maxDistance: number,
++}
++
++local function finite(x: number): boolean
++	return x == x and x ~= math.huge and x ~= -math.huge
++end
++
++function VfxBudgetLogic.isLocalShot(c: FlightCandidate, localUserId: number): boolean
++	local owner = c.ownerUserId
++	return owner ~= nil and owner ~= 0 and localUserId ~= 0 and owner == localUserId
++end
++
++-- 1 visible own shot, 2 other on-screen shots, 3 own off-screen shot, 4 other off-screen shots.
++function VfxBudgetLogic.flightGroup(c: FlightCandidate, localUserId: number): number
++	local mine = VfxBudgetLogic.isLocalShot(c, localUserId)
++	if c.onScreen then
++		return if mine then 1 else 2
++	end
++	return if mine then 3 else 4
++end
++
++-- May hold extras right now: a camera exists, not expired, not broken, a finite distance inside the cutoff.
++function VfxBudgetLogic.flightEligible(c: FlightCandidate, sample: FlightSample): boolean
++	return sample.hasCamera
++		and c.broken ~= true
++		and c.expiresAt > sample.now
++		and finite(c.distance)
++		and c.distance >= 0
++		and c.distance <= sample.maxDistance
++end
++
++-- Strict total order: group, then nearer, then older admission, then key. Ineligible candidates rank last.
++function VfxBudgetLogic.flightBefore(a: FlightCandidate, b: FlightCandidate, sample: FlightSample): boolean
++	local ea, eb = VfxBudgetLogic.flightEligible(a, sample), VfxBudgetLogic.flightEligible(b, sample)
++	if ea ~= eb then
++		return ea
++	end
++	local ga, gb = VfxBudgetLogic.flightGroup(a, sample.localUserId), VfxBudgetLogic.flightGroup(b, sample.localUserId)
++	if ga ~= gb then
++		return ga < gb
++	end
++	local da = if finite(a.distance) then a.distance else math.huge
++	local db = if finite(b.distance) then b.distance else math.huge
++	if da ~= db then
++		return da < db
++	end
++	if a.seq ~= b.seq then
++		return a.seq < b.seq
++	end
++	return a.key < b.key
++end
++
++export type FlightSelection = {
++	order: { number }, -- eligible keys, best first
++	trails: { [number]: boolean },
++	lights: { [number]: boolean }, -- always a subset of trails
++}
++
++-- Who holds a Trail and who also holds a light. Never more than cap.trails / cap.lights.
++function VfxBudgetLogic.selectFlight(
++	candidates: { FlightCandidate },
++	cap: FlightCap,
++	sample: FlightSample
++): FlightSelection
++	local eligible: { FlightCandidate } = {}
++	for _, c in candidates do
++		if VfxBudgetLogic.flightEligible(c, sample) then
++			table.insert(eligible, c)
++		end
++	end
++	table.sort(eligible, function(a, b)
++		return VfxBudgetLogic.flightBefore(a, b, sample)
++	end)
++	local selection: FlightSelection = { order = {}, trails = {}, lights = {} }
++	local trails = math.max(0, math.floor(cap.trails))
++	local lights = math.min(trails, math.max(0, math.floor(cap.lights)))
++	for index, c in eligible do
++		table.insert(selection.order, c.key)
++		if index <= trails then
++			selection.trails[c.key] = true
++			if index <= lights then
++				selection.lights[c.key] = true
++			end
++		end
++	end
++	return selection
++end
++
++-- What to change to go from `held` to `selection`: releases first, then acquisitions, so applying the plan in
++-- order never holds more than the caps even mid-transition. Acquisitions follow selection.order.
++export type FlightHeld = { [number]: { trail: boolean, light: boolean } }
++export type FlightPlan = {
++	releaseLights: { number },
++	releaseTrails: { number },
++	acquireTrails: { number },
++	acquireLights: { number },
++}
++
++function VfxBudgetLogic.planFlight(held: FlightHeld, selection: FlightSelection): FlightPlan
++	local plan: FlightPlan = { releaseLights = {}, releaseTrails = {}, acquireTrails = {}, acquireLights = {} }
++	local keys: { number } = {}
++	for key in held do
++		table.insert(keys, key)
++	end
++	table.sort(keys)
++	for _, key in keys do
++		local h = held[key]
++		if h.light and not (selection.lights[key] and selection.trails[key]) then
++			table.insert(plan.releaseLights, key)
++		end
++		if h.trail and not selection.trails[key] then
++			table.insert(plan.releaseTrails, key)
++		end
++	end
++	for _, key in selection.order do
++		local h = held[key]
++		if selection.trails[key] and not (h and h.trail) then
++			table.insert(plan.acquireTrails, key)
++		end
++		if selection.lights[key] and not (h and h.light) then
++			table.insert(plan.acquireLights, key)
++		end
++	end
++	return plan
++end
++
++-- The bounded candidate ledger. Admission never clones anything; it only decides bookkeeping.
++export type FlightLedger = {
++	max: number,
++	count: number,
++	entries: { [number]: FlightCandidate },
++	nextKey: number,
++}
++
++function VfxBudgetLogic.newFlightLedger(max: number): FlightLedger
++	return { max = math.max(0, math.floor(max)), count = 0, entries = {}, nextKey = 0 }
++end
++
++export type FlightAdmit = {
++	ownerUserId: number?,
++	expiresAt: number,
++	onScreen: boolean,
++	distance: number,
++}
++
++-- Admits a request: (key, evictedKey?). nil key = refused (expired, non-finite position, or the ledger is full
++-- and the newcomer doesn't outrank its lowest entry). At overflow the lowest-ranked entry is evicted for a
++-- higher-ranked newcomer; the caller releases the evicted entry's extras.
++function VfxBudgetLogic.admitFlight(
++	ledger: FlightLedger,
++	request: FlightAdmit,
++	sample: FlightSample
++): (number?, number?)
++	if not (request.expiresAt > sample.now) or not finite(request.distance) then
++		return nil, nil
++	end
++	local candidate: FlightCandidate = {
++		key = ledger.nextKey + 1,
++		seq = ledger.nextKey + 1,
++		ownerUserId = request.ownerUserId,
++		expiresAt = request.expiresAt,
++		onScreen = request.onScreen,
++		distance = request.distance,
++	}
++	local evicted: number? = nil
++	if ledger.count >= ledger.max then
++		local lowest: FlightCandidate? = nil
++		for _, c in ledger.entries do
++			if lowest == nil or VfxBudgetLogic.flightBefore(lowest, c, sample) then
++				lowest = c
++			end
++		end
++		if lowest == nil or not VfxBudgetLogic.flightBefore(candidate, lowest, sample) then
++			return nil, nil
++		end
++		ledger.entries[lowest.key] = nil
++		ledger.count -= 1
++		evicted = lowest.key
++	end
++	ledger.nextKey += 1
++	ledger.entries[candidate.key] = candidate
++	ledger.count += 1
++	return candidate.key, evicted
++end
++
++-- True exactly once per admitted key (idempotent: stale timers and repeated ends do nothing).
++function VfxBudgetLogic.removeFlight(ledger: FlightLedger, key: number): boolean
++	if ledger.entries[key] == nil then
++		return false
++	end
++	ledger.entries[key] = nil
++	ledger.count -= 1
++	return true
++end
++
++function VfxBudgetLogic.flightList(ledger: FlightLedger): { FlightCandidate }
++	local list: { FlightCandidate } = {}
++	for _, c in ledger.entries do
++		table.insert(list, c)
++	end
++	return list
++end
++
++-- ───────── decorative world flashes (R178 review, Impact Surge Review should-fix) ─────────
++-- The Surge cinematic's big world flash follows the same player settings as impact frames: Reduced Effects drops
++-- the decorative flash entirely (the shock ring, aura, banner and camera keep their own gates); Flashing Lights
++-- OFF swaps it for a steady glow (no size burst, low opacity, plain fade) so the cue is still readable.
++export type FlashMode = "flash" | "steady" | "none"
++
++function VfxBudgetLogic.worldFlashMode(reducedEffects: boolean, flashingLights: boolean): FlashMode
++	if reducedEffects then
++		return "none"
++	end
++	return if flashingLights then "flash" else "steady"
++end
++
+ return VfxBudgetLogic
+diff --git a/tests/ImpactFrames.spec.luau b/tests/ImpactFrames.spec.luau
+index 73d4dbc..417cd34 100644
+--- a/tests/ImpactFrames.spec.luau
++++ b/tests/ImpactFrames.spec.luau
+@@ -118,8 +118,8 @@ cases["cap: the third cue inside a second is refused, then allowed once the wind
+ 	local c = Logic.newController()
+ 	local _, budget = fakeBudget()
+ 	expect.equal(select(2, Logic.request(c, hit(0, "Ender", 0, 1), budget, config)), "play")
+-	expect.equal(select(2, Logic.request(c, hit(0.3, nil, 3, 2), budget, config)), "play")
+-	expect.equal(select(2, Logic.request(c, hit(0.9, "Ender", 0, 3), budget, config)), "rate")
++	expect.equal(select(2, Logic.request(c, hit(0.5, nil, 3, 2), budget, config)), "play") -- R178: >= MinGap
++	expect.equal(select(2, Logic.request(c, hit(0.95, "Ender", 0, 3), budget, config)), "rate")
+ 	expect.equal(select(2, Logic.request(c, hit(1.0, "Ender", 0, 4), budget, config)), "play")
+ end
+ 
+@@ -131,6 +131,43 @@ cases["cap: a refused cue takes no slot and does not count toward the window"] =
+ 	expect.truthy(Logic.underCap(c, 0.1, config), "the denied cue left the window empty")
+ end
+ 
++-- ───────── R178 minimum gap (projectile-vfx-cap drop) ─────────
++
++cases["gap: accepted cues are at least 0.5 s apart"] = function()
++	expect.equal(config.MinGap, 0.5)
++	local c = Logic.newController()
++	local _, budget = fakeBudget()
++	expect.equal(select(2, Logic.request(c, hit(0, "Ender", 0, 1), budget, config)), "play")
++	expect.equal(select(2, Logic.request(c, hit(0.2, "Ender", 0, 2), budget, config)), "rate")
++	expect.equal(select(2, Logic.request(c, hit(0.49, nil, 3, 3), budget, config)), "rate")
++	expect.equal(select(2, Logic.request(c, hit(0.5, nil, 3, 4), budget, config)), "play")
++end
++
++cases["gap: a refused cue does not move the timestamp"] = function()
++	local c = Logic.newController()
++	local _, budget = fakeBudget()
++	expect.equal(select(2, Logic.request(c, hit(0, "Ender", 0, 1), budget, config)), "play")
++	for t = 0.1, 0.45, 0.05 do
++		expect.equal(select(2, Logic.request(c, hit(t, "Ender", 0, 2), budget, config)), "rate")
++	end
++	expect.equal(c.lastAt, 0)
++	expect.equal(select(2, Logic.request(c, hit(0.5, "Ender", 0, 2), budget, config)), "play")
++end
++
++cases["gap: the impact gate never touches the projectile flight ledger, and flights never take its slot"] = function()
++	local vfx = Config.Vfx :: VfxLogic.VfxConfig
++	local ledger = VfxLogic.newFlightLedger(vfx.FlightCandidateMax)
++	local sample = { now = 0, localUserId = 7, hasCamera = true, maxDistance = 240 }
++	for i = 1, 20 do
++		VfxLogic.admitFlight(ledger, { ownerUserId = i, expiresAt = 5, onScreen = true, distance = i }, sample)
++	end
++	local c = Logic.newController()
++	local b, budget = fakeBudget(1)
++	expect.equal(select(2, Logic.request(c, hit(0, "Ender", 0, 1), budget, config)), "play")
++	expect.equal(b.active, 1, "20 shots in flight took none of the impact budget")
++	expect.equal(ledger.count, 20, "the impact cue left the flight ledger alone")
++end
++
+ -- ───────── kill switch ─────────
+ 
+ cases["kill switch: Reduced Effects on plays nothing and takes no slot"] = function()
+@@ -185,7 +222,7 @@ cases["slot: a newer cue replaces the old one and the old slot comes back"] = fu
+ 	local c = Logic.newController()
+ 	local b, budget = fakeBudget()
+ 	local first = Logic.request(c, hit(0, "Ender", 0, 1), budget, config)
+-	local second = Logic.request(c, hit(0.02, nil, 3, 2), budget, config)
++	local second = Logic.request(c, hit(0.5, nil, 3, 2), budget, config) -- R178: past MinGap, first not finished
+ 	expect.truthy(first and second and first ~= second)
+ 	expect.equal(b.active, 1, "only the newer cue holds a slot")
+ 	expect.truthy(not Logic.finish(c, first :: number, budget), "the old timer doesn't clear the new cue")
+diff --git a/tests/ProjectileCap.spec.luau b/tests/ProjectileCap.spec.luau
+new file mode 100644
+index 0000000..a308c29
+--- /dev/null
++++ b/tests/ProjectileCap.spec.luau
+@@ -0,0 +1,307 @@
++-- R178 projectile flight VFX cap (Lead Dev's Codex projectile-vfx-cap drop): the per-tier phone/PC caps, the
++-- ranking (the local player's own shot is kept last), the bounded ledger, release idempotency, Reduced Effects,
++-- the Flashing Lights / auras light gates, and release-before-acquire never exceeding a cap. Pure VfxBudgetLogic.
++local Config = require("../src/shared/Config")
++local GraphicsTier = require("../src/shared/Logic/GraphicsTier")
++local Logic = require("../src/shared/Logic/VfxBudgetLogic")
++local expect = require("./lib/expect")
++
++local vfx = Config.Vfx :: Logic.VfxConfig
++local cases = {}
++
++local ME = 1001
++
++local function sample(overrides: { [string]: any }?): Logic.FlightSample
++	local s: Logic.FlightSample = { now = 0, localUserId = ME, hasCamera = true, maxDistance = 240 }
++	for k, v in overrides or {} do
++		(s :: any)[k] = v
++	end
++	return s
++end
++
++local function shot(key: number, owner: number?, onScreen: boolean, distance: number): Logic.FlightCandidate
++	return { key = key, seq = key, ownerUserId = owner, expiresAt = 10, onScreen = onScreen, distance = distance }
++end
++
++local function count(set: { [number]: boolean }): number
++	local n = 0
++	for _ in set do
++		n += 1
++	end
++	return n
++end
++
++local function cap(tier: string, phone: boolean): Logic.FlightCap
++	return Logic.flightCap(tier, phone, false, GraphicsTier.budget[tier].auras, true, vfx)
++end
++
++-- ───────── caps per tier ─────────
++
++cases["cap: phone tiers are 4/0, 6/1, 8/2 and PC tiers 6/0, 10/2, 16/4 (trails / lights)"] = function()
++	local want = {
++		{ "Low", true, 4, 0 },
++		{ "Medium", true, 6, 1 },
++		{ "High", true, 8, 2 },
++		{ "Low", false, 6, 0 },
++		{ "Medium", false, 10, 2 },
++		{ "High", false, 16, 4 },
++	}
++	for _, w in want do
++		local c = cap(w[1], w[2])
++		expect.equal(c.trails, w[3], `{w[1]} phone={w[2]} trails`)
++		expect.equal(c.lights, w[4], `{w[1]} phone={w[2]} lights`)
++	end
++end
++
++cases["cap: 0, cap and cap+1 shots never hold more than the cap on any tier"] = function()
++	for _, tier in { "Low", "Medium", "High" } do
++		for _, phone in { true, false } do
++			local c = cap(tier, phone)
++			for _, n in { 0, c.trails, c.trails + 1, 129 } do
++				local list = {}
++				for i = 1, n do
++					table.insert(list, shot(i, i, true, i))
++				end
++				local sel = Logic.selectFlight(list, c, sample())
++				expect.equal(count(sel.trails), math.min(n, c.trails), `{tier} {phone} {n} trails`)
++				expect.equal(count(sel.lights), math.min(n, c.lights), `{tier} {phone} {n} lights`)
++			end
++		end
++	end
++end
++
++cases["cap: touch devices use the phone table and the shorter distance"] = function()
++	expect.equal(Logic.flightDistance(true, vfx), 160)
++	expect.equal(Logic.flightDistance(false, vfx), 240)
++	expect.equal(Logic.flightCap(GraphicsTier.pick(nil, true, 400), true, false, true, true, vfx).trails, 4)
++end
++
++-- ───────── Reduced Effects and light gates ─────────
++
++cases["reduced: Reduced Effects means 0 trails and 0 lights on every tier"] = function()
++	for _, tier in { "Low", "Medium", "High" } do
++		for _, phone in { true, false } do
++			local c = Logic.flightCap(tier, phone, true, true, true, vfx)
++			expect.equal(c.trails, 0)
++			expect.equal(c.lights, 0)
++			local sel = Logic.selectFlight({ shot(1, ME, true, 5) }, c, sample())
++			expect.equal(count(sel.trails), 0)
++		end
++	end
++end
++
++cases["lights: Flashing Lights off or auras off means no flight lights, trails stay"] = function()
++	local off = Logic.flightCap("High", false, false, true, false, vfx)
++	expect.equal(off.lights, 0)
++	expect.equal(off.trails, 16)
++	local noAuras = Logic.flightCap("High", false, false, false, true, vfx)
++	expect.equal(noAuras.lights, 0)
++	expect.equal(noAuras.trails, 16)
++end
++
++cases["lights: lights are always a subset of trails, on the best-ranked shots"] = function()
++	local list = {}
++	for i = 1, 12 do
++		table.insert(list, shot(i, i + 50, i % 2 == 0, i * 3))
++	end
++	local sel = Logic.selectFlight(list, { trails = 3, lights = 5 }, sample())
++	expect.equal(count(sel.trails), 3)
++	expect.equal(count(sel.lights), 3, "lights clamp to trails")
++	for key in sel.lights do
++		expect.truthy(sel.trails[key], `light {key} has a trail`)
++	end
++	expect.truthy(sel.lights[sel.order[1]])
++end
++
++-- ───────── drop priority ─────────
++
++cases["priority: the local player's visible shot is kept last when the cap bites"] = function()
++	local list = {}
++	for i = 1, 30 do
++		table.insert(list, shot(i, 2000 + i, true, 1)) -- 30 nearer enemy shots on screen
++	end
++	table.insert(list, shot(99, ME, true, 200)) -- my shot, far away and the newest
++	for _, tier in { "Low", "Medium", "High" } do
++		for _, phone in { true, false } do
++			local c = cap(tier, phone)
++			local sel = Logic.selectFlight(list, c, sample())
++			expect.truthy(sel.trails[99], `{tier} phone={phone}: my shot keeps its trail`)
++			expect.equal(sel.order[1], 99)
++			if c.lights > 0 then
++				expect.truthy(sel.lights[99], `{tier} phone={phone}: and its light`)
++			end
++		end
++	end
++end
++
++cases["priority: groups rank own visible, other visible, own off-screen, other off-screen"] = function()
++	local list = {
++		shot(1, 2001, false, 1), -- other off-screen
++		shot(2, ME, false, 1), -- own off-screen
++		shot(3, 2002, true, 50), -- other on screen
++		shot(4, ME, true, 100), -- own on screen
++	}
++	local sel = Logic.selectFlight(list, { trails = 4, lights = 0 }, sample())
++	expect.equal(table.concat(sel.order :: { any }, ","), "4,3,2,1")
++end
++
++cases["priority: within a group nearer first, then older, then generation"] = function()
++	local a = shot(5, 2001, true, 10)
++	local b = shot(3, 2002, true, 10)
++	local c = shot(9, 2003, true, 4)
++	local sel = Logic.selectFlight({ a, b, c }, { trails = 3, lights = 0 }, sample())
++	expect.equal(table.concat(sel.order :: { any }, ","), "9,3,5")
++	local tie = { shot(2, 2001, true, 10), shot(1, 2001, true, 10) }
++	tie[1].seq, tie[2].seq = 1, 1
++	expect.equal(Logic.selectFlight(tie, { trails = 1, lights = 0 }, sample()).order[1], 1)
++end
++
++cases["priority: unknown owners (nil / 0) are never local, even with no local player"] = function()
++	expect.truthy(not Logic.isLocalShot(shot(1, 0, true, 1), ME))
++	expect.truthy(not Logic.isLocalShot(shot(1, nil, true, 1), ME))
++	expect.truthy(not Logic.isLocalShot(shot(1, 0, true, 1), 0), "0 == 0 is not ownership")
++	expect.truthy(Logic.isLocalShot(shot(1, ME, true, 1), ME))
++	expect.equal(Logic.flightGroup(shot(1, 0, true, 1), 0), 2)
++end
++
++cases["priority: behind the camera counts as off-screen"] = function()
++	local behind = shot(1, ME, false, 2)
++	local front = shot(2, 2001, true, 100)
++	expect.equal(Logic.selectFlight({ behind, front }, { trails = 1, lights = 0 }, sample()).order[1], 2)
++end
++
++-- ───────── eligibility ─────────
++
++cases["eligible: no camera, NaN / inf distance, expired, broken or too far gets no extras"] = function()
++	local c = { trails = 16, lights = 4 }
++	expect.equal(count(Logic.selectFlight({ shot(1, ME, true, 5) }, c, sample({ hasCamera = false })).trails), 0)
++	expect.equal(count(Logic.selectFlight({ shot(1, ME, true, 0 / 0) }, c, sample()).trails), 0)
++	expect.equal(count(Logic.selectFlight({ shot(1, ME, true, math.huge) }, c, sample()).trails), 0)
++	expect.equal(count(Logic.selectFlight({ shot(1, ME, true, 241) }, c, sample()).trails), 0)
++	expect.equal(count(Logic.selectFlight({ shot(1, ME, true, 161) }, c, sample({ maxDistance = 160 })).trails), 0)
++	expect.equal(count(Logic.selectFlight({ shot(1, ME, true, 5) }, c, sample({ now = 10 })).trails), 0)
++	local broken = shot(1, ME, true, 5)
++	broken.broken = true
++	local sel = Logic.selectFlight({ broken, shot(2, 2001, true, 9) }, { trails = 1, lights = 1 }, sample())
++	expect.truthy(sel.trails[2] and not sel.trails[1], "a broken candidate hands its slot on")
++end
++
++-- ───────── ledger ─────────
++
++cases["ledger: bounded at 128; overflow replaces the lowest only when the newcomer outranks it"] = function()
++	expect.equal(vfx.FlightCandidateMax, 128)
++	local ledger = Logic.newFlightLedger(vfx.FlightCandidateMax)
++	local s = sample()
++	for i = 1, 128 do
++		expect.truthy(
++			Logic.admitFlight(ledger, { ownerUserId = 2001, expiresAt = 5, onScreen = false, distance = i }, s)
++		)
++	end
++	expect.equal(ledger.count, 128)
++	local key, evicted =
++		Logic.admitFlight(ledger, { ownerUserId = 2001, expiresAt = 5, onScreen = false, distance = 500 }, s)
++	expect.equal(key, nil, "a worse newcomer is refused")
++	expect.equal(evicted, nil)
++	local mine, gone =
++		Logic.admitFlight(ledger, { ownerUserId = ME, expiresAt = 5, onScreen = true, distance = 200 }, s)
++	expect.truthy(mine, "my shot gets in")
++	expect.equal(gone, 128, "the farthest off-screen enemy shot left")
++	expect.equal(ledger.count, 128)
++	expect.truthy(ledger.entries[mine :: number])
++end
++
++cases["ledger: expired or non-finite requests are rejected"] = function()
++	local ledger = Logic.newFlightLedger(8)
++	local s = sample({ now = 3 })
++	expect.equal(Logic.admitFlight(ledger, { ownerUserId = ME, expiresAt = 3, onScreen = true, distance = 1 }, s), nil)
++	expect.equal(
++		Logic.admitFlight(ledger, { ownerUserId = ME, expiresAt = 9, onScreen = true, distance = 0 / 0 }, s),
++		nil
++	)
++	expect.equal(ledger.count, 0)
++end
++
++cases["cleanup: removing a shot frees its place exactly once and keys are never reused"] = function()
++	local ledger = Logic.newFlightLedger(2)
++	local s = sample()
++	local a = Logic.admitFlight(ledger, { ownerUserId = 1, expiresAt = 5, onScreen = true, distance = 1 }, s) :: number
++	local b = Logic.admitFlight(ledger, { ownerUserId = 1, expiresAt = 5, onScreen = true, distance = 1 }, s) :: number
++	expect.truthy(Logic.removeFlight(ledger, a))
++	expect.truthy(not Logic.removeFlight(ledger, a), "End + timeout + Destroying: only the first counts")
++	expect.equal(ledger.count, 1)
++	local c = Logic.admitFlight(ledger, { ownerUserId = 1, expiresAt = 5, onScreen = true, distance = 1 }, s) :: number
++	expect.truthy(c ~= a and c ~= b, "a new shot never reuses an old generation")
++	expect.truthy(not Logic.removeFlight(ledger, a), "a stale release can't free the newer shot")
++	expect.equal(ledger.count, 2)
++end
++
++cases["cleanup: a released shot's trail goes to the next candidate (release, then acquire)"] = function()
++	local c = { trails = 2, lights = 1 }
++	local list = { shot(1, 2001, true, 1), shot(2, 2002, true, 2), shot(3, 2003, true, 3) }
++	local held: Logic.FlightHeld = {}
++	local function apply(plan: Logic.FlightPlan)
++		local trails, lights = 0, 0
++		for _, h in held do
++			trails += if h.trail then 1 else 0
++			lights += if h.light then 1 else 0
++		end
++		for _, key in plan.releaseLights do
++			held[key].light = false
++			lights -= 1
++		end
++		for _, key in plan.releaseTrails do
++			held[key].trail = false
++			trails -= 1
++		end
++		for _, key in plan.acquireTrails do
++			held[key] = held[key] or { trail = false, light = false }
++			held[key].trail = true
++			trails += 1
++			expect.truthy(trails <= c.trails, "never above the trail cap mid-plan")
++		end
++		for _, key in plan.acquireLights do
++			held[key].light = true
++			lights += 1
++			expect.truthy(lights <= c.lights, "never above the light cap mid-plan")
++		end
++	end
++	apply(Logic.planFlight(held, Logic.selectFlight(list, c, sample())))
++	expect.truthy(held[1].trail and held[1].light and held[2].trail and held[3] == nil)
++	table.remove(list, 1) -- shot 1 ends
++	held[1] = nil -- its handle released both extras
++	apply(Logic.planFlight(held, Logic.selectFlight(list, c, sample())))
++	expect.truthy(held[2].trail and held[2].light and held[3].trail)
++	-- my shot arrives: someone else gives up a trail before mine is taken
++	table.insert(list, shot(4, ME, true, 50))
++	local plan = Logic.planFlight(held, Logic.selectFlight(list, c, sample()))
++	expect.equal(table.concat(plan.releaseTrails :: { any }, ","), "3")
++	expect.equal(table.concat(plan.releaseLights :: { any }, ","), "2")
++	apply(plan)
++	expect.truthy(held[4].trail and held[4].light)
++end
++
++cases["cleanup: Reduced Effects mid-flight releases every held extra"] = function()
++	local held: Logic.FlightHeld = { [1] = { trail = true, light = true }, [2] = { trail = true, light = false } }
++	local list = { shot(1, ME, true, 1), shot(2, 2001, true, 2) }
++	local plan = Logic.planFlight(
++		held,
++		Logic.selectFlight(list, Logic.flightCap("High", false, true, true, true, vfx), sample())
++	)
++	expect.equal(#plan.releaseTrails, 2)
++	expect.equal(#plan.releaseLights, 1)
++	expect.equal(#plan.acquireTrails + #plan.acquireLights, 0)
++end
++
++cases["separate: flight caps never open or close the shared windup / impact slots"] = function()
++	local slots = Logic.newSlots()
++	local token = Logic.openSlot(slots, 0, 1, false)
++	local ledger = Logic.newFlightLedger(128)
++	for i = 1, 40 do
++		Logic.admitFlight(ledger, { ownerUserId = i, expiresAt = 5, onScreen = true, distance = i }, sample())
++	end
++	Logic.selectFlight(Logic.flightList(ledger), cap("High", false), sample())
++	expect.equal(Logic.openSlotCount(slots), 1)
++	expect.truthy(Logic.closeSlot(slots, token :: number))
++end
++
++return cases
+diff --git a/tests/VfxBudget.spec.luau b/tests/VfxBudget.spec.luau
+index e92f5a3..4467dca 100644
+--- a/tests/VfxBudget.spec.luau
++++ b/tests/VfxBudget.spec.luau
+@@ -211,4 +211,25 @@ cases["R142: combat Highlights are created only by VfxBudget.highlight, with Dep
+ 	expect.truthy(string.find(body, "DepthMode = Enum.HighlightDepthMode.Occluded", 1, true), "Occluded")
+ end
+ 
++cases["R178 review: the Surge world flash follows Reduced Effects and Flashing Lights"] = function()
++	expect.equal(Logic.worldFlashMode(false, true), "flash")
++	expect.equal(Logic.worldFlashMode(false, false), "steady", "Flashing Lights off keeps a steady cue")
++	expect.equal(Logic.worldFlashMode(true, true), "none", "Reduced Effects drops the decorative flash")
++	expect.equal(Logic.worldFlashMode(true, false), "none")
++end
++
++cases["R178 review: CombatFx routes the SurgeCinematic flash through worldFlashMode"] = function()
++	local fs = require("@lune/fs")
++	local code = fs.readFile("src/client/Controllers/CombatFx.luau")
++	local _, e = string.find(code, "Net.SurgeCinematic.On(", 1, true)
++	assert(e, "SurgeCinematic handler exists")
++	local body = string.sub(code, e, e + 900)
++	local modeAt = string.find(body, "local mode = VfxBudget.worldFlashMode()", 1, true)
++	local gateAt = string.find(body, 'if mode == "flash" then', 1, true)
++	local flashAt = string.find(body, "flash(model:GetPivot().Position", 1, true)
++	assert(modeAt and gateAt and flashAt, "mode, gate and flash are all in the handler")
++	expect.truthy(modeAt < gateAt and gateAt < flashAt, "the size-14 flash only plays behind the gate")
++	expect.truthy(string.find(body, "steadyGlow(", 1, true), "Flashing Lights off has a steady fallback")
++end
++
+ return cases
+diff --git a/tests/runtime/projectile.scenario.luau b/tests/runtime/projectile.scenario.luau
+index 08fda33..3c5298b 100644
+--- a/tests/runtime/projectile.scenario.luau
++++ b/tests/runtime/projectile.scenario.luau
+@@ -46,4 +46,31 @@ cases["projectile: a wall stops it short of the dummy behind it"] = function(wor
+ 	assert(math.abs(ended[1].Position.Z - -9.5) < 0.6, `ended at the wall face, z = {ended[1].Position.Z}`)
+ end
+ 
++-- R178 (projectile-vfx-cap drop): Spawn/Redirect carry the server-set owner UserId (cosmetic VFX priority only);
++-- a reflection hands it to the reflector, and a dummy owner is 0.
++cases["projectile: Owner is the thrower's UserId, and a reflection hands it to the reflector"] = function(world)
++	local s = Boot.server(world)
++	local ava = Boot.player(s, "Ava", 1001, "Shield", v(0, 3, 0), FORWARD)
++	local _, ben = Boot.player(s, "Ben", 1002, "Stone", v(0, 3, -20), BACK)
++	s.FighterState.addStatus(ben.state, { kind = "Reflect", duration = 5, value = 0 }, world.now)
++	Boot.useMove(s, ava, 1, FORWARD)
++	world.advance(0.2)
++	local spawned = events(world, "ProjectileSpawn")
++	assert(#spawned == 1 and spawned[1].Owner == 1001, `spawn Owner {spawned[1] and spawned[1].Owner}`)
++	world.advance(2)
++	local redirects = events(world, "ProjectileRedirect")
++	assert(#redirects >= 1, "reflected")
++	assert(redirects[1].Owner == 1002, `the reflector owns it now, got {redirects[1].Owner}`)
++end
++
++cases["projectile: a dummy's shot has Owner 0 (unknown, never local)"] = function(world)
++	local s = Boot.server(world)
++	local dummy = Boot.dummy(s, "Shield", v(0, 3, 0), FORWARD)
++	Boot.dummy(s, "Stone", v(0, 3, -20), BACK)
++	assert(s.CombatService.requestMove(dummy, 1, FORWARD, false), "dummy threw")
++	world.advance(0.2)
++	local spawned = events(world, "ProjectileSpawn")
++	assert(#spawned == 1 and spawned[1].Owner == 0, `dummy spawn Owner {spawned[1] and spawned[1].Owner}`)
++end
++
+ return cases

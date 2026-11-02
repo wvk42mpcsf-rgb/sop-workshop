@@ -1,0 +1,67 @@
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -310,7 +310,9 @@
+ 		Trim = { Plaza = "steel", Skyline = "rust", Atomic = "steel", Academy = "dust", Grove = "rust" },
+ 	},
+ 	-- Client-only combat feel (Lead Dev's Codex drop, R134; feel-integration branch). Seconds and degrees.
+-	Feel = {
++	Feel = {
++		-- R447: settings-aware contact ball; private acceptance required before enabling.
++		ContactFeedback = { Enabled = false },
+ 		-- R437: interrupt the single owned movement constraint; private acceptance required.
+ 		MotionHandover = { Enabled = false },
+ 		-- R439: server geometry for final-M1 selection; requires private airborne acceptance.
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -168,7 +168,35 @@
+ 	parkLater(glowPool, ball, duration + 0.05)
+ end
+ 
+-local function shockRing(position: Vector3, color: Color3, radius: number)
++-- R447: optional contact feedback uses the existing world-flash/accessibility policy.
++-- One admitted ball only; sounds, sparks and the victim Highlight have their own owners.
++local function contactFlash(position: Vector3, color: Color3, big: boolean)
++	local duration, size = 0.22, if big then 6 else 3.5
++	if not Config.Feel.ContactFeedback.Enabled then
++		if VfxBudget.claim(duration) then
++			flash(position, color, size, duration)
++		end
++		return
++	end
++	local mode = VfxBudget.worldFlashMode()
++	if mode == "none" then
++		return
++	end
++	if mode == "flash" and VfxBudget.reducedMotion() then
++		mode = "steady"
++	end
++	-- Both renderers retain their part for duration + 0.05; hold the slot for that life.
++	if not VfxBudget.claim(duration + 0.05) then
++		return
++	end
++	if mode == "flash" then
++		flash(position, color, size, duration)
++	elseif mode == "steady" then
++		steadyGlow(position, color, size * 0.5, duration)
++	end
++end
++
++local function shockRing(position: Vector3, color: Color3, radius: number)
+ 	if not VfxBudget.claim(0.4) then
+ 		return
+ 	end
+@@ -1310,9 +1338,9 @@
+ 		local visible = relevance == "full"
+ 		-- R345 perf: the per-hit Neon ball is the one per-HitFx Part that skipped the budget; it now claims a
+ 		-- VfxBudget slot like shockRing (dropped under Reduced Effects or at the tier cap, e.g. 24 on Low phones).
+-		if visible and VfxBudget.claim(0.22) then
+-			flash(data.Position, color, if big then 6 else 3.5, 0.22)
+-		end
++		if visible then
++			contactFlash(data.Position, color, big)
++		end
+ 		local priority = if involved then Priority.Mine else Priority.Other
+ 		-- (not visible: no popups; involved is always "full", so my own combo count never skips)
+ 		if visible and data.Kind == 0 then

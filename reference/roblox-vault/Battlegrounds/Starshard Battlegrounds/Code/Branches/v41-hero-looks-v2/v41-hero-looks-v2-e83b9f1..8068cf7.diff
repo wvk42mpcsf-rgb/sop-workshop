@@ -1,0 +1,1950 @@
+diff --git a/src/shared/Data/Heroes/Claw.luau b/src/shared/Data/Heroes/Claw.luau
+index c27e82e..82db9e5 100644
+--- a/src/shared/Data/Heroes/Claw.luau
++++ b/src/shared/Data/Heroes/Claw.luau
+@@ -3,6 +3,9 @@
+ -- claws who shrugs off damage". Kid-safe: the claws are blunt light-blades on tech gauntlets; hits throw sparks,
+ -- never blood. Original look: moss-charcoal coat, umber fur collar, bone-white gauntlets with two mint light
+ -- blades each. Never yellow-and-blue, no pointed cowl, no three metal claws. No behavior module needed.
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): swept twin-point
++-- hair and sideburns, moss coat, fur collar, bone gauntlets, two blunt light-blades per hand (one lit each). No
++-- yellow-and-blue, no pointed cowl, no three metal claws.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -18,68 +21,95 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Ember",
+ 	palette = {
+-		primary = { 58, 62, 52 }, -- moss-charcoal coat
+-		secondary = { 60, 44, 36 }, -- dark umber
+-		trim = { 222, 212, 190 }, -- bone-white gauntlets
+-		glow = { 120, 255, 170 }, -- mint light blades
++		primary = { 58, 62, 52 },
++		secondary = { 60, 44, 36 },
++		trim = { 222, 212, 190 },
++		glow = { 120, 255, 170 },
+ 		skin = { 196, 150, 118 },
+ 		aura = { 200, 255, 220 },
+ 	},
+ 	gear = {
+-		-- Fur collar, a headband, and gauntlets with two light blades each.
+ 		{
+-			attach = "UpperTorso",
++			attach = "Head",
++			shape = "Wedge",
++			size = { 0.55, 0.75, 1.1 },
++			offset = { 0.4, 0.8, 0.3 },
++			rotation = { 0, 180, -28 },
++			color = "secondary",
++		},
++		{
++			attach = "Head",
++			shape = "Wedge",
++			size = { 0.55, 0.75, 1.1 },
++			offset = { -0.4, 0.8, 0.3 },
++			rotation = { 0, 180, 28 },
++			color = "secondary",
++		},
++		{
++			attach = "Head",
+ 			shape = "Block",
+-			size = { 2.3, 0.6, 1.3 },
+-			offset = { 0, 0.85, 0 },
++			size = { 1.26, 0.35, 1.26 },
++			offset = { 0, 0.5, 0.06 },
+ 			color = "secondary",
+ 		},
+-		{ attach = "Head", shape = "Block", size = { 1.25, 0.2, 1.25 }, offset = { 0, 0.3, 0 }, color = "trim" },
+ 		{
+-			attach = "LeftLowerArm",
++			attach = "Head",
+ 			shape = "Block",
+-			size = { 0.55, 0.8, 0.55 },
+-			offset = { 0, -0.2, 0 },
+-			color = "trim",
++			size = { 0.18, 0.6, 0.4 },
++			offset = { 0.62, -0.2, -0.2 },
++			color = "secondary",
++		},
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 0.18, 0.6, 0.4 },
++			offset = { -0.62, -0.2, -0.2 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 2.3, 0.4, 1.25 },
++			offset = { 0, 0.65, 0.03 },
++			color = "secondary",
+ 		},
+ 		{
+ 			attach = "RightLowerArm",
+ 			shape = "Block",
+-			size = { 0.55, 0.8, 0.55 },
+-			offset = { 0, -0.2, 0 },
++			size = { 1.1, 0.8, 1.1 },
++			offset = { 0, -0.1, 0 },
+ 			color = "trim",
+ 		},
++		{ attach = "LeftLowerArm", shape = "Block", size = { 1.1, 0.8, 1.1 }, offset = { 0, -0.1, 0 }, color = "trim" },
+ 		{
+-			attach = "LeftHand",
+-			shape = "Wedge",
+-			size = { 0.12, 1.1, 0.35 },
+-			offset = { -0.15, -0.8, 0 },
++			attach = "RightHand",
++			shape = "Block",
++			size = { 0.12, 1.4, 0.12 },
++			offset = { 0.2, -0.9, -0.1 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+-			attach = "LeftHand",
+-			shape = "Wedge",
+-			size = { 0.12, 1.1, 0.35 },
+-			offset = { 0.15, -0.8, 0 },
++			attach = "RightHand",
++			shape = "Block",
++			size = { 0.12, 1.4, 0.12 },
++			offset = { -0.2, -0.9, -0.1 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+ 		{
+-			attach = "RightHand",
+-			shape = "Wedge",
+-			size = { 0.12, 1.1, 0.35 },
+-			offset = { -0.15, -0.8, 0 },
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 0.12, 1.4, 0.12 },
++			offset = { 0.2, -0.9, -0.1 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+-			attach = "RightHand",
+-			shape = "Wedge",
+-			size = { 0.12, 1.1, 0.35 },
+-			offset = { 0.15, -0.8, 0 },
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 0.12, 1.4, 0.12 },
++			offset = { -0.2, -0.9, -0.1 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+ 	},
+ 	m1 = Common.m1({
+diff --git a/src/shared/Data/Heroes/Ember.luau b/src/shared/Data/Heroes/Ember.luau
+index 270c21b..91b8573 100644
+--- a/src/shared/Data/Heroes/Ember.luau
++++ b/src/shared/Data/Heroes/Ember.luau
+@@ -1,6 +1,9 @@
+ --!strict
+ -- CINDERSTREAK: a sporty fire-flyer. Fast, light, pokes from range and dives in.
+ -- Original hero (inspired only by the "fire flight" archetype). Behavior: src/server/Heroes/Ember.luau
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): permanently
++-- flamed-on ember-orange body, yellow-hot skin, 3-flame crest, molten chest cracks, flames on shoulders, forearms
++-- and heels. No blue suit, no number logo.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -16,75 +19,103 @@ local hero: Types.Hero = {
+ 	tier = 0,
+ 	motif = "Ember",
+ 	palette = {
+-		primary = { 236, 104, 34 }, -- sporty orange jumpsuit
+-		secondary = { 44, 40, 52 }, -- charcoal panels
++		primary = { 236, 104, 34 },
++		secondary = { 150, 46, 24 },
+ 		trim = { 255, 226, 120 },
+-		glow = { 255, 104, 61 }, -- ember orange
+-		skin = { 186, 128, 92 },
+-		aura = { 255, 194, 122 }, -- approved concept color (VFX Mockups/Starter Auras.html)
++		glow = { 255, 104, 61 },
++		skin = { 255, 178, 92 },
++		aura = { 255, 194, 122 },
+ 	},
+ 	gear = {
+-		-- Flame-swept hair (neon wedges; the aura particles add flicker on top).
++		{ attach = "Head", shape = "Wedge", size = { 0.6, 1.3, 1.1 }, offset = { 0, 1.15, 0.15 }, color = "trim" },
+ 		{
+ 			attach = "Head",
+ 			shape = "Wedge",
+-			size = { 1.2, 0.8, 1.3 },
+-			offset = { 0, 0.75, 0.1 },
+-			rotation = { 0, 180, 0 },
++			size = { 0.5, 1, 0.9 },
++			offset = { 0.38, 1, 0.25 },
++			rotation = { 0, 0, -20 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+ 		{
+ 			attach = "Head",
+ 			shape = "Wedge",
+-			size = { 0.8, 0.6, 0.9 },
+-			offset = { 0, 1.05, 0.4 },
+-			rotation = { 0, 180, 0 },
++			size = { 0.5, 1, 0.9 },
++			offset = { -0.38, 1, 0.25 },
++			rotation = { 0, 0, 20 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.14, 1.3, 0.06 },
++			offset = { 0.35, 0.05, -0.52 },
++			rotation = { 0, 0, 18 },
+ 			color = "trim",
+ 			neon = true,
+ 		},
+-		-- Racing stripes and ember cuffs.
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 0.35, 1.7, 1.12 },
+-			offset = { 0, 0, 0 },
++			size = { 0.14, 1, 0.06 },
++			offset = { -0.4, -0.1, -0.52 },
++			rotation = { 0, 0, -22 },
+ 			color = "trim",
+ 			neon = true,
+ 		},
+ 		{
+-			attach = "LeftHand",
+-			shape = "Ball",
+-			size = { 1.0, 1.0, 1.0 },
+-			offset = { 0, 0, 0 },
++			attach = "RightLowerArm",
++			shape = "Wedge",
++			size = { 0.5, 0.9, 0.7 },
++			offset = { 0.1, 0.1, 0.55 },
++			rotation = { -20, 0, 0 },
+ 			color = "glow",
+-			neon = true,
+-			transparency = 0.25,
+ 		},
+ 		{
+-			attach = "RightHand",
+-			shape = "Ball",
+-			size = { 1.0, 1.0, 1.0 },
+-			offset = { 0, 0, 0 },
++			attach = "LeftLowerArm",
++			shape = "Wedge",
++			size = { 0.5, 0.9, 0.7 },
++			offset = { -0.1, 0.1, 0.55 },
++			rotation = { -20, 0, 0 },
+ 			color = "glow",
+-			neon = true,
+-			transparency = 0.25,
+ 		},
+ 		{
+-			attach = "LeftFoot",
++			attach = "RightUpperArm",
++			shape = "Wedge",
++			size = { 0.9, 0.6, 0.6 },
++			offset = { 0.1, 0.6, 0.25 },
++			rotation = { -30, 0, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Wedge",
++			size = { 0.9, 0.6, 0.6 },
++			offset = { -0.1, 0.6, 0.25 },
++			rotation = { -30, 0, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LowerTorso",
+ 			shape = "Block",
+-			size = { 1.05, 0.3, 1.2 },
+-			offset = { 0, -0.2, 0 },
++			size = { 2.06, 0.28, 1.06 },
++			offset = { 0, 0.06, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Wedge",
++			size = { 0.6, 0.8, 0.6 },
++			offset = { 0, -0.1, 0.5 },
++			rotation = { -25, 0, 0 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+ 		{
+-			attach = "RightFoot",
+-			shape = "Block",
+-			size = { 1.05, 0.3, 1.2 },
+-			offset = { 0, -0.2, 0 },
++			attach = "LeftLowerLeg",
++			shape = "Wedge",
++			size = { 0.6, 0.8, 0.6 },
++			offset = { 0, -0.1, 0.5 },
++			rotation = { -25, 0, 0 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+ 	},
+ 	m1 = Common.m1({
+diff --git a/src/shared/Data/Heroes/Ferrovane.luau b/src/shared/Data/Heroes/Ferrovane.luau
+index 6568ac1..ecdf71d 100644
+--- a/src/shared/Data/Heroes/Ferrovane.luau
++++ b/src/shared/Data/Heroes/Ferrovane.luau
+@@ -2,6 +2,9 @@
+ -- FERROVANE: a magnetic plate surfer. Rides a floating metal plate, yanks fighters into range and raises
+ -- plate walls. Stats from Lead Dev's Codex R054. Original hero. (Lead Dev's Codex R050 drop, integrated by the lead.)
+ -- Behavior: src/server/Heroes/Ferrovane.luau (server-validated plate paths and wall placement).
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): wine-red long
++-- coat, purple mantle, gunmetal skull-helm with brow, back and cheek plates, hover plate with a lit edge, floating
++-- metal shard. No crested dome helmet, no cape, no letter.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -19,40 +22,95 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Stone",
+ 	palette = {
+-		primary = { 74, 91, 112 }, -- brushed steel
+-		secondary = { 47, 61, 78 },
+-		trim = { 148, 169, 190 },
+-		glow = { 82, 183, 232 }, -- magnetic blue
+-		skin = { 194, 157, 130 },
++		primary = { 122, 30, 44 },
++		secondary = { 60, 34, 84 },
++		trim = { 128, 136, 150 },
++		glow = { 206, 120, 255 },
++		skin = { 214, 180, 160 },
+ 		aura = { 176, 218, 241 },
+ 	},
+ 	gear = {
+-		{ attach = "UpperTorso", shape = "Block", size = { 2.2, 1.8, 0.3 }, offset = { 0, 0, 0.75 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 1.36, 0.5, 1.36 }, offset = { 0, 0.42, 0.03 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 1.36, 0.22, 0.16 }, offset = { 0, 0.28, -0.66 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 1.36, 0.9, 0.16 }, offset = { 0, 0.05, 0.66 }, color = "trim" },
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 0.16, 0.7, 0.7 },
++			offset = { 0.64, -0.05, -0.15 },
++			color = "trim",
++		},
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 0.16, 0.7, 0.7 },
++			offset = { -0.64, -0.05, -0.15 },
++			color = "trim",
++		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 2.3, 0.18, 0.35 },
+-			offset = { 0, 0.6, 0.78 },
+-			color = "glow",
+-			neon = true,
++			size = { 2.6, 0.45, 1.3 },
++			offset = { 0, 0.62, 0.05 },
++			color = "secondary",
+ 		},
+ 		{
+-			attach = "LeftHand",
+-			shape = "Ball",
+-			size = { 0.8, 0.8, 0.8 },
+-			offset = { 0, 0, 0 },
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.05, 1.8, 0.12 },
++			offset = { 0, -0.95, 0.55 },
++			color = "primary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.12, 1.6, 0.95 },
++			offset = { 1.03, -0.85, 0.02 },
++			color = "primary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.12, 1.6, 0.95 },
++			offset = { -1.03, -0.85, 0.02 },
++			color = "primary",
++		},
++		{
++			attach = "HumanoidRootPart",
++			shape = "Block",
++			size = { 3.6, 0.2, 3 },
++			offset = { 0, -3.3, 0 },
++			color = "trim",
++		},
++		{
++			attach = "HumanoidRootPart",
++			shape = "Block",
++			size = { 3, 0.12, 0.12 },
++			offset = { 0, -3.38, -1.3 },
+ 			color = "glow",
+ 			neon = true,
+-			transparency = 0.3,
+ 		},
+ 		{
+ 			attach = "RightHand",
+-			shape = "Ball",
+-			size = { 0.8, 0.8, 0.8 },
++			shape = "Block",
++			size = { 1.06, 0.46, 1.06 },
+ 			offset = { 0, 0, 0 },
+-			color = "glow",
+-			neon = true,
+-			transparency = 0.3,
++			color = "secondary",
++		},
++		{
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 1.06, 0.46, 1.06 },
++			offset = { 0, 0, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 0.5, 0.5, 0.5 },
++			offset = { -0.9, 0.6, -0.8 },
++			rotation = { 20, 30, 10 },
++			color = "trim",
+ 		},
+ 	},
+ 	m1 = Common.m1({
+diff --git a/src/shared/Data/Heroes/Hexcharge.luau b/src/shared/Data/Heroes/Hexcharge.luau
+index 3307b43..5fef6c9 100644
+--- a/src/shared/Data/Heroes/Hexcharge.luau
++++ b/src/shared/Data/Heroes/Hexcharge.luau
+@@ -3,6 +3,9 @@
+ -- walls up to twice and plant where they stop; pressing the chip skill again detonates every chip.
+ -- Original hero. (Lead Dev's Codex R050/R054 drop, stats matched to the roster; integrated by the lead.)
+ -- Behavior: src/server/Heroes/Hexcharge.luau (server-owned chip state, Shared/Logic/Charges).
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): brown trench coat
++-- with popped collar, plum chest panel, tousled hair, staff across the back with a lit tip, pink charged chip in
++-- hand. No playing cards, no head cowl.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -31,42 +34,84 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Ember",
+ 	palette = {
+-		primary = { 78, 55, 92 }, -- plum jacket
+-		secondary = { 42, 34, 62 },
+-		trim = { 188, 138, 206 },
+-		glow = { 255, 121, 75 }, -- hot chip orange
++		primary = { 122, 86, 54 },
++		secondary = { 54, 36, 70 },
++		trim = { 74, 50, 34 },
++		glow = { 255, 82, 186 },
+ 		skin = { 196, 153, 128 },
+ 		aura = { 255, 151, 105 },
+ 	},
+ 	gear = {
+-		-- A bandolier of hex chips.
++		{ attach = "Head", shape = "Block", size = { 1.28, 0.42, 1.28 }, offset = { 0, 0.45, 0.06 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 1.26, 0.9, 0.3 }, offset = { 0, -0.05, 0.56 }, color = "trim" },
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.05, 2.1, 0.12 },
++			offset = { 0, -1.1, 0.55 },
++			color = "primary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.12, 1.9, 0.95 },
++			offset = { 1.03, -1, 0.02 },
++			color = "primary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.12, 1.9, 0.95 },
++			offset = { -1.03, -1, 0.02 },
++			color = "primary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.7, 0.6, 0.5 },
++			offset = { 0.55, 0.85, -0.1 },
++			rotation = { 0, 0, -20 },
++			color = "primary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.7, 0.6, 0.5 },
++			offset = { -0.55, 0.85, -0.1 },
++			rotation = { 0, 0, 20 },
++			color = "primary",
++		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 0.3, 2.2, 1.15 },
+-			offset = { 0, 0, 0 },
+-			rotation = { 0, 0, 35 },
++			size = { 1, 1.5, 0.08 },
++			offset = { 0, 0, -0.53 },
+ 			color = "secondary",
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Cylinder",
+-			size = { 0.15, 0.45, 0.45 },
+-			offset = { -0.3, 0.3, -0.6 },
+-			rotation = { 0, 90, 0 },
++			size = { 5, 0.22, 0.22 },
++			offset = { 0, 0.1, 0.65 },
++			rotation = { 0, 0, 62 },
++			color = "trim",
++		},
++		{
++			attach = "RightHand",
++			shape = "Ball",
++			size = { 0.34, 0.34, 0.34 },
++			offset = { 0, -0.25, -0.55 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+-			shape = "Cylinder",
+-			size = { 0.15, 0.45, 0.45 },
+-			offset = { 0.2, -0.1, -0.6 },
+-			rotation = { 0, 90, 0 },
++			shape = "Ball",
++			size = { 0.3, 0.3, 0.3 },
++			offset = { 1.15, 2.3, 0.65 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+-		{ attach = "Head", shape = "Block", size = { 1.3, 0.25, 1.3 }, offset = { 0, 0.55, 0 }, color = "trim" },
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Hexcharge",
+diff --git a/src/shared/Data/Heroes/Hopscotch.luau b/src/shared/Data/Heroes/Hopscotch.luau
+index 7a8e21f..f16c7af 100644
+--- a/src/shared/Data/Heroes/Hopscotch.luau
++++ b/src/shared/Data/Heroes/Hopscotch.luau
+@@ -4,6 +4,9 @@
+ -- stats matched to the roster; integrated by the lead.)
+ -- Behavior: src/server/Heroes/Hopscotch.luau (destinations checked by Shared/Logic/Traverse.blink:
+ -- raycast, never through walls, range cap, ground snap).
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): indigo-blue skin,
++-- dark acrobat suit, crimson collar, belt, cuffs and boots, 3-segment tail with a lit diamond tip. No spade tail,
++-- demon ears, yellow eyes or three-fingered hands.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -24,39 +27,96 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Prism",
+ 	palette = {
+-		primary = { 48, 74, 140 }, -- star-blue hoodie
+-		secondary = { 32, 45, 90 },
+-		trim = { 104, 161, 255 },
+-		glow = { 107, 166, 255 },
+-		skin = { 205, 159, 130 },
++		primary = { 40, 30, 62 },
++		secondary = { 28, 24, 44 },
++		trim = { 190, 40, 64 },
++		glow = { 140, 100, 255 },
++		skin = { 66, 78, 170 },
+ 		aura = { 153, 200, 255 },
+ 	},
+ 	gear = {
+ 		{
+ 			attach = "Head",
+-			shape = "Wedge",
+-			size = { 0.3, 0.9, 0.5 },
+-			offset = { -0.45, 0.85, 0 },
+-			color = "glow",
+-			neon = true,
++			shape = "Block",
++			size = { 1.28, 0.4, 1.28 },
++			offset = { 0, 0.46, 0.06 },
++			color = "secondary",
+ 		},
+ 		{
+-			attach = "Head",
+-			shape = "Wedge",
+-			size = { 0.3, 0.9, 0.5 },
+-			offset = { 0.45, 0.85, 0 },
+-			color = "glow",
+-			neon = true,
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 2.04, 0.24, 1.04 },
++			offset = { 0, 0.68, 0 },
++			color = "trim",
+ 		},
+-		{ attach = "LowerTorso", shape = "Block", size = { 0.4, 0.4, 1.6 }, offset = { 0, 0, 1 }, color = "trim" },
+ 		{
+-			attach = "UpperTorso",
+-			shape = "Ball",
+-			size = { 0.5, 0.5, 0.5 },
+-			offset = { 0, 0.3, -0.6 },
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.06, 0.26, 1.06 },
++			offset = { 0, 0.06, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.06, 0.3, 1.06 },
++			offset = { 0, -0.3, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.06, 0.3, 1.06 },
++			offset = { 0, -0.3, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.3, 0.3, 1.2 },
++			offset = { 0, -0.2, 1 },
++			rotation = { 20, 0, 0 },
++			color = "primary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.26, 0.26, 1.2 },
++			offset = { 0, -0.75, 1.9 },
++			rotation = { 55, 0, 0 },
++			color = "primary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.22, 0.22, 1.1 },
++			offset = { 0, -1.6, 2.25 },
++			rotation = { 90, 0, 0 },
++			color = "primary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.34, 0.34, 0.34 },
++			offset = { 0, -2.2, 2.05 },
++			rotation = { 45, 0, 45 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.55, 1.04 },
++			offset = { 0, -0.3, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.55, 1.04 },
++			offset = { 0, -0.3, 0 },
++			color = "trim",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Hopscotch",
+diff --git a/src/shared/Data/Heroes/Prism.luau b/src/shared/Data/Heroes/Prism.luau
+index 08752a5..8ecc150 100644
+--- a/src/shared/Data/Heroes/Prism.luau
++++ b/src/shared/Data/Heroes/Prism.luau
+@@ -1,6 +1,9 @@
+ --!strict
+ -- PRISMSHADE: a calm force-field guardian. Shields herself, shoves crowds away, traps one target.
+ -- Original hero (inspired only by the "force fields and fading" archetype). Behavior: src/server/Heroes/Prism.luau
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): blue suit with
++-- pale panels, long blonde hair, lit force-field wrist rings, a translucent palm force bubble. No number logo, no
++-- exact team collar or suit lines.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -16,60 +19,85 @@ local hero: Types.Hero = {
+ 	tier = 0,
+ 	motif = "Prism",
+ 	palette = {
+-		primary = { 40, 58, 92 }, -- deep blue suit
+-		secondary = { 30, 40, 66 },
+-		trim = { 200, 240, 255 },
+-		glow = { 117, 232, 255 }, -- pale aqua
++		primary = { 60, 112, 190 },
++		secondary = { 24, 32, 58 },
++		trim = { 238, 222, 170 },
++		glow = { 150, 236, 255 },
+ 		skin = { 238, 196, 170 },
+-		aura = { 217, 184, 255 }, -- approved concept color (VFX Mockups/Starter Auras.html)
++		aura = { 217, 184, 255 },
+ 	},
+ 	gear = {
+-		-- Shimmering cape and crystal-glass gauntlets.
++		{ attach = "Head", shape = "Block", size = { 1.3, 0.42, 1.3 }, offset = { 0, 0.45, 0.06 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 1.28, 1.5, 0.32 }, offset = { 0, -0.25, 0.56 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 0.22, 1, 0.6 }, offset = { 0.62, -0.05, 0.15 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 0.22, 1, 0.6 }, offset = { -0.62, -0.05, 0.15 }, color = "trim" },
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 2.2, 3.3, 0.12 },
+-			offset = { 0, -0.7, 0.7 },
+-			rotation = { -8, 0, 0 },
++			size = { 2.04, 0.3, 1.04 },
++			offset = { 0, 0.62, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.28, 1.3, 0.06 },
++			offset = { 0.55, -0.05, -0.52 },
+ 			color = "glow",
+-			neon = true,
+-			transparency = 0.6,
+ 		},
+ 		{
+-			attach = "LeftLowerArm",
++			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 1.1, 1.2, 1.1 },
+-			offset = { 0, -0.2, 0 },
++			size = { 0.28, 1.3, 0.06 },
++			offset = { -0.55, -0.05, -0.52 },
+ 			color = "glow",
+-			neon = true,
+-			transparency = 0.35,
+ 		},
+ 		{
+-			attach = "RightLowerArm",
++			attach = "LowerTorso",
+ 			shape = "Block",
+-			size = { 1.1, 1.2, 1.1 },
+-			offset = { 0, -0.2, 0 },
++			size = { 2.06, 0.3, 1.06 },
++			offset = { 0, 0.06, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Cylinder",
++			size = { 0.16, 1.15, 1.15 },
++			offset = { 0, -0.35, 0 },
++			rotation = { 0, 0, 90 },
+ 			color = "glow",
+ 			neon = true,
+-			transparency = 0.35,
+ 		},
+-		-- Hexagon chest gem and a circlet.
+ 		{
+-			attach = "UpperTorso",
++			attach = "LeftLowerArm",
+ 			shape = "Cylinder",
+-			size = { 0.2, 0.9, 0.9 },
+-			offset = { 0, 0.2, -0.6 },
+-			rotation = { 0, 90, 0 },
++			size = { 0.16, 1.15, 1.15 },
++			offset = { 0, -0.35, 0 },
++			rotation = { 0, 0, 90 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+-			attach = "Head",
++			attach = "RightHand",
++			shape = "Ball",
++			size = { 1.7, 1.7, 1.7 },
++			offset = { 0, -0.1, 0 },
++			color = "glow",
++			transparency = 0.75,
++		},
++		{
++			attach = "RightLowerLeg",
+ 			shape = "Block",
+-			size = { 1.3, 0.14, 1.3 },
+-			offset = { 0, 0.15, 0 },
+-			color = "trim",
+-			neon = true,
++			size = { 1.04, 0.5, 1.04 },
++			offset = { 0, -0.3, 0 },
++			color = "primary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.5, 1.04 },
++			offset = { 0, -0.3, 0 },
++			color = "primary",
+ 		},
+ 	},
+ 	m1 = Common.m1({
+diff --git a/src/shared/Data/Heroes/Rift.luau b/src/shared/Data/Heroes/Rift.luau
+index 2196024..ce77feb 100644
+--- a/src/shared/Data/Heroes/Rift.luau
++++ b/src/shared/Data/Heroes/Rift.luau
+@@ -3,6 +3,9 @@
+ -- star energy". Kid-safe: star-chart light and gravity, never spells, chants, summoned spirits or dark magic.
+ -- Original look: ivory and teal-slate robes, brass trim, a floating star-compass orb. No cape or cloak, no
+ -- amulet, no orange spark circles. No behavior module needed.
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): deep-blue high-
++-- collar coat, gold sash and belt, coat tail, floating star-compass orb with 2 rings. No cloak, no amulet, no
++-- orange spell circles.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -20,34 +23,78 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Prism",
+ 	palette = {
+-		primary = { 226, 222, 208 }, -- ivory robe
+-		secondary = { 44, 86, 96 }, -- teal-slate
+-		trim = { 196, 160, 92 }, -- brass
+-		glow = { 160, 170, 255 }, -- periwinkle starlight
+-		skin = { 170, 120, 92 },
++		primary = { 34, 52, 112 },
++		secondary = { 30, 30, 40 },
++		trim = { 196, 160, 92 },
++		glow = { 160, 170, 255 },
++		skin = { 190, 140, 112 },
+ 		aura = { 214, 220, 255 },
+ 	},
+ 	gear = {
+-		-- High collar, a floating star-compass orb over the shoulder and a light panel on the left hand.
+-		{ attach = "UpperTorso", shape = "Block", size = { 2.1, 0.7, 1.2 }, offset = { 0, 0.95, 0.1 }, color = "trim" },
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 1.26, 0.4, 1.26 },
++			offset = { 0, 0.46, 0.05 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.6, 0.9, 0.5 },
++			offset = { 0.7, 1, 0.2 },
++			rotation = { 0, 0, -12 },
++			color = "primary",
++		},
+ 		{
+ 			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.6, 0.9, 0.5 },
++			offset = { -0.7, 1, 0.2 },
++			rotation = { 0, 0, 12 },
++			color = "primary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.3, 1.6, 0.08 },
++			offset = { 0.3, 0, -0.53 },
++			rotation = { 0, 0, -12 },
++			color = "trim",
++		},
++		{ attach = "LowerTorso", shape = "Block", size = { 2.06, 0.3, 1.06 }, offset = { 0, 0.06, 0 }, color = "trim" },
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.05, 1.6, 0.12 },
++			offset = { 0, -0.85, 0.55 },
++			color = "primary",
++		},
++		{
++			attach = "LeftHand",
+ 			shape = "Ball",
+-			size = { 0.7, 0.7, 0.7 },
+-			offset = { 1.5, 1.6, 0.3 },
++			size = { 0.9, 0.9, 0.9 },
++			offset = { 0, 0.2, -0.9 },
+ 			color = "glow",
+-			neon = true,
++			transparency = 0.35,
+ 		},
+ 		{
+ 			attach = "LeftHand",
+-			shape = "Block",
+-			size = { 1.4, 1.4, 0.1 },
+-			offset = { 0, -0.2, -0.6 },
++			shape = "Cylinder",
++			size = { 0.08, 1.3, 1.3 },
++			offset = { 0, 0.2, -0.9 },
++			rotation = { 0, 0, 90 },
++			color = "trim",
++		},
++		{
++			attach = "LeftHand",
++			shape = "Cylinder",
++			size = { 0.08, 1.2, 1.2 },
++			offset = { 0, 0.2, -0.9 },
++			rotation = { 90, 0, 0 },
+ 			color = "glow",
+ 			neon = true,
+-			transparency = 0.45,
+ 		},
+-		{ attach = "LowerTorso", shape = "Block", size = { 2.1, 0.25, 1.15 }, offset = { 0, 0.3, 0 }, color = "trim" },
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Rift",
+diff --git a/src/shared/Data/Heroes/Rune.luau b/src/shared/Data/Heroes/Rune.luau
+index 4c25e4f..72c7c5f 100644
+--- a/src/shared/Data/Heroes/Rune.luau
++++ b/src/shared/Data/Heroes/Rune.luau
+@@ -3,6 +3,9 @@
+ -- mixes tech with rune energy". Kid-safe: tech-rune force fields and blasts, never dark magic or worship.
+ -- Original look: obsidian-violet and gunmetal plate, bronze trim, an open crown helm with an amber visor slit.
+ -- No cloak or hood (no green anywhere), no silver face mask. No behavior module needed.
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): closed helm with
++-- an amber visor slit and a bronze crown, pauldron bar, bronze tabard with a lit rune line. No green hood or cloak,
++-- no silver riveted mask.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -18,61 +21,74 @@ local hero: Types.Hero = {
+ 	tier = 3,
+ 	motif = "Ember",
+ 	palette = {
+-		primary = { 52, 40, 72 }, -- obsidian violet
+-		secondary = { 46, 48, 56 }, -- gunmetal
+-		trim = { 176, 128, 72 }, -- bronze
+-		glow = { 255, 176, 64 }, -- amber rune light
++		primary = { 52, 40, 72 },
++		secondary = { 46, 48, 56 },
++		trim = { 176, 128, 72 },
++		glow = { 255, 176, 64 },
+ 		skin = { 150, 110, 90 },
+ 		aura = { 255, 214, 150 },
+ 	},
+ 	gear = {
+-		-- Open crown helm with an amber visor slit, squared pauldrons, a chest plate and a floating rune tablet.
+-		{ attach = "Head", shape = "Block", size = { 1.3, 0.35, 1.3 }, offset = { 0, 0.55, 0 }, color = "trim" },
+ 		{
+ 			attach = "Head",
+-			shape = "Wedge",
+-			size = { 0.25, 0.5, 0.4 },
+-			offset = { 0, 0.95, -0.4 },
+-			color = "trim",
++			shape = "Block",
++			size = { 1.34, 1.34, 1.34 },
++			offset = { 0, 0.02, 0.02 },
++			color = "secondary",
+ 		},
+ 		{
+ 			attach = "Head",
+ 			shape = "Block",
+-			size = { 1.0, 0.12, 0.2 },
+-			offset = { 0, 0.15, -0.55 },
++			size = { 0.8, 0.12, 0.06 },
++			offset = { 0, 0.12, -0.69 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{ attach = "Head", shape = "Wedge", size = { 0.3, 0.6, 0.3 }, offset = { 0, 0.9, 0 }, color = "trim" },
+ 		{
+-			attach = "UpperTorso",
+-			shape = "Block",
+-			size = { 0.9, 0.6, 1.2 },
+-			offset = { -1.45, 0.75, 0 },
++			attach = "Head",
++			shape = "Wedge",
++			size = { 0.25, 0.45, 0.3 },
++			offset = { 0.45, 0.82, 0 },
++			rotation = { 0, 0, -15 },
+ 			color = "trim",
+ 		},
+ 		{
+-			attach = "UpperTorso",
+-			shape = "Block",
+-			size = { 0.9, 0.6, 1.2 },
+-			offset = { 1.45, 0.75, 0 },
++			attach = "Head",
++			shape = "Wedge",
++			size = { 0.25, 0.45, 0.3 },
++			offset = { -0.45, 0.82, 0 },
++			rotation = { 0, 0, 15 },
+ 			color = "trim",
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 1.6, 1.2, 0.2 },
+-			offset = { 0, 0, -0.55 },
++			size = { 2.6, 0.5, 1.35 },
++			offset = { 0, 0.6, 0.05 },
+ 			color = "secondary",
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 0.9, 1.2, 0.12 },
+-			offset = { -1.8, 1.4, 0.4 },
+-			rotation = { 0, 0, 15 },
++			size = { 0.9, 1.5, 0.08 },
++			offset = { 0, -0.05, -0.53 },
++			color = "trim",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.9, 1.3, 0.08 },
++			offset = { 0, -0.75, -0.53 },
++			color = "primary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.1, 0.8, 0.06 },
++			offset = { 0, -0.7, -0.58 },
+ 			color = "glow",
+ 			neon = true,
+-			transparency = 0.3,
+ 		},
+ 	},
+ 	m1 = Common.m1({
+diff --git a/src/shared/Data/Heroes/Shield.luau b/src/shared/Data/Heroes/Shield.luau
+index e88e52d..e6db51c 100644
+--- a/src/shared/Data/Heroes/Shield.luau
++++ b/src/shared/Data/Heroes/Shield.luau
+@@ -3,6 +3,9 @@
+ -- good at reflecting ranged pressure. Archetype: "shield-throwing soldier". Original look: olive field
+ -- jacket, slate trousers, a round bronze buckler with a gold rim. Never red-white-blue, never a star on the chest
+ -- or the shield. Behavior: src/server/Heroes/Shield.luau
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): navy stealth suit,
++-- steel round shield with a navy field and a gold sunburst boss, open half-helmet with ear guards, harness straps,
++-- gloves. No star, letter, red-white rings or stripes, helmet wings or chest emblem.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -18,55 +21,100 @@ local hero: Types.Hero = {
+ 	tier = 0,
+ 	motif = "Sunburst",
+ 	palette = {
+-		primary = { 92, 98, 62 }, -- olive field jacket
+-		secondary = { 52, 58, 74 }, -- slate trousers
+-		trim = { 196, 198, 204 }, -- grey beard and buckles
+-		glow = { 255, 212, 92 }, -- warm gold
++		primary = { 36, 54, 98 },
++		secondary = { 40, 44, 58 },
++		trim = { 176, 184, 196 },
++		glow = { 255, 212, 92 },
+ 		skin = { 224, 178, 142 },
+-		aura = { 255, 243, 196 }, -- approved concept color (VFX Mockups/Starter Auras.html)
++		aura = { 255, 243, 196 },
+ 	},
+ 	gear = {
+-		-- Hexagonal bronze buckler (a short cylinder reads as a round plate; the gold ring makes it glow).
+ 		{
+ 			attach = "LeftLowerArm",
+ 			shape = "Cylinder",
+-			size = { 0.35, 3.4, 3.4 },
+-			offset = { -0.65, 0, 0 },
++			size = { 0.3, 3.4, 3.4 },
++			offset = { -0.66, 0, 0 },
+ 			color = "trim",
+ 		},
+ 		{
+ 			attach = "LeftLowerArm",
+ 			shape = "Cylinder",
+-			size = { 0.3, 3.8, 3.8 },
+-			offset = { -0.55, 0, 0 },
++			size = { 0.32, 2.3, 2.3 },
++			offset = { -0.7, 0, 0 },
++			color = "primary",
++		},
++		{ attach = "LeftLowerArm", shape = "Ball", size = { 0.9, 0.9, 0.9 }, offset = { -0.78, 0, 0 }, color = "glow" },
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 0.1, 1.5, 0.12 },
++			offset = { -0.84, 0, 0 },
+ 			color = "glow",
+ 			neon = true,
+-			transparency = 0.35,
+ 		},
+ 		{
+ 			attach = "LeftLowerArm",
+-			shape = "Ball",
+-			size = { 1.1, 1.1, 1.1 },
+-			offset = { -0.85, 0, 0 },
++			shape = "Block",
++			size = { 0.1, 0.12, 1.5 },
++			offset = { -0.84, 0, 0 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+-		-- Jacket collar, a short grey beard and a gold belt.
++		{ attach = "Head", shape = "Block", size = { 1.32, 0.5, 1.32 }, offset = { 0, 0.42, 0.04 }, color = "primary" },
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 0.14, 0.55, 0.62 },
++			offset = { 0.63, 0.02, 0.02 },
++			color = "trim",
++		},
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 0.14, 0.55, 0.62 },
++			offset = { -0.63, 0.02, 0.02 },
++			color = "trim",
++		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 2.2, 0.45, 1.25 },
+-			offset = { 0, 0.85, 0 },
+-			color = "primary",
++			size = { 1.3, 0.55, 0.1 },
++			offset = { 0, 0.3, -0.53 },
++			color = "trim",
+ 		},
+-		{ attach = "Head", shape = "Block", size = { 0.95, 0.45, 0.35 }, offset = { 0, -0.45, -0.5 }, color = "trim" },
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 2.15, 0.12, 1.15 },
+-			offset = { 0, -0.6, 0 },
+-			color = "glow",
+-			neon = true,
++			size = { 0.24, 1.6, 0.08 },
++			offset = { 0.55, 0, -0.53 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.24, 1.6, 0.08 },
++			offset = { -0.55, 0, -0.53 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.08, 0.26, 1.08 },
++			offset = { 0, 0.06, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightHand",
++			shape = "Block",
++			size = { 1.06, 0.46, 1.06 },
++			offset = { 0, 0, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 1.06, 0.46, 1.06 },
++			offset = { 0, 0, 0 },
++			color = "secondary",
+ 		},
+ 	},
+ 	m1 = Common.m1({
+diff --git a/src/shared/Data/Heroes/Steel.luau b/src/shared/Data/Heroes/Steel.luau
+index 8a2ba7a..3cc021b 100644
+--- a/src/shared/Data/Heroes/Steel.luau
++++ b/src/shared/Data/Heroes/Steel.luau
+@@ -2,6 +2,10 @@
+ -- STEEL GENIUS: a flying tech-suit blaster (roster homage pass, 2026-10-23). Archetype: "armored tech genius
+ -- with palm blasters". Original look: gunmetal and brushed-white plates with teal light lines, a square chest
+ -- vent and boxy shoulder pods. Never red-and-gold, never a round chest light. No behavior module needed.
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): deep-crimson
++-- armour with gunmetal faceplate, chest plate, shoulder pods and hands, lit eye slit, lit SQUARE chest vent. Never
++-- gold, never a round or triangular chest light. Higher IP risk: the safer one-line palette swap is in the vault
++-- notes (Code/Branches/v41-hero-looks-v2).
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -17,70 +21,106 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Prism",
+ 	palette = {
+-		primary = { 70, 78, 92 }, -- gunmetal plates
+-		secondary = { 34, 38, 46 }, -- graphite undersuit
+-		trim = { 214, 220, 228 }, -- brushed white
+-		glow = { 64, 232, 214 }, -- teal light lines
++		primary = { 150, 32, 40 },
++		secondary = { 60, 64, 74 },
++		trim = { 200, 206, 214 },
++		glow = { 120, 226, 255 },
+ 		skin = { 200, 156, 120 },
+ 		aura = { 170, 255, 240 },
+ 	},
+ 	gear = {
+-		-- Visor band, square chest vent, shoulder pods, palm emitters and a twin-thruster back pack.
+ 		{
+ 			attach = "Head",
+ 			shape = "Block",
+-			size = { 1.25, 0.3, 1.25 },
+-			offset = { 0, 0.1, 0 },
++			size = { 1.32, 1.32, 1.32 },
++			offset = { 0, 0.02, 0.02 },
++			color = "primary",
++		},
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 1, 0.9, 0.08 },
++			offset = { 0, -0.08, -0.68 },
++			color = "secondary",
++		},
++		{
++			attach = "Head",
++			shape = "Block",
++			size = { 0.8, 0.12, 0.06 },
++			offset = { 0, 0.12, -0.73 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 0.8, 0.5, 0.2 },
+-			offset = { 0, 0.2, -0.55 },
++			size = { 0.62, 0.62, 0.08 },
++			offset = { 0, 0.25, -0.55 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 0.7, 0.5, 0.9 },
+-			offset = { -1.35, 0.7, 0 },
+-			color = "trim",
++			size = { 1.4, 1.4, 0.1 },
++			offset = { 0, 0.1, -0.52 },
++			color = "secondary",
+ 		},
+-		{ attach = "UpperTorso", shape = "Block", size = { 0.7, 0.5, 0.9 }, offset = { 1.35, 0.7, 0 }, color = "trim" },
+ 		{
+-			attach = "LeftHand",
++			attach = "RightUpperArm",
+ 			shape = "Block",
+-			size = { 0.5, 0.15, 0.5 },
+-			offset = { 0, -0.35, 0 },
+-			color = "glow",
+-			neon = true,
++			size = { 1.3, 0.8, 1.3 },
++			offset = { 0.12, 0.3, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.3, 0.8, 1.3 },
++			offset = { -0.12, 0.3, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.12, 0.85, 1.12 },
++			offset = { 0, -0.05, 0 },
++			color = "primary",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.12, 0.85, 1.12 },
++			offset = { 0, -0.05, 0 },
++			color = "primary",
+ 		},
+ 		{
+ 			attach = "RightHand",
+ 			shape = "Block",
+-			size = { 0.5, 0.15, 0.5 },
+-			offset = { 0, -0.35, 0 },
+-			color = "glow",
+-			neon = true,
++			size = { 1.06, 0.46, 1.06 },
++			offset = { 0, 0, 0 },
++			color = "secondary",
+ 		},
+ 		{
+-			attach = "UpperTorso",
+-			shape = "Cylinder",
+-			size = { 1.3, 0.5, 0.5 },
+-			offset = { -0.4, -0.1, 0.75 },
+-			rotation = { 0, 0, 90 },
+-			color = "trim",
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 1.06, 0.46, 1.06 },
++			offset = { 0, 0, 0 },
++			color = "secondary",
+ 		},
+ 		{
+-			attach = "UpperTorso",
+-			shape = "Cylinder",
+-			size = { 1.3, 0.5, 0.5 },
+-			offset = { 0.4, -0.1, 0.75 },
+-			rotation = { 0, 0, 90 },
+-			color = "trim",
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.7, 1.08 },
++			offset = { 0, -0.15, 0 },
++			color = "primary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.7, 1.08 },
++			offset = { 0, -0.15, 0 },
++			color = "primary",
+ 		},
+ 	},
+ 	m1 = Common.m1({
+diff --git a/src/shared/Data/Heroes/Stone.luau b/src/shared/Data/Heroes/Stone.luau
+index 31ead06..8d000aa 100644
+--- a/src/shared/Data/Heroes/Stone.luau
++++ b/src/shared/Data/Heroes/Stone.luau
+@@ -1,6 +1,9 @@
+ --!strict
+ -- RUBBLEFIST: a friendly mossy granite strongman. Slow, heavy, hard to interrupt.
+ -- Original hero (inspired only by the "rock strongman" archetype). Behavior: src/server/Heroes/Stone.luau
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): orange brick-rock
++-- hide, heavy brow and rock cap, boulder shoulders, giant fists, rock plates, ember wrist cracks, dark slate
++-- trunks. No blue trunks, no number logo.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -16,62 +19,118 @@ local hero: Types.Hero = {
+ 	tier = 0,
+ 	motif = "Stone",
+ 	palette = {
+-		primary = { 108, 112, 98 }, -- granite
+-		secondary = { 58, 82, 120 }, -- denim overalls
+-		trim = { 140, 150, 120 }, -- mossy stone
+-		glow = { 112, 226, 173 }, -- jade-mint fissure glow
+-		skin = { 118, 120, 104 },
+-		aura = { 201, 180, 138 }, -- approved concept color (VFX Mockups/Starter Auras.html)
++		primary = { 206, 110, 56 },
++		secondary = { 58, 60, 70 },
++		trim = { 168, 82, 40 },
++		glow = { 255, 176, 84 },
++		skin = { 206, 110, 56 },
++		aura = { 201, 180, 138 },
+ 	},
+ 	gear = {
+-		-- Boulder shoulders and fists.
++		{ attach = "Head", shape = "Block", size = { 1.36, 0.3, 0.5 }, offset = { 0, 0.28, -0.45 }, color = "primary" },
++		{ attach = "Head", shape = "Block", size = { 1.3, 0.35, 1.3 }, offset = { 0, 0.6, 0.02 }, color = "primary" },
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 1.3, 1.1, 1.4 },
+-			offset = { -1.2, 0.6, 0 },
+-			rotation = { 10, 0, 15 },
++			size = { 0.9, 0.6, 0.14 },
++			offset = { -0.45, 0.4, -0.55 },
++			rotation = { 0, 0, 6 },
+ 			color = "trim",
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 1.3, 1.1, 1.4 },
+-			offset = { 1.2, 0.6, 0 },
+-			rotation = { -10, 0, -15 },
++			size = { 0.9, 0.6, 0.14 },
++			offset = { 0.47, 0.36, -0.55 },
++			rotation = { 0, 0, -5 },
+ 			color = "trim",
+ 		},
+-		{ attach = "LeftHand", shape = "Ball", size = { 1.7, 1.7, 1.7 }, offset = { 0, -0.2, 0 }, color = "primary" },
+-		{ attach = "RightHand", shape = "Ball", size = { 1.7, 1.7, 1.7 }, offset = { 0, -0.2, 0 }, color = "primary" },
+-		-- Glowing cracks.
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 0.12, 1.4, 1.12 },
+-			offset = { 0.35, 0, 0 },
+-			rotation = { 0, 0, 20 },
+-			color = "glow",
+-			neon = true,
++			size = { 1, 0.55, 0.14 },
++			offset = { 0, -0.3, -0.55 },
++			rotation = { 0, 0, 3 },
++			color = "trim",
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 0.12, 0.9, 1.12 },
+-			offset = { -0.45, 0.2, 0 },
+-			rotation = { 0, 0, -30 },
++			size = { 2.4, 0.7, 1.3 },
++			offset = { 0, 0.55, 0.05 },
++			color = "primary",
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1.3, 0.7, 1.3 },
++			offset = { 0.1, 0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.3, 0.7, 1.3 },
++			offset = { -0.1, 0.35, 0 },
++			color = "trim",
++		},
++		{ attach = "RightHand", shape = "Block", size = { 1.5, 0.9, 1.5 }, offset = { 0, -0.2, 0 }, color = "primary" },
++		{ attach = "LeftHand", shape = "Block", size = { 1.5, 0.9, 1.5 }, offset = { 0, -0.2, 0 }, color = "primary" },
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, 0.1, 0 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+-			attach = "Head",
++			attach = "LeftLowerArm",
+ 			shape = "Block",
+-			size = { 1.25, 0.12, 1.25 },
+-			offset = { 0, 0.25, 0 },
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, 0.1, 0 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+-		-- A big friendly underbite.
+-		{ attach = "Head", shape = "Block", size = { 1.0, 0.35, 0.4 }, offset = { 0, -0.4, -0.5 }, color = "trim" },
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.1, 0.6, 1.1 },
++			offset = { 0, -0.1, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.1, 0.45, 0.2 },
++			offset = { 0, 0.15, -0.48 },
++			rotation = { 0, 0, 8 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.1, 0.45, 0.2 },
++			offset = { 0, 0.15, -0.48 },
++			rotation = { 0, 0, -8 },
++			color = "trim",
++		},
++		{
++			attach = "RightUpperLeg",
++			shape = "Block",
++			size = { 1.06, 0.5, 0.16 },
++			offset = { 0, 0.1, -0.5 },
++			rotation = { 0, 0, -6 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperLeg",
++			shape = "Block",
++			size = { 1.06, 0.5, 0.16 },
++			offset = { 0, -0.1, -0.5 },
++			rotation = { 0, 0, 6 },
++			color = "trim",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Stone",
+diff --git a/src/shared/Data/Heroes/Storm.luau b/src/shared/Data/Heroes/Storm.luau
+index fce26de..399a5c7 100644
+--- a/src/shared/Data/Heroes/Storm.luau
++++ b/src/shared/Data/Heroes/Storm.luau
+@@ -2,6 +2,9 @@
+ -- STORMANVIL (names-r1; was "Storm King"): a thunder-maul bruiser (roster homage pass, 2026-10-23). Archetype: "storm god with a returning
+ -- hammer". Original look: slate and pewter storm plate, a squared anvil-head maul of our own shape, a short
+ -- three-point light crown. No winged helm, no red cape, no runed square hammer head. No behavior module needed.
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): blond long hair
++-- and beard, storm-steel armour with gold chest bands, storm-navy cape, vambraces, our own cylinder-head maul with
++-- two lit storm bands. No red cape, chest discs, winged helm or square hammer.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -17,56 +20,91 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Sunburst",
+ 	palette = {
+-		primary = { 64, 74, 98 }, -- storm-slate plate
+-		secondary = { 38, 40, 52 }, -- charcoal
+-		trim = { 170, 176, 190 }, -- pewter
+-		glow = { 176, 150, 255 }, -- violet-white lightning
++		primary = { 58, 66, 84 },
++		secondary = { 38, 40, 52 },
++		trim = { 226, 190, 110 },
++		glow = { 176, 206, 255 },
+ 		skin = { 214, 170, 136 },
+ 		aura = { 222, 214, 255 },
+ 	},
+ 	gear = {
+-		-- Anvil-head maul: a long grip and a wide wedge-ended head.
++		{ attach = "Head", shape = "Block", size = { 1.3, 0.42, 1.3 }, offset = { 0, 0.46, 0.06 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 1.28, 1.7, 0.3 }, offset = { 0, -0.35, 0.56 }, color = "trim" },
++		{ attach = "Head", shape = "Block", size = { 1, 0.4, 0.24 }, offset = { 0, -0.5, -0.58 }, color = "trim" },
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 2.1, 3.4, 0.14 },
++			offset = { 0, -1.1, 0.62 },
++			rotation = { 8, 0, 0 },
++			color = "primary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 2.3, 0.45, 1.25 },
++			offset = { 0, 0.62, 0.02 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 1.6, 0.16, 0.1 },
++			offset = { 0, 0.1, -0.53 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 1.6, 0.16, 0.1 },
++			offset = { 0, -0.25, -0.53 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.7, 1.08 },
++			offset = { 0, -0.1, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.7, 1.08 },
++			offset = { 0, -0.1, 0 },
++			color = "secondary",
++		},
+ 		{
+ 			attach = "RightHand",
+ 			shape = "Cylinder",
+-			size = { 3.2, 0.3, 0.3 },
+-			offset = { 0, -0.6, 0 },
++			size = { 2.4, 0.28, 0.28 },
++			offset = { 0, -0.1, -0.2 },
+ 			rotation = { 0, 0, 90 },
+ 			color = "secondary",
+ 		},
+-		{ attach = "RightHand", shape = "Block", size = { 1.9, 0.9, 0.9 }, offset = { 0, -2.2, 0 }, color = "trim" },
+ 		{
+ 			attach = "RightHand",
+-			shape = "Block",
+-			size = { 2.0, 0.2, 1.0 },
+-			offset = { 0, -2.2, 0 },
+-			color = "glow",
+-			neon = true,
+-		},
+-		-- Broad storm-cloud pauldrons.
+-		{ attach = "UpperTorso", shape = "Block", size = { 3.0, 0.5, 1.4 }, offset = { 0, 0.85, 0 }, color = "trim" },
+-		-- A short three-point light crown.
+-		{
+-			attach = "Head",
+-			shape = "Wedge",
+-			size = { 0.2, 0.45, 0.3 },
+-			offset = { 0, 0.75, -0.3 },
+-			color = "glow",
+-			neon = true,
++			shape = "Cylinder",
++			size = { 1.4, 0.95, 0.95 },
++			offset = { 0, -1.25, -0.2 },
++			rotation = { 0, 90, 0 },
++			color = "secondary",
+ 		},
+ 		{
+-			attach = "Head",
+-			shape = "Wedge",
+-			size = { 0.2, 0.35, 0.3 },
+-			offset = { -0.4, 0.7, -0.25 },
++			attach = "RightHand",
++			shape = "Cylinder",
++			size = { 0.14, 1, 1 },
++			offset = { 0, -1.25, -0.62 },
++			rotation = { 0, 90, 0 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+-			attach = "Head",
+-			shape = "Wedge",
+-			size = { 0.2, 0.35, 0.3 },
+-			offset = { 0.4, 0.7, -0.25 },
++			attach = "RightHand",
++			shape = "Cylinder",
++			size = { 0.14, 1, 1 },
++			offset = { 0, -1.25, 0.22 },
++			rotation = { 0, 90, 0 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+diff --git a/src/shared/Data/Heroes/Swing.luau b/src/shared/Data/Heroes/Swing.luau
+index 2cdcf50..9e22ad3 100644
+--- a/src/shared/Data/Heroes/Swing.luau
++++ b/src/shared/Data/Heroes/Swing.luau
+@@ -3,6 +3,9 @@
+ -- hero who swings on lines" (not a confirmed Doomsday character; Lead Dev's ask). Original look: sunflower-yellow
+ -- and charcoal suit, lime light-lines, goggles, wrist tether launchers and a back spool. No spider or web motif,
+ -- never red-and-blue, no full-face mask. No behavior module needed.
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): sunflower-yellow
++-- and charcoal suit, goggles with lit lenses, wrist launchers, back tether spool. No spider or web motif, never
++-- red-and-blue, no full-face mask.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -20,48 +23,68 @@ local hero: Types.Hero = {
+ 	tier = 1,
+ 	motif = "Prism",
+ 	palette = {
+-		primary = { 246, 196, 46 }, -- sunflower yellow
+-		secondary = { 40, 42, 50 }, -- charcoal
+-		trim = { 236, 238, 242 }, -- white
+-		glow = { 170, 255, 90 }, -- lime light-lines
++		primary = { 246, 196, 46 },
++		secondary = { 40, 42, 50 },
++		trim = { 236, 238, 242 },
++		glow = { 170, 255, 90 },
+ 		skin = { 222, 170, 130 },
+ 		aura = { 230, 255, 190 },
+ 	},
+ 	gear = {
+-		-- Goggles, wrist tether launchers and a back spool.
+-		{ attach = "Head", shape = "Block", size = { 1.25, 0.3, 1.25 }, offset = { 0, 0.2, 0 }, color = "secondary" },
+ 		{
+ 			attach = "Head",
+ 			shape = "Block",
+-			size = { 0.9, 0.22, 0.12 },
+-			offset = { 0, 0.2, -0.62 },
+-			color = "glow",
+-			neon = true,
++			size = { 1.26, 0.4, 1.26 },
++			offset = { 0, 0.46, 0.06 },
++			color = "secondary",
+ 		},
++		{ attach = "Head", shape = "Block", size = { 1.3, 0.3, 0.2 }, offset = { 0, 0.12, -0.6 }, color = "secondary" },
+ 		{
+-			attach = "LeftLowerArm",
++			attach = "Head",
+ 			shape = "Block",
+-			size = { 0.5, 0.5, 0.5 },
+-			offset = { 0, -0.3, 0 },
++			size = { 0.85, 0.2, 0.08 },
++			offset = { 0, 0.12, -0.7 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+ 		{
+-			attach = "RightLowerArm",
++			attach = "UpperTorso",
+ 			shape = "Block",
+-			size = { 0.5, 0.5, 0.5 },
+-			offset = { 0, -0.3, 0 },
+-			color = "glow",
+-			neon = true,
++			size = { 0.12, 1.5, 0.06 },
++			offset = { 0.6, 0, -0.52 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.12, 1.5, 0.06 },
++			offset = { -0.6, 0, -0.52 },
++			color = "secondary",
+ 		},
+ 		{
+ 			attach = "UpperTorso",
+ 			shape = "Cylinder",
+-			size = { 0.6, 1.0, 1.0 },
+-			offset = { 0, 0, 0.75 },
++			size = { 0.6, 1.1, 1.1 },
++			offset = { 0, 0.1, 0.75 },
+ 			rotation = { 0, 90, 0 },
+ 			color = "trim",
+ 		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.1, 0.5, 1.1 },
++			offset = { 0, -0.2, 0 },
++			color = "trim",
++		},
++		{ attach = "LeftLowerArm", shape = "Block", size = { 1.1, 0.5, 1.1 }, offset = { 0, -0.2, 0 }, color = "trim" },
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 0.3, 0.12, 0.12 },
++			offset = { 0, -0.2, -0.6 },
++			color = "glow",
++			neon = true,
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Swing",
+diff --git a/src/shared/Data/Heroes/Talonix.luau b/src/shared/Data/Heroes/Talonix.luau
+index 45436b4..2cce95a 100644
+--- a/src/shared/Data/Heroes/Talonix.luau
++++ b/src/shared/Data/Heroes/Talonix.luau
+@@ -3,6 +3,9 @@
+ -- chain-dashes between the tagged targets. Stats from Lead Dev's Codex R054 (matched to the roster). Look: matte graphite plating, silver trim and cyan light lines. Panther-neutral: no
+ -- cat ears, claws or mask, and no owl or assassin styling. Original hero. (Lead Dev's Codex R050 drop,
+ -- integrated by the lead.) Behavior: src/server/Heroes/Talonix.luau (server-checked wall-run and routing).
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): matte-black suit,
++-- smooth helmet with a violet visor slit, silver collar, chevrons and bracers, violet kinetic lines. No cat ears,
++-- claws, panther mask or tooth necklace.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -22,47 +25,75 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Prism",
+ 	palette = {
+-		primary = { 39, 48, 65 }, -- graphite plating
+-		secondary = { 22, 31, 47 },
+-		trim = { 153, 179, 205 }, -- silver
+-		glow = { 81, 224, 235 }, -- cyan light lines
+-		skin = { 190, 150, 124 },
++		primary = { 26, 26, 34 },
++		secondary = { 18, 18, 26 },
++		trim = { 186, 190, 204 },
++		glow = { 170, 110, 255 },
++		skin = { 150, 104, 80 },
+ 		aura = { 114, 238, 232 },
+ 	},
+ 	gear = {
+-		-- Visor band and a back-mounted drone dock.
++		{ attach = "Head", shape = "Block", size = { 1.3, 1.3, 1.3 }, offset = { 0, 0.02, 0.02 }, color = "primary" },
+ 		{
+ 			attach = "Head",
+ 			shape = "Block",
+-			size = { 1.25, 0.28, 1.25 },
+-			offset = { 0, 0.15, 0 },
++			size = { 0.95, 0.14, 0.06 },
++			offset = { 0, 0.12, -0.66 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
+-		{ attach = "UpperTorso", shape = "Block", size = { 1.2, 0.9, 0.4 }, offset = { 0, 0.1, 0.65 }, color = "trim" },
++		{ attach = "UpperTorso", shape = "Block", size = { 1.5, 0.22, 1.2 }, offset = { 0, 0.72, 0 }, color = "trim" },
+ 		{
+ 			attach = "UpperTorso",
+-			shape = "Ball",
+-			size = { 0.45, 0.45, 0.45 },
+-			offset = { 0, 0.15, 0.9 },
++			shape = "Wedge",
++			size = { 0.9, 0.7, 0.1 },
++			offset = { 0.42, 0.25, -0.54 },
++			rotation = { 0, 0, 30 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.9, 0.7, 0.1 },
++			offset = { -0.42, 0.25, -0.54 },
++			rotation = { 0, 180, -30 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.1, 1.1, 0.06 },
++			offset = { 0, -0.2, -0.53 },
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.06, 0.7, 1.06 },
++			offset = { 0, -0.1, 0 },
++			color = "trim",
++		},
+ 		{
+ 			attach = "LeftLowerArm",
+ 			shape = "Block",
+-			size = { 0.25, 0.9, 0.25 },
+-			offset = { -0.4, 0, 0 },
++			size = { 1.06, 0.7, 1.06 },
++			offset = { 0, -0.1, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 0.08, 0.8, 0.06 },
++			offset = { 0.3, 0, -0.52 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+ 		{
+-			attach = "RightLowerArm",
++			attach = "LeftLowerLeg",
+ 			shape = "Block",
+-			size = { 0.25, 0.9, 0.25 },
+-			offset = { 0.4, 0, 0 },
++			size = { 0.08, 0.8, 0.06 },
++			offset = { -0.3, 0, -0.52 },
+ 			color = "glow",
+-			neon = true,
+ 		},
+ 	},
+ 	m1 = Common.m1({
+diff --git a/src/shared/Data/Heroes/Tenfold.luau b/src/shared/Data/Heroes/Tenfold.luau
+index 7ad7c03..6c8fbc6 100644
+--- a/src/shared/Data/Heroes/Tenfold.luau
++++ b/src/shared/Data/Heroes/Tenfold.luau
+@@ -4,6 +4,9 @@
+ -- teal and white with soft silver accents; "jade" survives only as a tiny charm. Motif: cyclone spirals,
+ -- never rings or halos, and nothing "ten". Behavior: src/server/Heroes/Tenfold.luau
+ -- Not a starter: unlocked with Shards (tier 2), so character select shows it locked on a fresh profile.
++-- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): R034 look kept and
++-- polished: white coat, teal sash and trousers, mandarin collar, upright wind spear with a lit tip. No rings, halos
++-- or "ten".
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -19,61 +22,63 @@ local hero: Types.Hero = {
+ 	tier = 2,
+ 	motif = "Cyclone",
+ 	palette = {
+-		primary = { 236, 246, 248 }, -- light flowing coat, near white
+-		secondary = { 34, 160, 160 }, -- teal sash and trousers
+-		trim = { 196, 206, 216 }, -- soft silver accents
+-		glow = { 70, 232, 214 }, -- teal wind
++		primary = { 236, 246, 248 },
++		secondary = { 34, 160, 160 },
++		trim = { 196, 206, 216 },
++		glow = { 70, 232, 214 },
+ 		skin = { 214, 170, 132 },
+-		aura = { 236, 255, 252 }, -- white gusts
++		aura = { 236, 255, 252 },
+ 	},
+ 	gear = {
+-		-- The wind spear: a silver shaft with a glowing teal leaf-blade tip, held in the right hand.
+ 		{
+-			attach = "RightHand",
+-			shape = "Cylinder",
+-			size = { 7.2, 0.22, 0.22 },
+-			offset = { 0, -0.2, -1.6 },
+-			rotation = { 0, 90, 0 },
+-			color = "trim",
++			attach = "Head",
++			shape = "Block",
++			size = { 1.26, 0.4, 1.26 },
++			offset = { 0, 0.45, 0.05 },
++			color = "secondary",
+ 		},
+ 		{
+-			attach = "RightHand",
+-			shape = "Wedge",
+-			size = { 0.18, 0.5, 1.1 },
+-			offset = { 0, -0.2, -5.6 },
+-			rotation = { 0, 0, 0 },
+-			color = "glow",
+-			neon = true,
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 1, 0.35, 1.1 },
++			offset = { 0, 0.72, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.25, 1.65, 0.08 },
++			offset = { 0.3, 0, -0.53 },
++			rotation = { 0, 0, -20 },
++			color = "secondary",
+ 		},
+-		-- Coat tails that flow behind (white panels) and a teal sash.
+ 		{
+ 			attach = "LowerTorso",
+-			shape = "Wedge",
+-			size = { 1.9, 1.6, 0.25 },
+-			offset = { 0, -1.0, 0.55 },
+-			rotation = { 0, 180, 0 },
+-			color = "primary",
++			shape = "Block",
++			size = { 2.06, 0.34, 1.06 },
++			offset = { 0, 0.04, 0 },
++			color = "secondary",
+ 		},
+ 		{
+-			attach = "UpperTorso",
++			attach = "LowerTorso",
+ 			shape = "Block",
+-			size = { 2.05, 0.3, 1.1 },
+-			offset = { 0, -0.75, 0 },
++			size = { 0.5, 1.1, 0.12 },
++			offset = { 0.6, -0.6, -0.5 },
+ 			color = "secondary",
+ 		},
+-		-- Silver shoulder guard and the small jade charm (the only "jade" left in the look).
+ 		{
+-			attach = "LeftUpperArm",
+-			shape = "Wedge",
+-			size = { 1.1, 0.4, 1.1 },
+-			offset = { 0, 0.55, 0 },
++			attach = "RightHand",
++			shape = "Cylinder",
++			size = { 6.2, 0.22, 0.22 },
++			offset = { 0, 1.2, -0.45 },
++			rotation = { 0, 0, 90 },
+ 			color = "trim",
+ 		},
+ 		{
+-			attach = "UpperTorso",
+-			shape = "Ball",
+-			size = { 0.3, 0.3, 0.3 },
+-			offset = { 0.45, 0.35, -0.55 },
++			attach = "RightHand",
++			shape = "Block",
++			size = { 0.18, 0.8, 0.18 },
++			offset = { 0, 4.6, -0.45 },
+ 			color = "glow",
+ 			neon = true,
+ 		},

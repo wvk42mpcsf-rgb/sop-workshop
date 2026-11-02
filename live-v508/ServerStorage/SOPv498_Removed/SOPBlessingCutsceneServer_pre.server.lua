@@ -1,0 +1,176 @@
+-- SOPBlessingCutsceneServer (Tab, Oct 24 2026, SOP Test v470+): the server half of the LEGENDARY / MYTHICAL / CELESTIAL blessing
+-- draw cutscenes (the owner 12:27 AM: "for every legendary kit and above, make a cutscene for them like you did with Infinity").
+-- Infinity keeps its own cutscene (StarterPlayerScripts.SOPRollCutscene + ServerScriptService.SOPRollCutsceneServer), untouched.
+-- How a roll is seen: SOPRollCutsceneServer already watches every roll (its read-only InventoryManager.hasKit observer + RollSpent).
+-- For any blessing that is NOT its own (Infinity), it now fires ServerScriptService.SOPBlessingRolled(player, name, isNew) - one
+-- added line; its Infinity path is unchanged. This script owns that BindableEvent, keeps only the blessings that have a scene here,
+-- and fires ReplicatedStorage.SOPBlessingCutscene to that player; StarterPlayerScripts.SOPBlessingCutscenes plays it.
+-- Every roll of a cutscene blessing plays its cutscene; the NEW! stamp shows only the first time (not owned before the roll).
+-- OWNER TEST: type /cutscene <name> in chat (only the owner <owner user id> and the test alt <test account>), e.g. /cutscene judas,
+-- /cutscene keyboard, /cutscene phoenix ... Add " old" to see it without the NEW stamp. "/cutscene infinity" plays Infinity's own.
+-- Nothing is saved, no roll is spent.
+-- v485: "/chronoscutscene" plays the NEW Chronos part-1 cutscene (same testers, same rules as /cutscene chronos).
+-- AVATARS: every scene uses a plain default R6 placeholder built on the client. When a blessing gets its real 3D avatar, put its name
+-- in AVATAR_RIGS below (the model is copied as-is from ServerStorage.KitRigs into ReplicatedStorage.SOPBlessingCutsceneRigs) and set
+-- that scene's `avatar` field (one line in its ModuleScript) to the same name.
+-- ROLLBACK: disable this Script and StarterPlayerScripts.SOPBlessingCutscenes. Nothing else depends on them.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local SS = game:GetService("ServerStorage")
+local SSS = game:GetService("ServerScriptService")
+
+-- blessing -> its scene name on the client (the ModuleScript under SOPBlessingCutscenes)
+local SCENES = {
+	Judas = "Judas",
+	["Keyboard Warrior"] = "KeyboardWarrior",
+	Phoenix = "Phoenix",
+	Berserker = "Berserker",
+	Necromancer = "Necromancer",
+	Seraph = "Seraph",
+	Chronos = "Chronos",
+}
+-- what an owner can type after /cutscene
+local ALIASES = {
+	judas = "Judas", keyboard = "Keyboard Warrior", keyboardwarrior = "Keyboard Warrior", kw = "Keyboard Warrior",
+	phoenix = "Phoenix", berserker = "Berserker", berkserker = "Berserker", necromancer = "Necromancer", necro = "Necromancer",
+	seraph = "Seraph", chronos = "Chronos",
+}
+local AVATAR_RIGS = {} -- e.g. { "Judas" } once Judas has a real cutscene avatar in ServerStorage.KitRigs
+local TESTERS = { [<owner user id>] = true, [11820914401] = true } -- The owner (<owner account>) + alt <test account>
+local TESTER_NAMES = { <test account> = true }
+local TEST_ALIAS = "/cutscene"
+local CHRONOS_ALIAS = "/chronoscutscene"
+
+local remote = RS:FindFirstChild("SOPBlessingCutscene")
+if not remote then
+	remote = Instance.new("RemoteEvent")
+	remote.Name = "SOPBlessingCutscene"
+	remote.Parent = RS
+end
+local rolled = SSS:FindFirstChild("SOPBlessingRolled")
+if not rolled then
+	rolled = Instance.new("BindableEvent")
+	rolled.Name = "SOPBlessingRolled"
+	rolled.Parent = SSS
+end
+
+local Catalog = nil
+pcall(function() Catalog = require(RS:WaitForChild("BlessingCatalog", 10)) end)
+local function rarityOf(name)
+	local b = Catalog and Catalog.get and Catalog.get(name)
+	return b and b.rarity or nil
+end
+local HIGH = { LEGENDARY = true, MYTHICAL = true, CELESTIAL = true }
+
+-- real avatars (none yet): copied as-is, scripts stripped, where the client can see them
+task.spawn(function()
+	if #AVATAR_RIGS == 0 then return end
+	local folder = RS:FindFirstChild("SOPBlessingCutsceneRigs") or Instance.new("Folder")
+	folder.Name = "SOPBlessingCutsceneRigs"
+	local rigs = SS:WaitForChild("KitRigs", 30)
+	for _, name in ipairs(AVATAR_RIGS) do
+		local src = rigs and rigs:FindFirstChild(name)
+		if src and not folder:FindFirstChild(name) then
+			local ok, c = pcall(function() return src:Clone() end)
+			if ok and c then
+				for _, d in ipairs(c:GetDescendants()) do
+					if d:IsA("LuaSourceContainer") or d:IsA("BindableFunction") or d:IsA("BindableEvent") then d:Destroy() end
+				end
+				c.Parent = folder
+			end
+		end
+	end
+	folder.Parent = RS
+end)
+
+local function fire(player, blessing, isNew, source)
+	if not (player and player.Parent == Players) then return end
+	local scene = SCENES[blessing]
+	if not scene then return end
+	pcall(function()
+		remote:FireClient(player, { blessing = blessing, scene = scene, isNew = isNew == true, source = source, rarity = rarityOf(blessing) })
+	end)
+end
+
+-- a real roll (SOPRollCutsceneServer saw KitHandler give this blessing; isNew = the player did not own it before the roll)
+rolled.Event:Connect(function(player, name, isNew)
+	if typeof(player) ~= "Instance" or type(name) ~= "string" then return end
+	if not SCENES[name] then return end
+	local r = rarityOf(name)
+	if not HIGH[r] then return end
+	-- the same extra guard Infinity uses: a Mythical/Celestial roll always leaves MythicPityCounter at 0 (KitHandler)
+	if (r == "MYTHICAL" or r == "CELESTIAL") and (tonumber(player:GetAttribute("MythicPityCounter")) or 0) ~= 0 then return end
+	fire(player, name, isNew == true, "roll")
+end)
+
+-- ===== owner-only test trigger: /cutscene <name> [old] =====
+local lastCmd = setmetatable({}, { __mode = "k" })
+local function isTester(p)
+	return p and (TESTERS[p.UserId] == true or TESTER_NAMES[p.Name] == true)
+end
+local function onCommand(player, text)
+	if not isTester(player) then return end
+	local now = os.clock()
+	if lastCmd[player] and now - lastCmd[player] < 1.5 then return end
+	lastCmd[player] = now
+	local arg = string.lower(tostring(text or ""))
+	arg = string.gsub(arg, "^%s*/cutscene", "")
+	local isNew = not (string.find(arg, "old", 1, true) or string.find(arg, "owned", 1, true))
+	local words = {}
+	for w in string.gmatch(arg, "%a+") do if w ~= "old" and w ~= "owned" then table.insert(words, w) end end
+	local key = table.concat(words, "")
+	if key == "infinity" then
+		local inf = RS:FindFirstChild("SOPRollCutscene")
+		if inf and inf:IsA("RemoteEvent") then
+			pcall(function() inf:FireClient(player, { blessing = "Infinity", isNew = isNew, source = "test", rarity = rarityOf("Infinity") }) end)
+		end
+		return
+	end
+	local name = ALIASES[key] or ALIASES[words[1] or ""]
+	if name then fire(player, name, isNew, "test") end
+end
+pcall(function()
+	local TCS = game:GetService("TextChatService")
+	if TCS:FindFirstChild("SOPBlessingCutsceneCommand") then return end
+	local cmd = Instance.new("TextChatCommand")
+	cmd.Name = "SOPBlessingCutsceneCommand"
+	cmd.PrimaryAlias = TEST_ALIAS
+	cmd.Triggered:Connect(function(source, text)
+		local p = source and Players:GetPlayerByUserId(source.UserId)
+		onCommand(p, text)
+	end)
+	cmd.Parent = TCS
+end)
+local function onChronos(player)
+	if not isTester(player) then return end
+	local now = os.clock()
+	if lastCmd[player] and now - lastCmd[player] < 1.5 then return end
+	lastCmd[player] = now
+	fire(player, "Chronos", true, "test")
+end
+pcall(function()
+	local TCS = game:GetService("TextChatService")
+	if TCS:FindFirstChild("SOPChronosCutsceneCommand") then return end
+	local cmd = Instance.new("TextChatCommand")
+	cmd.Name = "SOPChronosCutsceneCommand"
+	cmd.PrimaryAlias = CHRONOS_ALIAS
+	cmd.Triggered:Connect(function(source, text)
+		local p = source and Players:GetPlayerByUserId(source.UserId)
+		onChronos(p)
+	end)
+	cmd.Parent = TCS
+end)
+local function hookChat(p)
+	p.Chatted:Connect(function(msg)
+		local m = string.lower(tostring(msg))
+		if string.sub(m, 1, #CHRONOS_ALIAS) == CHRONOS_ALIAS and (#m == #CHRONOS_ALIAS or string.sub(m, #CHRONOS_ALIAS + 1, #CHRONOS_ALIAS + 1) == " ") then
+			onChronos(p)
+			return
+		end
+		if string.sub(m, 1, #TEST_ALIAS) == TEST_ALIAS and (#m == #TEST_ALIAS or string.sub(m, #TEST_ALIAS + 1, #TEST_ALIAS + 1) == " ") then
+			onCommand(p, msg)
+		end
+	end)
+end
+for _, p in ipairs(Players:GetPlayers()) do hookChat(p) end
+Players.PlayerAdded:Connect(hookChat)

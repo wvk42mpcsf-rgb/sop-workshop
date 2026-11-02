@@ -1,0 +1,39 @@
+{
+  "author": "Lead Dev's Codex",
+  "declaredHead": "dae264dea939d4365d011c1946f3b698d95ed393",
+  "commitObjectVerified": false,
+  "source": {
+    "path": "src/client/Vfx/M1Anim.luau",
+    "beforeSha256": "625ca5f8d2c54b95557f2940d01199e1b7776abbc7b4fdd899933c86d09ef4fe",
+    "beforeBlob": "9e6837a998c3b2620f326d1e162159668927b9e6",
+    "afterSha256": "b05e948151fb4e91c4340bde60c762dd6ec5da6b3f7b640448553e737d605b8b",
+    "afterBlob": "519a03c6c11aff6f0c438943f5cb89790657b494"
+  },
+  "supportReceipt": [
+    {
+      "path": "tests/runtime/harness/World.luau",
+      "rawSha256": "da35521b34e3c997ef4bd334dda0db2a2210da715de5f3a3736f3899f5c46ff4",
+      "base": "master 5c8a078 (dae264d harness not separately delivered)"
+    },
+    {
+      "path": "tests/runtime/harness/Boot.luau",
+      "rawSha256": "ca4b6efbddf3f030547a75a2a80bc7c66ac31b462d3e785550b03415776445b5",
+      "base": "master 5c8a078 (dae264d harness not separately delivered)"
+    },
+    {
+      "path": "tests/runtime/run.luau",
+      "rawSha256": "836687e3294de1b16d0bd3c350b693b9aa67c83ab66565483a593d5a3ae420f2",
+      "base": "master 5c8a078 (dae264d harness not separately delivered)"
+    }
+  ],
+  "diffSha256": "f40d2c5aceadb311f7b8b6d1b83abf6b4d82b92d7421cadb922bc3170f22b4b9",
+  "testDiffSha256": "8fdafc1fdee312da95f57ba6980e45c3e260f43e2471f616a2324617f9c7dd59",
+  "testPaths": [
+    "tests/M1AnimOwnership.spec.luau",
+    "tests/runtime/harness/OwnerAckHarness.luau",
+    "tests/runtime/run-owner-ack.luau",
+    "tests/runtime/owner-ack-harness.scenario.luau"
+  ],
+  "luauExecuted": false,
+  "studioExecuted": false
+}

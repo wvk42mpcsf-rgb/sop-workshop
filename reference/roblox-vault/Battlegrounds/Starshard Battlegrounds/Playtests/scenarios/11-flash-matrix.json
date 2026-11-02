@@ -1,0 +1,329 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "build": "codex/hit-vfx 6904843 (contains pose-curves e3d7156, hit-audio 3878f8b, ui-camera-integration-r1 6d2371c)",
+  "place_sha256": null,
+  "evidence": [],
+  "id": "S11",
+  "file": "11-flash-matrix.json",
+  "category": "accessibility",
+  "title": "Flash matrix FlashingLights x ReducedMotion x ReducedEffects: white flash only when FL on and RM and RE both off; shared 2-per-second cap; no highlight replacement",
+  "covers": [
+    "Codex Smoke Plan Review 2026-10-23 required addition 5",
+    "hit-vfx 13a4f96 (was b381006) HitVfxLogic.flashMode",
+    "ImpactFrameLogic.enabled / underCap shared counter",
+    "WCAG 2.3.1"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the build is codex/hit-vfx 6904843 (contains pose-curves e3d7156, hit-audio 3878f8b, ui-camera-integration-r1 6d2371c); status.build matches it and the place sha256 is written into evidence before step 1 (unknown until someone allowed to build makes the copy)",
+    "the SmokeProbe harness was compiled with chk.luau and validated against the live client modules (plan section 3, 'R214 probe additions')",
+    "Stone next to the Dummy; a second fighter with an active target/Surge Highlight on the Dummy (the enemy Surge cue) for the replacement check"
+  ],
+  "tools": [
+    "execute_luau",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture",
+    "start_stop_play"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: mark('S11') (starts flashLog: each admitted white pulse and impact frame {t, kind 'white'|'impact', instance, reused?} from the ImpactFrames counter, plus Highlight property changes on every Highlight under the Dummy (FillColor, FillTransparency, Enabled, Adornee), not only DescendantAdded)"
+    },
+    {
+      "n": 2,
+      "tool": "execute_luau",
+      "do": "for each of the 8 cells (FL nil=default / true) x (RM off / on) x (RE off / on): set the attrs ('attr' snippet; RE via its settings toggle or attribute), then land a 4-hit chain ending in an Ender + one guard break; mark/report per cell 'S11-FLx-RMy-REz'"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Client: in the cell FL=true, RM=off, RE=off, land 6 Enders/guard breaks inside 2 s (devM1 if needed)"
+    },
+    {
+      "n": 4,
+      "tool": "execute_luau",
+      "do": "Client: in the cell FL=true, RM=off, RE=off, start an Ender flash and at +0.02 s set RE on"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "Client: report('S11')"
+    },
+    {
+      "n": 6,
+      "tool": "get_console_output",
+      "do": "full dump into evidence"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "flashLog",
+      "rule": "white pulses > 0 ONLY in the cell FL=true, RM=off, RE=off; every other cell (including FL default, RE alone, RM alone) has 0 white pulses and uses the outline",
+      "superseded_by": "r232",
+      "replaced_by": "K1a, K1b, R1"
+    },
+    {
+      "id": "A2",
+      "source": "flashLog",
+      "rule": "no rolling 1 s window has more than 2 admitted white events counting hit-white-flash and impact frames together",
+      "superseded_by": "r232",
+      "replaced_by": "R4"
+    },
+    {
+      "id": "A3",
+      "source": "flashLog",
+      "rule": "the existing target/Surge Highlight is never replaced or altered (its FillColor/FillTransparency/Enabled/Adornee unchanged through every cell)",
+      "superseded_by": "r232",
+      "replaced_by": "R5"
+    },
+    {
+      "id": "A4",
+      "source": "flashLog",
+      "rule": "setting change mid-flash: no NEW white pulse is admitted after the change; an already-spawned pulse may finish its own life (<= 0.12 s) -- the accepted rule for hit-vfx 6904843",
+      "superseded_by": "r232",
+      "replaced_by": "R6, R8",
+      "r240_note": "R8 adds live cancellation of an already-playing parry white"
+    },
+    {
+      "id": "A5",
+      "source": "console",
+      "rule": "no game-script errors",
+      "superseded_by": "r232",
+      "replaced_by": "R7"
+    }
+  ],
+  "screenshots": [
+    "S11-01-default-outline",
+    "S11-02-fl-on-white"
+  ],
+  "pass_rule": "A1-A5 all true in every cell; a cell that cannot be set (RM blocked) is reported 'partial'.",
+  "drafted_by": "Codex Roblox Developer, 2026-10-23 ~1:30 AM MST, from Codex's R214 smoke review (the Codex drafts note did not exist yet)",
+  "r232": {
+    "updated_by": "Codex Roblox Developer",
+    "updated_local": "2026-10-23 ~5:08 AM MST",
+    "build": "codex/morning-playtest-r1 5c825e1 = move-audio 5c825e1 on block-vfx-fix 15cbf64 on guard-feedback 02fe41c on predicted-pose 885cc37 on hit-vfx e8a1d03 on pose-curves b80186d on hit-audio 4b56233 on ui-camera-integration-r1 d1a4358",
+    "source_place": {
+      "file": "/workspace/roblox/starshard-morning/build/starshard-v22.rbxlx",
+      "sha256": "18bf9d1a0a87d5ccafca99e0d3c6593875b8eb643eb07e196e2e35dca2deaa99",
+      "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+    },
+    "harness": "blocked: needs the SmokeProbe / setter-instrumentation harness pieces, which wait on Lead Dev (not built in R232)",
+    "addresses": "R-review S11: separate the unoccupied-target matrix from the protected-target non-replacement trial; distinguish white highlights from graded impact cues; include the new parry white path (Kind 2)",
+    "steps_added": [
+      "matrix (8 cells FL x RM x RE) on an UNOCCUPIED target: one Ender hit and one perfect block (Kind 2 white parry cue) per cell",
+      "separate protected-target trial: a pre-existing Highlight on the target, one hit; only non-replacement is checked (no new outline is expected there)"
+    ],
+    "control": {
+      "trial": "cell FL=on RM=off RE=off",
+      "expect": [
+        {
+          "id": "K1a",
+          "source": "whiteLog, cell FL=on RM=off RE=off, hit-white trial",
+          "metric": "hit-white pulses",
+          "op": ">=",
+          "value": 1
+        },
+        {
+          "id": "K1b",
+          "source": "whiteLog, cell FL=on RM=off RE=off, Kind-2 parry trial",
+          "metric": "parry-white pulses",
+          "op": ">=",
+          "value": 1
+        }
+      ],
+      "superseded": {
+        "expect": [
+          {
+            "id": "K1",
+            "source": "whiteLog",
+            "metric": "white pulses (hit-white + Kind-2 parry)",
+            "op": ">=",
+            "value": 1
+          }
+        ],
+        "superseded_by": "r240",
+        "why": "a combined hit-white + parry-white count >= 1 passes with one path absent"
+      }
+    },
+    "checks": [
+      {
+        "id": "R1",
+        "source": "whiteLog, 7 other cells",
+        "metric": "white pulses (hit-white, impact white, Kind-2 parry white)",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R2",
+        "source": "cell FL=on RM=on RE=off",
+        "metric": "Kind-2 parry white pulses",
+        "op": "==",
+        "value": 0,
+        "note": "R232 RM gate (block-vfx-fix dd00d42)"
+      },
+      {
+        "id": "R3",
+        "source": "gradedLog",
+        "metric": "graded impact cues logged separately from white",
+        "op": "==",
+        "value": true
+      },
+      {
+        "id": "R4",
+        "source": "rolling 1 s windows",
+        "metric": "max admitted white events",
+        "op": "<=",
+        "value": 2
+      },
+      {
+        "id": "R5",
+        "source": "protected target",
+        "metric": "Highlight FillColor/FillTransparency/Enabled/Adornee changed",
+        "op": "==",
+        "value": false
+      },
+      {
+        "id": "R6",
+        "source": "live RM on mid-white",
+        "metric": "new white admitted after the change",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R7",
+        "source": "console",
+        "metric": "game-script error lines",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R8",
+        "source": "live RM on (and Flashing Lights off) while a Kind-2 parry white is ALREADY playing",
+        "metric": "parry-white pulse visible after toggle frame + 1",
+        "op": "==",
+        "value": false,
+        "note": "R240: verifies live cancellation (ImpactFrames.cancel on the live reconcile), not only that new cues are refused (R6)"
+      }
+    ],
+    "pass_rule": "K1a AND K1b first (each path independently; a combined count cannot stand in for either), then R1-R8. Original A1-A5 are superseded (not evaluated).",
+    "passes": false,
+    "superseded": {
+      "build": "codex/morning-playtest-r1 39d536e = move-audio 39d536e on block-vfx-fix dd00d42 on guard-feedback dd370f3 on predicted-pose c6c4576 on hit-vfx e8bcb8f on pose-curves fd0d833 on hit-audio b33bc3c on ui-camera-integration-r1 3a71537",
+      "source_place": {
+        "file": "/workspace/roblox/starshard-morning/build/starshard-v21.rbxlx",
+        "sha256": "2f5b87d6da795931fa30651444bd4a93812dacaf9939320da921a70337266b1c",
+        "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+      },
+      "pass_rule": "K1 first, then R1-R7.",
+      "updated_local": "2026-10-23 ~5:08 AM MST"
+    },
+    "r240_updated_by": "Codex Roblox Developer",
+    "r240_updated_local": "2026-10-23 ~5:35 AM MST",
+    "r240_source": "[[Codex/Starshard R238 Fix Review 2026-10-23]]",
+    "effective": "r232 is the effective definition: the r232 control/checks/pass_rule decide; each original assertion says kept_by / superseded_by (replaced_by or blocked_as). The top-level build/place_sha256/pass_rule are history.",
+    "r244_updated_by": "Codex Roblox Developer",
+    "r244_updated_local": "2026-10-23 ~5:55 AM MST",
+    "r244_source": "[[Codex/Starshard R242 Fix Review 2026-10-23]]",
+    "r244_addresses": "MUST FIX S11: K1a/K1b/R1 only assert white presence/absence, so a build with no fallback outline could pass. Adds an admitted fallback outline with its lifetime in every forbidden-white cell on an UNOCCUPIED target, with a control. The protected-target trial (R5/R14) stays separate and expects no extra outline.",
+    "r244_build_note": "v22 stays the source build (R244 is test-only: new heads differ from the v22 heads only in tests/, src identical)",
+    "control_r244": {
+      "trial": "cell FL=on RM=off RE=off, unoccupied target, hit-white trial",
+      "expect": [
+        {
+          "id": "K2",
+          "source": "highlightLog, allowed cell, unoccupied target",
+          "metric": "admitted Highlight with FillColor white and FillTransparency 0.75 (white, not the outline fallback)",
+          "op": "==",
+          "value": true,
+          "note": "control: the allowed cell takes the white path, so R9 is not trivially true by an always-outline build"
+        },
+        {
+          "id": "K3",
+          "source": "highlightLog, unoccupied target, before the first hit of each cell",
+          "metric": "existing Highlight on target",
+          "op": "==",
+          "value": false,
+          "note": "precondition: the matrix target is unoccupied (no local-target or Surge highlight); else the cell is 'blocked', not passed"
+        },
+        {
+          "id": "K4",
+          "source": "highlightLog, probe self-check",
+          "metric": "probe records Highlight Adornee/OutlineColor/FillTransparency/created/destroyed times",
+          "op": "==",
+          "value": true,
+          "note": "probe-visible control: a probe that cannot see Highlights is 'probe blind'"
+        }
+      ]
+    },
+    "checks_r244": [
+      {
+        "id": "R9",
+        "source": "highlightLog, each of the 7 forbidden-white cells (FL off any RM/RE; FL on with RM on or RE on), unoccupied target, one Light, one Heavy, one Ender hit",
+        "metric": "admitted fallback outline: a Highlight on the victim with OutlineColor == attacker hero glow and FillTransparency == 1 (no white fill)",
+        "op": "==",
+        "value": true,
+        "note": "per cell and per hit; a missing outline in any forbidden-white cell fails S11"
+      },
+      {
+        "id": "R10",
+        "source": "highlightLog, each R9 outline",
+        "metric": "lifetime (destroyed or unhighlighted at - created at), seconds",
+        "op": "approx",
+        "value": {
+          "Light": 0.08,
+          "Heavy": 0.1,
+          "Ender": 0.12
+        },
+        "tolerance": "+/- 1 frame (1/60 s) plus the hit-stop clock if the probe uses os.clock",
+        "note": "Config.Feel.HitVfx.FlashLife; hits spaced so no re-request extends the outline"
+      },
+      {
+        "id": "R11",
+        "source": "whiteLog, each R9 outline",
+        "metric": "white pulses counted for an outline",
+        "op": "==",
+        "value": 0,
+        "note": "the fallback outline never spends a white flash slot"
+      },
+      {
+        "id": "R12",
+        "source": "protected target trial (separate from R9-R11)",
+        "metric": "old Highlight OutlineColor/FillColor/FillTransparency/Enabled/Adornee unchanged during and after the hit",
+        "op": "==",
+        "value": true
+      },
+      {
+        "id": "R13",
+        "source": "protected target trial",
+        "metric": "replacement Highlights created on the protected target",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R14",
+        "source": "protected target trial",
+        "metric": "additional fallback outline on the protected target",
+        "op": "==",
+        "value": 0,
+        "note": "no extra outline is expected there; this trial is NOT evaluated by R9/R10"
+      }
+    ],
+    "pass_rule_r244": "K1a AND K1b first, then K2-K4 (else 'probe blind' / 'blocked'), then R1-R14. R9-R11 are evaluated on the unoccupied target only; R5 and R12-R14 on the protected target only. Extends r232.pass_rule; that field is kept as history.",
+    "effective_r244": "r232.control + control_r244, r232.checks + checks_r244 and pass_rule_r244 decide from R244 on.",
+    "r244_repo_coverage": "unit/source-audit (not a runtime smoke): hit-vfx 5237444 'R244: S11 matrix' (8 cells FL x RM x RE: 7 outline, 1 white control, FlashLife 0.08/0.1/0.12) and 'R244: S11 fallback outline is admitted on an unoccupied target' (glow outline, no fill, VfxBudget.flash admits unoccupied then ends after FlashLife, occupied refused; no early out; onHit flashes every landed hit), mutation-proved"
+  },
+  "build_superseded_by": "r232",
+  "pass_rule_superseded_by": "r232"
+}

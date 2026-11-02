@@ -1,0 +1,1067 @@
+diff --git a/src/client/Controllers/CameraFollow.luau b/src/client/Controllers/CameraFollow.luau
+new file mode 100644
+index 0000000..28b88b8
+--- /dev/null
++++ b/src/client/Controllers/CameraFollow.luau
+@@ -0,0 +1,151 @@
++--!strict
++-- R205: the one owner of CameraType and CameraSubject (rules and the root cause in Shared/Logic/CameraFollowLogic).
++-- With no holder the camera is Custom on the local character's current Humanoid; a holder (the picker showcase)
++-- gets a Scriptable camera whose subject still tracks the newest Humanoid, so releasing it always follows the live
++-- avatar. Re-checked on every new character, a late Humanoid, a replaced camera, and any outside change to the type
++-- or subject. R206: the decisions live in CameraFollowLogic.core (spec-driven); this file only wires Roblox to it.
++-- Never writes FieldOfView or CFrame shake (SurgeCamera / Feel own those; a holder's frame callback stages its own
++-- showcase). Client-only, visual only.
++--
++--   CameraFollow.start()                  hooks (idempotent; hold/release also start it)
++--   CameraFollow.hold(reason, frame?)     e.g. "picker": Scriptable until released; frame(camera, replaced) stages
++--                                         the held camera now and again on any replaced CurrentCamera
++--   CameraFollow.release(reason)          back to Custom on the current Humanoid
++--   CameraFollow.status()                 { held, cameraType, hasHumanoid, following } for Studio checks
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++
++local Logic = require(ReplicatedStorage.Shared.Logic.CameraFollowLogic)
++
++local CameraFollow = {}
++
++local player = Players.LocalPlayer
++local started = false
++local watched: Camera? = nil
++local watchers: { RBXScriptConnection } = {}
++local characterWatch: RBXScriptConnection? = nil
++
++local function kind(cameraType: Enum.CameraType): Logic.Kind
++	if cameraType == Enum.CameraType.Custom then
++		return "Custom"
++	elseif cameraType == Enum.CameraType.Scriptable then
++		return "Scriptable"
++	end
++	return "Other"
++end
++
++local core = Logic.core({
++	camera = function(): any
++		return workspace.CurrentCamera
++	end,
++	humanoid = function(): any
++		local character = player.Character
++		local found = character and character:FindFirstChildOfClass("Humanoid")
++		return if found and found.Parent ~= nil then found else nil
++	end,
++	getType = function(camera: any): Logic.Kind
++		return kind((camera :: Camera).CameraType)
++	end,
++	setType = function(camera: any, want: Logic.Kind)
++		if want == "Custom" then
++			(camera :: Camera).CameraType = Enum.CameraType.Custom
++		elseif want == "Scriptable" then
++			(camera :: Camera).CameraType = Enum.CameraType.Scriptable
++		end
++	end,
++	getSubject = function(camera: any): any
++		return (camera :: Camera).CameraSubject
++	end,
++	setSubject = function(camera: any, humanoid: any)
++		(camera :: Camera).CameraSubject = humanoid :: Humanoid
++	end,
++	defer = function(fn: () -> ())
++		task.defer(fn)
++	end,
++	delay = function(seconds: number, fn: () -> ())
++		task.delay(seconds, fn)
++	end,
++	warn = function(message: string)
++		if RunService:IsStudio() then
++			warn(message)
++		end
++	end,
++})
++
++local function watch(camera: Camera?)
++	if watched == camera then
++		return
++	end
++	for _, connection in watchers do
++		connection:Disconnect()
++	end
++	table.clear(watchers)
++	watched = camera
++	if camera then
++		table.insert(watchers, camera:GetPropertyChangedSignal("CameraType"):Connect(core.propertyChanged))
++		table.insert(watchers, camera:GetPropertyChangedSignal("CameraSubject"):Connect(core.propertyChanged))
++	end
++end
++
++-- R206: no WaitForChild timeout. Any Humanoid added to the CURRENT character (however late) re-points the camera;
++-- a late Humanoid on an obsolete character is ignored (and the core only ever reads player.Character anyway).
++local function onCharacter(character: Model)
++	if characterWatch then
++		characterWatch:Disconnect()
++	end
++	characterWatch = character.ChildAdded:Connect(function(child)
++		if child:IsA("Humanoid") and player.Character == character then
++			core.humanoidAdded()
++		end
++	end)
++	core.characterAdded()
++end
++
++function CameraFollow.start()
++	if started then
++		return
++	end
++	started = true
++	player.CharacterAdded:Connect(onCharacter)
++	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
++		watch(workspace.CurrentCamera)
++		core.cameraChanged()
++	end)
++	watch(workspace.CurrentCamera)
++	if player.Character then
++		onCharacter(player.Character)
++	end
++	core.refresh()
++end
++
++function CameraFollow.refresh()
++	core.refresh()
++end
++
++function CameraFollow.hold(reason: string, frame: ((camera: Camera, replaced: boolean) -> ())?)
++	CameraFollow.start()
++	core.hold(
++		reason,
++		if frame
++			then function(camera: any, replaced: boolean)
++				frame(camera :: Camera, replaced)
++			end
++			else nil
++	)
++end
++
++function CameraFollow.release(reason: string)
++	CameraFollow.start()
++	core.release(reason)
++end
++
++function CameraFollow.held(): boolean
++	return core.held()
++end
++
++function CameraFollow.status(): Logic.Status
++	return core.status()
++end
++
++return CameraFollow
+diff --git a/src/client/Main.client.luau b/src/client/Main.client.luau
+index 3640576..260e13c 100644
+--- a/src/client/Main.client.luau
++++ b/src/client/Main.client.luau
+@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
+ local StarterGui = game:GetService("StarterGui")
+ 
+ local Auras = require(script.Parent.Vfx.Auras)
++local CameraFollow = require(script.Parent.Controllers.CameraFollow)
+ local CharacterSelect = require(script.Parent.UI.CharacterSelect)
+ local CombatFx = require(script.Parent.Controllers.CombatFx)
+ local Hud = require(script.Parent.UI.Hud)
+@@ -89,6 +90,7 @@ local function start(name: string, controller: { start: () -> () })
+ 		task.spawn(error, `[Boot] client {name}.start() FAILED, the others keep starting:\n{err}`, 0)
+ 	end
+ end
++start("CameraFollow", CameraFollow) -- R205: first, so the camera follows the avatar even if a UI fails
+ start("Quality", Quality)
+ start("Motion", Motion)
+ start("Input", Input)
+diff --git a/src/client/UI/CharacterSelect.luau b/src/client/UI/CharacterSelect.luau
+index d6a2a80..210665b 100644
+--- a/src/client/UI/CharacterSelect.luau
++++ b/src/client/UI/CharacterSelect.luau
+@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
+ local TweenService = game:GetService("TweenService")
+ 
+ local Auras = require(script.Parent.Parent.Vfx.Auras)
++local CameraFollow = require(script.Parent.Parent.Controllers.CameraFollow)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+@@ -124,7 +125,8 @@ function CharacterSelect.start()
+ 	local selected: Types.Hero = HeroRegistry.byId[HeroRegistry.defaultId]
+ 	local pedestal: Auras.Handle? = nil
+ 	local cards: { [string]: Card } = {}
+-	local savedCamera: Enum.CameraType? = nil
++	-- R205: the picker no longer saves and restores CameraType (that parked the camera: see CameraFollowLogic).
++	local staged = false
+ 
+ 	local function owns(id: string): boolean
+ 		local profile = State.profile:get()
+@@ -326,16 +328,21 @@ function CharacterSelect.start()
+ 		local camera = workspace.CurrentCamera
+ 		if open then
+ 			showcase()
+-			if camera then
+-				savedCamera = camera.CameraType
+-				camera.CameraType = Enum.CameraType.Scriptable
++			-- Scriptable via the one camera owner; the subject keeps tracking the newest Humanoid. R206: the owner
++			-- calls this again on a replaced CurrentCamera (replaced = true: snap, no tween on a fresh camera).
++			CameraFollow.hold("picker", function(held: Camera, replaced: boolean)
++				staged = true
++				cancelFov()
+ 				local goal = STAGE * CFrame.new(-3.2, 4.2, -12)
+-				camera.CFrame = CFrame.lookAt(goal.Position, (STAGE * CFrame.new(-1.6, 3.3, 0)).Position)
+-				local tween =
+-					TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = 50 })
++				held.CFrame = CFrame.lookAt(goal.Position, (STAGE * CFrame.new(-1.6, 3.3, 0)).Position)
++				if replaced then
++					held.FieldOfView = 50
++					return
++				end
++				local tween = TweenService:Create(held, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = 50 })
+ 				fovTween = tween
+ 				tween:Play()
+-			end
++			end)
+ 			spin = RunService.RenderStepped:Connect(function()
+ 				local t = os.clock()
+ 				for _, card in cards do
+@@ -360,11 +367,12 @@ function CharacterSelect.start()
+ 				pedestal.destroy()
+ 				pedestal = nil
+ 			end
+-			if camera and savedCamera then
+-				camera.CameraType = savedCamera
++			-- R205: always back to Custom on the CURRENT Humanoid (a PLAY or a respawn replaced the character).
++			CameraFollow.release("picker")
++			if camera and staged then
+ 				camera.FieldOfView = Config.Camera.BaseFov
+-				savedCamera = nil
+ 			end
++			staged = false
+ 		end
+ 	end)
+ end
+diff --git a/src/shared/Logic/CameraFollowLogic.luau b/src/shared/Logic/CameraFollowLogic.luau
+new file mode 100644
+index 0000000..f7ffe49
+--- /dev/null
++++ b/src/shared/Logic/CameraFollowLogic.luau
+@@ -0,0 +1,234 @@
++--!strict
++-- R205 camera-follow (Lead Dev's v15 playtest: "my camera is stuck so my avatar just walks away from me").
++-- Pure rules for the one place that decides CameraType and CameraSubject (owner: Controllers/CameraFollow).
++-- FOV and shake are NOT here: SurgeCamera owns them (base FOV Config.Camera.BaseFov, restored exactly).
++--
++-- Why the camera got stuck (28dd3dc): the picker saved CameraType on open and wrote it back on close.
++--   1. Roblox's camera is Fixed until the engine flips it to Custom some frames after the first character spawns,
++--      and the picker opens on the first Profile, so it could save Fixed and later "restore" a parked camera.
++--   2. While the camera is Scriptable the engine does NOT move CameraSubject to a new character's Humanoid. Every
++--      PLAY on another hero (and a KO respawn behind the open picker) loads a new character, so the close put the
++--      camera back to Custom still aimed at the destroyed Humanoid: it stays where it was, the avatar walks off.
++-- The fix: nobody saves and restores a camera type. Holders (the picker) ask for a held camera; with no holder the
++-- camera is always Custom on the current Humanoid, and the subject is re-pointed whenever it is not that Humanoid.
++local Logic = {}
++
++export type Kind = "Custom" | "Scriptable" | "Other"
++
++export type Snapshot = {
++	held: boolean, -- some holder (the picker showcase) wants a scripted camera
++	cameraType: Kind, -- the live camera's type ("Other" = Fixed, Follow, Track, ...)
++	hasHumanoid: boolean, -- the local character exists and has a Humanoid
++	subjectIsHumanoid: boolean, -- CameraSubject is exactly that Humanoid
++}
++
++export type Plan = {
++	subject: boolean, -- set CameraSubject to the current Humanoid (always before the type)
++	cameraType: Kind?, -- the type to write, nil = leave it
++}
++
++function Logic.plan(s: Snapshot): Plan
++	-- The subject is fixed even while held, so a respawn behind the picker can't leave a stale one for the close.
++	local subject = s.hasHumanoid and not s.subjectIsHumanoid
++	local want: Kind? = nil
++	if s.held then
++		want = "Scriptable"
++	elseif s.hasHumanoid then
++		want = "Custom" -- never a saved Fixed / Scriptable
++	end
++	return {
++		subject = subject,
++		cameraType = if want ~= nil and want ~= s.cameraType then want else nil,
++	}
++end
++
++-- The follow state a playable (no holder) camera must end in.
++function Logic.following(s: Snapshot): boolean
++	return not s.held and s.hasHumanoid and s.cameraType == "Custom" and s.subjectIsHumanoid
++end
++
++-- Holder bookkeeping: a set of reasons, so two holders can't release each other.
++export type Holds = { [string]: boolean }
++
++function Logic.hold(holds: Holds, reason: string)
++	holds[reason] = true
++end
++
++function Logic.release(holds: Holds, reason: string)
++	holds[reason] = nil
++end
++
++function Logic.held(holds: Holds): boolean
++	return next(holds) ~= nil
++end
++
++-- R206 (Lead Dev's Codex review of a4ff3de, non-blocking notes): the controller core, engine-free so the spec drives the
++-- same code the client runs. Controllers/CameraFollow only wires Roblox signals and handles into it.
++--   * A Humanoid that shows up late (after the old 5 s WaitForChild gave up) still gets the camera: the client calls
++--     `humanoidAdded` from the character's ChildAdded for as long as that character is the current one.
++--   * A replaced CurrentCamera while a holder is active is re-held and re-framed (`frame(camera, true)`).
++--   * Race checks: after a release or a new character the core re-checks at +0.25 s and +1 s, and `warn`s (Studio)
++--     if the camera still isn't following although a Humanoid exists.
++-- Camera / Humanoid handles are opaque (`any`): the env reads and writes them, the core never touches FOV.
++export type Frame = (camera: any, replaced: boolean) -> ()
++
++export type Env = {
++	camera: () -> any, -- workspace.CurrentCamera (nil while the engine swaps it)
++	humanoid: () -> any, -- the CURRENT character's live Humanoid, or nil
++	getType: (camera: any) -> Kind,
++	setType: (camera: any, kind: Kind) -> (),
++	getSubject: (camera: any) -> any,
++	setSubject: (camera: any, humanoid: any) -> (),
++	defer: (fn: () -> ()) -> (),
++	delay: (seconds: number, fn: () -> ()) -> (),
++	warn: (message: string) -> (),
++}
++
++export type Status = { held: boolean, cameraType: Kind?, hasHumanoid: boolean, following: boolean }
++
++export type Core = {
++	refresh: () -> (),
++	hold: (reason: string, frame: Frame?) -> (),
++	release: (reason: string) -> (),
++	held: () -> boolean,
++	characterAdded: () -> (),
++	humanoidAdded: () -> (),
++	cameraChanged: () -> (),
++	propertyChanged: () -> (),
++	status: () -> Status,
++}
++
++Logic.VerifyAfter = { 0.25, 1 } -- seconds; the last one warns if still not following
++
++function Logic.core(env: Env): Core
++	local holds: Holds = {}
++	local frames: { [string]: Frame } = {}
++	local lastCamera: any = env.camera()
++	local core = {} :: Core
++
++	local function snapshot(): (any, any, Snapshot?)
++		local camera = env.camera()
++		if camera == nil then
++			return nil, nil, nil
++		end
++		local humanoid = env.humanoid()
++		return camera,
++			humanoid,
++			{
++				held = Logic.held(holds),
++				cameraType = env.getType(camera),
++				hasHumanoid = humanoid ~= nil,
++				subjectIsHumanoid = humanoid ~= nil and env.getSubject(camera) == humanoid,
++			}
++	end
++
++	function core.refresh()
++		local camera, humanoid, s = snapshot()
++		if s == nil then
++			return
++		end
++		local plan = Logic.plan(s)
++		if plan.subject and humanoid ~= nil then
++			env.setSubject(camera, humanoid) -- before the type, so a Scriptable camera keeps it through a respawn
++		end
++		if plan.cameraType ~= nil then
++			env.setType(camera, plan.cameraType)
++		end
++	end
++
++	function core.status(): Status
++		local _, _, s = snapshot()
++		if s == nil then
++			return { held = Logic.held(holds), cameraType = nil, hasHumanoid = env.humanoid() ~= nil, following = false }
++		end
++		return { held = s.held, cameraType = s.cameraType, hasHumanoid = s.hasHumanoid, following = Logic.following(s) }
++	end
++
++	local function verify()
++		for index, seconds in Logic.VerifyAfter do
++			env.delay(seconds, function()
++				core.refresh()
++				local status = core.status()
++				if index == #Logic.VerifyAfter and not status.held and status.hasHumanoid and not status.following then
++					env.warn(
++						`CameraFollow: camera not following after {seconds} s ({status.cameraType or "no camera"})`
++					)
++				end
++			end)
++		end
++	end
++
++	local function reframe(replaced: boolean)
++		local camera = env.camera()
++		if camera == nil then
++			return
++		end
++		local reasons = {}
++		for reason in frames do
++			table.insert(reasons, reason)
++		end
++		table.sort(reasons)
++		for _, reason in reasons do
++			frames[reason](camera, replaced)
++		end
++	end
++
++	function core.hold(reason: string, frame: Frame?)
++		Logic.hold(holds, reason)
++		if frame then
++			frames[reason] = frame
++		else
++			frames[reason] = nil
++		end
++		core.refresh()
++		if frame then
++			local camera = env.camera()
++			if camera ~= nil then
++				frame(camera, false)
++			end
++		end
++	end
++
++	function core.release(reason: string)
++		Logic.release(holds, reason)
++		frames[reason] = nil
++		core.refresh()
++		verify()
++	end
++
++	function core.held(): boolean
++		return Logic.held(holds)
++	end
++
++	function core.characterAdded()
++		core.refresh()
++		env.defer(core.refresh)
++		verify()
++	end
++
++	function core.humanoidAdded()
++		core.refresh()
++		env.defer(core.refresh)
++	end
++
++	function core.cameraChanged()
++		local camera = env.camera()
++		if camera == lastCamera then
++			return
++		end
++		lastCamera = camera
++		core.refresh()
++		if camera ~= nil and Logic.held(holds) then
++			reframe(true)
++		end
++		env.defer(core.refresh)
++	end
++
++	function core.propertyChanged()
++		env.defer(core.refresh)
++	end
++
++	return core
++end
++
++return Logic
+diff --git a/tests/CameraFollow.spec.luau b/tests/CameraFollow.spec.luau
+new file mode 100644
+index 0000000..de8bb1b
+--- /dev/null
++++ b/tests/CameraFollow.spec.luau
+@@ -0,0 +1,577 @@
++-- R205 camera-follow (Lead Dev's v15 playtest: the camera stayed put and the avatar walked away from it).
++-- A fake engine camera with the two Roblox behaviours that caused it (a fresh camera is Fixed until the engine
++-- flips it to Custom after the first spawn; a Scriptable camera does NOT take the new Humanoid as its subject on a
++-- respawn), driven through the picker's real paths: join, PLAY another hero, BACK, re-pick, KO respawn and Surge.
++-- Rules: Shared/Logic/CameraFollowLogic; owner: Controllers/CameraFollow (the only CameraType / CameraSubject writer).
++local fs = require("@lune/fs")
++
++local Config = require("../src/shared/Config")
++local Logic = require("../src/shared/Logic/CameraFollowLogic")
++local Surge = require("../src/shared/Logic/SurgeCameraLogic")
++local expect = require("./lib/expect")
++
++local BASE = Config.Camera.BaseFov
++local cases = {}
++
++type Humanoid = { id: number, alive: boolean }
++type Cam = { id: number, cameraType: string, subject: Humanoid?, fov: number, cframe: string }
++type Engine = {
++	cam: Cam?, -- workspace.CurrentCamera
++	cameraType: string, -- mirrors of the current camera (read-only for the cases; see sync)
++	subject: Humanoid?,
++	fov: number,
++	humanoid: Humanoid?, -- the current character's Humanoid (nil while it hasn't loaded)
++	nextId: number,
++	fovWrites: number,
++	now: number,
++	timers: { { at: number, seq: number, fn: () -> () } },
++	seq: number,
++	warnings: { string },
++}
++
++local function newCam(id: number): Cam
++	return { id = id, cameraType = "Fixed", subject = nil, fov = BASE, cframe = "default" }
++end
++
++local function engine(): Engine
++	local e: Engine = {
++		cam = newCam(1),
++		cameraType = "Fixed",
++		subject = nil,
++		fov = BASE,
++		humanoid = nil,
++		nextId = 0,
++		fovWrites = 0,
++		now = 0,
++		timers = {},
++		seq = 0,
++		warnings = {},
++	}
++	return e
++end
++
++-- The cases read e.cameraType / e.subject / e.fov; these keep them in step with the live camera.
++local function sync(e: Engine)
++	local c = e.cam
++	if c then
++		e.cameraType, e.subject, e.fov = c.cameraType, c.subject, c.fov
++	end
++end
++
++local function push(e: Engine)
++	local c = e.cam
++	if c then
++		c.cameraType, c.subject, c.fov = e.cameraType, e.subject, e.fov
++	end
++end
++
++-- task.defer / task.delay on a fake clock: `run(e, seconds)` fires everything due, in order.
++local function schedule(e: Engine, at: number, fn: () -> ())
++	e.seq += 1
++	table.insert(e.timers, { at = at, seq = e.seq, fn = fn })
++end
++
++local function run(e: Engine, seconds: number?)
++	local stop = e.now + (seconds or 0)
++	while true do
++		table.sort(e.timers, function(a, b)
++			return if a.at == b.at then a.seq < b.seq else a.at < b.at
++		end)
++		local nextTimer = e.timers[1]
++		if not nextTimer or nextTimer.at > stop then
++			break
++		end
++		table.remove(e.timers, 1)
++		e.now = math.max(e.now, nextTimer.at)
++		push(e)
++		nextTimer.fn()
++		sync(e)
++	end
++	e.now = stop
++end
++
++-- LoadCharacterAsync on the client side: the old character (and Humanoid) is destroyed, a new one appears, and the
++-- engine re-subjects the camera only when it is not Scriptable (devforum-confirmed engine behaviour).
++local function spawn(e: Engine)
++	if e.humanoid then
++		e.humanoid.alive = false
++	end
++	e.nextId += 1
++	local h = { id = e.nextId, alive = true }
++	e.humanoid = h
++	if e.cameraType ~= "Scriptable" then
++		e.subject = h
++	end
++	push(e)
++end
++
++-- The engine's late first-spawn flip (a fresh Fixed camera becomes Custom some frames after the first spawn).
++local function engineFlip(e: Engine)
++	if e.cameraType == "Fixed" then
++		e.cameraType = "Custom"
++	end
++	push(e)
++end
++
++local function kind(t: string): Logic.Kind
++	return if t == "Custom" or t == "Scriptable" then t :: Logic.Kind else "Other"
++end
++
++-- The REAL controller core (Shared/Logic/CameraFollowLogic.core, the same code Controllers/CameraFollow runs),
++-- wired to the fake engine. open/close mirror CharacterSelect: hold with a frame callback, release, write base FOV.
++local function newFollow(e: Engine)
++	local core = Logic.core({
++		camera = function(): any
++			return e.cam
++		end,
++		humanoid = function(): any
++			local h = e.humanoid
++			return if h and h.alive then h else nil
++		end,
++		getType = function(c: any): Logic.Kind
++			return kind((c :: Cam).cameraType)
++		end,
++		setType = function(c: any, want: Logic.Kind)
++			(c :: Cam).cameraType = want
++			sync(e)
++		end,
++		getSubject = function(c: any): any
++			return (c :: Cam).subject
++		end,
++		setSubject = function(c: any, h: any)
++			(c :: Cam).subject = h
++			sync(e)
++		end,
++		defer = function(fn: () -> ())
++			schedule(e, e.now, fn)
++		end,
++		delay = function(seconds: number, fn: () -> ())
++			schedule(e, e.now + seconds, fn)
++		end,
++		warn = function(message: string)
++			table.insert(e.warnings, message)
++		end,
++	})
++	local self = { core = core, frames = 0, replacedFrames = 0 }
++	function self.refresh()
++		push(e)
++		core.propertyChanged()
++		run(e)
++	end
++	function self.open()
++		push(e)
++		core.hold("picker", function(c: any, replaced: boolean)
++			local cam = c :: Cam
++			cam.cframe = "stage"
++			cam.fov = 50 -- the picker's showcase zoom (tween or snap)
++			self.frames += 1
++			if replaced then
++				self.replacedFrames += 1
++			end
++			sync(e)
++		end)
++		sync(e)
++	end
++	function self.close()
++		push(e)
++		core.release("picker")
++		local cam = e.cam
++		if cam then
++			cam.fov = BASE -- CharacterSelect's close: the CURRENT camera back to base
++		end
++		e.fovWrites += 1
++		sync(e)
++		run(e)
++	end
++	-- CharacterAdded with the Humanoid already there (the usual case).
++	function self.respawn()
++		spawn(e)
++		core.characterAdded()
++		run(e)
++	end
++	-- CharacterAdded first, the Humanoid `late` seconds later (ChildAdded on the current character).
++	function self.respawnLate(late: number)
++		if e.humanoid then
++			e.humanoid.alive = false
++		end
++		e.humanoid = nil
++		core.characterAdded()
++		run(e, late)
++		e.nextId += 1
++		local h = { id = e.nextId, alive = true }
++		e.humanoid = h
++		if e.cameraType ~= "Scriptable" then
++			e.subject = h
++			push(e)
++		end
++		core.humanoidAdded()
++		run(e)
++	end
++	-- workspace.CurrentCamera replaced by a fresh Fixed camera (the engine or a stray script).
++	function self.replaceCamera()
++		e.nextId += 1
++		e.cam = newCam(100 + e.nextId)
++		sync(e)
++		core.cameraChanged()
++		run(e)
++	end
++	return self
++end
++
++-- 28dd3dc's picker: save CameraType on open, write it back on close; nothing re-subjects the camera.
++local function oldPicker(e: Engine)
++	local saved: string? = nil
++	local self = {}
++	function self.open()
++		saved = e.cameraType
++		e.cameraType = "Scriptable"
++		e.fov = 50
++	end
++	function self.close()
++		if saved then
++			e.cameraType = saved
++			e.fov = BASE
++			saved = nil
++		end
++	end
++	function self.respawn()
++		spawn(e)
++	end
++	return self
++end
++
++local function follows(e: Engine): boolean
++	return e.cameraType == "Custom" and e.humanoid ~= nil and e.humanoid.alive and e.subject == e.humanoid
++end
++
++local function describe(e: Engine): string
++	local s = e.subject
++	return `type {e.cameraType}, subject {if s then s.id else "nil"} (alive {if s then tostring(s.alive) else "-"}), `
++		.. `humanoid {if e.humanoid then e.humanoid.id else "nil"}`
++end
++
++-- Lead Dev's v15 path: join (first spawn, picker greets), PLAY another hero (server reloads the character), close.
++local function joinAndPickAnother(e: Engine, p: any)
++	p.respawn() -- DataService.loaded -> HeroService.spawn
++	p.open() -- first Profile -> the showcase (the engine has not flipped Fixed -> Custom yet)
++	engineFlip(e) -- the engine's late flip happens behind the picker
++	if p.refresh then
++		p.refresh() -- CameraFollow's CameraType watcher
++	end
++	p.respawn() -- PLAY on another hero: LoadCharacterAsync while the camera is Scriptable
++	p.close() -- HeroSelected Ok closes the picker
++end
++
++cases["repro: 28dd3dc's save/restore leaves the camera off the avatar after join + PLAY (the v15 bug)"] = function()
++	local e = engine()
++	joinAndPickAnother(e, oldPicker(e))
++	expect.equal(follows(e), false, "the old flow should reproduce the stuck camera")
++	-- Both causes show up: a saved Fixed type and a subject still on the destroyed Humanoid.
++	expect.equal(e.cameraType, "Fixed")
++	expect.truthy(e.subject ~= nil and not (e.subject :: Humanoid).alive, describe(e))
++end
++
++cases["repro: even with a Custom saved type, a PLAY behind a Scriptable picker strands the subject"] = function()
++	local e = engine()
++	local p = oldPicker(e)
++	p.respawn()
++	engineFlip(e)
++	p.open()
++	p.respawn()
++	p.close()
++	expect.equal(e.cameraType, "Custom")
++	expect.equal(follows(e), false, "subject is the destroyed Humanoid")
++end
++
++cases["join + PLAY another hero: the camera follows the new avatar after the picker closes"] = function()
++	local e = engine()
++	joinAndPickAnother(e, newFollow(e))
++	expect.truthy(follows(e), describe(e))
++	expect.equal(e.fov, BASE)
++end
++
++cases["join before the first spawn: the picker never captures the engine's Fixed camera"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.open() -- first Profile arrives before the character
++	expect.equal(e.cameraType, "Scriptable")
++	f.respawn()
++	expect.equal(e.cameraType, "Scriptable", "the showcase stays scripted while open")
++	expect.truthy(e.subject == e.humanoid, "but the subject already tracks the new Humanoid")
++	f.close()
++	expect.truthy(follows(e), describe(e))
++end
++
++cases["BACK without picking (no respawn): Custom on the same Humanoid, FOV exactly 70"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	f.open()
++	f.close()
++	expect.truthy(follows(e), describe(e))
++	expect.equal(e.fov, 70)
++end
++
++cases["re-pick: open/PLAY/close three times with and without a reload keeps following"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	for round = 1, 3 do
++		f.open()
++		if round ~= 2 then
++			f.respawn() -- another hero; round 2 picks the current hero (the server's no-op Ok)
++		end
++		f.close()
++		expect.truthy(follows(e), `round {round}: {describe(e)}`)
++	end
++end
++
++cases["respawn: a KO respawn with the picker closed, and one behind the open picker, both follow"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	f.respawn() -- KO -> HeroService.spawn, picker closed
++	expect.truthy(follows(e), describe(e))
++	f.open()
++	f.respawn() -- KO'd while browsing
++	f.close()
++	expect.truthy(follows(e), describe(e))
++end
++
++cases["outside writes: a stray Scriptable / Fixed or a stale subject with no holder is put back"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	for _, stray in { "Scriptable", "Fixed" } do
++		e.cameraType = stray
++		f.refresh() -- the CameraType watcher
++		expect.truthy(follows(e), `{stray}: {describe(e)}`)
++	end
++	e.subject = { id = -1, alive = false }
++	f.refresh()
++	expect.truthy(follows(e), describe(e))
++end
++
++cases["plan: converges (a second refresh writes nothing) and only holders get Scriptable"] = function()
++	local p = Logic.plan({ held = false, cameraType = "Custom", hasHumanoid = true, subjectIsHumanoid = true })
++	expect.equal(p.subject, false)
++	expect.equal(p.cameraType, nil)
++	p = Logic.plan({ held = true, cameraType = "Scriptable", hasHumanoid = true, subjectIsHumanoid = true })
++	expect.equal(p.cameraType, nil)
++	p = Logic.plan({ held = false, cameraType = "Other", hasHumanoid = false, subjectIsHumanoid = false })
++	expect.equal(p.cameraType, nil, "no Humanoid yet: leave the engine's camera alone")
++	expect.equal(p.subject, false)
++	local holds: Logic.Holds = {}
++	Logic.hold(holds, "picker")
++	Logic.hold(holds, "other")
++	Logic.release(holds, "picker")
++	expect.equal(Logic.held(holds), true, "one holder can't release another")
++	Logic.release(holds, "other")
++	expect.equal(Logic.held(holds), false)
++end
++
++cases["Surge: SurgeCamera still owns FOV; a Surge cut off by the picker ends on base 70, follow writes no FOV"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	local channel = Surge.newChannel()
++	expect.truthy(Surge.start(channel, 0) ~= nil, "surge starts")
++	e.fov = Surge.sample(channel, 0.4, BASE, 1, Config.Camera.Surge :: Surge.SurgeConfig)
++	expect.truthy(e.fov ~= BASE, "mid-Surge FOV is offset")
++	local before = e.fov
++	f.refresh() -- a follow refresh during the Surge touches no FOV
++	expect.equal(e.fov, before)
++	expect.truthy(follows(e), "the Surge never takes the camera off the avatar")
++	-- The picker opening cancels the Surge (SurgeCamera's selectOpen hook) and writes the base back.
++	expect.truthy(Surge.cancel(channel), "cancel")
++	e.fov = BASE
++	f.open()
++	f.close()
++	expect.equal(e.fov, 70)
++	expect.truthy(follows(e), describe(e))
++end
++
++-- R206 race checks (Lead Dev's Codex review notes on a4ff3de).
++cases["race: a Humanoid that arrives 6 s late (after the old 5 s WaitForChild gave up) still gets the camera"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	f.respawnLate(6)
++	expect.truthy(follows(e), describe(e))
++	f.open()
++	f.respawnLate(6) -- and behind the open picker
++	expect.equal(e.cameraType, "Scriptable")
++	expect.truthy(e.subject == e.humanoid, "subject tracks the late Humanoid while held")
++	f.close()
++	expect.truthy(follows(e), describe(e))
++	expect.equal(#e.warnings, 0, table.concat(e.warnings, "; "))
++end
++
++cases["race: an obsolete character's late Humanoid never wins over the newest one"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	f.respawn()
++	local newest = e.humanoid
++	-- The previous character's ChildAdded fires late: the client ignores it (player.Character ~= that character),
++	-- and even a stray humanoidAdded call only reads the current character.
++	f.core.humanoidAdded()
++	run(e)
++	expect.truthy(e.subject == newest, describe(e))
++	expect.truthy(follows(e), describe(e))
++end
++
++cases["race: CurrentCamera replaced while the picker is open is re-held, re-framed (snap), then follows on close"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	f.open()
++	expect.equal(f.frames, 1)
++	f.replaceCamera()
++	expect.equal(e.cameraType, "Scriptable", "the fresh camera is held too")
++	expect.equal((e.cam :: Cam).cframe, "stage", "and framed on the stage")
++	expect.equal(e.fov, 50)
++	expect.equal(f.replacedFrames, 1)
++	expect.truthy(e.subject == e.humanoid, "subject set on the new camera")
++	f.respawn() -- PLAY another hero on the replaced camera
++	f.close()
++	expect.truthy(follows(e), describe(e))
++	expect.equal(e.fov, 70)
++end
++
++cases["race: CurrentCamera replaced with no holder follows at once; no reframe"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	f.replaceCamera()
++	expect.truthy(follows(e), describe(e))
++	expect.equal(f.frames, 0)
++	expect.equal(e.fov, 70)
++end
++
++cases["race: BACK 0.1 s after opening, and a stray Fixed write right after release, converge to follow + 70"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	f.open()
++	run(e, 0.1)
++	f.close()
++	expect.truthy(follows(e), describe(e))
++	expect.equal(e.fov, 70)
++	-- Something writes Fixed after the close without a property signal reaching us: the +0.25 s check fixes it.
++	local cam = e.cam :: Cam
++	cam.cameraType = "Fixed"
++	sync(e)
++	run(e, 0.3)
++	expect.truthy(follows(e), describe(e))
++	run(e, 1)
++	expect.equal(#e.warnings, 0, table.concat(e.warnings, "; "))
++end
++
++cases["race: the +1 s check warns (Studio) if it truly can't follow, and stays quiet while held"] = function()
++	local e = engine()
++	local warned: { string } = {}
++	local core = Logic.core({
++		camera = function(): any
++			return e.cam
++		end,
++		humanoid = function(): any
++			return { id = 99, alive = true } -- a Humanoid the env never accepts as the subject
++		end,
++		getType = function(): Logic.Kind
++			return "Other"
++		end,
++		setType = function() end, -- a broken camera that ignores writes
++		getSubject = function(): any
++			return nil
++		end,
++		setSubject = function() end,
++		defer = function(fn: () -> ())
++			schedule(e, e.now, fn)
++		end,
++		delay = function(seconds: number, fn: () -> ())
++			schedule(e, e.now + seconds, fn)
++		end,
++		warn = function(message: string)
++			table.insert(warned, message)
++		end,
++	})
++	core.hold("picker")
++	core.characterAdded()
++	run(e, 2)
++	expect.equal(#warned, 0, "held: no warning")
++	core.release("picker")
++	run(e, 2)
++	expect.equal(#warned, 1, "one warning after release")
++end
++
++cases["race: ten picker swaps with reloads, late Humanoids and a camera swap all end following on 70"] = function()
++	local e = engine()
++	local f = newFollow(e)
++	f.respawn()
++	engineFlip(e)
++	for round = 1, 10 do
++		f.open()
++		if round % 3 == 0 then
++			f.respawnLate(0.5 * round)
++		elseif round % 3 == 1 then
++			f.respawn()
++		end
++		if round == 7 then
++			f.replaceCamera()
++		end
++		f.close()
++		expect.truthy(follows(e), `round {round}: {describe(e)}`)
++		expect.equal(e.fov, 70)
++	end
++	run(e, 2)
++	expect.equal(#e.warnings, 0, table.concat(e.warnings, "; "))
++end
++
++-- Static audit: CameraFollow is the only CameraType / CameraSubject writer in src/client, and the picker no
++-- longer saves a type to write back (both are true on this branch and false on 28dd3dc).
++cases["audit: only Controllers/CameraFollow writes CameraType / CameraSubject; the picker saves no type"] = function()
++	local offenders = {}
++	local function walk(dir: string)
++		for _, name in fs.readDir(dir) do
++			local path = `{dir}/{name}`
++			if fs.isDir(path) then
++				walk(path)
++			elseif
++				string.match(name, "%.luau$") and not string.find(path, "Controllers/CameraFollow.luau", 1, true)
++			then
++				local source = fs.readFile(path)
++				if string.find(source, "%.CameraType%s*=[^=]") or string.find(source, "%.CameraSubject%s*=[^=]") then
++					table.insert(offenders, path)
++				end
++			end
++		end
++	end
++	walk("src")
++	expect.equal(table.concat(offenders, ", "), "", "CameraType / CameraSubject writers outside CameraFollow")
++	local picker = fs.readFile("src/client/UI/CharacterSelect.luau")
++	expect.equal(string.find(picker, "savedCamera", 1, true), nil, "the picker must not save/restore CameraType")
++	expect.truthy(string.find(picker, 'CameraFollow.hold("picker"', 1, true), "the picker holds via CameraFollow")
++	expect.truthy(string.find(picker, 'CameraFollow.release("picker")', 1, true), "and releases via CameraFollow")
++	expect.truthy(
++		string.find(picker, 'CameraFollow.hold("picker", function', 1, true),
++		"the picker frames via the owner"
++	)
++	for _, path in { "src/client/Controllers/CameraFollow.luau", "src/shared/Logic/CameraFollowLogic.luau" } do
++		expect.equal(string.find(fs.readFile(path), "FieldOfView%s*=[^=]"), nil, `{path} must not write FOV`)
++	end
++	local controller = fs.readFile("src/client/Controllers/CameraFollow.luau")
++	expect.equal(string.find(controller, ":WaitForChild(", 1, true), nil, "no WaitForChild timeout for the Humanoid")
++	local main = fs.readFile("src/client/Main.client.luau")
++	expect.truthy(string.find(main, 'start("CameraFollow", CameraFollow)', 1, true), "Main starts CameraFollow")
++end
++
++return cases

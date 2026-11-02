@@ -1,0 +1,241 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "build": null,
+  "build_requires": "codex/predicted-pose 2f7d462 (or any later branch in the stack). a branch that adds client-predicted attack poses (Claude Feel Gap Review gap 1). On 28dd3dc or any build without it, A1 fails by design.",
+  "place_sha256": null,
+  "evidence": [],
+  "id": "S12",
+  "file": "12-predicted-attack-pose.json",
+  "category": "combat-feel",
+  "title": "Your own M1 and skill poses start on the press frame; the server's MoveFx adopts them without a restart; a refused press blends out with no HitFx",
+  "covers": [
+    "Claude Feel Gap Review 2026-10-23 gap 1",
+    "Input.useSlot -> Net.UseMove; CombatFx MoveFx.On (28dd3dc: pose starts one round trip late)",
+    "Research - Battlegrounds Genre section 4 (client plays animation/VFX instantly, server owns damage)"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "Studio Incoming Replication Lag = 0.15 s, set by Lead Dev (or with his OK) before Play; record the value in evidence. If 0, the run is 'partial'",
+    "the SmokeProbe harness has inputLog, predictLog and poseLog, compiled with chk.luau and validated against the live client modules",
+    "the player is Rubblefist (Stone), placed 4.5 studs from the Standing Dummy ('place' snippet)"
+  ],
+  "tools": [
+    "start_stop_play",
+    "execute_luau",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('mark','S12-m1') (clears inputLog, predictLog, poseLog, sounds[])"
+    },
+    {
+      "n": 2,
+      "tool": "user_mouse_input",
+      "do": "4 left clicks at the viewport centre, 0.45 s apart (real input; dev-hook fallback as in S3, record input_path)"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('report','S12-m1')"
+    },
+    {
+      "n": 4,
+      "tool": "screen_capture",
+      "do": "S12-01-press-frame (at the probe's SHOT cue on the first press)"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "Client: mark('S12-skill'); wait 1 s"
+    },
+    {
+      "n": 6,
+      "tool": "user_keyboard_input",
+      "do": "press 1 (first skill), wait for it to finish"
+    },
+    {
+      "n": 7,
+      "tool": "execute_luau",
+      "do": "Client: report('S12-skill')"
+    },
+    {
+      "n": 8,
+      "tool": "execute_luau",
+      "do": "Client: mark('S12-reject'); Server: 'rejectNext' snippet (Dev_RejectNext = true)"
+    },
+    {
+      "n": 9,
+      "tool": "user_mouse_input",
+      "do": "one left click (the server refuses it once)"
+    },
+    {
+      "n": 10,
+      "tool": "execute_luau",
+      "do": "wait 0.5 s; Client: report('S12-reject')"
+    },
+    {
+      "n": 11,
+      "tool": "execute_luau",
+      "do": "Client: mark('S12-cooldown'); press 1 twice, 0.1 s apart (the second press is on cooldown locally, so it must not predict)"
+    },
+    {
+      "n": 12,
+      "tool": "execute_luau",
+      "do": "Client: report('S12-cooldown')"
+    },
+    {
+      "n": 13,
+      "tool": "get_console_output",
+      "do": "full dump into evidence"
+    },
+    {
+      "n": 14,
+      "tool": "start_stop_play",
+      "do": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "report S12-m1 / S12-skill",
+      "rule": "for every press: predictLog.startAt - inputLog.t <= 1 render frame (<= 0.02 s), measured with the 0.15 s lag on",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A2",
+      "source": "report S12-m1 / S12-skill",
+      "rule": "every predicted pose has adoptedAt set within 0.4 s; poseLog shows no restart (pose age never drops between adoption and the end) and sounds[] has exactly 1 whoosh per swing (no double whoosh)",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A3",
+      "source": "report S12-m1",
+      "rule": "hit-stop (HITSTOP lines) and hit sounds start only after the server HitFx, never on the press",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A4",
+      "source": "report S12-reject",
+      "rule": "the refused press has rejectedAt <= min(ping, 0.3) + 0.15 s after the press and blendOutEnd - rejectedAt <= 0.1 s; 0 HIT lines, 0 HitFx and 0 hit sounds for that ref",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A5",
+      "source": "report S12-cooldown",
+      "rule": "the locally blocked second press creates no predictLog entry and no whoosh",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    },
+    {
+      "id": "A6",
+      "source": "console",
+      "rule": "no game-script errors (plan section 6); 0 MoveGuard strikes",
+      "kept_by": "r232",
+      "r240_note": "still decides alongside R1-R4"
+    }
+  ],
+  "screenshots": [
+    "S12-01-press-frame",
+    "S12-02-skill-press-frame"
+  ],
+  "pass_rule": "A1-A6 all true. With lag 0 the run is 'partial' (A1 can't tell prediction from a fast round trip). The other-client view (gap 1 check d) needs two clients, which this suite doesn't run; it stays a unit or runtime-harness test.",
+  "drafted_by": "Claude, 2026-10-23 (R218), from the Feel Gap Review gap 1",
+  "crd_branch": "codex/predicted-pose 2f7d462 (or any later branch in the stack)",
+  "crd_stack": "stack: master 28dd3dc <- ui-camera-integration-r1 6d2371c <- hit-audio 3878f8b <- pose-curves e3d7156 <- codex/hit-vfx 6904843 <- codex/predicted-pose 2f7d462 <- codex/guard-feedback 24ac1ac <- codex/block-vfx-fix 9b2f4ee <- codex/move-audio eacfbab",
+  "studio_only_harness_needed": [
+    "SmokeProbe inputLog",
+    "SmokeProbe predictLog",
+    "dev hook Dev_RejectNext",
+    "the 0.15 s simulated incoming-replication lag setting"
+  ],
+  "crd_notes": "Built as gap 1 on codex/predicted-pose: the local player's own M1/skill pose starts on the press, the server MoveFx adopts it (no restart), a refused press blends out. Server timing, hitboxes and hit-stop unchanged. Adjusted by Codex Roblox Developer, 2026-10-23 ~4:19 AM MST; the Studio-only harness pieces are NOT built (they need Lead Dev's OK).",
+  "r232": {
+    "updated_by": "Codex Roblox Developer",
+    "updated_local": "2026-10-23 ~5:08 AM MST",
+    "build": "codex/morning-playtest-r1 5c825e1 = move-audio 5c825e1 on block-vfx-fix 15cbf64 on guard-feedback 02fe41c on predicted-pose 885cc37 on hit-vfx e8a1d03 on pose-curves b80186d on hit-audio 4b56233 on ui-camera-integration-r1 d1a4358",
+    "source_place": {
+      "file": "/workspace/roblox/starshard-morning/build/starshard-v22.rbxlx",
+      "sha256": "18bf9d1a0a87d5ccafca99e0d3c6593875b8eb643eb07e196e2e35dca2deaa99",
+      "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+    },
+    "harness": "blocked: needs the SmokeProbe / setter-instrumentation harness pieces, which wait on Lead Dev (not built in R232)",
+    "addresses": "R-review S12-S16: pin a build containing the feature heads; absent harnesses / missing listening evidence stay blocked or partial",
+    "steps_added": [],
+    "control": {
+      "trial": "one unlagged M1 press",
+      "expect": [
+        {
+          "id": "K1",
+          "source": "predictLog",
+          "metric": "entries for the press",
+          "op": "==",
+          "value": 1
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "R1",
+        "source": "per press",
+        "metric": "predictLog.startAt - inputLog.t",
+        "op": "<=",
+        "value": 0.02
+      },
+      {
+        "id": "R2",
+        "source": "per swing",
+        "metric": "whoosh count",
+        "op": "==",
+        "value": 1
+      },
+      {
+        "id": "R3",
+        "source": "refused press",
+        "metric": "HitFx / hit sounds",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R4",
+        "source": "console",
+        "metric": "game-script error lines",
+        "op": "==",
+        "value": 0
+      }
+    ],
+    "pass_rule": "K1 first, then R1-R4 plus the original A1-A6 (all kept).",
+    "passes": false,
+    "superseded": {
+      "build": "codex/morning-playtest-r1 39d536e = move-audio 39d536e on block-vfx-fix dd00d42 on guard-feedback dd370f3 on predicted-pose c6c4576 on hit-vfx e8bcb8f on pose-curves fd0d833 on hit-audio b33bc3c on ui-camera-integration-r1 3a71537",
+      "source_place": {
+        "file": "/workspace/roblox/starshard-morning/build/starshard-v21.rbxlx",
+        "sha256": "2f5b87d6da795931fa30651444bd4a93812dacaf9939320da921a70337266b1c",
+        "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+      },
+      "pass_rule": "K1 first, then R1-R4 plus the original A1-A6.",
+      "updated_local": "2026-10-23 ~5:08 AM MST"
+    },
+    "r240_updated_by": "Codex Roblox Developer",
+    "r240_updated_local": "2026-10-23 ~5:35 AM MST",
+    "r240_source": "[[Codex/Starshard R238 Fix Review 2026-10-23]]",
+    "effective": "r232 is the effective definition: the r232 control/checks/pass_rule decide; each original assertion says kept_by / superseded_by (replaced_by or blocked_as). The top-level build/place_sha256/pass_rule are history."
+  },
+  "build_superseded_by": "r232",
+  "pass_rule_superseded_by": "r232"
+}

@@ -1,0 +1,13 @@
+diff --git a/tests/runtime/feel.scenario.luau b/tests/runtime/feel.scenario.luau
+index dd3ed38..47df561 100644
+--- a/tests/runtime/feel.scenario.luau
++++ b/tests/runtime/feel.scenario.luau
+@@ -88,7 +88,7 @@ cases["HitFx: a counter swaps the roles (Attacker = the counterer, Victim = the
+ 	local _, attacker = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
+ 	local _, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
+ 	local FighterState = world.require("ReplicatedStorage.Shared.Logic.FighterState")
+-	FighterState.addStatus(defender.state, { kind = "Counter", duration = 1, value = 9 }, os.clock())
++	FighterState.addStatus(defender.state, { kind = "Counter", duration = 1, value = 9 }, world.now)
+ 	local since = world.now
+ 	local m1 = attacker.hero.m1.chain[1]
+ 	s.CombatService.applyHit(attacker, defender, (m1.hits :: { any })[1], m1, attacker.root.Position, false)

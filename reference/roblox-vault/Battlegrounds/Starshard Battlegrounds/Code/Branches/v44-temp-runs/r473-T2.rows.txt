@@ -1,0 +1,15 @@
+P EDIT-LOADED place=starshard-v44-tmp-r473-T2-on-studio0-d4d6b3c.rbxlx version=0.744.0.7441077
+S PROBE-LOADED case=T2-on-studio0
+S R473-SHIM enabled=true place=0 game=0 realPlace=0 realGame=0
+S R473-POLICY allowed=false
+P SERVER-LOADED
+P server args ok=true mark=starshard-v44-tmp device=nil
+S PLUGIN-SERVER-MARKER present=true
+P CLIENT-LOADED
+S R473 case=T2-on-studio0 gameId=0 placeId=0 injectedPlace=nil injectedGame=nil MainAttrs={BootOk=false,PlaceProtectionDenied=true} denyWarnings=1 remotes={ChannelNameColorUpdated,GetInitDataRequest,MutePlayerRequest,OnChannelJoined,OnChannelLeft,OnMainChannelSet,OnMessageDoneFiltering,OnMuted,OnNewMessage,OnNewSystemMessage,OnUnmuted,SayMessageRequest,SetBlockedUserIdsRequest,UnMutePlayerRequest} ownerCredit=nil leaderstats=false playerAttrs={} character=false dummies=nil workspaceChildren=2 serverErrors=0 errSamples=
+S R473-SCRIPTS case=T2-on-studio0 enabledServerSideScripts(excluding probe)={ServerScriptService.ChatServiceRunner(Script,Legacy); ServerScriptService.Server.Main(Script,Legacy); StarterPlayer.StarterCharacterScripts.Health(Script,Legacy); StarterPlayer.StarterPlayerScripts.BubbleChat(LocalScript,Legacy); StarterPlayer.StarterPlayerScripts.ChatScript(LocalScript,Legacy); StarterPlayer.StarterPlayerScripts.Client.Main(LocalScript,Legacy); StarterPlayer.StarterPlayerScripts.PlayerScriptsLoader(LocalScript,Legacy); StarterPlayer.StarterPlayerScripts.RbxCharacterSounds(LocalScript,Legacy)}
+S PROBE-END case=T2-on-studio0
+P server EndTest r473-T2-on-studio0
+P edit: multiplayer(1) returned true r473-T2-on-studio0
+P server EndTest called ok=true nil
+P ALLDONE

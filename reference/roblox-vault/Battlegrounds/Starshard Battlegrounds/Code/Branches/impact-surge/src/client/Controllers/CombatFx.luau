@@ -1,0 +1,630 @@
+--!strict
+-- Everything players SEE in a fight, driven only by server events: procedural attack poses (Motor6D
+-- transforms; no uploaded animations needed), swing arcs, hit sparks and damage pops, projectiles drawn
+-- locally from one spawn event, KO poofs, Fade translucency, Surge auras (the Surge camera is Controllers/SurgeCamera).
+-- Kid-friendly hit language: stars, rings and comic words in the hero's colors, never blood.
+-- R139: cosmetic extras (swing arcs, shock rings, projectile trails and lights) are budgeted by Vfx/VfxBudget, the
+-- one client budget owner; the hit flash and damage numbers are combat readability and always show.
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Auras = require(script.Parent.Parent.Vfx.Auras)
+local Feel = require(script.Parent.Parent.Vfx.Feel)
+local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
+local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+local Config = require(ReplicatedStorage.Shared.Config)
+local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+local Net = require(script.Parent.Parent.Net)
+local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+local State = require(script.Parent.Parent.State)
+local SurgeCamera = require(script.Parent.SurgeCamera)
+local Types = require(ReplicatedStorage.Shared.Data.Types)
+local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+
+local CombatFx = {}
+
+local player = Players.LocalPlayer
+
+-- ───────── helpers ─────────
+
+local function folder(): Instance
+	local existing = workspace:FindFirstChild("ClientFx")
+	if existing then
+		return existing
+	end
+	local created = Instance.new("Folder")
+	created.Name = "ClientFx"
+	created.Parent = workspace
+	return created
+end
+
+local function heroOf(model: Instance?): Types.Hero?
+	if not model then
+		return nil
+	end
+	local id = model:GetAttribute("HeroId")
+	return if type(id) == "string" then HeroRegistry.get(id) else nil
+end
+
+local function moveById(hero: Types.Hero, id: string): Types.Move?
+	for _, move in hero.skills do
+		if move.id == id then
+			return move
+		end
+	end
+	for _, move in hero.surge.skills do
+		if move.id == id then
+			return move
+		end
+	end
+	for _, move in hero.m1.chain do
+		if move.id == id then
+			return move
+		end
+	end
+	if hero.m1.launcher.id == id then
+		return hero.m1.launcher
+	elseif hero.m1.slam.id == id then
+		return hero.m1.slam
+	end
+	return nil
+end
+
+local function flash(position: Vector3, color: Color3, size: number, duration: number)
+	local ball = Instance.new("Part")
+	ball.Shape = Enum.PartType.Ball
+	ball.Material = Enum.Material.Neon
+	ball.Color = color
+	ball.Size = Vector3.one * size * 0.3
+	ball.Anchored = true
+	ball.CanCollide = false
+	ball.CanQuery = false
+	ball.CanTouch = false
+	ball.CastShadow = false
+	ball.Position = position
+	ball.Transparency = 0.1
+	ball.Parent = folder()
+	TweenService:Create(ball, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.one * size,
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(ball, duration + 0.05)
+end
+
+local function shockRing(position: Vector3, color: Color3, radius: number)
+	if not VfxBudget.claim(0.4) then
+		return
+	end
+	local disc = Instance.new("Part")
+	disc.Shape = Enum.PartType.Cylinder
+	disc.Material = Enum.Material.Neon
+	disc.Color = color
+	disc.Size = Vector3.new(0.2, 1, 1)
+	disc.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.pi / 2)
+	disc.Anchored = true
+	disc.CanCollide = false
+	disc.CanQuery = false
+	disc.CanTouch = false
+	disc.CastShadow = false
+	disc.Transparency = 0.3
+	disc.Parent = folder()
+	TweenService:Create(disc, TweenInfo.new(0.35, Enum.EasingStyle.Quad), {
+		Size = Vector3.new(0.2, radius * 2, radius * 2),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(disc, 0.4)
+end
+
+local WORDS = { "POW!", "BAM!", "BONK!", "WHAM!", "ZAP!" }
+
+local function popText(position: Vector3, text: string, color: Color3, big: boolean)
+	local anchor = Instance.new("Attachment")
+	anchor.Parent = workspace.Terrain
+	anchor.WorldPosition = position
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(if big then 160 else 110, if big then 64 else 44)
+	gui.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 2, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 120
+	gui.Adornee = anchor
+	gui.Parent = anchor
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Text = text
+	label.TextScaled = true
+	label.FontFace = Font.fromEnum(Enum.Font.LuckiestGuy)
+	label.TextColor3 = color
+	label.Parent = gui
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(30, 10, 50)
+	stroke.Parent = label
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.3
+	scale.Parent = label
+	TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	TweenService:Create(gui, TweenInfo.new(0.8), { StudsOffset = gui.StudsOffset + Vector3.new(0, 2.5, 0) }):Play()
+	task.delay(0.45, function()
+		TweenService:Create(label, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+		TweenService:Create(stroke, TweenInfo.new(0.35), { Transparency = 1 }):Play()
+	end)
+	Debris:AddItem(anchor, 0.9)
+end
+
+-- R136: HitFx carries Attacker and Weight from the server, so nothing here guesses who landed a hit or how heavy
+-- it is. The attacker's last MoveFx is kept only so per-hero impact cosmetics (MoveFeel) know which move landed.
+type Started = MoveFeel.MoveRef & { at: number }
+local moveStarts: { [Model]: Started? } = setmetatable({}, { __mode = "k" }) :: any
+local IMPACT_GRACE = 0.2 -- s after a move ends that its hits can still arrive (replication jitter)
+
+-- The move `attacker` is performing right now, if its last MoveFx is still running.
+local function currentMove(attacker: Model?): Started?
+	local ref = if attacker then moveStarts[attacker] else nil
+	if ref and os.clock() - ref.at <= ref.move.duration + IMPACT_GRACE then
+		return ref
+	end
+	return nil
+end
+
+-- Camera shake lives in Vfx/Feel (rotation-only, distance falloff, Reduced Shake setting); R134.
+
+-- ───────── procedural poses ─────────
+
+type Pose = { [string]: CFrame }
+
+local POSES: { [string]: Pose } = {
+	JabRight = {
+		RightShoulder = CFrame.Angles(math.rad(90), 0, 0),
+		LeftShoulder = CFrame.Angles(math.rad(20), 0, 0),
+		Waist = CFrame.Angles(0, math.rad(-25), 0),
+	},
+	JabLeft = {
+		LeftShoulder = CFrame.Angles(math.rad(90), 0, 0),
+		RightShoulder = CFrame.Angles(math.rad(20), 0, 0),
+		Waist = CFrame.Angles(0, math.rad(25), 0),
+	},
+	Heavy = {
+		RightShoulder = CFrame.Angles(math.rad(120), 0, math.rad(-20)),
+		LeftShoulder = CFrame.Angles(math.rad(120), 0, math.rad(20)),
+		Waist = CFrame.Angles(math.rad(-15), 0, 0),
+	},
+	Cast = {
+		RightShoulder = CFrame.Angles(math.rad(95), 0, math.rad(-10)),
+		LeftShoulder = CFrame.Angles(math.rad(95), 0, math.rad(10)),
+	},
+	Rush = {
+		RightShoulder = CFrame.Angles(math.rad(60), 0, 0),
+		LeftShoulder = CFrame.Angles(math.rad(60), 0, 0),
+		Waist = CFrame.Angles(math.rad(-25), 0, 0),
+	},
+	Power = {
+		RightShoulder = CFrame.Angles(0, 0, math.rad(150)),
+		LeftShoulder = CFrame.Angles(0, 0, math.rad(-150)),
+	},
+	Guard = {
+		RightShoulder = CFrame.Angles(math.rad(80), 0, math.rad(-40)),
+		LeftShoulder = CFrame.Angles(math.rad(80), 0, math.rad(40)),
+	},
+}
+
+type Active = { motors: { [Motor6D]: CFrame }, startedAt: number, duration: number }
+local posing: { [Model]: Active } = {}
+
+local function poseFor(move: Types.Move?, id: string): string
+	if not move then
+		return if string.find(id, "Dash", 1, true) then "Rush" else "Power"
+	end
+	if move.kind == "Projectile" then
+		return "Cast"
+	elseif move.kind == "Rush" then
+		return "Rush"
+	elseif move.kind == "Self" then
+		return "Power"
+	elseif move.kind == "Grab" then
+		return "Heavy"
+	elseif string.find(id, ".M1.", 1, true) then
+		local index = tonumber(string.match(id, "%.M1%.(%d)$") or "")
+		if index == 4 or index == nil then
+			return "Heavy"
+		end
+		return if index % 2 == 1 then "JabRight" else "JabLeft"
+	end
+	return "Heavy"
+end
+
+local function playPose(model: Model, poseName: string, duration: number)
+	local pose = POSES[poseName]
+	if not pose then
+		return
+	end
+	local motors: { [Motor6D]: CFrame } = {}
+	for name, offset in pose do
+		local motor = model:FindFirstChild(name, true)
+		if motor and motor:IsA("Motor6D") then
+			motors[motor] = offset
+		end
+	end
+	posing[model] = { motors = motors, startedAt = os.clock(), duration = math.max(duration, 0.2) }
+end
+
+-- Applied after the Animator each frame (Stepped), blending in fast and out slowly.
+local function applyPoses(_time: number, dt: number)
+	local t = os.clock()
+	for model, active in posing do
+		if Feel.frozen(model) then
+			active.startedAt += dt -- hit-stop: hold the pose where it is
+		end
+		local age = t - active.startedAt
+		if model.Parent == nil or age > active.duration then
+			for motor in active.motors do
+				motor.Transform = CFrame.new()
+			end
+			posing[model] = nil
+			continue
+		end
+		local blendIn = math.clamp(age / 0.06, 0, 1)
+		local blendOut = math.clamp((active.duration - age) / (active.duration * 0.5), 0, 1)
+		local alpha = math.min(blendIn, blendOut)
+		for motor, offset in active.motors do
+			-- Override (not multiply) so poses never compound on joints the Animator is not driving.
+			motor.Transform = CFrame.new():Lerp(offset, alpha)
+		end
+	end
+end
+
+local function swingArc(model: Model, aim: Vector3, color: Color3, wide: boolean)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	if not VfxBudget.claim(0.2) then
+		return
+	end
+	local origin = CFrame.lookAt(root.Position, root.Position + aim)
+	local segments = if wide then 7 else 4
+	for index = 1, segments do
+		local angle = math.rad(-50 + 100 * (index - 1) / math.max(1, segments - 1))
+		local piece = Instance.new("Part")
+		piece.Material = Enum.Material.Neon
+		piece.Color = color
+		piece.Size = Vector3.new(1.6, 0.18, 0.18)
+		piece.Anchored = true
+		piece.CanCollide = false
+		piece.CanQuery = false
+		piece.CanTouch = false
+		piece.CastShadow = false
+		piece.CFrame = origin * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0.4, -3.6)
+		piece.Transparency = 0.2
+		piece.Parent = folder()
+		TweenService:Create(piece, TweenInfo.new(0.18), { Transparency = 1 }):Play()
+		Debris:AddItem(piece, 0.2)
+	end
+end
+
+-- ───────── projectiles ─────────
+
+-- Drawn ONLY from ProjectileSpawn / ProjectileRedirect / ProjectileEnd: the server never streams positions.
+-- Each shot is extrapolated from its server launch time (shared ProjectilePath.age).
+type Shot = {
+	part: BasePart,
+	origin: Vector3,
+	velocity: Vector3,
+	launchedAt: number,
+	trail: (Beam | Trail)?, -- pooled by VfxBudget (R139); handed back before the part is destroyed
+	trailToken: number,
+}
+local shots: { [number]: Shot } = {}
+
+-- One template for every projectile trail; VfxBudget pools its clones and re-attaches them per shot.
+local SHOT_TRAIL = Instance.new("Trail")
+SHOT_TRAIL.Name = "LocalShotTrail"
+SHOT_TRAIL.Lifetime = 0.25
+SHOT_TRAIL.LightEmission = 1
+SHOT_TRAIL.Transparency = NumberSequence.new(0.2, 1)
+
+local function endShot(shot: Shot)
+	local trail = shot.trail
+	if trail then
+		VfxBudget.release(trail, shot.trailToken)
+		shot.trail = nil
+	end
+	shot.part:Destroy()
+end
+
+local function updateShots()
+	local now = workspace:GetServerTimeNow()
+	for id, shot in shots do
+		if now - shot.launchedAt > Config.Projectile.MaxLifetime * 2 or shot.part.Parent == nil then
+			endShot(shot)
+			shots[id] = nil
+			continue
+		end
+		local age = ProjectilePath.age(shot.launchedAt, now, Config.Projectile.MaxLifetime * 2)
+		local position = shot.origin + shot.velocity * age
+		shot.part.CFrame = CFrame.lookAt(position, position + shot.velocity) * CFrame.Angles(0, 0, age * 12)
+	end
+end
+
+local function spawnShot(
+	id: number,
+	origin: Vector3,
+	velocity: Vector3,
+	radius: number,
+	color: Color3,
+	launchedAt: number
+)
+	local old = shots[id]
+	if old then
+		endShot(old)
+	end
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Ball
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Size = Vector3.one * math.clamp(radius * 1.2, 0.8, 4)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, part.Size.Y * 0.35, 0)
+	a0.Parent = part
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -part.Size.Y * 0.35, 0)
+	a1.Parent = part
+	-- Pooled; nil under Reduced Effects. The lifetime timer is only a backstop: endShot hands it back first.
+	local trail, trailToken = VfxBudget.acquire(SHOT_TRAIL, part, Config.Projectile.MaxLifetime * 2 + 1, a0, a1)
+	if trail then
+		(trail :: Trail).Color = ColorSequence.new(color)
+	end
+	if VfxBudget.budget().auras and not VfxBudget.reducedEffects() then
+		local glow = Instance.new("PointLight")
+		glow.Color = color
+		glow.Range = 8
+		glow.Brightness = 1.5
+		glow.Parent = part
+	end
+	part.Position = origin
+	part.Parent = folder()
+	shots[id] = {
+		part = part,
+		origin = origin,
+		velocity = velocity,
+		launchedAt = launchedAt,
+		trail = trail,
+		trailToken = trailToken,
+	}
+end
+
+-- ───────── Surge auras / Fade ─────────
+
+local auras: { [Model]: Auras.Handle } = {}
+
+local function startAura(model: Model, hero: Types.Hero)
+	local old = auras[model]
+	if old then
+		old.destroy()
+	end
+	local handle = Auras.surge(model, Auras.styled(hero, model:GetAttribute("AuraStyle")))
+	if handle then
+		auras[model] = handle
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid.Died:Once(function()
+				handle.destroy()
+			end)
+		end
+		task.delay(Config.Surge.CinematicTime + Config.Surge.Duration, function()
+			if auras[model] == handle then
+				handle.destroy()
+				auras[model] = nil
+			end
+		end)
+	end
+end
+
+local faded: { [Model]: number } = {}
+local function setFade(model: Model, on: boolean)
+	local amount = if on then (if model == player.Character then 0.6 else 0.88) else 0
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			part.LocalTransparencyModifier = amount
+		end
+	end
+	if on then
+		faded[model] = os.clock()
+	else
+		faded[model] = nil
+	end
+end
+
+-- ───────── wiring ─────────
+
+local HIT_COLORS: { [number]: Color3 } = {
+	[0] = Color3.fromRGB(255, 240, 150),
+	[1] = Color3.fromRGB(130, 200, 255),
+	[2] = Color3.fromRGB(255, 220, 90),
+	[3] = Color3.fromRGB(255, 150, 60),
+	[4] = Color3.fromRGB(210, 140, 255),
+	[5] = Color3.fromRGB(200, 200, 210),
+}
+local HIT_WORDS: { [number]: string } =
+	{ [1] = "BLOCK", [2] = "PERFECT!", [3] = "GUARD BREAK!", [4] = "COUNTER!", [5] = "SAFE" }
+
+function CombatFx.start()
+	RunService.Stepped:Connect(applyPoses)
+	RunService.RenderStepped:Connect(function()
+		updateShots()
+	end)
+	Feel.start()
+	SurgeCamera.start()
+
+	Net.MoveFx.On(function(data)
+		local model = data.Fighter
+		if not model or not model:IsA("Model") then
+			return
+		end
+		local hero = heroOf(model)
+		local move = if hero then moveById(hero, data.Move) else nil
+		local glow = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
+		playPose(model, poseFor(move, data.Move), if move then move.duration else 0.3)
+		if faded[model] and not (move and move.selfStatus and move.selfStatus.kind == "Fade") then
+			setFade(model, false)
+		end
+		if data.Move == "BreakFree" then
+			shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(80, 235, 255), 9)
+			flash(model:GetPivot().Position, Color3.fromRGB(80, 235, 255), 7, 0.3)
+			return
+		end
+		if not move then
+			return
+		end
+		if move.effect == "Blink" then
+			-- Skipstep (id Hopscotch): confetti where the blink starts, then where the server put the fighter.
+			local starBlue = Color3.fromRGB(107, 166, 255)
+			Auras.confetti(model:GetPivot().Position, starBlue)
+			task.delay(0.12, function()
+				if model.Parent then
+					Auras.confetti(model:GetPivot().Position, starBlue)
+				end
+			end)
+			return
+		elseif move.effect == "SurfPlate" then
+			Auras.plate(model, glow, move.duration + 0.15)
+		end
+		local ref: Started? = if hero
+			then { hero = hero, move = move, chainIndex = FeelLogic.chainIndexOf(hero, move), at = os.clock() }
+			else nil
+		moveStarts[model] = ref
+		-- One wind-up per move start, timed from the move data: the hero's own (FeelLogic.HeroFeel, one entry per hero id,
+		-- R142) or the generic glow cue on slow startups (R138).
+		MoveFeel.windup(model, hero, move, if ref then ref.chainIndex else nil, glow)
+		if move.kind == "Melee" or move.kind == "Grab" then
+			swingArc(model, data.Aim, glow, (move.box and move.box.x or 5) > 7)
+		elseif move.kind == "Self" then
+			shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), glow, 6)
+		end
+		if move.selfStatus and move.selfStatus.kind == "Fade" then
+			setFade(model, true)
+			local started = faded[model]
+			task.delay(move.selfStatus.duration, function()
+				if faded[model] == started then
+					setFade(model, false)
+				end
+			end)
+		end
+	end)
+
+	Net.HitFx.On(function(data)
+		local color = HIT_COLORS[data.Kind] or Color3.new(1, 1, 1)
+		local big = data.Damage >= 8 or data.Kind == 2 or data.Kind == 3
+		flash(data.Position, color, if big then 6 else 3.5, 0.22)
+		if data.Kind == 0 then
+			if data.Damage > 0 then
+				local word = if big then WORDS[math.random(1, #WORDS)] .. " " else ""
+				popText(data.Position, `{word}{math.floor(data.Damage * 10 + 0.5) / 10}`, color, big)
+			end
+			if big then
+				shockRing(data.Position, color, 5)
+			end
+			if data.Combo >= 3 then
+				popText(data.Position + Vector3.new(0, 1.5, 0), `x{data.Combo}`, Color3.fromRGB(255, 200, 60), false)
+			end
+		else
+			popText(data.Position, HIT_WORDS[data.Kind] or "", color, data.Kind == 2 or data.Kind == 3)
+		end
+		-- Ownership straight from the server's payload: compare both roles with the local character.
+		local mine = player.Character
+		local victimInstance, attackerInstance = data.Victim, data.Attacker
+		local victim = if victimInstance and victimInstance:IsA("Model") then victimInstance else nil
+		local attacker = if attackerInstance and attackerInstance:IsA("Model") then attackerInstance else nil
+		local ref = if data.Kind ~= 4 then currentMove(attacker) else nil -- a counter is not the attacker's move
+		if ref and ref.move.kind ~= "Projectile" and not big then
+			MoveFeel.impact(ref, data.Position, data.Kind)
+		end
+		-- R137: three-layer hit audio for every hit in earshot (positional, voice-capped per quality tier), at the
+		-- weight the server sent, presented the same way as hit-stop (blocked / parried / immune stay light).
+		HitAudio.play(
+			data.Position,
+			FeelLogic.hitWeight(data.Damage, data.Kind, big, data.Weight, Config.Feel :: FeelLogic.FeelConfig),
+			data.Kind
+		)
+		Feel.onHit({
+			position = data.Position,
+			damage = data.Damage,
+			kind = data.Kind,
+			combo = data.Combo,
+			big = big,
+			victim = victim,
+			attacker = attacker,
+			mine = mine ~= nil and victim == mine,
+			mineAttacker = mine ~= nil and attacker == mine,
+			weight = data.Weight,
+		})
+	end)
+
+	Net.ProjectileSpawn.On(function(data)
+		local color = Color3.fromRGB(data.Color.X, data.Color.Y, data.Color.Z)
+		spawnShot(data.Id, data.Origin, data.Velocity, data.Radius, color, data.ServerTime)
+	end)
+	Net.ProjectileRedirect.On(function(data)
+		local shot = shots[data.Id]
+		if shot then
+			shot.origin = data.Origin
+			shot.velocity = data.Velocity
+			shot.launchedAt = data.ServerTime
+		end
+	end)
+	Net.ProjectileEnd.On(function(data)
+		local shot = shots[data.Id]
+		if shot then
+			flash(data.Position, shot.part.Color, 3, 0.2)
+			endShot(shot)
+			shots[data.Id] = nil
+		end
+	end)
+
+	Net.Poof.On(function(data)
+		local color = Color3.fromRGB(data.Color.X, data.Color.Y, data.Color.Z)
+		Auras.koEffect(data.Effect, data.Position, color)
+		popText(data.Position, "BONKED!", color, true)
+	end)
+
+	Net.SurgeCinematic.On(function(data)
+		local model = data.Fighter
+		local hero = HeroRegistry.get(data.Hero)
+		if not hero or not model or not model:IsA("Model") then
+			return
+		end
+		startAura(model, hero)
+		flash(model:GetPivot().Position, HeroLook.paletteColor(hero, "glow"), 14, 0.6)
+		shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), HeroLook.paletteColor(hero, "aura"), 16)
+		if model == player.Character then
+			State.banner:fire({
+				title = string.upper(hero.surge.name),
+				subtitle = `{hero.name} unleashes Surge!`,
+				color = HeroLook.paletteColor(hero, "glow"),
+			})
+			-- R177: FOV and reveal shake belong to SurgeCamera (base FOV from Config, restored on every end path).
+			SurgeCamera.play()
+		end
+	end)
+
+	-- The owner's aura also ends when the server says Surge is over.
+	State.fighter:observe(function(fighter)
+		local mine = player.Character
+		if fighter and mine and not fighter.SurgeActive and auras[mine] and fighter.Phase ~= 5 then
+			auras[mine].destroy()
+			auras[mine] = nil
+		end
+	end)
+end
+
+return CombatFx

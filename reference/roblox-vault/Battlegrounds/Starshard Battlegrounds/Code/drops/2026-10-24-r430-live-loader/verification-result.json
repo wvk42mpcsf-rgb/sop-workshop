@@ -1,0 +1,9 @@
+{
+  "checks": 24,
+  "passed": true,
+  "sourceBlobsVerified": 4,
+  "exactHeadVerified": false,
+  "luauExecuted": false,
+  "studioExecuted": false,
+  "scope": "Delivered diff/preimage/git-blob binding, patch application, unchanged IDs/config, readiness/lifecycle source controls only"
+}

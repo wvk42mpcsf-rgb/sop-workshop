@@ -1,0 +1,50 @@
+# Blessing balance sheet (overnight log, 2026-10-31)
+
+Read-only review. Nothing in the game was changed. No Roblox API was called.
+
+## Where the numbers come from
+
+- Odds: `ServerScriptService.KitHandler` (`KIT_POOL`). **Odds and pity are final. This sheet never suggests changing them.**
+- Walk / jump bonus and mass: `ServerScriptService.KitManager` (`KitManager.Kits`). Base is walk 16, jump 50, mass 1.0. Mass is knockback resistance: higher = harder to push off.
+- Ability name and cooldown: `ReplicatedStorage.KitAbilities`.
+- Key numbers: the config table at the top of each ability script (`KangarooServer`, `FlashServer`, `JudasServer`, `PhoenixServer`, `PhantomServer`, `WebShooterServer`, `BerserkerRageServer`, `SwimmerDashServer`, `InfinitySingularityConfig`, `Necromancer`, `TemporalStasisConfig`, `HotPotatoServer`, `BuildermanServer`, `KeyboardWarriorServer`, and `KitAbilityHandler` for Sloth, Seraph's Glide and Tank's Belly Flop).
+- The exported scripts in `CLINE/scripts/` say "live v564" in their header. The docs say v567 is identical for these files. Re-check any number in the live place before acting on it.
+- "Power" values are the knockback strength each script passes to `CombatUtil` (bigger = flies further). They are comparable with each other, not studs.
+
+## Rules for the "suggested change" column
+
+- Every suggestion is a **proposal for the owner**. Abilities keep their gameplay numbers unless he approves.
+- Two tests: a higher rarity should feel stronger, and every blessing needs a counter.
+- A suggestion only appears where something looks out of line. Blank means "looks fine, leave it".
+- **Builderman and Keyboard Warrior are waiting on the owner's decision.** No number changes are suggested for them.
+
+## The table
+
+| Blessing | Rarity | Roll odds (weight / tier) | Walk / jump, mass | Ability (Q) | Cooldown | Key numbers | Counters / countered by | Suggested change (proposal only) |
+|---|---|---|---|---|---|---|---|---|
+| Kangaroo | COMMON | 20 % (tier 60 %) | +2 / +25, 0.70 | Kangaroo Bound | 10 s | Aim cone 30°, reach 180 (185 back from middle). Landing stomp radius 9, power 46, lift 0.5. Flight 0.65-1.3 s. | Counters: campers on a pillar (lands on them and stomps). Countered by: Sloth (immune while asleep), Tank (mass 2.2 barely moves), anyone who steps back 9+ studs from the landing spot. | — (shortest cooldown in the game, but Common-level push; fine) |
+| Flash | COMMON | 20 % (tier 60 %) | +9 / +0, 0.55 | Lightning Cloak | 16 s | Invisible 5 s, 1.5x speed. Black outline afterglow every 0.13 s. No knockback. | Counters: aimed abilities and items (hard to target). Countered by: the outline shows her; area knockback (Sloth yawn, Phoenix blast, Tank flop). Low mass 0.55: flies far when hit. | — |
+| Tank | COMMON | 20 % (tier 60 %) | -3 / -4, 2.20 | Belly Flop | 16 s | Hold to aim, up to 100 studs. Impact radius 10, power 56. Can't be knocked off course in the air. Passive: mass 2.2 (about half knockback). | Counters: knockback blessings (heavy). Countered by: slow and low jump; dodge the landing circle (it is shown on everyone's screen); Hot Potato bombs still blast. | — |
+| Swimmer | RARE | 8 % (tier 24 %) | +3 / +6, 0.90 | Water Dash | 24 s | Passive: survives 5 s in water. Dash about 44 studs in 0.5 s, then a geyser launch. Only works in water. | Counters: being knocked off (second chance). Countered by: high water and collapsed pillars (nowhere to land); being knocked off twice. | — (launch height and dash are owner-approved; never change) |
+| Hot Potato | RARE | 8 % (tier 24 %) | +1 / +4, 1.30 | Bomb Pass | 16 s | Throw range 15. Fuse 8 s. Holder blast power 88, lift 0.75. Splash radius 8, power 46. No pass-back for 1.5 s. | Counters: groups standing close. Countered by: keeping 15+ studs away; passing it back by running into him. | — (never seen in a real game yet; test with a second player before judging) |
+| Sloth | RARE | 8 % (tier 24 %) | -4 / +5, 0.90 | Hibernate | 18 s | Sleep 5 s, immune to everything. Then YAWN: 90 studs, 35° cone, power 36, lift 12, target 40 % slower for 2.5 s. | Counters: almost every knockback ability (immune while asleep). Countered by: standing behind or beside him (cone is only 35°); he can't move while asleep, so the water or a collapse still gets him. | — |
+| Phantom | EPIC | 4 % (tier 12 %) | +5 / +8, 0.60 | Phase Walk | 16 s | Invisible and weightless 4 s, 1.4x speed. BOO radius 12, power 50, lift 0.45. Can BOO early after 0.6 s. | Counters: being cornered (escape to another pillar). Countered by: stepping back 12+ studs when she reappears; low mass 0.6. | — |
+| Web Shooter | EPIC | 4 % (tier 12 %) | +4 / +16, 0.70 | Web Swing | 6 s | Reach 26-185 studs. Web holds about 4.5 s, then snaps (6 s to regrow). Lifesaver catches a fall within 175 studs. | Counters: knock-offs (strong recovery). Countered by: knocking him off twice in 6 s (web is snapped); swinging too long snaps it. | — (strongest recovery of the Epics, but the snap is a fair limit) |
+| Builderman | EPIC | 4 % (tier 12 %) | +1 / +7, 0.95 | Bridge Builder | 16 s | Bridge range 110, width 6. Bridge lasts 7 s (warning at 1.5 s). Air platform lasts 5 s. No knockback. | Counters: being stuck on a lonely pillar. Countered by: others can use or wait at his bridge; it gives no push of its own. | **Waiting on the owner.** No change suggested. |
+| Keyboard Warrior | LEGENDARY | 1 % (tier 3 %) | +3 / +8, 0.85 | CAPS LOCK | 14 s | Aim cone 25°, range 110, key speed 115, hit radius 5, homing 2.2, power 58, lift 0.4. Passive keycap air-walk. | Counters: single targets at range. Countered by: sidestepping a slow homing key; Sloth; Flash and Phantom (hard to aim at). | **Waiting on the owner.** No change suggested. |
+| Phoenix | LEGENDARY | 1 % (tier 3 %) | +4 / +10, 0.80 | Phoenix Dive | 16 s | Reach 195 (200 back). Landing radius 14, power 64, lift 0.55. Passive once a round: egg rebirth, blast radius 12, power 58, 1.5 s shield. | Counters: pillar campers; one water fall. Countered by: stepping out of the 14-stud circle; the rebirth only works once. | — (strongest Legendary, which fits) |
+| Judas | LEGENDARY | 1 % (tier 3 %) | +4 / +8, 0.70 | Thirty Pieces | 14 s | Range 115, coin never misses. Backstab power 58, lift 0.38. No target = refund. | Counters: anyone in range, even hiding players. Countered by: Sloth (immune), being more than 115 away; after the step he stands at your back near the edge, so you can turn and push him. | — |
+| Berserker | MYTHICAL | 0.3 % (tier 0.9 %) | +3 / +6, 1.15 | Rage | 30 s | 10 s of 2x speed, 2x jump, half knockback taken. Roar wind-up 0.35 s. **Deals no knockback itself** (the roar shove was removed in the v527 rework). | Counters: knockback while raging (mass 1.15 x half). Countered by: running out the 10 s; Chronos; he still needs an item to push anyone. | Looks weaker than some Legendaries: the longest cooldown and no way to push anyone. Pick one, owner decides: **(a)** cooldown 30 s -> 24 s, or **(b)** a small roar shove on cast using the existing `ROAR_R` = 11 and power 36 (same as Sloth's yawn). |
+| Infinity | MYTHICAL | 0.3 % (tier 0.9 %) | +2 / +12, 0.70 | Hollow Singularity | 18 s | Hover 4.5 studs. Tap shot: knock 6. Full charge (4 s): hitbox 3.5, knock 30, speed 175, range 170. Hard cap 30 studs of knockback. Hit while charging = cancel, 4 s cooldown. | Counters: one far target with a big hit. Countered by: hitting him during the 4 s charge (clear counter); dodging a visible orb. | Check in a real round first. If a full-charge hit rarely knocks anyone off a pillar, try full knock 30 -> 36 and `MAX_KNOCK` 30 -> 36. Otherwise leave it. |
+| Necromancer | MYTHICAL | 0.3 % (tier 0.9 %) | +2 / +8, 0.85 | Raise Dead | 16 s | Starts each round with 2 charges, +1 per death, max 8 charges, max 10 skeletons. Skeleton: leap 115 studs, leap power 48, hit power 38, life 60 s. | Counters: groups and long rounds (snowballs). Countered by: knocking skeletons off; early in a round he only has 2 charges. | — (slow start, strong late; fits Mythical) |
+| Seraph | CELESTIAL | 0.05 % (tier 0.1 %) | +7 / +26, 0.50 | Glide | 15 s | Caps her fall speed at 2 studs/s for 4 s. No knockback, no steering help. Lowest mass in the game (0.5). | Counters: being knocked off (float back). Countered by: almost everything; she flies the furthest when hit, and a Chronos freeze stops her flight. | Out of line: the rarest blessing has the weakest ability (simpler than every Common). Owner decides: Glide duration 4 s -> 6 s, plus a small wing-gust when Glide starts (radius 10, power 40). Optional: mass 0.5 -> 0.65 so the rarest blessing is not the easiest to knock off. Looks stay as approved (tan skin, gold hair). |
+| Chronos | CELESTIAL | 0.05 % (tier 0.1 %) | +6 / +18, 0.55 | Temporal Stasis | 25 s | 0.75 s wind-up, then everyone else frozen 7 s. Cooldown counts from the end of the freeze (about a 32 s cycle). Hits on frozen players land when time resumes (capped). | Counters: everyone at once. Countered by: being far away (he still has to reach and push you in 7 s); hitting him during the 0.75 s wind-up. | — (feels Celestial). Test which abilities still work inside the freeze (Sloth, Web lifesaver, Phoenix egg) during the bug sweep before any change. |
+
+## Short read-out
+
+- **Rarity vs strength mostly holds.** Commons have one simple trick. Legendaries reach far and hit hard (power 58-64). Chronos feels like a Celestial.
+- **Two outliers:** Seraph (Celestial with the weakest ability and the lowest mass) and Berserker (Mythical with no push and a 30 s cooldown).
+- **One "check first":** Infinity's full shot is capped at 30 studs of knockback. That may be fine. Test it in a real round before touching it.
+- **Every blessing has a counter.** The weakest counters are Judas (never misses) and Chronos (hits everyone). Both are high rarity, so that is fair.
+- **Waiting on the owner:** Builderman and Keyboard Warrior. No numbers suggested.
+- **Not tested here:** nothing was played. All numbers are read from code. Hot Potato has never been seen in a real game.

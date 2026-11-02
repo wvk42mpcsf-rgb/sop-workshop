@@ -1,0 +1,486 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 3569a6a..ebe7b28 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -3,6 +3,8 @@
+ -- transforms; no uploaded animations needed), swing arcs, hit sparks and damage pops, projectiles drawn
+ -- locally from one spawn event, KO poofs, Fade translucency, Surge auras and camera kick.
+ -- Kid-friendly hit language: stars, rings and comic words in the hero's colors, never blood.
++-- R139: cosmetic extras (swing arcs, shock rings, projectile trails and lights) are budgeted by Vfx/VfxBudget, the
++-- one client budget owner; the hit flash and damage numbers are combat readability and always show.
+ local Debris = game:GetService("Debris")
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+@@ -19,9 +21,9 @@ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
+ local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+-local Quality = require(script.Parent.Quality)
+ local State = require(script.Parent.Parent.State)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
++local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
+ local CombatFx = {}
+ 
+@@ -94,6 +96,9 @@ local function flash(position: Vector3, color: Color3, size: number, duration: n
+ end
+ 
+ local function shockRing(position: Vector3, color: Color3, radius: number)
++	if not VfxBudget.claim(0.4) then
++		return
++	end
+ 	local disc = Instance.new("Part")
+ 	disc.Shape = Enum.PartType.Cylinder
+ 	disc.Material = Enum.Material.Neon
+@@ -277,6 +282,9 @@ local function swingArc(model: Model, aim: Vector3, color: Color3, wide: boolean
+ 	if not root or not root:IsA("BasePart") then
+ 		return
+ 	end
++	if not VfxBudget.claim(0.2) then
++		return
++	end
+ 	local origin = CFrame.lookAt(root.Position, root.Position + aim)
+ 	local segments = if wide then 7 else 4
+ 	for index = 1, segments do
+@@ -302,14 +310,37 @@ end
+ 
+ -- Drawn ONLY from ProjectileSpawn / ProjectileRedirect / ProjectileEnd: the server never streams positions.
+ -- Each shot is extrapolated from its server launch time (shared ProjectilePath.age).
+-type Shot = { part: BasePart, origin: Vector3, velocity: Vector3, launchedAt: number }
++type Shot = {
++	part: BasePart,
++	origin: Vector3,
++	velocity: Vector3,
++	launchedAt: number,
++	trail: (Beam | Trail)?, -- pooled by VfxBudget (R139); handed back before the part is destroyed
++	trailToken: number,
++}
+ local shots: { [number]: Shot } = {}
+ 
++-- One template for every projectile trail; VfxBudget pools its clones and re-attaches them per shot.
++local SHOT_TRAIL = Instance.new("Trail")
++SHOT_TRAIL.Name = "LocalShotTrail"
++SHOT_TRAIL.Lifetime = 0.25
++SHOT_TRAIL.LightEmission = 1
++SHOT_TRAIL.Transparency = NumberSequence.new(0.2, 1)
++
++local function endShot(shot: Shot)
++	local trail = shot.trail
++	if trail then
++		VfxBudget.release(trail, shot.trailToken)
++		shot.trail = nil
++	end
++	shot.part:Destroy()
++end
++
+ local function updateShots()
+ 	local now = workspace:GetServerTimeNow()
+ 	for id, shot in shots do
+ 		if now - shot.launchedAt > Config.Projectile.MaxLifetime * 2 or shot.part.Parent == nil then
+-			shot.part:Destroy()
++			endShot(shot)
+ 			shots[id] = nil
+ 			continue
+ 		end
+@@ -329,7 +360,7 @@ local function spawnShot(
+ )
+ 	local old = shots[id]
+ 	if old then
+-		old.part:Destroy()
++		endShot(old)
+ 	end
+ 	local part = Instance.new("Part")
+ 	part.Shape = Enum.PartType.Ball
+@@ -347,15 +378,12 @@ local function spawnShot(
+ 	local a1 = Instance.new("Attachment")
+ 	a1.Position = Vector3.new(0, -part.Size.Y * 0.35, 0)
+ 	a1.Parent = part
+-	local trail = Instance.new("Trail")
+-	trail.Attachment0 = a0
+-	trail.Attachment1 = a1
+-	trail.Lifetime = 0.25
+-	trail.LightEmission = 1
+-	trail.Color = ColorSequence.new(color)
+-	trail.Transparency = NumberSequence.new(0.2, 1)
+-	trail.Parent = part
+-	if Quality.budget().auras then
++	-- Pooled; nil under Reduced Effects. The lifetime timer is only a backstop: endShot hands it back first.
++	local trail, trailToken = VfxBudget.acquire(SHOT_TRAIL, part, Config.Projectile.MaxLifetime * 2 + 1, a0, a1)
++	if trail then
++		(trail :: Trail).Color = ColorSequence.new(color)
++	end
++	if VfxBudget.budget().auras and not VfxBudget.reducedEffects() then
+ 		local glow = Instance.new("PointLight")
+ 		glow.Color = color
+ 		glow.Range = 8
+@@ -364,7 +392,14 @@ local function spawnShot(
+ 	end
+ 	part.Position = origin
+ 	part.Parent = folder()
+-	shots[id] = { part = part, origin = origin, velocity = velocity, launchedAt = launchedAt }
++	shots[id] = {
++		part = part,
++		origin = origin,
++		velocity = velocity,
++		launchedAt = launchedAt,
++		trail = trail,
++		trailToken = trailToken,
++	}
+ end
+ 
+ -- ───────── Surge auras / Fade ─────────
+@@ -549,7 +584,7 @@ function CombatFx.start()
+ 		local shot = shots[data.Id]
+ 		if shot then
+ 			flash(data.Position, shot.part.Color, 3, 0.2)
+-			shot.part:Destroy()
++			endShot(shot)
+ 			shots[data.Id] = nil
+ 		end
+ 	end)
+diff --git a/src/client/Vfx/Auras.luau b/src/client/Vfx/Auras.luau
+index c45bace..580edc6 100644
+--- a/src/client/Vfx/Auras.luau
++++ b/src/client/Vfx/Auras.luau
+@@ -22,7 +22,7 @@ local RunService = game:GetService("RunService")
+ local TweenService = game:GetService("TweenService")
+ 
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+-local Quality = require(script.Parent.Parent.Controllers.Quality)
++local VfxBudget = require(script.Parent.VfxBudget)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ 
+ export type Handle = {
+@@ -274,7 +274,7 @@ local function motifProps(hero: Types.Hero, rateScale: number): { [string]: any
+ 	local fallback: Types.Motif = "Prism"
+ 	local style = MOTIFS[hero.motif] or MOTIFS[fallback]
+ 	return {
+-		Rate = style.rate * rateScale * Quality.budget().particleScale,
++		Rate = VfxBudget.emitterRate(style.rate * rateScale), -- R139: 100/s ceiling, tier scale once
+ 		Lifetime = style.lifetime,
+ 		Speed = style.speed,
+ 		Acceleration = style.acceleration,
+@@ -343,7 +343,6 @@ local function runeCircle(parent: Instance, radius: number, color: Color3, glyph
+ end
+ 
+ local function emitter(parent: Instance, colors: { Color3 }, rate: number, props: { [string]: any }?): ParticleEmitter
+-	local budget = Quality.budget()
+ 	local particles = Instance.new("ParticleEmitter")
+ 	particles.Texture = SPARKLE
+ 	particles.LightEmission = 1
+@@ -358,7 +357,7 @@ local function emitter(parent: Instance, colors: { Color3 }, rate: number, props
+ 	particles.Lifetime = NumberRange.new(1.2, 2.2)
+ 	particles.Speed = NumberRange.new(1, 3)
+ 	particles.SpreadAngle = Vector2.new(180, 180)
+-	particles.Rate = rate * budget.particleScale
++	particles.Rate = VfxBudget.emitterRate(rate)
+ 	particles.RotSpeed = NumberRange.new(-90, 90)
+ 	particles.Rotation = NumberRange.new(0, 360)
+ 	particles.Acceleration = Vector3.new(0, 1.5, 0)
+@@ -427,7 +426,7 @@ end
+ -- ───────── 1. character-select showcase pedestal ─────────
+ function Auras.pedestal(cframe: CFrame, hero: Types.Hero): Handle
+ 	local glow, aura = heroColors(hero)
+-	local budget = Quality.budget()
++	local budget = VfxBudget.budget()
+ 	local model = Instance.new("Model")
+ 	model.Name = `Pedestal_{hero.id}`
+ 
+@@ -535,7 +534,7 @@ function Auras.surge(character: Model, hero: Types.Hero): Handle?
+ 		return nil
+ 	end
+ 	local glow, aura = heroColors(hero)
+-	local budget = Quality.budget()
++	local budget = VfxBudget.budget()
+ 	local model = Instance.new("Model")
+ 	model.Name = "SurgeAura"
+ 	local spinners: { Spinner } = {}
+@@ -581,7 +580,7 @@ function Auras.surge(character: Model, hero: Types.Hero): Handle?
+ 		Lifetime = NumberRange.new(0.5, 0.9),
+ 		Rate = 0,
+ 	})
+-	burst:Emit(math.max(8, math.floor(40 * budget.particleScale)))
++	burst:Emit(VfxBudget.burst(40, 8))
+ 	local glowLight = light(attachment, glow, 3, 14)
+ 	-- Two vertical beams spiral with the feet ring.
+ 	if budget.auras then
+@@ -637,7 +636,7 @@ end
+ -- A dark-violet rune circle opens, light pillars rise, and a crowned silhouette made of simple parts floats
+ -- up through it, then everything fades. Dramatic but kid-friendly (no gore, nothing jump-scary).
+ function Auras.bossIntro(position: Vector3, onTitle: (() -> ())?): Handle
+-	local budget = Quality.budget()
++	local budget = VfxBudget.budget()
+ 	local violet = Color3.fromRGB(150, 70, 255)
+ 	local cold = Color3.fromRGB(120, 230, 255)
+ 	local model = Instance.new("Model")
+@@ -796,8 +795,8 @@ function Auras.confetti(position: Vector3, color: Color3)
+ 		Acceleration = Vector3.new(0, -14, 0),
+ 		Drag = 3,
+ 	})
+-	particles:Emit(math.floor(26 * Quality.budget().particleScale) + 6)
+-	local stars = math.max(2, math.floor(6 * Quality.budget().particleScale))
++	particles:Emit(VfxBudget.burst(26) + (if VfxBudget.reducedEffects() then 0 else 6))
++	local stars = math.max(2, math.floor(6 * VfxBudget.budget().particleScale))
+ 	for _ = 1, stars do
+ 		local fleck = Instance.new("Part")
+ 		fleck.Anchored = true
+@@ -885,7 +884,7 @@ function Auras.poof(position: Vector3, color: Color3)
+ 		}),
+ 		Drag = 4,
+ 	})
+-	particles:Emit(math.floor(40 * Quality.budget().particleScale) + 8)
++	particles:Emit(VfxBudget.burst(40) + (if VfxBudget.reducedEffects() then 0 else 8))
+ 	local flash = light(attachment, color, 6, 16)
+ 	TweenService:Create(flash, TweenInfo.new(0.6), { Brightness = 0 }):Play()
+ 	task.delay(1.5, function()
+@@ -914,7 +913,7 @@ function Auras.koEffect(effect: string, position: Vector3, color: Color3)
+ 			}),
+ 			Drag = 6,
+ 		})
+-		rays:Emit(math.floor(24 * Quality.budget().particleScale) + 6)
++		rays:Emit(VfxBudget.burst(24) + (if VfxBudget.reducedEffects() then 0 else 6))
+ 		task.delay(1, function()
+ 			burst:Destroy()
+ 		end)
+diff --git a/src/client/Vfx/Feel.luau b/src/client/Vfx/Feel.luau
+index cc74984..d487170 100644
+--- a/src/client/Vfx/Feel.luau
++++ b/src/client/Vfx/Feel.luau
+@@ -13,6 +13,8 @@
+ --   Feel.windup(model, seconds, color)   anticipation light + dust at the feet
+ --   Feel.onHit(info)                     the entry point CombatFx calls for every HitFx
+ --   Feel.setReducedShake(on) / Feel.setReducedEffects(on)
++-- R139: every effect here is budgeted by Vfx/VfxBudget (the one client budget owner): concurrent-effect slots,
++-- particle rates and bursts, the shadow gate, the quality tier and Reduced Effects all come from it.
+ local Lighting = game:GetService("Lighting")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+@@ -21,8 +23,7 @@ local DebrisService = game:GetService("Debris")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+-local HitAudio = require(script.Parent.HitAudio)
+-local Quality = require(script.Parent.Parent.Controllers.Quality)
++local VfxBudget = require(script.Parent.VfxBudget)
+ 
+ export type HitInfo = {
+ 	position: Vector3,
+@@ -44,7 +45,7 @@ local DUST = Color3.fromRGB(196, 178, 150)
+ 
+ local random = Random.new()
+ local bound = false
+-local reducedShake, reducedEffects = false, false
++local reducedShake = false
+ local shakeUntil, shakeIntensity = 0, 0
+ local shakeDirection = Vector2.zero
+ local applied = CFrame.identity
+@@ -53,7 +54,6 @@ local colorEffect: ColorCorrectionEffect? = nil
+ local impactToken = 0
+ local tracks: { [Animator]: { [AnimationTrack]: number } } = {}
+ local frozenUntil: { [Model]: number } = {}
+-local activeFx = 0
+ 
+ local function fxFolder(): Instance
+ 	local existing = workspace:FindFirstChild("ClientFx")
+@@ -66,16 +66,9 @@ local function fxFolder(): Instance
+ 	return created
+ end
+ 
+--- Cap concurrent effects per the quality budget so crowded fights stay cheap on phones.
++-- Concurrent effects, Reduced Effects and the tier cap are VfxBudget's (R139); this is the one call site here.
+ local function claimFx(life: number): boolean
+-	if activeFx >= Quality.budget().maxActiveFx then
+-		return false
+-	end
+-	activeFx += 1
+-	task.delay(life, function()
+-		activeFx -= 1
+-	end)
+-	return true
++	return VfxBudget.claim(life)
+ end
+ 
+ -- Before the camera module: take last frame's shake back off, but only if nobody else moved the camera since.
+@@ -111,6 +104,7 @@ function Feel.start()
+ 		return
+ 	end
+ 	bound = true
++	VfxBudget.start()
+ 	RunService:BindToRenderStep("StarshardFeelUnshake", Enum.RenderPriority.Camera.Value - 1, removeShake)
+ 	RunService:BindToRenderStep("StarshardFeelShake", Enum.RenderPriority.Camera.Value + 1, applyShake)
+ end
+@@ -171,7 +165,7 @@ function Feel.shake(intensity: number, duration: number, origin: Vector3?)
+ end
+ 
+ function Feel.impactFrame(color: Color3, strength: number)
+-	if reducedEffects or Quality.tier() == "Low" then
++	if VfxBudget.reducedEffects() or VfxBudget.tier() == "Low" then
+ 		return
+ 	end
+ 	local existing = colorEffect
+@@ -200,15 +194,16 @@ function Feel.impactFrame(color: Color3, strength: number)
+ end
+ 
+ function Feel.debris(position: Vector3, normal: Vector3, count: number, color: Color3?)
+-	if reducedEffects then
++	if VfxBudget.reducedEffects() then
+ 		return
+ 	end
+ 	local up = if normal.Magnitude > 1e-3 then normal.Unit else Vector3.yAxis
+-	local n = math.min(math.max(0, math.floor(count)), FeelLogic.debrisBudget(Quality.tier(), tune))
++	local n = math.min(math.max(0, math.floor(count)), FeelLogic.debrisBudget(VfxBudget.tier(), tune))
+ 	if n == 0 or not claimFx(tune.DebrisLife) then
+ 		return
+ 	end
+ 	local parent = fxFolder()
++	local shadows = VfxBudget.shadowsEnabled() -- cosmetic shadows: High tier only, never under Reduced Effects
+ 	for _ = 1, n do
+ 		local p = Instance.new("Part")
+ 		p.Name = "LocalFeelDebris"
+@@ -219,7 +214,7 @@ function Feel.debris(position: Vector3, normal: Vector3, count: number, color: C
+ 		p.CanCollide = false
+ 		p.CanTouch = false
+ 		p.CanQuery = false
+-		p.CastShadow = false
++		p.CastShadow = shadows
+ 		p.CFrame = CFrame.new(position + up * 0.12 + Vector3.new(random:NextNumber(-1, 1), 0, random:NextNumber(-1, 1)))
+ 		p.Parent = parent
+ 		task.delay(0.03, function()
+@@ -238,7 +233,7 @@ function Feel.debris(position: Vector3, normal: Vector3, count: number, color: C
+ end
+ 
+ function Feel.shockwave(position: Vector3, radius: number, color: Color3)
+-	if reducedEffects or not claimFx(0.5) then
++	if not claimFx(0.5) then
+ 		return
+ 	end
+ 	local ring = Instance.new("Part")
+@@ -269,13 +264,13 @@ function Feel.shockwave(position: Vector3, radius: number, color: Color3)
+ 	dust.SpreadAngle = Vector2.new(180, 15)
+ 	dust.Rate = 0
+ 	dust.Parent = ring
+-	dust:Emit(math.max(1, math.floor(12 * Quality.budget().particleScale)))
++	dust:Emit(VfxBudget.burst(12, 1))
+ 	DebrisService:AddItem(ring, 0.5)
+ end
+ 
+ function Feel.windup(model: Model, seconds: number, color: Color3)
+ 	local root = model:FindFirstChild("HumanoidRootPart")
+-	if not root or reducedEffects or seconds <= 0 or not claimFx(seconds) then
++	if not root or seconds <= 0 or not claimFx(seconds) then
+ 		return
+ 	end
+ 	local life = math.max(0.05, seconds)
+@@ -295,7 +290,7 @@ function Feel.windup(model: Model, seconds: number, color: Color3)
+ 	dust.LightInfluence = 1
+ 	dust.Lifetime = NumberRange.new(0.2, 0.4)
+ 	dust.Speed = NumberRange.new(0.5, 2)
+-	dust.Rate = math.min(100, 12 * Quality.budget().particleScale) -- mobile cap: 100 particles/s per emitter
++	VfxBudget.configureEmitter(dust, 12) -- 100/s ceiling, tier particleScale once, Reduced Effects
+ 	dust.Parent = att
+ 	DebrisService:AddItem(light, life)
+ 	DebrisService:AddItem(att, life)
+@@ -329,9 +324,9 @@ function Feel.setReducedShake(on: boolean)
+ 	reducedShake = on
+ end
+ 
++-- One Reduced Effects toggle (R139: owned by VfxBudget; HitAudio listens to it and mutes, R137).
+ function Feel.setReducedEffects(on: boolean)
+-	reducedEffects = on
+-	HitAudio.setReducedEffects(on) -- R137: one Reduced Effects toggle also mutes hit audio
++	VfxBudget.setReducedEffects(on)
+ end
+ 
+ -- Not wired: the drop's Feel.surgeCinematic is kept out of this branch (re-reviewed R135). Its beats are
+diff --git a/src/client/Vfx/HitAudio.luau b/src/client/Vfx/HitAudio.luau
+index 0766d39..027d394 100644
+--- a/src/client/Vfx/HitAudio.luau
++++ b/src/client/Vfx/HitAudio.luau
+@@ -6,7 +6,8 @@
+ -- silently (no Part, no Sound, no voice), so this is a no-op until real ids are chosen.
+ --
+ --   HitAudio.play(position, weight, kind)  CombatFx calls it from Net.HitFx with data.Weight / data.Kind
+---   HitAudio.setReducedEffects(on)         mutes the group and stops new sounds (Feel.setReducedEffects forwards)
++--   Reduced Effects                        R139: owned by VfxBudget (Feel.setReducedEffects); HitAudio listens,
++--                                          mutes the group and stops new sounds. Voice caps follow VfxBudget.tier().
+ local DebrisService = game:GetService("Debris")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local SoundService = game:GetService("SoundService")
+@@ -14,14 +15,13 @@ local SoundService = game:GetService("SoundService")
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+-local Quality = require(script.Parent.Parent.Controllers.Quality)
++local VfxBudget = require(script.Parent.VfxBudget)
+ 
+ local HitAudio = {}
+ local feel = Config.Feel :: FeelLogic.FeelConfig
+ local audio = Config.Feel.Audio :: HitAudioLogic.AudioConfig
+ 
+ local activeVoices = 0
+-local reducedEffects = false
+ local random = Random.new()
+ local group: SoundGroup? = nil
+ 
+@@ -36,7 +36,7 @@ local function soundGroup(): SoundGroup
+ 	end
+ 	local made = Instance.new("SoundGroup")
+ 	made.Name = "StarshardHitSfx"
+-	made.Volume = if reducedEffects then 0 else 1
++	made.Volume = if VfxBudget.reducedEffects() then 0 else 1
+ 	made.Parent = SoundService
+ 	group = made
+ 	return made
+@@ -51,23 +51,22 @@ local function holdVoice(life: number)
+ 	end)
+ end
+ 
+-function HitAudio.setReducedEffects(enabled: boolean)
+-	reducedEffects = enabled
++VfxBudget.onChanged(function(enabled: boolean)
+ 	local existing = group
+ 	if existing and existing.Parent then
+ 		existing.Volume = if enabled then 0 else 1
+ 	end
+-end
++end)
+ 
+ function HitAudio.activeVoices(): number
+ 	return activeVoices
+ end
+ 
+ function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number)
+-	if reducedEffects then
++	if VfxBudget.reducedEffects() then
+ 		return
+ 	end
+-	local voices = HitAudioLogic.plan(weight, kind, activeVoices, Quality.tier(), roll, audio, feel)
++	local voices = HitAudioLogic.plan(weight, kind, activeVoices, VfxBudget.tier(), roll, audio, feel)
+ 	if #voices == 0 then
+ 		return -- placeholders (id 0) or the voice cap: silently nothing
+ 	end
+@@ -102,7 +101,7 @@ function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number
+ 		DebrisService:AddItem(sound, voice.life)
+ 		if voice.delay > 0 then
+ 			task.delay(voice.delay, function()
+-				if sound.Parent and not reducedEffects then
++				if sound.Parent and not VfxBudget.reducedEffects() then
+ 					sound:Play()
+ 				end
+ 			end)
+diff --git a/src/client/Vfx/MoveFeel.luau b/src/client/Vfx/MoveFeel.luau
+index 94c9ca2..b8a51be 100644
+--- a/src/client/Vfx/MoveFeel.luau
++++ b/src/client/Vfx/MoveFeel.luau
+@@ -6,8 +6,9 @@
+ --     orange, replacing (not stacking on) the generic slow-startup cue.
+ -- Wind-up timing comes from the move data (`MoveLookup.firstImpact`), never hard-coded startups; hit-stop and
+ -- shake come from Feel.onHit with the server's HitFx.Weight (§7 tiers, R136), never a call here. Debris is dust,
+--- the cues are lights and particles on the hero; no Neon parts in the world, no asset ids. Feel budgets every
+--- effect by quality tier and Reduced Effects. Client-only: never touches physics, input, damage or the server.
++-- the cues are lights and particles on the hero; no Neon parts in the world, no asset ids. Every effect goes through
++-- Feel, which budgets it with Vfx/VfxBudget (R139: tier, slots, particle rates, Reduced Effects); nothing here
++-- creates an Instance or caps anything itself, so the hero entries can't double-cap. Client-only: never touches physics, input, damage or the server.
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)

@@ -1,0 +1,10 @@
+{
+  "inputSha256": "5cd6939fe431d2b7a68aed714b55ea74c61d43cd4cc35d60ea6e1d06bc88d6ae",
+  "outputSha256": "e9d4e9bc5a34c7ccd304d7d43aa32382523bd47d3f69e967ca72e1ea9f21fe92",
+  "changedFields": [
+    "Feel.HitStopResume.Enabled"
+  ],
+  "scope": "TEMP LOCAL TRIAL ONLY",
+  "shippingCleared": false,
+  "runtime": "NOT RUN"
+}

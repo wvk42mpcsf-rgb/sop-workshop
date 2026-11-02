@@ -1,0 +1,560 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 41a9987..42f38f7 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -38,6 +38,7 @@ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
+ local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+ local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
++local RigJoint = require(ReplicatedStorage.Shared.Logic.RigJoint)
+ local OwnerAck = require(ReplicatedStorage.Shared.Logic.OwnerAck)
+ local PredictLogic = require(ReplicatedStorage.Shared.Logic.PredictLogic)
+ local StanceLogic = require(ReplicatedStorage.Shared.Logic.StanceLogic)
+@@ -291,17 +292,17 @@ local CURVE_POSES = PoseCurveLogic.POSES
+ local curveConfig = Config.Feel.PoseCurves :: PoseCurveLogic.CurveConfig
+ 
+ type Active = {
+-	motors: { [Motor6D]: CFrame },
++	motors: { [RigJoint.Joint]: CFrame },
+ 	startedAt: number,
+ 	duration: number,
+ 	curve: PoseCurveLogic.Curve?, -- R213: an attack pose on the curve
+ 	flinch: PoseCurveLogic.FlinchShape?, -- R213: a victim flinch
+-	angles: { [Motor6D]: PoseCurveLogic.Deg }?,
+-	root: Motor6D?,
++	angles: { [RigJoint.Joint]: PoseCurveLogic.Deg }?,
++	root: RigJoint.Joint?,
+ 	predicted: number?, -- gap 1: the PredictLogic generation of a pose started on our own press (nil once adopted)
+ 	fadeFrom: number?, -- gap 1: os.clock() the server refused that press; the pose blends out from here
+-	last: { [Motor6D]: CFrame }?, -- gap 5: what this pose last wrote per joint (where the return to stance starts)
+-	entry: { [Motor6D]: CFrame }?, -- R240: per joint, what it rendered the frame before this pose started
++	last: { [RigJoint.Joint]: CFrame }?, -- gap 5: what this pose last wrote per joint (where the return to stance starts)
++	entry: { [RigJoint.Joint]: CFrame }?, -- R240: per joint, what it rendered the frame before this pose started
+ 	entryWindow: number?, -- R240: how long the blend from there takes (PoseCurveLogic.entryWindow)
+ 	wallClock: boolean?, -- R232: Recoil / PushOut keep their contract length through hit-stop
+ }
+@@ -310,7 +311,7 @@ local posing: { [Model]: Active } = {}
+ -- Gap 5 (Stance Spec rule 3): a joint a finished / replaced attack pose drove blends back from that pose's last
+ -- value to this frame's stance (Stance.target) over Config.Feel.Stance.Return, smoothstepped. Never a pop.
+ local stanceConfig = Config.Feel.Stance :: StanceLogic.StanceConfig
+-local returning: { [Motor6D]: { from: CFrame, at: number } } = {}
++local returning: { [RigJoint.Joint]: { from: CFrame, at: number } } = {}
+ 
+ local function handBack(active: Active, t: number)
+ 	local last = active.last or {}
+@@ -332,13 +333,13 @@ end
+ local function findMotors(
+ 	model: Model,
+ 	pose: PoseCurveLogic.CurvePose
+-): ({ [Motor6D]: CFrame }, { [Motor6D]: PoseCurveLogic.Deg }, Motor6D?)
+-	local motors: { [Motor6D]: CFrame } = {}
+-	local angles: { [Motor6D]: PoseCurveLogic.Deg } = {}
+-	local root: Motor6D? = nil
++): ({ [RigJoint.Joint]: CFrame }, { [RigJoint.Joint]: PoseCurveLogic.Deg }, RigJoint.Joint?)
++	local motors: { [RigJoint.Joint]: CFrame } = {}
++	local angles: { [RigJoint.Joint]: PoseCurveLogic.Deg } = {}
++	local root: RigJoint.Joint? = nil
+ 	for name, value in pose do
+-		local motor = model:FindFirstChild(name, true)
+-		if motor and motor:IsA("Motor6D") then
++		local motor = RigJoint.find(model, name) -- v40: Motor6D, or AnimationConstraint on an upgraded rig
++		if motor then
+ 			motors[motor] = CFrame.new()
+ 			angles[motor] = value
+ 			if name == "Root" then
+@@ -352,8 +353,8 @@ end
+ -- R240 (guard-feedback MUST FIX): every new pose starts from what each joint it drives is SHOWING (last frame's
+ -- rendered value: an interrupted entry, a hit-stop-frozen swing, a recover or hand-back in progress), not from
+ -- Stance.base. Captured before anything this frame writes; blended onto the new pose over the entry window.
+-local function entryFrom(motors: { [Motor6D]: CFrame }): { [Motor6D]: CFrame }
+-	local entry: { [Motor6D]: CFrame } = {}
++local function entryFrom(motors: { [RigJoint.Joint]: CFrame }): { [RigJoint.Joint]: CFrame }
++	local entry: { [RigJoint.Joint]: CFrame } = {}
+ 	for motor in motors do
+ 		entry[motor] = Stance.rendered(motor)
+ 	end
+@@ -410,10 +411,10 @@ local function playPose(model: Model, poseName: string, duration: number, exact:
+ 		return
+ 	end
+ 	clearPose(model)
+-	local motors: { [Motor6D]: CFrame } = {}
++	local motors: { [RigJoint.Joint]: CFrame } = {}
+ 	for name, offset in pose do
+-		local motor = model:FindFirstChild(name, true)
+-		if motor and motor:IsA("Motor6D") then
++		local motor = RigJoint.find(model, name) -- v40: Motor6D, or AnimationConstraint on an upgraded rig
++		if motor then
+ 			motors[motor] = offset
+ 		end
+ 	end
+@@ -529,7 +530,7 @@ end
+ 
+ -- R240: a pose's value on a joint, blended from the rendered pose it started from (all of it on frame 0, none by
+ -- the entry window's end: the first contact for a curve, so contact timing and angles stay authored).
+-local function entered(active: Active, motor: Motor6D, pose: CFrame, age: number): CFrame
++local function entered(active: Active, motor: RigJoint.Joint, pose: CFrame, age: number): CFrame
+ 	local entry = active.entry
+ 	local from = if entry then entry[motor] else nil
+ 	if not from then
+@@ -586,7 +587,7 @@ local function applyPoses(_time: number, dt: number)
+ 				local pose = entered(
+ 					active,
+ 					motor,
+-					PoseCurveLogic.compose(Stance.base(motor), value, strike, dip, motor == active.root, share),
++					PoseCurveLogic.compose(Stance.base(motor), value, strike, dip, rawequal(motor, active.root), share),
+ 					age
+ 				)
+ 				motor.Transform = pose
+diff --git a/src/client/Vfx/Stance.luau b/src/client/Vfx/Stance.luau
+index 1173217..44971b5 100644
+--- a/src/client/Vfx/Stance.luau
++++ b/src/client/Vfx/Stance.luau
+@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
++local RigJoint = require(ReplicatedStorage.Shared.Logic.RigJoint)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
+ local StanceLogic = require(ReplicatedStorage.Shared.Logic.StanceLogic)
+@@ -37,18 +38,18 @@ type Rig = {
+ 	walkSpeed: number,
+ 	born: number?, -- the stance clock's 0 (set on the rig's second frame: after the first Animator step)
+ 	guard: number,
+-	motors: { [string]: Motor6D },
+-	root: Motor6D?,
++	motors: { [string]: RigJoint.Joint },
++	root: RigJoint.Joint?,
+ 	shimmer: BasePart?,
+ 	crack: BasePart?,
+ 	slot: number?,
+ }
+ 
+ local rigs: { [Model]: Rig } = {}
+-local written: { [Motor6D]: CFrame } = {} -- joints this layer is driving (value = what it wrote)
+-local settled: { [Motor6D]: CFrame } = {} -- every rig joint's FINAL value last frame (after CombatFx's poses)
+-local bases: { [Motor6D]: CFrame } = {} -- this frame's layer values, for CombatFx to compose over
+-local targets: { [Motor6D]: CFrame } = {} -- this frame's full values, for CombatFx's return to stance
++local written: { [RigJoint.Joint]: CFrame } = {} -- joints this layer is driving (value = what it wrote)
++local settled: { [RigJoint.Joint]: CFrame } = {} -- every rig joint's FINAL value last frame (after CombatFx's poses)
++local bases: { [RigJoint.Joint]: CFrame } = {} -- this frame's layer values, for CombatFx to compose over
++local targets: { [RigJoint.Joint]: CFrame } = {} -- this frame's full values, for CombatFx's return to stance
+ 
+ local JOINTS = {
+ 	"LeftShoulder",
+@@ -71,7 +72,7 @@ local function angles(v: StanceLogic.Angles): CFrame
+ 	return CFrame.new(0, v.lift or 0, 0) * CFrame.Angles(math.rad(v.x), math.rad(v.y), math.rad(v.z))
+ end
+ 
+-local function hipX(motor: Motor6D?, value: CFrame?): number
++local function hipX(motor: RigJoint.Joint?, value: CFrame?): number
+ 	if not motor or not value then
+ 		return 0
+ 	end
+@@ -138,14 +139,14 @@ local function rigFor(model: Model): Rig
+ 	if rig then
+ 		forget(model, rig) -- hero swap on the same model: start from identity again
+ 	end
+-	local motors: { [string]: Motor6D } = {}
++	local motors: { [string]: RigJoint.Joint } = {}
+ 	for _, name in JOINTS do
+-		local motor = model:FindFirstChild(name, true)
+-		if motor and motor:IsA("Motor6D") then
++		local motor = RigJoint.find(model, name) -- v40: Motor6D, or AnimationConstraint on an upgraded rig
++		if motor then
+ 			motors[name] = motor
+ 		end
+ 	end
+-	local root = model:FindFirstChild("Root", true)
++	local root = RigJoint.find(model, "Root")
+ 	local hero = if id then HeroRegistry.get(id) else nil
+ 	local fresh: Rig = {
+ 		heroId = id,
+@@ -154,14 +155,14 @@ local function rigFor(model: Model): Rig
+ 		walkSpeed = if hero then hero.walkSpeed else 16, -- read only (rule 4); never written
+ 		guard = 0,
+ 		motors = motors,
+-		root = if root and root:IsA("Motor6D") then root else nil,
++		root = root,
+ 	}
+ 	-- Rule 8: respawn / hero swap starts every joint from identity; the stance starts after the Animator's step.
+ 	for _, motor in motors do
+ 		motor.Transform = CFrame.new()
+ 	end
+ 	if fresh.root then
+-		(fresh.root :: Motor6D).Transform = CFrame.new()
++		(fresh.root :: RigJoint.Joint).Transform = CFrame.new()
+ 	end
+ 	rigs[model] = fresh
+ 	return fresh
+@@ -169,7 +170,7 @@ end
+ 
+ -- The Animator's value this frame, or identity on a joint the Animator does not drive (it still holds last
+ -- frame's final value, ours or CombatFx's: building on that would compound).
+-local function animated(motor: Motor6D): CFrame
++local function animated(motor: RigJoint.Joint): CFrame
+ 	local current = motor.Transform
+ 	local last = settled[motor]
+ 	if last and current == last then
+@@ -180,7 +181,7 @@ end
+ 
+ -- `layer` is this layer's own contribution (no Animator value in it): what CombatFx composes its poses over, so
+ -- with the stance faded out a pose is exactly what it was before this branch.
+-local function write(motor: Motor6D, value: CFrame, layer: CFrame)
++local function write(motor: RigJoint.Joint, value: CFrame, layer: CFrame)
+ 	motor.Transform = value
+ 	written[motor] = value
+ 	bases[motor] = layer
+@@ -280,21 +281,21 @@ end
+ 
+ -- R240: what this joint actually rendered last frame (Animator, stance, guard and CombatFx's pose, after
+ -- Stance.settle): where a new attack pose blends FROM. Before the first settle, the joint's current value.
+-function Stance.rendered(motor: Motor6D): CFrame
++function Stance.rendered(motor: RigJoint.Joint): CFrame
+ 	return settled[motor] or motor.Transform
+ end
+ 
+-function Stance.base(motor: Motor6D): CFrame
++function Stance.base(motor: RigJoint.Joint): CFrame
+ 	return bases[motor] or CFrame.new()
+ end
+ 
+-function Stance.target(motor: Motor6D): CFrame
++function Stance.target(motor: RigJoint.Joint): CFrame
+ 	return targets[motor] or CFrame.new()
+ end
+ 
+ -- One joint: Animator -> stance (x stance weight) -> run (x run weight, upper body) -> Guard.
+ local function drawJoint(
+-	motor: Motor6D,
++	motor: RigJoint.Joint,
+ 	isRoot: boolean,
+ 	pose: StanceLogic.Angles?,
+ 	run: StanceLogic.Angles?,
+diff --git a/src/shared/Logic/RigJoint.luau b/src/shared/Logic/RigJoint.luau
+new file mode 100644
+index 0000000..99156f9
+--- /dev/null
++++ b/src/shared/Logic/RigJoint.luau
+@@ -0,0 +1,42 @@
++--!strict
++-- v40: the one place the pose code finds a joint by name.
++--
++-- Avatar Joint Upgrade (StarterPlayer.AvatarJointUpgrade, Roblox default-on from H2 2026) spawns R15 characters
++-- with AnimationConstraint joints (same names: Waist, Neck, RightShoulder, Root, ...) instead of Motor6D. Both
++-- classes expose Transform with the same meaning: the Animator writes it every frame and a script layers on it
++-- in Stepped / PreSimulation. So the pose code keeps writing Transform and only the lookup needs to accept both.
++-- Never write C0 / C1 / Part0 / Part1 (read-only aliases on AnimationConstraint) or the RigAttachment CFrames.
++-- https://create.roblox.com/docs/reference/engine/classes/AnimationConstraint
++local RigJoint = {}
++
++-- A Motor6D or an AnimationConstraint, typed as what the pose code uses: an Instance with a writable Transform.
++-- (Luau cannot write a property through the Motor6D | AnimationConstraint union, so the one cast lives here.)
++export type Joint = Instance & { Transform: CFrame }
++
++local function joint(item: Instance?): Joint?
++	if item and (item:IsA("Motor6D") or item:IsA("AnimationConstraint")) then
++		return (item :: any) :: Joint
++	end
++	return nil
++end
++
++-- The joint called `name` anywhere under `model` (a Motor6D or an AnimationConstraint), or nil.
++function RigJoint.find(model: Instance, name: string): Joint?
++	local first = model:FindFirstChild(name, true)
++	local found = joint(first)
++	if found or not first then
++		return found
++	end
++	-- Something else shares the name (e.g. an upgraded rig's BallSocketConstraint): look past it.
++	for _, item in model:GetDescendants() do
++		if item.Name == name then
++			found = joint(item)
++			if found then
++				return found
++			end
++		end
++	end
++	return nil
++end
++
++return RigJoint
+diff --git a/tests/RigJoint.spec.luau b/tests/RigJoint.spec.luau
+new file mode 100644
+index 0000000..0951f3d
+--- /dev/null
++++ b/tests/RigJoint.spec.luau
+@@ -0,0 +1,124 @@
++-- v40: Shared/Logic/RigJoint, the one joint lookup the pose code (Vfx/Stance, Controllers/CombatFx) uses. Avatar
++-- Joint Upgrade rigs (R451 Studio run6: 0 Motor6D, 15 AnimationConstraint, 14 BallSocketConstraint) carry the same
++-- joint names as AnimationConstraints; classic rigs keep their Motor6Ds and must resolve exactly as before.
++local fs = require("@lune/fs")
++local RigJoint = require("../src/shared/Logic/RigJoint")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local SUPER = {
++	Motor6D = "JointInstance",
++	JointInstance = "Instance",
++	AnimationConstraint = "Constraint",
++	BallSocketConstraint = "Constraint",
++	Constraint = "Instance",
++	Attachment = "Instance",
++	Part = "Instance",
++	Model = "Instance",
++}
++
++-- A tiny fake Instance tree: IsA through SUPER, FindFirstChild(name, true) depth-first in child order.
++local function node(className: string, name: string, children: { any }?): any
++	local self: any = { ClassName = className, Name = name, children = children or {}, scans = 0 }
++	function self.IsA(_, want: string): boolean
++		local current: string? = className
++		while current do
++			if current == want then
++				return true
++			end
++			current = SUPER[current]
++		end
++		return false
++	end
++	local function each(item: any, visit: (any) -> boolean): boolean
++		for _, child in item.children do
++			if visit(child) or each(child, visit) then
++				return true
++			end
++		end
++		return false
++	end
++	function self.FindFirstChild(_, want: string, recursive: boolean?): any
++		assert(recursive, "the pose code searches the whole rig")
++		local found = nil
++		each(self, function(child)
++			if child.Name == want then
++				found = child
++				return true
++			end
++			return false
++		end)
++		return found
++	end
++	function self.GetDescendants(): { any }
++		self.scans += 1
++		local list = {}
++		each(self, function(child)
++			table.insert(list, child)
++			return false
++		end)
++		return list
++	end
++	return self
++end
++
++local function classicRig(): (any, any)
++	local waist = node("Motor6D", "Waist")
++	return node("Model", "Rig", { node("Part", "UpperTorso", { node("Attachment", "WaistRigAttachment"), waist }) }),
++		waist
++end
++
++local function upgradedRig(socketFirst: boolean): (any, any)
++	local joint = node("AnimationConstraint", "Waist")
++	local socket = node("BallSocketConstraint", if socketFirst then "Waist" else "WaistBallSocket")
++	local children = if socketFirst then { socket, joint } else { joint, socket }
++	return node("Model", "Rig", { node("Part", "UpperTorso", children) }), joint
++end
++
++cases["classic rig: the Motor6D, as before (no extra scan)"] = function()
++	local rig, waist = classicRig()
++	expect.equal(RigJoint.find(rig, "Waist"), waist)
++	expect.equal(rig.scans, 0, "the classic path is one FindFirstChild, exactly as the old lookup")
++end
++
++cases["upgraded rig: the AnimationConstraint of the same name"] = function()
++	local rig, joint = upgradedRig(false)
++	expect.equal(RigJoint.find(rig, "Waist"), joint)
++	expect.equal(rig.scans, 0)
++end
++
++cases["upgraded rig: a same-named BallSocketConstraint found first is skipped, not returned"] = function()
++	local rig, joint = upgradedRig(true)
++	expect.equal(RigJoint.find(rig, "Waist"), joint)
++end
++
++cases["no joint: nil for a missing name and for a non-joint of that name"] = function()
++	local rig = classicRig()
++	expect.equal(RigJoint.find(rig, "Neck"), nil)
++	expect.equal(rig.scans, 0, "a missing name is never scanned for")
++	local odd = node("Model", "Rig", { node("Part", "Waist"), node("BallSocketConstraint", "Neck") })
++	expect.equal(RigJoint.find(odd, "Waist"), nil, "a part named Waist is not a joint")
++	expect.equal(RigJoint.find(odd, "Neck"), nil, "a socket alone is not a joint")
++end
++
++cases["the pose code resolves every joint through RigJoint and never writes the read-only aliases"] = function()
++	local fx = fs.readFile("src/client/Controllers/CombatFx.luau")
++	local stance = fs.readFile("src/client/Vfx/Stance.luau")
++	for file, code in { CombatFx = fx, Stance = stance } do
++		expect.equal(string.find(code, 'IsA("Motor6D")', 1, true), nil, `{file}: no Motor6D-only joint filter`)
++		for _, alias in { "C0", "C1", "Part0", "Part1" } do
++			expect.equal(
++				string.find(code, `motor%.{alias} =`),
++				nil,
++				`{file}: never writes {alias} (read-only on AnimationConstraint)`
++			)
++		end
++	end
++	local _, fxFinds = string.gsub(fx, "RigJoint%.find%(model, name%)", "")
++	expect.equal(fxFinds, 2, "CombatFx: findMotors (curves, flinch) and playPose (hit reactions)")
++	local _, stanceFinds = string.gsub(stance, "RigJoint%.find%(model, ", "")
++	expect.equal(stanceFinds, 2, "Stance: the stance joints and Root")
++end
++
++return cases
+diff --git a/tests/runtime/harness/Instance.luau b/tests/runtime/harness/Instance.luau
+index e83f775..714f596 100644
+--- a/tests/runtime/harness/Instance.luau
++++ b/tests/runtime/harness/Instance.luau
+@@ -92,6 +92,7 @@ local SUPER = {
+ 	Weld = "JointInstance",
+ 	Constraint = "Instance",
+ 	BallSocketConstraint = "Constraint",
++	AnimationConstraint = "Constraint", -- v40: an Avatar Joint Upgrade rig's joint (Transform like Motor6D)
+ 	WeldConstraint = "Instance",
+ 	LuaSourceContainer = "Instance",
+ 	BaseScript = "LuaSourceContainer",
+@@ -195,6 +196,10 @@ local function defaults(className: string): { [string]: any }
+ 		props.Transform = CFrame.new()
+ 	elseif className == "BallSocketConstraint" or className == "WeldConstraint" then
+ 		props.Enabled = true
++	elseif className == "AnimationConstraint" then
++		props.Enabled = true
++		props.IsKinematic = true
++		props.Transform = CFrame.new()
+ 	elseif className == "Player" then
+ 		props.UserId = 0
+ 		props.DisplayName = "Player"
+diff --git a/tests/runtime/harness/World.luau b/tests/runtime/harness/World.luau
+index 57206c7..682416f 100644
+--- a/tests/runtime/harness/World.luau
++++ b/tests/runtime/harness/World.luau
+@@ -359,7 +359,9 @@ function World.new(options: { [string]: any }?)
+ 	rawget(players, "__").props.CharacterAutoLoads = false
+ 	rawget(players, "__").props.MaxPlayers = 20
+ 
+-	local function makeRig(): any
++	-- `joints` "AnimationConstraint": an Avatar Joint Upgrade rig (R15 joints are AnimationConstraints, each next to a
++	-- BallSocketConstraint; here the socket takes the joint's name and sits first, the worst case for a name lookup).
++	local function makeRig(joints: string?): any
+ 		local rig = Inst.new("Model")
+ 		rig.Name = "Rig"
+ 		local root = Inst.new("Part")
+@@ -391,6 +393,15 @@ function World.new(options: { [string]: any }?)
+ 			part.Size = spec[3]
+ 			part.CFrame = root.CFrame * CFrame.new(spec[2])
+ 			part.Parent = rig
++			if joints == "AnimationConstraint" then
++				local socket = Inst.new("BallSocketConstraint")
++				socket.Name = spec[4]
++				socket.Parent = part
++				local joint = Inst.new("AnimationConstraint")
++				joint.Name = spec[4]
++				joint.Parent = part
++				continue
++			end
+ 			local motor = Inst.new("Motor6D")
+ 			motor.Name = spec[4]
+ 			motor.Part0 = if type(spec[5]) == "string" then rig:FindFirstChild(spec[5]) else spec[5]
+diff --git a/tests/runtime/rigjoint.scenario.luau b/tests/runtime/rigjoint.scenario.luau
+new file mode 100644
+index 0000000..65b3285
+--- /dev/null
++++ b/tests/runtime/rigjoint.scenario.luau
+@@ -0,0 +1,89 @@
++-- S-v40 · Avatar Joint Upgrade (R451 Studio run6: 0 Motor6D, 15 AnimationConstraint, 14 BallSocketConstraint on
++-- every spawned R15 rig): the hand-built poses wrote nothing because every joint lookup required a Motor6D. Runs
++-- the REAL client Vfx/Stance on a classic Motor6D rig and an upgraded AnimationConstraint rig side by side: the
++-- upgraded rig gets the same stance on the same joints, and the classic rig is unchanged.
++local roblox = require("@lune/roblox")
++
++local CFrame = roblox.CFrame
++local cases = {}
++
++local function angleBetween(p: any, q: any): number
++	local _, angle = (p:Inverse() * q):ToAxisAngle()
++	local deg = math.deg(math.abs(angle)) % 360
++	return if deg > 180 then 360 - deg else deg
++end
++
++local function dummy(world: any, joints: string?, x: number, folder: any): any
++	local rig = world.makeRig(joints)
++	rig.Name = `Dummy{joints or "Motor6D"}`
++	rig:SetAttribute("HeroId", "Shield")
++	rig:PivotTo(CFrame.new(x, 3, 0))
++	rig.Parent = folder
++	return rig
++end
++
++local function socketJoint(rig: any, name: string): any
++	for _, item in rig:GetDescendants() do
++		if item.Name == name and item:IsA("AnimationConstraint") then
++			return item
++		end
++	end
++	return nil
++end
++
++-- Both rigs side by side under workspace.Dummies, `frames` of Vfx/Stance (apply then settle, CombatFx's order);
++-- returns how many of `names` the classic rig moved, after asserting the upgraded rig matches it on every one.
++local function sideBySide(world: any, guarding: boolean, names: { [string]: any }, frames: number): number
++	local Stance = world.require("StarterPlayer.StarterPlayerScripts.Client.Vfx.Stance")
++	local folder = world.globals.Instance.new("Folder")
++	folder.Name = "Dummies"
++	folder.Parent = world.workspace
++	local classic = dummy(world, nil, 0, folder)
++	local upgraded = dummy(world, "AnimationConstraint", 8, folder)
++	if guarding then
++		classic:SetAttribute("Guarding", true)
++		upgraded:SetAttribute("Guarding", true)
++	end
++	local function never()
++		return false
++	end
++	local t = 0
++	for _ = 1, frames do
++		t += 1 / 60
++		Stance.apply(t, 1 / 60, never)
++		Stance.settle()
++	end
++	local driven = 0
++	for name in names do
++		local a = classic:FindFirstChild(name, true)
++		local b = upgraded:FindFirstChild(name, true)
++		assert(a and a:IsA("Motor6D"), `classic rig has Motor6D {name}`)
++		assert(b and b:IsA("BallSocketConstraint"), `upgraded rig: the name lookup sees the socket first ({name})`)
++		local joint = socketJoint(upgraded, name)
++		assert(joint, `upgraded rig has AnimationConstraint {name}`)
++		local diff = angleBetween(a.Transform, joint.Transform)
++		assert(diff < 0.01, `{name}: upgraded {diff} deg off the classic rig`)
++		if angleBetween(a.Transform, CFrame.new()) > 0.5 then
++			driven += 1
++		end
++	end
++	return driven
++end
++
++cases["v40: Vfx/Stance drives an AnimationConstraint rig exactly like a Motor6D rig (idle stance)"] = function(world)
++	local StanceLogic = world.require("ReplicatedStorage.Shared.Logic.StanceLogic")
++	local driven = sideBySide(world, false, StanceLogic.joints(StanceLogic.forHero("Shield")), 90)
++	assert(driven >= 3, `the stance moves joints on both rigs ({driven} driven)`)
++end
++
++cases["v40: the Guard pose lands on an AnimationConstraint rig exactly like a Motor6D rig"] = function(world)
++	local StanceLogic = world.require("ReplicatedStorage.Shared.Logic.StanceLogic")
++	local driven = sideBySide(world, true, StanceLogic.GUARD, 60)
++	local count = 0
++	for _ in StanceLogic.GUARD do
++		count += 1
++	end
++	assert(driven == count, `every guard joint is posed on both rigs ({driven} of {count})`)
++end
++
++return cases

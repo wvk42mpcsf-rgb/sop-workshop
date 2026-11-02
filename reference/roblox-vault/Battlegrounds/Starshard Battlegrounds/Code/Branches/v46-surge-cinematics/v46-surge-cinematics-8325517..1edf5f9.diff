@@ -1,0 +1,324 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 0da581f..7961c68 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -23,6 +23,7 @@ local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
+ local MoveAudio = require(script.Parent.Parent.Vfx.MoveAudio)
+ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+ local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
++local SurgeCinematics = require(ReplicatedStorage.Shared.Data.SurgeCinematics)
+ local M1Anim = require(script.Parent.Parent.Vfx.M1Anim)
+ local ReactAnim = require(script.Parent.Parent.Vfx.ReactAnim)
+ local NeonImpact = require(script.Parent.Parent.Vfx.NeonImpact)
+@@ -1547,6 +1548,22 @@ function CombatFx.start()
+ 			steadyGlow(model:GetPivot().Position, HeroLook.paletteColor(hero, "glow"), 7, 0.6)
+ 		end
+ 		shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), HeroLook.paletteColor(hero, "aura"), 16)
++		-- v46 (Claude's surge-cinematics drop, Config.Camera.SurgeCinematics, off by default): the hero's timed neon
++		-- pieces, at the hero ("self") or 6 studs ahead. NeonImpact keeps its own flag, budget and motion rules.
++		local cine = if Config.Camera.SurgeCinematics.Enabled then SurgeCinematics[hero.id] else nil
++		if cine then
++			local glow = HeroLook.paletteColor(hero, "glow")
++			for _, fx in cine.fx do
++				task.delay(fx.at, function()
++					if not model.Parent then
++						return
++					end
++					local pivot = model:GetPivot()
++					local pos = if fx.where == "ahead" then pivot.Position + pivot.LookVector * 6 else pivot.Position
++					NeonImpact.play(fx.style, pos, pivot.LookVector, footY(model, pos), glow)
++				end)
++			end
++		end
+ 		if model == player.Character then
+ 			State.banner:fire({
+ 				title = string.upper(hero.surge.name),
+@@ -1554,7 +1571,7 @@ function CombatFx.start()
+ 				color = HeroLook.paletteColor(hero, "glow"),
+ 			})
+ 			-- R177: FOV and reveal shake belong to SurgeCamera (base FOV from Config, restored on every end path).
+-			SurgeCamera.play()
++			SurgeCamera.play(hero.id)
+ 		end
+ 	end)
+ 
+diff --git a/src/client/Controllers/SurgeCamera.luau b/src/client/Controllers/SurgeCamera.luau
+index 9a6e244..12c74c1 100644
+--- a/src/client/Controllers/SurgeCamera.luau
++++ b/src/client/Controllers/SurgeCamera.luau
+@@ -35,6 +35,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
+ local Feel = require(script.Parent.Parent.Vfx.Feel)
+ local Logic = require(ReplicatedStorage.Shared.Logic.SurgeCameraLogic)
+ local State = require(script.Parent.Parent.State)
++local SurgeCinematics = require(ReplicatedStorage.Shared.Data.SurgeCinematics)
+ local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
+ local SurgeCamera = {}
+@@ -45,6 +46,7 @@ local punchConfig = Config.Camera.Punch :: Logic.PunchConfig
+ local channel = Logic.newChannel()
+ local punches = Logic.newPunches()
+ local life = Logic.newLife() -- R232: owned camera, render binding, yielded (another holder owns the view)
++local playing: Logic.SurgeConfig = config -- v46: the playing Surge's beats (per hero when SurgeCinematics is on)
+ local surgeAdmitted = 0 -- the Surge amplitude when this cinematic started (the live no-jump cap)
+ local started = false
+ 
+@@ -141,7 +143,7 @@ local function step()
+ 	local now = os.clock()
+ 	local base = Config.Camera.BaseFov
+ 	local surgeAmp = Logic.liveScale(surgeAdmitted, Logic.amplitude(settings(), config))
+-	local surgeFov, surgeDone = Logic.sample(channel, now, base, surgeAmp, config)
++	local surgeFov, surgeDone = Logic.sample(channel, now, base, surgeAmp, playing)
+ 	local punchAmp = Logic.punchAmplitude(punchPrefs(), punchConfig)
+ 	if punchAmp <= 0 then
+ 		Logic.clearPunches(punches) -- a motion setting turned on
+@@ -170,7 +172,23 @@ function SurgeCamera.punch(kind: Logic.PunchKind)
+ 	end
+ end
+ 
+-function SurgeCamera.play()
++-- v46: the hero's own cinematic (Shared/Data/SurgeCinematics) when Config.Camera.SurgeCinematics is on, else the
++-- shared Config.Camera.Surge. Same beat format; LowScale / ReducedShakeScale stay shared.
++function SurgeCamera.configFor(heroId: string?): Logic.SurgeConfig
++	local cine = if Config.Camera.SurgeCinematics.Enabled and heroId then SurgeCinematics[heroId] else nil
++	if not cine then
++		return config
++	end
++	return {
++		Beats = cine.beats,
++		RevealAt = cine.revealAt,
++		RevealShake = cine.revealShake,
++		LowScale = config.LowScale,
++		ReducedShakeScale = config.ReducedShakeScale,
++	}
++end
++
++function SurgeCamera.play(heroId: string?)
+ 	local camera = workspace.CurrentCamera
+ 	if not camera or viewHeld() or not Logic.lifeAdmit(life, camera) then
+ 		return -- another holder owns the view (or a stale camera)
+@@ -184,10 +202,12 @@ function SurgeCamera.play()
+ 		return -- a Surge cinematic is already playing: duplicate ignored, nothing queued
+ 	end
+ 	surgeAdmitted = amp
++	local cinematic = SurgeCamera.configFor(heroId)
++	playing = cinematic
+ 	bind(camera)
+-	task.delay(config.RevealAt, function()
++	task.delay(cinematic.RevealAt, function()
+ 		if Logic.isCurrent(channel, gen) then
+-			local degrees = Logic.revealShake(settings(), config)
++			local degrees = Logic.revealShake(settings(), cinematic)
+ 			if degrees > 0 then
+ 				Feel.shake(degrees, Config.Feel.ShakeDuration)
+ 			end
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 506b224..74ffae7 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -993,6 +993,9 @@ local Config = {
+ 			LowScale = 0.5,
+ 			ReducedShakeScale = 0.5,
+ 		},
++		-- v46 (Claude's 2026-10-25 surge-cinematics drop, Shared/Data/SurgeCinematics): per-hero Surge camera beats,
++		-- reveal time / shake and timed NeonImpact pieces (same 1.2 s). OFF by default: Surge.Beats above for everyone.
++		SurgeCinematics = { Enabled = false },
+ 		-- Combat Feel Plan step 4 (codex/hit-vfx), PROPOSALS for Lead Dev: FOV punch on the LOCAL player's own
+ 		-- server-confirmed Heavy / Ender hits and dashes, written only by Controllers/SurgeCamera
+ 		-- (Shared/Logic/SurgeCameraLogic). Degrees and seconds. Dash rise = Config.Dash.Duration (0.22).
+diff --git a/src/shared/Data/SurgeCinematics.luau b/src/shared/Data/SurgeCinematics.luau
+new file mode 100644
+index 0000000..fa41732
+--- /dev/null
++++ b/src/shared/Data/SurgeCinematics.luau
+@@ -0,0 +1,121 @@
++--!strict
++-- Claude (2026-10-25, R420 loop): per-hero Surge activation cinematics in the "charge -> burst -> hold" shape of
++-- Lead Dev's reference (TikTok ZTfuGCRnV). Same 1.2 s total as Config.Camera.Surge so gameplay timing is unchanged;
++-- only the camera beats and the neon pieces differ per hero. Beats use Config.Camera.Surge.Beats' format
++-- { from s, to s, fovFrom, fovTo }. `fx` entries are NeonImpact styles fired at `at` seconds (Vfx/NeonImpact drop),
++-- `where` = "self" (hero's feet / chest) or "ahead" (6 studs in front). Reduced Motion: SurgeCamera already
++-- flattens beats; NeonImpact already drops growth and pillars. No asset ids.
++-- v46 (CRD): used only when Config.Camera.SurgeCinematics.Enabled (default false). Reveal shake is still clamped to
++-- 0.6 degrees by SurgeCameraLogic.revealShake (kid-safe), so Stone 1.0 / Storm 1.1 play at 0.6 today.
++export type Beat = { number }
++export type Style = "Light" | "Heavy" | "Ender" | "Launch" | "Slam" -- v46: NeonImpactLogic.Style
++export type Fx = { at: number, style: Style, where: "self" | "ahead" }
++export type Cinematic = { beats: { Beat }, revealAt: number, revealShake: number, fx: { Fx } }
++
++local function c(beats: { Beat }, revealAt: number, revealShake: number, fx: { Fx }): Cinematic
++	return { beats = beats, revealAt = revealAt, revealShake = revealShake, fx = fx }
++end
++-- Shared shapes: a slow push-in charge, a snap-out burst, a settle.
++local PUSH = { { 0, 0.35, 0, -10 }, { 0.35, 0.5, -10, -12 }, { 0.5, 0.75, -12, 4 }, { 0.75, 1.2, 4, 0 } }
++local SNAP = { { 0, 0.25, 0, -6 }, { 0.25, 0.4, -6, -14 }, { 0.4, 0.6, -14, 6 }, { 0.6, 1.2, 6, 0 } }
++local HEAVY = { { 0, 0.45, 0, -12 }, { 0.45, 0.55, -12, -14 }, { 0.55, 0.85, -14, 3 }, { 0.85, 1.2, 3, 0 } }
++
++return table.freeze({
++	-- Golden Hour: sunrise. Gold ground ring charges, then a dawn pillar.
++	Shield = c(
++		PUSH,
++		0.5,
++		0.7,
++		{ { at = 0.1, style = "Light", where = "self" }, { at = 0.5, style = "Launch", where = "self" } }
++	),
++	-- Wildfire: flare-up. Two fast embers then an Ender burst.
++	Ember = c(SNAP, 0.4, 0.6, {
++		{ at = 0.15, style = "Light", where = "self" },
++		{ at = 0.28, style = "Light", where = "self" },
++		{ at = 0.4, style = "Ender", where = "self" },
++	}),
++	-- Landslide: the ground answers. Long heavy charge, a Slam ripple.
++	Stone = c(
++		HEAVY,
++		0.55,
++		1.0,
++		{ { at = 0.2, style = "Heavy", where = "self" }, { at = 0.55, style = "Slam", where = "self" } }
++	),
++	-- Clear Sky: calm field. A soft ring, then a wide Ender ring (no shake spike).
++	Prism = c(
++		PUSH,
++		0.5,
++		0.4,
++		{ { at = 0.15, style = "Light", where = "self" }, { at = 0.5, style = "Ender", where = "self" } }
++	),
++	-- Spiral Gale: R034 rules, so no rings. Core pops only, spirals come from Auras.
++	Tenfold = c(SNAP, 0.4, 0.6, {}),
++	-- Overclock: drones lock on. Three quick Light pops ahead, then Ender.
++	Talonix = c(SNAP, 0.4, 0.6, {
++		{ at = 0.1, style = "Light", where = "ahead" },
++		{ at = 0.2, style = "Light", where = "ahead" },
++		{ at = 0.4, style = "Ender", where = "self" },
++	}),
++	-- Polarity: the plate lifts. Heavy charge, Ender burst.
++	Ferrovane = c(
++		HEAVY,
++		0.55,
++		0.8,
++		{ { at = 0.25, style = "Heavy", where = "self" }, { at = 0.55, style = "Ender", where = "self" } }
++	),
++	-- Chain Reaction: chips pop in a chain, then the big one.
++	Hexcharge = c(SNAP, 0.4, 0.7, {
++		{ at = 0.1, style = "Light", where = "ahead" },
++		{ at = 0.18, style = "Light", where = "ahead" },
++		{ at = 0.26, style = "Light", where = "ahead" },
++		{ at = 0.4, style = "Ender", where = "ahead" },
++	}),
++	-- Blue Comet: blink-in. One Light, then a Launch streak.
++	Hopscotch = c(
++		SNAP,
++		0.4,
++		0.5,
++		{ { at = 0.15, style = "Light", where = "self" }, { at = 0.4, style = "Launch", where = "self" } }
++	),
++	-- Storm Crown: the sky opens. Long dark charge, then a sky pillar and a Slam.
++	Storm = c(HEAVY, 0.55, 1.1, {
++		{ at = 0.3, style = "Heavy", where = "self" },
++		{ at = 0.55, style = "Launch", where = "ahead" },
++		{ at = 0.6, style = "Slam", where = "ahead" },
++	}),
++	-- Max Output: thrusters roar. A rising pillar under the hero.
++	Steel = c(
++		PUSH,
++		0.5,
++		0.8,
++		{ { at = 0.2, style = "Heavy", where = "self" }, { at = 0.5, style = "Launch", where = "self" } }
++	),
++	-- Star Chart: constellations. Three soft rings, then an Ender.
++	Rift = c(PUSH, 0.5, 0.5, {
++		{ at = 0.1, style = "Light", where = "self" },
++		{ at = 0.22, style = "Light", where = "self" },
++		{ at = 0.34, style = "Light", where = "self" },
++		{ at = 0.5, style = "Ender", where = "self" },
++	}),
++	-- Rune Crown: an edict. A Heavy glyph, then a Slam.
++	Rune = c(
++		HEAVY,
++		0.55,
++		0.9,
++		{ { at = 0.25, style = "Heavy", where = "self" }, { at = 0.55, style = "Slam", where = "self" } }
++	),
++	-- Wild Rush: a roar. A fast snap, then an Ender.
++	Claw = c(
++		SNAP,
++		0.4,
++		0.8,
++		{ { at = 0.2, style = "Heavy", where = "self" }, { at = 0.4, style = "Ender", where = "self" } }
++	),
++	-- Rooftop Run: a zip line. A Light pop ahead, then a Launch.
++	Swing = c(
++		SNAP,
++		0.4,
++		0.5,
++		{ { at = 0.2, style = "Light", where = "ahead" }, { at = 0.4, style = "Launch", where = "self" } }
++	),
++}) :: { [string]: Cinematic }
+diff --git a/tests/SurgeCinematics.spec.luau b/tests/SurgeCinematics.spec.luau
+new file mode 100644
+index 0000000..ac62d4b
+--- /dev/null
++++ b/tests/SurgeCinematics.spec.luau
+@@ -0,0 +1,64 @@
++--!strict
++-- v46 (CRD): Claude's 2026-10-25 per-hero Surge cinematics drop (Shared/Data/SurgeCinematics), flag OFF.
++local Config = require("../src/shared/Config")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local SurgeCinematics = require("../src/shared/Data/SurgeCinematics")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cases = {}
++
++local STYLES = { Light = true, Heavy = true, Ender = true, Launch = true, Slam = true }
++
++local function code(path: string): string
++	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++end
++
++cases["surge cinematics: flag is OFF by default"] = function()
++	expect.equal(Config.Camera.SurgeCinematics.Enabled, false)
++end
++
++cases["surge cinematics: every hero has one, 1.2 s long like Config.Camera.Surge, beats contiguous"] = function()
++	local shared = Config.Camera.Surge.Beats
++	local total = shared[#shared][2]
++	for _, hero in HeroRegistry.order do
++		local cine = SurgeCinematics[hero.id]
++		expect.truthy(cine ~= nil, `{hero.id} has no Surge cinematic`)
++		local beats = cine.beats
++		expect.equal(beats[1][1], 0, `{hero.id} starts at 0`)
++		expect.equal(beats[#beats][2], total, `{hero.id} ends at {total}`)
++		expect.equal(beats[#beats][4], 0, `{hero.id} returns to the base FOV`)
++		for i = 2, #beats do
++			expect.equal(beats[i][1], beats[i - 1][2], `{hero.id} beat {i} is contiguous`)
++			expect.equal(beats[i][3], beats[i - 1][4], `{hero.id} beat {i} FOV is continuous`)
++		end
++		expect.truthy(cine.revealAt > 0 and cine.revealAt < total, `{hero.id} reveal inside the cinematic`)
++		for _, fx in cine.fx do
++			expect.truthy(STYLES[fx.style] == true, `{hero.id} fx style {fx.style}`)
++			expect.truthy(fx.at >= 0 and fx.at < total, `{hero.id} fx at {fx.at}`)
++			expect.truthy(fx.where == "self" or fx.where == "ahead", `{hero.id} fx where`)
++		end
++	end
++end
++
++cases["surge cinematics: Tenfold (R034, no rings) has no neon pieces"] = function()
++	expect.equal(#SurgeCinematics.Tenfold.fx, 0)
++end
++
++cases["surge cinematics: hooks are behind the flag (SurgeCamera.configFor + CombatFx fx loop)"] = function()
++	local cam = code("src/client/Controllers/SurgeCamera.luau")
++	expect.truthy(
++		string.find(cam, "if Config.Camera.SurgeCinematics.Enabled and heroId then SurgeCinematics[heroId]", 1, true)
++			~= nil,
++		"SurgeCamera picks the hero's beats only with the flag on"
++	)
++	expect.truthy(string.find(cam, "Logic.sample(channel, now, base, surgeAmp, playing)", 1, true) ~= nil)
++	local fx = code("src/client/Controllers/CombatFx.luau")
++	expect.truthy(
++		string.find(fx, "if Config.Camera.SurgeCinematics.Enabled then SurgeCinematics[hero.id]", 1, true) ~= nil,
++		"CombatFx fires the neon pieces only with the flag on"
++	)
++	expect.truthy(string.find(fx, "SurgeCamera.play(hero.id)", 1, true) ~= nil)
++end
++
++return cases

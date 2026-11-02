@@ -1,0 +1,12 @@
+{
+  "sourceHead": "4f05cbf304e02dcd15bdbc1ca9b3902db2cff64f",
+  "sourceSha256": "405b138490fb15481d280f0ef387c11ab8254cb68474d5a4e770662c6ea03bf4",
+  "tempSha256": "2e738c3fe357645bead1741e930ac33ab0f225ad84ce07ef8d83c1de701e6e27",
+  "probeSha256": "92cee188f0928ff616e1f60f18306539470242f055fea09a2bdaf5e63cfda811",
+  "checks": 25,
+  "passed": true,
+  "checksScope": "source SHA, six unique edits/inverses, roundtrip, unchanged AdjustSpeed count, policy/disconnect, probe guards/bounds/identity/mode/privacy, receipt state/inventory",
+  "luau": "not_run",
+  "strict": "not_run",
+  "studio": "not_run"
+}

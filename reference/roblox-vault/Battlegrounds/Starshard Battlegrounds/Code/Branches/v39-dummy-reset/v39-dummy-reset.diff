@@ -1,0 +1,94 @@
+diff --git a/src/server/Services/DummyService.luau b/src/server/Services/DummyService.luau
+index 9bf69a2..0950734 100644
+--- a/src/server/Services/DummyService.luau
++++ b/src/server/Services/DummyService.luau
+@@ -22,7 +22,9 @@ type Fighter = Fighter.Fighter
+ local DummyService = {}
+ 
+ local HEAL_AFTER = 4 -- seconds without being hit before a dummy resets to full health
++local SNAP_HOME = 3 -- studs off its pad before a healed dummy is put back (v39 F1)
+ local dummies: { [number]: Fighter } = {}
++local homes: { [number]: CFrame } = {} -- each pad's spawn CFrame, so a healed dummy can go back to it
+ 
+ local function folder(): Folder
+ 	local existing = workspace:FindFirstChild("Dummies")
+@@ -64,7 +66,9 @@ local function spawnDummy(index: number)
+ 	humanoid.NameDisplayDistance = 60
+ 	local y = WorldService.groundHeightAt(pad.x, pad.z) + 3.2
+ 	-- Face the Grove entrance (north, toward the plaza).
+-	rig:PivotTo(CFrame.lookAt(Vector3.new(pad.x, y, pad.z), Vector3.new(pad.x, y, pad.z - 10)))
++	local home = CFrame.lookAt(Vector3.new(pad.x, y, pad.z), Vector3.new(pad.x, y, pad.z - 10))
++	homes[index] = home
++	rig:PivotTo(home)
+ 	rig.Parent = folder()
+ 	root:SetNetworkOwner(nil)
+ 	local fighter = Fighter.new(rig, humanoid, root, hero, os.clock())
+@@ -83,6 +87,13 @@ local function think(index: number, fighter: Fighter, t: number)
+ 	if t - s.stun.comboStart > HEAL_AFTER and t > s.stunUntil + HEAL_AFTER and s.hp < Config.Fighter.MaxHealth then
+ 		s.hp = Config.Fighter.MaxHealth
+ 		s.guard = Config.Block.GuardMax
++		-- v39 F1: knockback leaves it wherever it landed; put it back on its pad (placeFighter zeroes the
++		-- velocity and resets the movement guard, so it is not read as a teleport).
++		local home = homes[index]
++		if home and (fighter.root.Position - home.Position).Magnitude > SNAP_HOME then
++			fighter.root.AssemblyAngularVelocity = Vector3.zero
++			CombatService.placeFighter(fighter, home)
++		end
+ 	end
+ 	local mode = fighter.dummy
+ 	local phase = FighterState.phase(s, t)
+diff --git a/tests/runtime/studio.scenario.luau b/tests/runtime/studio.scenario.luau
+index ca77559..5d177af 100644
+--- a/tests/runtime/studio.scenario.luau
++++ b/tests/runtime/studio.scenario.luau
+@@ -108,6 +108,50 @@ cases["studio M1: walking up to the Standing Dummy legally, then 4 clicks, also
+ 	world.assertClean("walk + M1")
+ end
+ 
++-- v39 F1 (Claude's v38 pretest): an M1 string knocks the Standing Dummy ~24 studs back and only its HP reset, so
++-- it never went back to its pad. The fake has no physics, so the knockback's landing spot is set by hand.
++cases["studio dummy: after a string knocks it off its pad, the heal also puts it back on the pad"] = function(world)
++	local s = boot(world)
++	local dummy, pad = standingDummy(s)
++	local player = join(s)
++	world.advance(s.Config.Fighter.SpawnProtection)
++	local home = dummy.root.CFrame
++	assert(math.abs(home.Position.X - pad.x) < 1e-3 and math.abs(home.Position.Z - pad.z) < 1e-3, "spawned off its pad")
++	local spot = Vector3.new(pad.x, 3, pad.z - 4)
++	world.game:GetService("ServerStorage").StarshardDev.PlaceFighter:Invoke(player, CFrame.lookAt(spot, spot + SOUTH))
++	world.advance(0.3)
++	m1s(s, player, SOUTH, 4)
++	assert(dummy.state.hp < 100, "the string did no damage")
++	-- Where the pretest saw it land (z 180 -> 155.7), still flying.
++	local landed = home.Position + Vector3.new(0, 0, -24.3)
++	dummy.model:PivotTo(CFrame.new(landed) * home.Rotation)
++	dummy.root.AssemblyLinearVelocity = Vector3.new(0, 0, -30)
++	-- Control: during the ragdoll / before the heal wait it is not moved.
++	world.advance(1)
++	assert((dummy.root.Position - landed).Magnitude < 1e-3, "the dummy was moved before it healed")
++	assert(dummy.state.hp < 100, "healed too early")
++	world.advance(9)
++	assert(dummy.state.hp == 100, "the Standing Dummy heals when left alone")
++	assert((dummy.root.Position - home.Position).Magnitude < 1, "the healed dummy is still off its pad")
++	assert(dummy.root.CFrame.LookVector:Dot(home.LookVector) > 0.99, "the healed dummy no longer faces north")
++	assert(dummy.root.AssemblyLinearVelocity.Magnitude < 1e-6, "the healed dummy kept its knockback velocity")
++	assert(dummy.strikes == 0, "the snap back drew movement-guard strikes")
++	world.assertClean("dummy home")
++end
++
++cases["studio dummy: a healed dummy already on its pad is not re-placed"] = function(world)
++	local s = boot(world)
++	local dummy = standingDummy(s)
++	local home = dummy.root.CFrame
++	local nudged = home.Position + Vector3.new(1.5, 0, 0) -- inside SNAP_HOME (3 studs)
++	dummy.model:PivotTo(CFrame.new(nudged) * home.Rotation)
++	dummy.state.hp = 50
++	world.advance(10)
++	assert(dummy.state.hp == 100, "never healed")
++	assert((dummy.root.Position - nudged).Magnitude < 1e-3, "a dummy within 3 studs of its pad was snapped")
++	world.assertClean("dummy near home")
++end
++
+ -- What the playtest most likely did: moved the character with a raw PivotTo (command bar / tool). To the
+ -- server that is a teleport it did not grant: hits keep coming from the last legal spot, and the guard puts the
+ -- character back after MaxStrikes samples. Working as designed (R080); use StarshardDev.PlaceFighter instead.

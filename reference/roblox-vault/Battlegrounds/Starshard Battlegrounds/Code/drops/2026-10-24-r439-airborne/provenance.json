@@ -1,0 +1,27 @@
+{
+  "base": "5c8a07877468c53251211f2553d3f3a2988aa442",
+  "author": "Lead Dev's Codex",
+  "files": {
+    "src/shared/Config.luau": {
+      "rawMasterSha256": "9b56e1ce457817df4bf62fe8e9578a96a130b4dfc747423986598d54d5930cfb",
+      "preimageSha256": "9b56e1ce457817df4bf62fe8e9578a96a130b4dfc747423986598d54d5930cfb",
+      "postimageSha256": "ef530b828103ed4896f82873a6e0fdcb0a86c4d3a79eb747aeb34e84f422c069"
+    },
+    "src/server/Services/CombatService.luau": {
+      "rawMasterSha256": "218a91bd2f9bf7bb042f59832a9ac00f0c7aaebd2afcac3ea2f7039c6bdd780f",
+      "preimageSha256": "218a91bd2f9bf7bb042f59832a9ac00f0c7aaebd2afcac3ea2f7039c6bdd780f",
+      "postimageSha256": "3e48c5718559fa5685c4e5a04bd1ee737f98847fdaa8ad3d96e610993099769f"
+    },
+    "src/server/Combat/Airborne.luau": {
+      "newFile": true,
+      "preimageSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "postimageSha256": "46005cd7bb08902dfa285beef33bbafc3b4995575dd5cf2efcf8d17188da9881"
+    }
+  },
+  "support": {
+    "src/server/Combat/Fighter.luau": "93d88033ed38890346ffd066b504bbf40d5a5267d699281eba874dd5e11e3142",
+    "src/shared/Logic/MoveLookup.luau": "51c782b7bb46818671910283990d82d5ad20c1ed8fd3e8d15015d1dea9a28440",
+    "tests/runtime/harness/World.luau": "da35521b34e3c997ef4bd334dda0db2a2210da715de5f3a3736f3899f5c46ff4",
+    "tests/runtime/harness/Boot.luau": "ca4b6efbddf3f030547a75a2a80bc7c66ac31b462d3e785550b03415776445b5"
+  }
+}

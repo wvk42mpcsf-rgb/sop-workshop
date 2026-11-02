@@ -1,0 +1,11 @@
+{
+  "checks": 65,
+  "passed": true,
+  "files": 11,
+  "unitCasesPrepared": 12,
+  "runtimeCasesPrepared": 4,
+  "luauExecuted": false,
+  "studioExecuted": false,
+  "generatedNetVerified": false,
+  "scope": "Raw master hashes, exact hunk application, snapshot identities, static integration controls, stale/malformed negative controls only"
+}

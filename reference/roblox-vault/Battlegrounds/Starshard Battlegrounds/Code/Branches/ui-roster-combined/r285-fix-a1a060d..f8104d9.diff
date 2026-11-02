@@ -1,0 +1,245 @@
+diff --git a/src/client/UI/Shop.luau b/src/client/UI/Shop.luau
+index 1af913a..c568afd 100644
+--- a/src/client/UI/Shop.luau
++++ b/src/client/UI/Shop.luau
+@@ -113,6 +113,8 @@ function Shop.start()
+ 	type Row = { key: string, pass: Monetization.Pass, button: TextButton }
+ 	local rows: { Row } = {}
+ 	local keys: { string } = { "AuraPack", "EmotePack", "KoEffects", "Supporter" }
++	type PassParts = { name: GuiObject, blurb: GuiObject, price: GuiObject, button: GuiObject }
++	local passParts: { [Frame]: PassParts } = {}
+ 	for _, key in keys do
+ 		local pass = (Monetization.Passes :: any)[key] :: Monetization.Pass
+ 		local row = Theme.frame({
+@@ -122,7 +124,7 @@ function Shop.start()
+ 			BackgroundColor3 = Theme.colors.panelLight,
+ 		}, list)
+ 		Theme.corner(row, Theme.radius.md)
+-		Theme.text({
++		local nameLabel = Theme.text({
+ 			Size = UDim2.new(0.62, -10, 0, 24),
+ 			Position = UDim2.fromOffset(10, 2),
+ 			Text = pass.name,
+@@ -130,7 +132,7 @@ function Shop.start()
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 			Font = Theme.fonts.heading,
+ 		}, row)
+-		Theme.text({
++		local blurb = Theme.text({
+ 			Size = UDim2.new(0.62, -10, 0, 28),
+ 			Position = UDim2.fromOffset(10, 24),
+ 			Text = pass.blurb,
+@@ -139,20 +141,27 @@ function Shop.start()
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 			TextColor3 = Theme.colors.textDim,
+ 		}, row)
+-		Theme.chip({
++		local price = Theme.chip({
+ 			Size = UDim2.fromOffset(84, 34),
+ 			Position = UDim2.new(0.64, 0, 0, 10),
+ 			Text = `R$ {pass.price}`,
+ 			TextSize = 18,
+ 		}, row, Color3.fromRGB(60, 160, 90))
+ 		local button = Theme.button({
+-			-- R-review should-fix: 46 px tall (was 40), the menu target floor; centred in the 54 px row.
+-			Size = UDim2.new(0.36, -100, 0, 46),
+-			AnchorPoint = Vector2.new(1, 0),
+-			Position = UDim2.new(1, 0, 0, 4),
++			-- R285: size and place come from HudLayout.shopPassRow (applyLayout); >= 44 px wide at every width.
++			Size = UDim2.fromOffset(150, 46),
++			AnchorPoint = Vector2.zero,
++			Position = UDim2.fromOffset(0, 4),
+ 			Text = "BUY",
+ 			TextSize = 16,
++			TextWrapped = true,
+ 		}, row, "gold")
++		local fit = Instance.new("UITextSizeConstraint")
++		fit.MaxTextSize = 16
++		fit.MinTextSize = 11
++		fit.Parent = button
++		button.TextScaled = true
++		passParts[row] = { name = nameLabel, blurb = blurb, price = price, button = button }
+ 		button.Activated:Connect(function()
+ 			if button.Text == "BUY" then
+ 				Net.ShopBuy.Fire({ Kind = 0, Key = key })
+@@ -262,6 +271,21 @@ function Shop.start()
+ 		close.Position = UDim2.fromOffset(plan.close.x, plan.close.y)
+ 		list.Position = UDim2.fromOffset(plan.scroll.x, plan.scroll.y)
+ 		list.Size = UDim2.fromOffset(plan.scroll.w, plan.scroll.h)
++		-- R285: pass rows reflow (stack below 480 px) so BUY / OWNED / NOT ON SALE YET stay >= 44 px wide.
++		local rowPlan =
++			HudLayout.shopPassRow(plan.scroll.w - (listPad.PaddingLeft.Offset + listPad.PaddingRight.Offset))
++		local function put(obj: GuiObject, r: HudLayout.Rect)
++			obj.AnchorPoint = Vector2.zero
++			obj.Position = UDim2.fromOffset(r.x, r.y)
++			obj.Size = UDim2.fromOffset(r.w, r.h)
++		end
++		for row, parts in passParts do
++			row.Size = UDim2.new(1, 0, 0, rowPlan.h)
++			put(parts.name, rowPlan.name)
++			put(parts.blurb, rowPlan.blurb)
++			put(parts.price, rowPlan.price)
++			put(parts.button, rowPlan.button)
++		end
+ 	end
+ 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
+ 	applyLayout()
+diff --git a/src/shared/Logic/HudLayout.luau b/src/shared/Logic/HudLayout.luau
+index c1da2fe..c6ef230 100644
+--- a/src/shared/Logic/HudLayout.luau
++++ b/src/shared/Logic/HudLayout.luau
+@@ -83,6 +83,15 @@ export type ShopPanel = {
+ 	scroll: Rect, -- relative to the panel: the rows scroll here
+ }
+ 
++export type PassRow = {
++	stacked: boolean, -- narrow rows: name + blurb on top, price + button on their own line below
++	h: number, -- row height
++	name: Rect, -- all relative to the row
++	blurb: Rect,
++	price: Rect,
++	button: Rect,
++}
++
+ local HudLayout = {}
+ 
+ HudLayout.MIN_TOUCH = 44
+@@ -360,6 +369,43 @@ HudLayout.CARD = table.freeze({ x = 104, y = 120 })
+ -- Phones keep 3 columns and scroll (the stage matters more than seeing every tile at once).
+ HudLayout.PICKER_STAGE_MIN = 0.25
+ 
++-- R285 MUST FIX (Codex review of a1a060d): a Shop pass row laid out for its real width. The old fixed
++-- `0.36 * width - 100` BUY/status button was 5.84 px at 360 wide and negative at 320. Wide rows (>= 480) keep one line:
++-- name/blurb on the left, then the price chip, then the button (120..170 px). Narrower rows stack: name and blurb get
++-- the full width, the price chip and the button share a second line, the button is never under MIN_TOUCH (44) and
++-- never overlaps the chip. Widths are the row's own width (list width minus its side padding).
++HudLayout.PASS_ROW_WIDE = 480
++function HudLayout.shopPassRow(width: number): PassRow
++	local w = math.max(0, width)
++	local pad, chipW, chipH = 10, 84, 34
++	local target = HudLayout.MENU_TARGET
++	if w >= HudLayout.PASS_ROW_WIDE then
++		local bw = math.floor(math.clamp(w * 0.3, 120, 170))
++		local bx = w - pad - bw
++		local cx = bx - GAP - chipW
++		local textW = math.max(0, cx - GAP - pad)
++		return {
++			stacked = false,
++			h = 54,
++			name = rect(pad, 2, textW, 24),
++			blurb = rect(pad, 24, textW, 28),
++			price = rect(cx, 10, chipW, chipH),
++			button = rect(bx, 4, bw, target),
++		}
++	end
++	local textW = math.max(0, w - 2 * pad)
++	local bw = math.floor(math.clamp(w - 2 * pad - chipW - GAP, HudLayout.MIN_TOUCH, 170))
++	local top = 56
++	return {
++		stacked = true,
++		h = top + target + 6,
++		name = rect(pad, 2, textW, 24),
++		blurb = rect(pad, 26, textW, 28),
++		price = rect(pad, top + (target - chipH) / 2, chipW, chipH),
++		button = rect(math.max(pad, w - pad - bw), top, bw, target),
++	}
++end
++
+ function HudLayout.picker(width: number, height: number, count: number?): Picker
+ 	local margin = 10
+ 	local short = height < 500
+diff --git a/tests/MotionPolicy.spec.luau b/tests/MotionPolicy.spec.luau
+index d00bbe9..8131f08 100644
+--- a/tests/MotionPolicy.spec.luau
++++ b/tests/MotionPolicy.spec.luau
+@@ -183,13 +183,14 @@ cases["R-review F2: every live motion effect subscribes to onMotionChanged"] = f
+ end
+ 
+ cases["R-review should-fix: the Shop BUY button is at least the 46 px menu target"] = function()
+-	local code = source("src/client/UI/Shop.luau")
+-	local h = string.match(code, "Size = UDim2%.new%(0%.36, %-100, 0, (%d+)%)")
+-	assert(h, "BUY size found")
+-	expect.truthy(tonumber(h) :: number >= Config.Ui.MenuTargetMin, `BUY is {h} px`)
+-	local y = string.match(code, 'Position = UDim2%.new%(1, 0, 0, (%d+)%),%s*Text = "BUY"')
+-	assert(y, "BUY position found")
+-	expect.truthy((tonumber(y) :: number) + (tonumber(h) :: number) <= 54, "fits in the 54 px row")
++	-- R285: the size now comes from HudLayout.shopPassRow (the fixed 0.36, -100 width is gone); check the plan instead.
++	local HudLayout = require("../src/shared/Logic/HudLayout")
++	for _, w in { 254, 294, 400, 574, 1000 } do
++		local plan = HudLayout.shopPassRow(w)
++		expect.truthy(plan.button.h >= Config.Ui.MenuTargetMin, `BUY is {plan.button.h} px tall at row {w}`)
++		expect.truthy(plan.button.y + plan.button.h <= plan.h, `fits in the {plan.h} px row at {w}`)
++	end
++	expect.truthy(string.find(source("src/client/UI/Shop.luau"), "HudLayout.shopPassRow(", 1, true) ~= nil)
+ end
+ 
+ -- R232 MUST FIX (Codex R-review 2026-10-23, integration r1): pressed touch targets stay >= 44 px.
+diff --git a/tests/ShopPassRow.spec.luau b/tests/ShopPassRow.spec.luau
+new file mode 100644
+index 0000000..8978e04
+--- /dev/null
++++ b/tests/ShopPassRow.spec.luau
+@@ -0,0 +1,63 @@
++-- R285 MUST FIX (Codex review of a1a060d): Shop pass rows reflow so the BUY / OWNED / NOT ON SALE YET button is a
++-- real tap target at every phone size. Row width = the Shop scroll width minus the list's 6 + 12 px side padding.
++local HudLayout = require("../src/shared/Logic/HudLayout")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cases = {}
++
++local SIZES = {
++	{ 320, 568 },
++	{ 360, 640 },
++	{ 640, 360 },
++	{ 812, 375 },
++	{ 568, 320 },
++	{ 844, 390 },
++	{ 1280, 720 },
++}
++
++local function rowWidth(w: number, h: number): number
++	return HudLayout.shopPanel(w, h).scroll.w - 18
++end
++
++local function inside(r: HudLayout.Rect, w: number, h: number): boolean
++	return r.x >= 0 and r.y >= 0 and r.x + r.w <= w + 1e-6 and r.y + r.h <= h + 1e-6
++end
++
++cases["R285: the pass button is >= 44 x 44 at 320, 360, 640x360, 812x375 (and more), inside the row, clear of the price"] = function()
++	for _, s in SIZES do
++		local w = rowWidth(s[1], s[2])
++		local plan = HudLayout.shopPassRow(w)
++		local tag = `{s[1]}x{s[2]} (row {w})`
++		expect.truthy(plan.button.w >= HudLayout.MIN_TOUCH, tag .. " button width " .. plan.button.w)
++		expect.truthy(plan.button.h >= HudLayout.MIN_TOUCH, tag .. " button height")
++		expect.truthy(inside(plan.button, w, plan.h), tag .. " button inside the row")
++		expect.truthy(inside(plan.price, w, plan.h), tag .. " price inside the row")
++		expect.truthy(inside(plan.name, w, plan.h) and inside(plan.blurb, w, plan.h), tag .. " text inside the row")
++		expect.equal(HudLayout.overlaps(plan.button, plan.price), false, tag .. " button clear of the price")
++		expect.equal(HudLayout.overlaps(plan.button, plan.name), false, tag .. " button clear of the name")
++		expect.equal(HudLayout.overlaps(plan.button, plan.blurb), false, tag .. " button clear of the blurb")
++		expect.truthy(plan.name.w >= 100, tag .. " name has room")
++	end
++end
++
++cases["R285: portrait rows stack (the old 0.36 * w - 100 gave 5.84 px at 360 and went negative at 320)"] = function()
++	expect.equal(rowWidth(360, 640), 294)
++	local narrow = HudLayout.shopPassRow(294)
++	expect.equal(narrow.stacked, true)
++	expect.truthy(narrow.button.w >= 120, "room for NOT ON SALE YET at 360")
++	local tiny = HudLayout.shopPassRow(rowWidth(320, 568))
++	expect.equal(tiny.stacked, true)
++	expect.truthy(tiny.button.w >= 120, "room for NOT ON SALE YET at 320")
++	expect.equal(HudLayout.shopPassRow(rowWidth(640, 360)).stacked, false)
++	expect.truthy(HudLayout.shopPassRow(0).button.w >= HudLayout.MIN_TOUCH, "never under 44 even at 0")
++end
++
++cases["R285: Shop applies shopPassRow on every layout pass and no longer authors 0.36, -100"] = function()
++	local src = string.gsub(fs.readFile("src/client/UI/Shop.luau"), "%-%-[^\n]*", "")
++	expect.equal(string.find(src, "0.36, -100", 1, true), nil)
++	expect.truthy(string.find(src, "HudLayout.shopPassRow(", 1, true) ~= nil)
++	expect.truthy(string.find(src, "UITextSizeConstraint", 1, true) ~= nil, "long statuses shrink to fit, never clip")
++end
++
++return cases

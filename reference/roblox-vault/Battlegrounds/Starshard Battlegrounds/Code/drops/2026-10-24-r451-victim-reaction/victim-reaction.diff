@@ -1,0 +1,67 @@
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -310,7 +310,9 @@
+ 		Trim = { Plaza = "steel", Skyline = "rust", Atomic = "steel", Academy = "dust", Grove = "rust" },
+ 	},
+ 	-- Client-only combat feel (Lead Dev's Codex drop, R134; feel-integration branch). Seconds and degrees.
+-	Feel = {
++	Feel = {
++		-- R451: private victim-reaction acceptance required before enabling.
++		VictimReaction = { Enabled = false },
+ 		-- R437: interrupt the single owned movement constraint; private acceptance required.
+ 		MotionHandover = { Enabled = false },
+ 		-- R439: server geometry for final-M1 selection; requires private airborne acceptance.
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -381,11 +381,26 @@
+ 	return PoseCurveLogic.limp(model:GetAttribute("Ragdolled"), if humanoid then humanoid.Health else nil)
+ end
+ 
+-local function playFlinch(model: Model, poseName: string, shape: PoseCurveLogic.FlinchShape)
++-- R451: reuse the existing victim pose owner, independently of attacker curve rollout.
++local function reducedFlinch(): boolean
++	return Config.Feel.VictimReaction.Enabled and VfxBudget.reducedMotion()
++end
++
++local function victimFlinchEnabled(heroId: string?): boolean
++	if Config.Feel.VictimReaction.Enabled then
++		return heroId ~= nil and not reducedFlinch()
++	end
++	return PoseCurveLogic.enabled(heroId, curveConfig)
++end
++
++local function playFlinch(model: Model, poseName: string, shape: PoseCurveLogic.FlinchShape)
+-	if isLimp(model) then
+-		return
+-	end
+-	local active = posing[model]
++	if isLimp(model) or reducedFlinch() then
++		return
++	end
++	if Config.Feel.VictimReaction.Enabled and M1Anim.isPlaying(model) then
++		return -- preserve the existing own-attack priority for authored M1 clips too
++	end
++	local active = posing[model]
+ 	if active and active.flinch == nil and os.clock() - active.startedAt < active.duration then
+ 		return -- the victim is mid-attack: its own swing wins over the flinch
+ 	end
+@@ -554,7 +569,7 @@
+ 			posing[model] = nil
+ 			continue
+ 		end
+-		if age > active.duration or fade <= 0 then
++		if age > active.duration or fade <= 0 or (active.flinch ~= nil and reducedFlinch()) then
+ 			handBack(active, t) -- gap 5: back to the stance over Return s (smoothstep), this frame included
+ 			posing[model] = nil
+ 			local last = active.last or {}
+@@ -1368,7 +1383,7 @@
+ 			and attacker
+ 			and PoseCurveLogic.shouldFlinch(
+ 				data.Kind,
+-				PoseCurveLogic.enabled(if attackerHero then attackerHero.id else nil, curveConfig),
++				victimFlinchEnabled(if attackerHero then attackerHero.id else nil),
+ 				HitAudioLogic.knocksDown(landedMove, landed, data.NoKnock), -- the server-named contact (R232), not arrival time
+ 				isLimp(victim)
+ 			)

@@ -1,0 +1,2697 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 9439a9c..b87cd11 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -6,6 +6,9 @@
+ -- R139: cosmetic extras (swing arcs, shock rings, projectile trails and lights) are budgeted by Vfx/VfxBudget, the
+ -- one client budget owner; the hit flash and damage numbers are combat readability and always show.
+ -- R178: projectile flight Trails and lights are capped across every shot in flight (VfxBudget.requestFlight).
++-- codex/ui-polish: damage numbers, hit words, combo counts and BONKED! share VfxBudget's popup pool (Low 4 /
++-- Medium 6 / High 8 live; your own hits outrank a crowd's); an enemy in Surge on Low / Reduced Effects gets a steady
++-- outline.
+ local Debris = game:GetService("Debris")
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+@@ -16,11 +19,14 @@ local Auras = require(script.Parent.Parent.Vfx.Auras)
+ local Feel = require(script.Parent.Parent.Vfx.Feel)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
++local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
++local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
++local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
+ local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+ local State = require(script.Parent.Parent.State)
+ local SurgeCamera = require(script.Parent.SurgeCamera)
+@@ -140,41 +146,17 @@ local function shockRing(position: Vector3, color: Color3, radius: number)
+ 	Debris:AddItem(disc, 0.4)
+ end
+ 
+-local WORDS = { "POW!", "BAM!", "BONK!", "WHAM!", "ZAP!" }
+-
+-local function popText(position: Vector3, text: string, color: Color3, big: boolean)
+-	local anchor = Instance.new("Attachment")
+-	anchor.Parent = workspace.Terrain
+-	anchor.WorldPosition = position
+-	local gui = Instance.new("BillboardGui")
+-	gui.Size = UDim2.fromOffset(if big then 160 else 110, if big then 64 else 44)
+-	gui.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 2, 0)
+-	gui.AlwaysOnTop = true
+-	gui.MaxDistance = 120
+-	gui.Adornee = anchor
+-	gui.Parent = anchor
+-	local label = Instance.new("TextLabel")
+-	label.BackgroundTransparency = 1
+-	label.Size = UDim2.fromScale(1, 1)
+-	label.Text = text
+-	label.TextScaled = true
+-	label.FontFace = Font.fromEnum(Enum.Font.LuckiestGuy)
+-	label.TextColor3 = color
+-	label.Parent = gui
+-	local stroke = Instance.new("UIStroke")
+-	stroke.Thickness = 3
+-	stroke.Color = Color3.fromRGB(30, 10, 50)
+-	stroke.Parent = label
+-	local scale = Instance.new("UIScale")
+-	scale.Scale = 0.3
+-	scale.Parent = label
+-	TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+-	TweenService:Create(gui, TweenInfo.new(0.8), { StudsOffset = gui.StudsOffset + Vector3.new(0, 2.5, 0) }):Play()
+-	task.delay(0.45, function()
+-		TweenService:Create(label, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+-		TweenService:Create(stroke, TweenInfo.new(0.35), { Transparency = 1 }):Play()
+-	end)
+-	Debris:AddItem(anchor, 0.9)
++local WORDS = PopupPool.WORDS
++local Priority = PopupPool.Priority
++local COMBO_COLOR = Color3.fromRGB(Palette.gold[1], Palette.gold[2], Palette.gold[3])
++
++-- codex/ui-polish: every popup goes through VfxBudget's pool (tier cap 4 / 6 / 8, reused billboards, no bounce or
++-- rise under Reduced Motion, plain on Low). Popups about the local player outrank a crowd's.
++local function popText(position: Vector3, text: string, color: Color3, big: boolean, priority: number?)
++	if text == "" then
++		return
++	end
++	VfxBudget.popup(position, text, color, big, priority)
+ end
+ 
+ -- R136: HitFx carries Attacker and Weight from the server, so nothing here guesses who landed a hit or how heavy
+@@ -460,6 +442,27 @@ local function startAura(model: Model, hero: Types.Hero)
+ 	end
+ end
+ 
++-- codex/ui-polish (UI Polish Spec, Low readability): on Low or Reduced Effects an enemy in Surge gets a steady
++-- outline from VfxBudget's highlight slots (no pulse, no flash) so the threat still reads without the aura.
++local surgeCues: { [Model]: number } = {}
++local surgeCueSerial = 0
++
++local function surgeCue(model: Model, hero: Types.Hero)
++	if MotionPolicy.surgeCue(model == player.Character, VfxBudget.tier(), VfxBudget.reducedEffects()) ~= "outline" then
++		return
++	end
++	surgeCueSerial += 1
++	local serial = surgeCueSerial
++	surgeCues[model] = serial
++	VfxBudget.highlight(model, { priority = Config.Ui.SurgeCuePriority, outline = HeroLook.paletteColor(hero, "glow") })
++	task.delay(Config.Surge.CinematicTime + Config.Surge.Duration, function()
++		if surgeCues[model] == serial then
++			surgeCues[model] = nil
++			VfxBudget.unhighlight(model)
++		end
++	end)
++end
++
+ local faded: { [Model]: number } = {}
+ local function setFade(model: Model, on: boolean)
+ 	local amount = if on then (if model == player.Character then 0.6 else 0.88) else 0
+@@ -556,25 +559,30 @@ function CombatFx.start()
+ 		local color = HIT_COLORS[data.Kind] or Color3.new(1, 1, 1)
+ 		local big = data.Damage >= 8 or data.Kind == 2 or data.Kind == 3
+ 		flash(data.Position, color, if big then 6 else 3.5, 0.22)
++		-- Ownership straight from the server's payload: compare both roles with the local character.
++		local mine = player.Character
++		local victimInstance, attackerInstance = data.Victim, data.Attacker
++		local victim = if victimInstance and victimInstance:IsA("Model") then victimInstance else nil
++		local attacker = if attackerInstance and attackerInstance:IsA("Model") then attackerInstance else nil
++		local involved = mine ~= nil and (victim == mine or attacker == mine)
++		local priority = if involved then Priority.Mine else Priority.Other
+ 		if data.Kind == 0 then
+ 			if data.Damage > 0 then
+ 				local word = if big then WORDS[math.random(1, #WORDS)] .. " " else ""
+-				popText(data.Position, `{word}{math.floor(data.Damage * 10 + 0.5) / 10}`, color, big)
++				popText(data.Position, `{word}{math.floor(data.Damage * 10 + 0.5) / 10}`, color, big, priority)
+ 			end
+ 			if big then
+ 				shockRing(data.Position, color, 5)
+ 			end
+-			if data.Combo >= 3 then
+-				popText(data.Position + Vector3.new(0, 1.5, 0), `x{data.Combo}`, Color3.fromRGB(255, 200, 60), false)
++			-- Combo popup from the server's own combo count (TikTok triage); the client never counts hits.
++			local combo = PopupPool.comboText(data.Combo, Config.Ui)
++			if combo then
++				local comboPriority = if involved then Priority.Combo else Priority.Other
++				popText(data.Position + Vector3.new(0, 1.5, 0), combo, COMBO_COLOR, false, comboPriority)
+ 			end
+ 		else
+-			popText(data.Position, HIT_WORDS[data.Kind] or "", color, data.Kind == 2 or data.Kind == 3)
++			popText(data.Position, HIT_WORDS[data.Kind] or "", color, data.Kind == 2 or data.Kind == 3, priority)
+ 		end
+-		-- Ownership straight from the server's payload: compare both roles with the local character.
+-		local mine = player.Character
+-		local victimInstance, attackerInstance = data.Victim, data.Attacker
+-		local victim = if victimInstance and victimInstance:IsA("Model") then victimInstance else nil
+-		local attacker = if attackerInstance and attackerInstance:IsA("Model") then attackerInstance else nil
+ 		local ref = if data.Kind ~= 4 then currentMove(attacker) else nil -- a counter is not the attacker's move
+ 		if ref and ref.move.kind ~= "Projectile" and not big then
+ 			MoveFeel.impact(ref, data.Position, data.Kind)
+@@ -628,7 +636,7 @@ function CombatFx.start()
+ 	Net.Poof.On(function(data)
+ 		local color = Color3.fromRGB(data.Color.X, data.Color.Y, data.Color.Z)
+ 		Auras.koEffect(data.Effect, data.Position, color)
+-		popText(data.Position, "BONKED!", color, true)
++		popText(data.Position, "BONKED!", color, true, Priority.Ko)
+ 	end)
+ 
+ 	Net.SurgeCinematic.On(function(data)
+@@ -638,6 +646,7 @@ function CombatFx.start()
+ 			return
+ 		end
+ 		startAura(model, hero)
++		surgeCue(model, hero)
+ 		-- R178 review: the big world flash respects Reduced Effects (none) and Flashing Lights OFF (steady glow).
+ 		local mode = VfxBudget.worldFlashMode()
+ 		if mode == "flash" then
+diff --git a/src/client/UI/CharacterSelect.luau b/src/client/UI/CharacterSelect.luau
+index d6a2a80..37dbc8a 100644
+--- a/src/client/UI/CharacterSelect.luau
++++ b/src/client/UI/CharacterSelect.luau
+@@ -1,25 +1,35 @@
+ --!strict
+ -- Character select: a world-space showcase stage (Auras.pedestal with the chosen hero bobbing and turning,
+--- framed by a scripted camera) plus a card for every hero with its own live ViewportFrame preview
+--- (rotating rig on a neon ring). PLAY asks the server to switch; the server checks ownership.
++-- framed by a scripted camera) plus a flat card for every hero. PLAY asks the server to switch; the server checks
++-- ownership.
++-- codex/ui-polish (TikTok triage, UI Polish Spec, Claude R192): cards are flat on every tier (colour swatch, name,
++-- role pill, POWER / SPEED / RANGE segment bars from Shared/Logic/HeroCard; no rarity, ever) in a scrolling list,
++-- so the world stage is the one live preview (no per-card ViewportFrames, rigs or spin loop). The stage holds
++-- still on Low and under Reduced Motion (MotionPolicy.pedestal). Layout from Shared/Logic/HudLayout.picker inside
++-- the safe area; BACK and PLAY are >= 46 px; the details panel pops open with UI/Polish.menu.
+ -- R177 (picker-hint drop): "Pick a hero to fight" under the heading while the picker is open, and as a notice
+ -- when someone attacks with no hero. The picker closes only on the server's Net.HeroSelected Ok; a refusal or a
+ -- timed-out request keeps it open (Shared/Logic/PickerFlow). R178: each PLAY carries a RequestId the server
+ -- echoes, so only the answer to the request in flight counts; the hint stays until the first confirmed pick.
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-local RunService = game:GetService("RunService")
+ local TweenService = game:GetService("TweenService")
+ 
+ local Auras = require(script.Parent.Parent.Vfx.Auras)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
++local HeroCard = require(ReplicatedStorage.Shared.Logic.HeroCard)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
++local HudLayout = require(ReplicatedStorage.Shared.Logic.HudLayout)
++local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
++local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+ local Net = require(script.Parent.Parent.Net)
+ local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
++local Polish = require(script.Parent.Polish)
+ local State = require(script.Parent.Parent.State)
+ local Theme = require(script.Parent.Theme)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
++local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
+ local CharacterSelect = {}
+ 
+@@ -40,11 +50,9 @@ local function previewRig(hero: Types.Hero): Model?
+ 	return rig
+ end
+ 
+-type Card = { button: TextButton, rig: Model?, ring: BasePart?, viewport: ViewportFrame, lock: TextLabel }
++type Card = { button: TextButton, lock: TextLabel }
+ 
+-local function stars(count: number): string
+-	return string.rep("★", count) .. string.rep("☆", 3 - count)
+-end
++local SURGE_HEX = Palette.hex(Palette.surgeText)
+ 
+ function CharacterSelect.start()
+ 	local gui = Instance.new("ScreenGui")
+@@ -52,6 +60,8 @@ function CharacterSelect.start()
+ 	gui.ResetOnSpawn = false
+ 	gui.DisplayOrder = 10
+ 	gui.Enabled = false
++	gui.IgnoreGuiInset = false
++	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 
+ 	local title = Theme.text({
+@@ -61,65 +71,147 @@ function CharacterSelect.start()
+ 		TextSize = 48,
+ 		Font = Theme.fonts.display,
+ 	}, gui)
+-	Theme.textStroke(title, Color3.fromRGB(40, 10, 70), 3)
++	title.TextScaled = true
++	local titleSize = Instance.new("UITextSizeConstraint")
++	titleSize.MaxTextSize = 48
++	titleSize.Parent = title
++	Theme.textStroke(title, Theme.colors.panel, 3)
+ 	local hint = Theme.text({
+ 		Size = UDim2.new(1, 0, 0, 24),
+ 		Position = UDim2.fromOffset(0, 68),
+ 		Text = PickerFlow.HINT,
+ 		TextSize = 18,
+-		TextColor3 = Color3.new(1, 1, 1),
++		TextColor3 = Theme.colors.text,
++		TextScaled = true,
+ 	}, gui)
+-	Theme.textStroke(hint, Color3.fromRGB(20, 6, 40), 2)
++	Theme.textStroke(hint, Theme.colors.panel, 2)
+ 	local flow = PickerFlow.new()
+ 
+ 	-- Cards on the left.
+ 	-- R178 review (Phone HUD Audit): the cards start below the hint (y 68..92), not across it.
+-	local list = Theme.frame({ Size = UDim2.new(0, 280, 1, -116), Position = UDim2.fromOffset(16, 96) }, gui)
++	-- codex/ui-polish: a scrolling list so every hero is reachable on a 360 px-tall phone.
++	local list = Instance.new("ScrollingFrame")
++	list.Name = "Cards"
++	list.BackgroundTransparency = 1
++	list.BorderSizePixel = 0
++	list.ScrollBarThickness = 6
++	list.ScrollBarImageColor3 = Theme.colors.textDim
++	list.ScrollingDirection = Enum.ScrollingDirection.Y
++	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
++	list.CanvasSize = UDim2.new()
++	list.Size = UDim2.new(0, 318, 1, -116)
++	list.Position = UDim2.fromOffset(16, 96)
++	list.Parent = gui
+ 	local grid = Instance.new("UIGridLayout")
+-	grid.CellSize = UDim2.fromOffset(132, 168)
++	grid.CellSize = UDim2.fromOffset(HudLayout.CARD.x, HudLayout.CARD.y)
+ 	grid.CellPadding = UDim2.fromOffset(10, 10)
+ 	grid.SortOrder = Enum.SortOrder.LayoutOrder
+ 	grid.Parent = list
+ 
+-	-- Details on the right.
++	-- Details on the right (portrait: along the bottom).
+ 	local details = Theme.panel({
+ 		Size = UDim2.fromOffset(330, 420),
+ 		AnchorPoint = Vector2.new(1, 0.5),
+ 		Position = UDim2.new(1, -16, 0.55, 0),
+ 	}, gui)
+-	Theme.padding(details, 14)
+-	local heroTitle = Theme.text({ Size = UDim2.new(1, 0, 0, 44), TextSize = 36, Font = Theme.fonts.display }, details)
+-	local roleLine =
+-		Theme.text({ Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 44), TextSize = 17 }, details)
+-	local tagline = Theme.text({
+-		Size = UDim2.new(1, 0, 0, 44),
+-		Position = UDim2.fromOffset(0, 68),
++	Theme.padding(details, 12)
++	local heroTitle = Theme.text({
++		Size = UDim2.new(1, 0, 0, 36),
++		TextSize = 32,
++		TextScaled = true,
++		Font = Theme.fonts.display,
++	}, details)
++	local pillRow = Theme.frame({ Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 38) }, details)
++	local rolePill = Theme.chip({ Size = UDim2.fromOffset(120, 24), TextSize = 14 }, pillRow, Theme.colors.panelLight)
++	local difficulty = Theme.text({
++		Size = UDim2.new(1, -128, 1, 0),
++		Position = UDim2.fromOffset(128, 0),
+ 		TextSize = 16,
++		TextXAlignment = Enum.TextXAlignment.Left,
++		TextColor3 = Theme.colors.gold,
++	}, pillRow)
++	local tagline = Theme.text({
++		Size = UDim2.new(1, 0, 0, 38),
++		Position = UDim2.fromOffset(0, 64),
++		TextSize = 15,
+ 		TextWrapped = true,
+ 		TextColor3 = Theme.colors.textDim,
+ 	}, details)
++	local statsFrame = Theme.frame({ Size = UDim2.new(1, 0, 0, 54), Position = UDim2.fromOffset(0, 104) }, details)
+ 	local moves = Theme.text({
+-		Size = UDim2.new(1, 0, 0, 170),
+-		Position = UDim2.fromOffset(0, 116),
+-		TextSize = 17,
++		Size = UDim2.new(1, 0, 1, -236),
++		Position = UDim2.fromOffset(0, 164),
++		TextSize = 16,
+ 		TextWrapped = true,
+ 		TextXAlignment = Enum.TextXAlignment.Left,
+ 		TextYAlignment = Enum.TextYAlignment.Top,
+ 		RichText = true,
+ 	}, details)
+ 	local play = Theme.button({
+-		Size = UDim2.new(1, 0, 0, 56),
++		Size = UDim2.new(1, 0, 0, 52),
+ 		AnchorPoint = Vector2.new(0, 1),
+ 		Position = UDim2.fromScale(0, 1),
+ 		Text = "PLAY",
+-		TextSize = 30,
++		TextSize = 28,
+ 	}, details, "gold")
+ 	local close = Theme.button({
+-		Size = UDim2.fromOffset(110, 44), -- R178 review (Phone HUD Audit): touch target >= 44 px
++		Size = UDim2.fromOffset(110, 46), -- codex/ui-polish: >= 46 px (44 px after the 0.96 menu pop)
+ 		AnchorPoint = Vector2.new(1, 0),
+-		Position = UDim2.new(1, -16, 0, 16),
++		Position = UDim2.new(1, -10, 0, 10),
+ 		Text = "BACK",
+ 	}, gui, "ghost")
++	local setDetailsOpen = Polish.menu(details)
++
++	-- Segmented stat bars (display only; Shared/Logic/HeroCard).
++	type StatRow = { label: TextLabel, segments: { Frame } }
++	local function statRows(parent: Instance, rowHeight: number, textSize: number): { StatRow }
++		local LABEL_W = if textSize >= 12 then 66 else 48
++		local rows: { StatRow } = {}
++		for index, labelText in HeroCard.STATS do
++			local y = (index - 1) * rowHeight
++			local label = Theme.text({
++				Size = UDim2.fromOffset(LABEL_W - 2, rowHeight),
++				Position = UDim2.fromOffset(0, y),
++				Text = labelText,
++				TextSize = textSize,
++				TextXAlignment = Enum.TextXAlignment.Left,
++				TextColor3 = Theme.colors.textDim,
++			}, parent)
++			local segments: { Frame } = {}
++			for segment = 1, HeroCard.SEGMENTS do
++				local bit = Theme.frame({
++					AnchorPoint = Vector2.new(0, 0.5),
++					-- Five equal segments across (width - 66 px): each is 0.2 scale minus a fifth of the label.
++					Size = UDim2.new(0.2, -LABEL_W / HeroCard.SEGMENTS - 3, 0, math.max(4, rowHeight - 8)),
++					Position = UDim2.new(
++						(segment - 1) * 0.2,
++						LABEL_W - (segment - 1) * LABEL_W / HeroCard.SEGMENTS,
++						0,
++						y + rowHeight / 2
++					),
++					BackgroundTransparency = 0,
++					BackgroundColor3 = Theme.colors.panelLight,
++				}, parent)
++				Theme.corner(bit, 3)
++				table.insert(segments, bit)
++			end
++			table.insert(rows, { label = label, segments = segments })
++		end
++		return rows
++	end
++	local function fillRows(rows: { StatRow }, card: HeroCard.Card, color: Color3)
++		for index, row in rows do
++			local value = card.stats[index].value
++			for segment, bit in row.segments do
++				bit.BackgroundColor3 = if segment <= value then color else Theme.colors.panelLight
++			end
++		end
++	end
++	local detailStats = statRows(statsFrame, 18, 13)
++	local heroCards: { [string]: HeroCard.Card } = {}
++	for _, card in HeroCard.build(HeroRegistry.order) do
++		heroCards[card.id] = card
++	end
+ 
+ 	local selected: Types.Hero = HeroRegistry.byId[HeroRegistry.defaultId]
+ 	local pedestal: Auras.Handle? = nil
+@@ -139,26 +231,25 @@ function CharacterSelect.start()
+ 		local glow = HeroLook.paletteColor(hero, "glow")
+ 		heroTitle.Text = string.upper(hero.name)
+ 		heroTitle.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.45)
+-		roleLine.Text = `{hero.role} · {stars(hero.difficulty)}`
+-		tagline.Text = hero.tagline
++		local info = heroCards[hero.id]
++		rolePill.Text = info.rolePill
++		difficulty.Text = HeroCard.stars(info.difficulty)
++		tagline.Text = info.tagline
++		fillRows(detailStats, info, glow)
+ 		local lines = {}
+ 		for index, move in hero.skills do
+ 			table.insert(lines, `<b>{index}</b>  {move.glyph} {move.name}`)
+ 		end
+-		table.insert(lines, `<font color="#FF78F0"><b>SURGE</b>  {hero.surge.name}</font>`)
++		table.insert(lines, `<font color="{SURGE_HEX}"><b>SURGE</b>  {hero.surge.name}</font>`)
+ 		moves.Text = table.concat(lines, "\n")
+ 		local equipped = State.profile:get()
+ 		local isEquipped = equipped ~= nil and equipped.Equipped == hero.id
+-		play.Text = if not owns(hero.id)
+-			then "LOCKED"
+-			elseif flow.pending == hero.id then "JOINING…"
+-			elseif isEquipped then "PLAYING ✓"
+-			else "PLAY"
++		play.Text = HeroCard.action(owns(hero.id), isEquipped, flow.pending == hero.id)
+ 		Theme.buttonStyle(play, if owns(hero.id) then "gold" else "ghost")
+ 		for id, card in cards do
+ 			local stroke = card.button:FindFirstChildOfClass("UIStroke")
+ 			if stroke then
+-				stroke.Thickness = if id == hero.id then 5 else 2
++				stroke.Thickness = if id == hero.id then 3 else 1.5
+ 				stroke.Color = if id == hero.id then Theme.colors.gold else Theme.colors.stroke
+ 			end
+ 		end
+@@ -168,7 +259,8 @@ function CharacterSelect.start()
+ 		if pedestal then
+ 			pedestal.destroy()
+ 		end
+-		pedestal = Auras.pedestal(STAGE, Auras.styled(selected, State.shop:get().aura))
++		local motion = MotionPolicy.pedestal(VfxBudget.motionPrefs())
++		pedestal = Auras.pedestal(STAGE, Auras.styled(selected, State.shop:get().aura), motion)
+ 		local current = pedestal
+ 		if current then
+ 			current.setModel(previewRig(selected))
+@@ -187,68 +279,78 @@ function CharacterSelect.start()
+ 	end
+ 
+ 	for index, hero in HeroRegistry.order do
++		local info = heroCards[hero.id]
++		local glow = HeroLook.paletteColor(hero, "glow")
+ 		local button = Theme.button({ Text = "", LayoutOrder = index, AutoButtonColor = false }, list, "ghost")
+-		local viewport = Instance.new("ViewportFrame")
+-		viewport.Size = UDim2.new(1, -10, 1, -40)
+-		viewport.Position = UDim2.fromOffset(5, 5)
+-		viewport.BackgroundTransparency = 1
+-		viewport.Ambient = Color3.fromRGB(160, 150, 190)
+-		viewport.LightColor = HeroLook.paletteColor(hero, "glow"):Lerp(Color3.new(1, 1, 1), 0.5)
+-		viewport.LightDirection = Vector3.new(-0.4, -1, -0.6)
+-		viewport.Parent = button
+-		local camera = Instance.new("Camera")
+-		camera.FieldOfView = 34
+-		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3.2, -11), Vector3.new(0, 2.6, 0))
+-		camera.Parent = viewport
+-		viewport.CurrentCamera = camera
+-		local ring = Instance.new("Part")
+-		ring.Shape = Enum.PartType.Cylinder
+-		ring.Material = Enum.Material.Neon
+-		ring.Color = HeroLook.paletteColor(hero, "glow")
+-		ring.Size = Vector3.new(0.15, 5, 5)
+-		ring.CFrame = CFrame.new(0, -0.05, 0) * CFrame.Angles(0, 0, math.pi / 2)
+-		ring.Anchored = true
+-		ring.Parent = viewport
++		local swatch = Theme.frame({
++			Size = UDim2.fromOffset(6, 0),
++			Position = UDim2.fromOffset(6, 8),
++			BackgroundTransparency = 0,
++			BackgroundColor3 = glow,
++		}, button)
++		swatch.Size = UDim2.new(0, 6, 1, -16)
++		Theme.corner(swatch, 3)
+ 		local name = Theme.text({
+-			Size = UDim2.new(1, 0, 0, 30),
+-			AnchorPoint = Vector2.new(0, 1),
+-			Position = UDim2.new(0, 0, 1, -4),
+-			Text = hero.name,
++			Size = UDim2.new(1, -24, 0, 24),
++			Position = UDim2.fromOffset(18, 6),
++			Text = info.name,
+ 			TextSize = 18,
++			TextScaled = true,
++			TextXAlignment = Enum.TextXAlignment.Left,
+ 			Font = Theme.fonts.display,
+ 		}, button)
+-		name.TextColor3 = HeroLook.paletteColor(hero, "glow"):Lerp(Color3.new(1, 1, 1), 0.5)
++		local nameSize = Instance.new("UITextSizeConstraint")
++		nameSize.MaxTextSize = 18
++		nameSize.Parent = name
++		name.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.5)
++		Theme.chip({
++			Size = UDim2.fromOffset(84, 18),
++			Position = UDim2.fromOffset(18, 32),
++			Text = info.rolePill,
++			TextSize = 11,
++		}, button, Theme.colors.panel)
++		local stats = Theme.frame({ Size = UDim2.new(1, -28, 0, 42), Position = UDim2.fromOffset(18, 56) }, button)
++		fillRows(statRows(stats, 14, 10), info, glow)
+ 		local lock = Theme.chip({
+-			Size = UDim2.fromOffset(70, 22),
+-			Position = UDim2.fromOffset(6, 6),
+-			Text = "🔒 LOCKED",
++			Size = UDim2.fromOffset(28, 22),
++			AnchorPoint = Vector2.new(1, 0),
++			Position = UDim2.new(1, -6, 0, 6),
++			Text = "🔒",
+ 			TextSize = 12,
+ 			Visible = false,
+ 			ZIndex = 5,
+-		}, button, Theme.colors.bad)
+-		local card: Card = { button = button, rig = nil, ring = ring, viewport = viewport, lock = lock }
++		}, button, Theme.colors.panel)
++		local card: Card = { button = button, lock = lock }
+ 		cards[hero.id] = card
+-		task.spawn(function()
+-			local template = ReplicatedStorage:WaitForChild("HeroPreviewRig", 30)
+-			if template then
+-				local rig = previewRig(hero)
+-				if rig then
+-					for _, part in rig:GetDescendants() do
+-						if part:IsA("BasePart") then
+-							part.Anchored = true
+-						end
+-					end
+-					rig:PivotTo(CFrame.new(0, 2.9, 0))
+-					rig.Parent = viewport
+-					card.rig = rig
+-				end
+-			end
+-		end)
+ 		button.Activated:Connect(function()
+ 			choose(hero)
+ 		end)
+ 	end
+ 
++	-- Layout for the current safe-area size (HudLayout.picker).
++	local function place(object: GuiObject, r: HudLayout.Rect)
++		object.AnchorPoint = Vector2.zero
++		object.Position = UDim2.fromOffset(r.x, r.y)
++		object.Size = UDim2.fromOffset(r.w, r.h)
++	end
++	local function applyLayout()
++		local size = gui.AbsoluteSize
++		if size.X <= 0 or size.Y <= 0 then
++			return
++		end
++		local plan = HudLayout.picker(size.X, size.Y)
++		place(title, plan.title)
++		titleSize.MaxTextSize = plan.titleSize
++		place(hint, plan.hint)
++		place(close, plan.back)
++		place(list, plan.list)
++		place(details, plan.details)
++		moves.Visible = plan.showMoves
++		play.Size = UDim2.new(1, 0, 0, plan.play.h)
++	end
++	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
++	applyLayout()
++
+ 	play.Activated:Connect(function()
+ 		local result, requestId = PickerFlow.requestPlay(flow, selected.id, owns(selected.id), os.clock())
+ 		if result == "locked" then
+@@ -283,7 +385,7 @@ function CharacterSelect.start()
+ 				return -- R178 review nit: no pulse on a hidden hint (onboarding already confirmed)
+ 			end
+ 			hint.TextColor3 = Theme.colors.gold
+-			TweenService:Create(hint, TweenInfo.new(0.6), { TextColor3 = Color3.new(1, 1, 1) }):Play()
++			TweenService:Create(hint, TweenInfo.new(0.6), { TextColor3 = Theme.colors.text }):Play()
+ 		elseif action == "notice" then
+ 			State.notice:fire(PickerFlow.HINT)
+ 		end
+@@ -305,8 +407,6 @@ function CharacterSelect.start()
+ 		refreshDetails()
+ 	end)
+ 
+-	-- Spin the card previews only while the menu is open.
+-	local spin: RBXScriptConnection? = nil
+ 	-- R178 review fix (inherited from master): the open zoom is retained so a close (or a reopen) cancels it;
+ 	-- otherwise a close inside its 0.5 s would write BaseFov and then be overwritten by the still-running tween.
+ 	local fovTween: Tween? = nil
+@@ -321,6 +421,10 @@ function CharacterSelect.start()
+ 		PickerFlow.setOpen(flow, open) -- closing ends the picker session (a pending PLAY can't close a reopen)
+ 		hint.Visible = PickerFlow.hintVisible(flow)
+ 		gui.Enabled = open
++		if open then
++			applyLayout()
++		end
++		setDetailsOpen(open)
+ 		refreshDetails()
+ 		cancelFov()
+ 		local camera = workspace.CurrentCamera
+@@ -331,31 +435,17 @@ function CharacterSelect.start()
+ 				camera.CameraType = Enum.CameraType.Scriptable
+ 				local goal = STAGE * CFrame.new(-3.2, 4.2, -12)
+ 				camera.CFrame = CFrame.lookAt(goal.Position, (STAGE * CFrame.new(-1.6, 3.3, 0)).Position)
+-				local tween =
+-					TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = 50 })
+-				fovTween = tween
+-				tween:Play()
+-			end
+-			spin = RunService.RenderStepped:Connect(function()
+-				local t = os.clock()
+-				for _, card in cards do
+-					local rig = card.rig
+-					if rig and rig.Parent then
+-						rig:PivotTo(CFrame.new(0, 2.9 + math.sin(t * 2) * 0.12, 0) * CFrame.Angles(0, t * 0.9, 0))
+-					end
+-					local ring = card.ring
+-					if ring then
+-						ring.CFrame = CFrame.new(0, -0.05, 0)
+-							* CFrame.Angles(0, t * 1.2, 0)
+-							* CFrame.Angles(0, 0, math.pi / 2)
+-					end
++				-- Pre-existing picker zoom (restored to Config.Camera.BaseFov on close). Reduced Motion snaps it.
++				if VfxBudget.reducedMotion() then
++					camera.FieldOfView = 50
++				else
++					local tween =
++						TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = 50 })
++					fovTween = tween
++					tween:Play()
+ 				end
+-			end)
+-		else
+-			if spin then
+-				spin:Disconnect()
+-				spin = nil
+ 			end
++		else
+ 			if pedestal then
+ 				pedestal.destroy()
+ 				pedestal = nil
+diff --git a/src/client/UI/Hud.luau b/src/client/UI/Hud.luau
+index dad2a81..b41a1d4 100644
+--- a/src/client/UI/Hud.luau
++++ b/src/client/UI/Hud.luau
+@@ -2,6 +2,10 @@
+ -- The fight HUD: health/guard/evasive/Surge bars, the skill bar with live cooldowns and key hints for the
+ -- current device, Shards counter, KO feed ("X bonked Y"), toasts, district/Surge/boss banners with speed
+ -- streaks, and big touch buttons on phones. Reads only State; never sends anything except via Input.press.
++-- codex/ui-polish: one compact bottom-centre block (bars, plus skill cards on keyboard / gamepad) laid out by
++-- Shared/Logic/HudLayout inside the device safe area (ScreenInsets = CoreUISafeInsets): touch buttons never below
++-- 44 px, bars / cluster / KO feed / top row never overlap on phones. Banners hold still under Reduced Motion or
++-- Camera Motion 0 (MotionPolicy.caption; no slide, no streaks).
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+@@ -10,14 +14,17 @@ local TweenService = game:GetService("TweenService")
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
++local HudLayout = require(ReplicatedStorage.Shared.Logic.HudLayout)
+ local Input = require(script.Parent.Parent.Controllers.Input)
+ local Map = require(ReplicatedStorage.Shared.Data.Map)
+ local Shop = require(script.Parent.Shop)
++local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
+ local State = require(script.Parent.Parent.State)
+ local Theme = require(script.Parent.Theme)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
++local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
+ local Hud = {}
+ 
+@@ -54,7 +61,7 @@ local KEY_HINTS: { [string]: { [string]: string } } = {
+ type SkillCard = { frame: Frame, name: TextLabel, key: TextLabel, cover: Frame, timer: TextLabel, glyph: TextLabel }
+ 
+ local function skillCard(parent: Instance, order: number): SkillCard
+-	local frame = Theme.panel({ Size = UDim2.fromOffset(92, 74), LayoutOrder = order }, parent)
++	local frame = Theme.panel({ Size = UDim2.fromOffset(96, 80), LayoutOrder = order }, parent)
+ 	local glyph = Theme.text({
+ 		Size = UDim2.new(1, 0, 0, 30),
+ 		Position = UDim2.fromOffset(0, 4),
+@@ -73,15 +80,17 @@ local function skillCard(parent: Instance, order: number): SkillCard
+ 		TextSize = 14,
+ 		ZIndex = 4,
+ 	}, frame, Theme.colors.gold)
++	key.TextColor3 = Theme.colors.textOnLight
++	Theme.textStroke(key, nil, 0)
+ 	local cover = Theme.frame({
+ 		Size = UDim2.fromScale(1, 0),
+ 		AnchorPoint = Vector2.new(0, 1),
+ 		Position = UDim2.fromScale(0, 1),
+ 		BackgroundTransparency = 0.35,
+-		BackgroundColor3 = Color3.fromRGB(10, 4, 20),
++		BackgroundColor3 = Color3.fromRGB(10, 14, 20),
+ 		ZIndex = 3,
+ 	}, frame)
+-	Theme.corner(cover, 14)
++	Theme.corner(cover, 12)
+ 	local timer =
+ 		Theme.text({ Size = UDim2.fromScale(1, 1), TextSize = 26, ZIndex = 4, Font = Theme.fonts.display }, frame)
+ 	return { frame = frame, name = name, key = key, cover = cover, timer = timer, glyph = glyph }
+@@ -103,7 +112,8 @@ local function touchButton(
+ 		TextSize = math.floor(size / 4.2),
+ 		TextWrapped = true,
+ 	}, parent, if action == "M1" then "coral" elseif action == "Surge" then "gold" else "primary")
+-	Theme.corner(button, size // 2)
++	local corner = button:FindFirstChildOfClass("UICorner") or Theme.corner(button)
++	corner.CornerRadius = UDim.new(0, size // 2)
+ 	button.InputBegan:Connect(function(inputObject)
+ 		if
+ 			inputObject.UserInputType == Enum.UserInputType.Touch
+@@ -131,11 +141,12 @@ function Hud.start()
+ 	gui.Name = "StarshardHud"
+ 	gui.ResetOnSpawn = false
+ 	gui.IgnoreGuiInset = false
++	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets -- the whole HUD stays inside notches and the home bar
+ 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 
+ 	-- ── top-left: hero + shards ──
+-	local topLeft = Theme.frame({ Size = UDim2.fromOffset(440, 50), Position = UDim2.fromOffset(12, 8) }, gui)
++	local topLeft = Theme.frame({ Size = UDim2.fromScale(1, 1) }, gui) -- children placed by HudLayout
+ 	local heroButton = Theme.button({ Size = UDim2.fromOffset(150, 44), Text = "HEROES" }, topLeft, "gold")
+ 	heroButton.Activated:Connect(function()
+ 		Input.press("Select", true)
+@@ -166,7 +177,7 @@ function Hud.start()
+ 	local shards = Theme.chip(
+ 		{ Size = UDim2.fromOffset(150, 40), Position = UDim2.fromOffset(160, 2), TextSize = 18 },
+ 		topLeft,
+-		Color3.fromRGB(120, 80, 200)
++		Theme.colors.panelLight
+ 	)
+ 	-- SHOP opens the Shop menu on click only, and only outside a fight (UI/Shop.request).
+ 	local shopButton = Theme.button(
+@@ -180,46 +191,42 @@ function Hud.start()
+ 	local setShards = Theme.shardCounter(shards)
+ 	setShards(0)
+ 
+-	-- ── bottom: bars + skills ──
++	-- ── bottom-centre: bars (+ skill cards off touch), one block scaled by HudLayout ──
+ 	local bottom = Theme.frame({
+-		Size = UDim2.fromOffset(560, 190),
+-		AnchorPoint = Vector2.new(0.5, 1),
+-		Position = UDim2.new(0.5, 0, 1, -10),
++		Size = UDim2.fromOffset(HudLayout.BARS_DESKTOP.x, HudLayout.BARS_DESKTOP.y),
++		AnchorPoint = Vector2.new(0.5, 0.5),
+ 	}, gui)
++	local bottomScale = Instance.new("UIScale")
++	bottomScale.Parent = bottom
+ 	local heroName = Theme.text({
+-		Size = UDim2.fromOffset(300, 26),
++		Size = UDim2.new(1, 0, 0, 22),
+ 		Position = UDim2.fromOffset(0, 0),
+ 		TextXAlignment = Enum.TextXAlignment.Left,
+-		TextSize = 22,
++		TextSize = 20,
+ 		Font = Theme.fonts.display,
+ 	}, bottom)
+ 	local hp =
+-		Theme.bar({ Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 28) }, Theme.colors.health, bottom)
++		Theme.bar({ Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 26) }, Theme.colors.health, bottom)
+ 	local guard =
+-		Theme.bar({ Size = UDim2.new(0.5, -4, 0, 12), Position = UDim2.fromOffset(0, 56) }, Theme.colors.guard, bottom)
++		Theme.bar({ Size = UDim2.new(0.5, -4, 0, 12), Position = UDim2.fromOffset(0, 54) }, Theme.colors.guard, bottom)
+ 	local evasive = Theme.bar(
+-		{ Size = UDim2.new(0.5, -4, 0, 12), Position = UDim2.new(0.5, 4, 0, 56) },
++		{ Size = UDim2.new(0.5, -4, 0, 12), Position = UDim2.new(0.5, 4, 0, 54) },
+ 		Theme.colors.evasive,
+ 		bottom
+ 	)
+ 	local surge =
+-		Theme.bar({ Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 72) }, Theme.colors.surge, bottom)
+-	local skillRow = Theme.frame({ Size = UDim2.new(1, 0, 0, 84), Position = UDim2.fromOffset(0, 100) }, bottom)
++		Theme.bar({ Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 70) }, Theme.colors.surge, bottom)
++	local skillRow = Theme.frame({ Size = UDim2.new(1, 0, 0, 80), Position = UDim2.fromOffset(0, 94) }, bottom)
+ 	local layout = Instance.new("UIListLayout")
+ 	layout.FillDirection = Enum.FillDirection.Horizontal
+-	layout.Padding = UDim.new(0, 1)
+ 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+ 	layout.SortOrder = Enum.SortOrder.LayoutOrder
+-	layout.Padding = UDim.new(0, 1)
++	layout.Padding = UDim.new(0, 8)
+ 	layout.Parent = skillRow
+ 	local cards: { SkillCard } = {}
+ 	for index = 1, 5 do
+ 		cards[index] = skillCard(skillRow, index)
+ 	end
+-	for _, card in cards do
+-		card.frame.Size = UDim2.fromOffset(104, 80)
+-	end
+-	layout.Padding = UDim.new(0, 8)
+ 
+ 	local stunHint = Theme.chip({
+ 		Size = UDim2.fromOffset(260, 36),
+@@ -229,12 +236,11 @@ function Hud.start()
+ 		TextSize = 18,
+ 		Visible = false,
+ 	}, bottom, Theme.colors.evasive)
++	stunHint.TextColor3 = Theme.colors.textOnLight
++	Theme.textStroke(stunHint, nil, 0)
+ 
+ 	-- ── KO feed (top-right) ──
+-	local feed = Theme.frame(
+-		{ Size = UDim2.fromOffset(300, 200), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8) },
+-		gui
+-	)
++	local feed = Theme.frame({ Size = UDim2.fromOffset(300, 200), ClipsDescendants = true }, gui)
+ 	local feedLayout = Instance.new("UIListLayout")
+ 	feedLayout.Padding = UDim.new(0, 6)
+ 	feedLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+@@ -247,11 +253,12 @@ function Hud.start()
+ 			then `{entry.attacker} bonked {entry.victim}!`
+ 			else `{entry.victim} took a tumble!`
+ 		local chip = Theme.chip({
+-			Size = UDim2.fromOffset(290, 30),
++			Size = UDim2.new(1, -10, 0, 30),
+ 			Text = text,
+ 			TextSize = 16,
++			TextTruncate = Enum.TextTruncate.AtEnd,
+ 			LayoutOrder = feedOrder,
+-		}, feed, Color3.fromRGB(110, 60, 170))
++		}, feed, Theme.colors.panelLight)
+ 		task.delay(6, function()
+ 			TweenService:Create(chip, TweenInfo.new(0.4), { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
+ 			task.wait(0.45)
+@@ -270,11 +277,12 @@ function Hud.start()
+ 	-- ── toast ──
+ 	local toast = Theme.chip({
+ 		Size = UDim2.fromOffset(420, 40),
+-		AnchorPoint = Vector2.new(0.5, 0),
+-		Position = UDim2.new(0.5, 0, 0, 70),
+ 		TextSize = 18,
++		TextWrapped = true,
+ 		Visible = false,
+ 	}, gui, Theme.colors.accent)
++	toast.TextColor3 = Theme.colors.textOnLight
++	Theme.textStroke(toast, nil, 0)
+ 	local toastToken = 0
+ 	State.notice:connect(function(text)
+ 		toastToken += 1
+@@ -298,7 +306,7 @@ function Hud.start()
+ 		ZIndex = 10,
+ 	}, gui)
+ 	local bannerGradient = Theme.gradient(banner, Theme.colors.panel, Theme.colors.panelLight, 0)
+-	Theme.stroke(banner, Theme.colors.stroke, 3, 0)
++	Theme.stroke(banner, Theme.colors.stroke, 1.5, 0.4)
+ 	local bannerTitle = Theme.text({
+ 		Size = UDim2.new(1, 0, 0, 56),
+ 		Position = UDim2.fromOffset(0, 6),
+@@ -329,48 +337,90 @@ function Hud.start()
+ 		bannerSub.Text = info.subtitle
+ 		bannerGradient.Color = ColorSequence.new(Theme.colors.panel, info.color:Lerp(Theme.colors.panel, 0.4))
+ 		bannerTitle.TextColor3 = info.color:Lerp(Color3.new(1, 1, 1), 0.55)
+-		banner.Position = UDim2.fromScale(-1, 0.22)
+-		TweenService:Create(banner, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Position = UDim2.fromScale(0, 0.22) })
+-			:Play()
+-		for index, streak in streaks do
+-			streak.BackgroundColor3 = info.color
+-			streak.Position = UDim2.new(-0.3, 0, 0, 8 + index * 10)
+-			TweenService:Create(streak, TweenInfo.new(0.5 + index * 0.05, Enum.EasingStyle.Quad), {
+-				Position = UDim2.new(1.1, 0, 0, 8 + index * 10),
+-			}):Play()
++		-- Reduced Motion / Camera Motion 0: the banner just appears and disappears (no slide, no streaks).
++		local still = MotionPolicy.caption(VfxBudget.motionPrefs()) == "static"
++		for _, streak in streaks do
++			streak.Visible = not still
++		end
++		if still then
++			banner.Position = UDim2.fromScale(0, 0.22)
++		else
++			banner.Position = UDim2.fromScale(-1, 0.22)
++			TweenService
++				:Create(banner, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Position = UDim2.fromScale(0, 0.22) })
++				:Play()
++			for index, streak in streaks do
++				streak.BackgroundColor3 = info.color
++				streak.Position = UDim2.new(-0.3, 0, 0, 8 + index * 10)
++				TweenService:Create(streak, TweenInfo.new(0.5 + index * 0.05, Enum.EasingStyle.Quad), {
++					Position = UDim2.new(1.1, 0, 0, 8 + index * 10),
++				}):Play()
++			end
+ 		end
+ 		task.delay(2.4, function()
+ 			if token == bannerToken then
+-				TweenService:Create(banner, TweenInfo.new(0.3), { Position = UDim2.fromScale(1, 0.22) }):Play()
++				if MotionPolicy.caption(VfxBudget.motionPrefs()) == "static" then
++					banner.Position = UDim2.fromScale(-1, 0.22)
++				else
++					TweenService:Create(banner, TweenInfo.new(0.3), { Position = UDim2.fromScale(1, 0.22) }):Play()
++				end
+ 			end
+ 		end)
+ 	end)
+ 
+-	-- ── touch controls ──
+-	local touch = Theme.frame({
+-		Size = UDim2.fromOffset(330, 300),
+-		AnchorPoint = Vector2.new(1, 1),
+-		Position = UDim2.new(1, -14, 1, -14),
+-		Visible = false,
+-	}, gui)
+-	touchButton(touch, "HIT", 104, UDim2.fromOffset(250, 220), "M1", false)
+-	touchButton(touch, "1", 62, UDim2.fromOffset(150, 250), "Skill1", false)
+-	touchButton(touch, "2", 62, UDim2.fromOffset(160, 175), "Skill2", false)
+-	touchButton(touch, "3", 62, UDim2.fromOffset(215, 115), "Skill3", false)
+-	touchButton(touch, "4", 62, UDim2.fromOffset(290, 100), "Skill4", false)
+-	touchButton(touch, "BLOCK", 70, UDim2.fromOffset(60, 250), "Block", true)
+-	touchButton(touch, "DASH", 62, UDim2.fromOffset(80, 170), "Dash", false)
+-	touchButton(touch, "SURGE", 62, UDim2.fromOffset(110, 95), "Surge", false)
+-	touchButton(touch, "FREE", 56, UDim2.fromOffset(190, 40), "BreakFree", false)
++	-- ── touch controls (placed by HudLayout; never below 44 px) ──
++	local touch = Theme.frame({ Size = UDim2.fromScale(1, 1), Visible = false }, gui)
++	local touchButtons: { [string]: TextButton } = {}
++	for _, spec in HudLayout.TOUCH_BUTTONS do
++		local hold = spec.action == "Block"
++		local action: Input.Action = spec.action :: any
++		touchButtons[spec.action] =
++			touchButton(touch, spec.text, spec.size, UDim2.fromOffset(spec.x, spec.y), action, hold)
++	end
+ 
+-	-- ── device-aware layout ──
+-	State.device:observe(function(device)
++	local function place(object: GuiObject, r: HudLayout.Rect)
++		object.AnchorPoint = Vector2.zero
++		object.Position = UDim2.fromOffset(r.x, r.y)
++		object.Size = UDim2.fromOffset(r.w, r.h)
++	end
++
++	-- ── device- and screen-aware layout ──
++	local function applyLayout()
++		local device = State.device:get()
+ 		local isTouch = device == "Touch"
++		local size = gui.AbsoluteSize
++		if size.X <= 0 or size.Y <= 0 then
++			return
++		end
++		local plan = HudLayout.hud(size.X, size.Y, isTouch, Config.Ui.MinTouch)
++		place(heroButton, plan.heroes)
++		place(shards, plan.shards)
++		place(shopButton, plan.shop)
++		place(pickerHint, plan.hint)
++		place(feed, plan.feed)
++		place(toast, plan.toast)
++		bottom.Size = UDim2.fromOffset(plan.barsDesign.x, plan.barsDesign.y)
++		bottom.Position = UDim2.fromOffset(plan.bars.x + plan.bars.w / 2, plan.bars.y + plan.bars.h / 2)
++		bottomScale.Scale = plan.barsScale
++		skillRow.Visible = plan.skills
+ 		touch.Visible = isTouch
+-		bottom.Size = if isTouch then UDim2.fromOffset(460, 100) else UDim2.fromOffset(560, 190)
+-		bottom.AnchorPoint = if isTouch then Vector2.new(0, 1) else Vector2.new(0.5, 1)
+-		bottom.Position = if isTouch then UDim2.new(0, 14, 1, -10) else UDim2.new(0.5, 0, 1, -10)
+-		skillRow.Visible = not isTouch
++		for _, b in plan.buttons do
++			local button = touchButtons[b.action]
++			if button then
++				button.Position = UDim2.fromOffset(b.x, b.y)
++				button.Size = UDim2.fromOffset(b.size, b.size)
++				button.TextSize = math.max(12, math.floor(b.size / 4.2))
++				local corner = button:FindFirstChildOfClass("UICorner")
++				if corner then
++					corner.CornerRadius = UDim.new(0, b.size // 2)
++				end
++			end
++		end
++	end
++	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
++
++	State.device:observe(function(device)
++		applyLayout()
+ 		local hints: { [string]: string } = KEY_HINTS[device] or {}
+ 		local keys = { "M1", "Skill1", "Skill2", "Skill3", "Skill4" }
+ 		for index, card in cards do
+diff --git a/src/client/UI/Polish.luau b/src/client/UI/Polish.luau
+new file mode 100644
+index 0000000..04a1fe2
+--- /dev/null
++++ b/src/client/UI/Polish.luau
+@@ -0,0 +1,58 @@
++--!strict
++-- Menu open/close pop for whole panels (codex/ui-polish; Lead Dev's Polish.sketch drop with Claude R192's fixes).
++-- Opening scales the panel 0.96 -> 1 (Back, 0.18 s); closing scales to 0.98 (Quad In, 0.10 s) then hides it.
++-- Roblox's Reduced Motion snaps both. Closing a panel that is already hidden is a no-op (R192 must-fix: the old
++-- sketch showed it for a frame). Use on panels only, never on Theme.button (it has its own hover UIScale), and
++-- every target inside is at least Config.Ui.MenuTargetMin (46 px) so it is still 44 px mid-pop.
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local TweenService = game:GetService("TweenService")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
++local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
++
++local Polish = {}
++
++local OPEN = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
++local CLOSE = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
++
++-- Returns setOpen(open). The panel's Visible is owned by this setter from now on.
++function Polish.menu(panel: GuiObject): (open: boolean) -> ()
++	local scale = Instance.new("UIScale")
++	scale.Name = "MenuPop"
++	scale.Parent = panel
++	local active: Tween? = nil
++	local serial = 0
++	return function(open: boolean)
++		serial += 1
++		local mine = serial
++		if active then
++			active:Cancel()
++			active = nil
++		end
++		local step = MotionPolicy.menu(open, panel.Visible, VfxBudget.reducedMotion(), Config.Ui.MenuPop)
++		if step.scale then
++			scale.Scale = step.scale
++		end
++		if step.setVisible ~= nil then
++			panel.Visible = step.setVisible
++		end
++		if step.tween == "open" then
++			local tween = TweenService:Create(scale, OPEN, { Scale = 1 })
++			active = tween
++			tween:Play()
++		elseif step.tween == "close" then
++			local tween = TweenService:Create(scale, CLOSE, { Scale = 0.98 })
++			active = tween
++			tween.Completed:Connect(function(state)
++				if state == Enum.PlaybackState.Completed and serial == mine then
++					panel.Visible = false
++					scale.Scale = 1
++				end
++			end)
++			tween:Play()
++		end
++	end
++end
++
++return Polish
+diff --git a/src/client/UI/Shop.luau b/src/client/UI/Shop.luau
+index cb2156b..1716655 100644
+--- a/src/client/UI/Shop.luau
++++ b/src/client/UI/Shop.luau
+@@ -3,11 +3,14 @@
+ -- when the player clicks SHOP outside a fight, and closes itself if a fight starts. It never pops up on its own.
+ -- Buy sends a Net.ShopBuy intent; the server decides whether to show Roblox's purchase prompt (it refuses
+ -- placeholder ids, owned passes and mid-fight requests). Style picks send Net.SetCosmetic, also server-checked.
++-- codex/ui-polish: inside the safe area, the close X is 46 x 46 (>= 44 px mid-pop), and the panel pops open with
++-- UI/Polish.menu (snaps under Reduced Motion). The full phone layout for the Shop is deferred (see BRANCH.md).
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
+ local Monetization = require(ReplicatedStorage.Shared.Data.Monetization)
+ local Net = require(script.Parent.Parent.Net)
++local Polish = require(script.Parent.Polish)
+ local State = require(script.Parent.Parent.State)
+ local Theme = require(script.Parent.Theme)
+ 
+@@ -41,6 +44,7 @@ function Shop.start()
+ 	gui.ResetOnSpawn = false
+ 	gui.DisplayOrder = 9
+ 	gui.Enabled = false
++	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 
+ 	local panel = Theme.panel({
+@@ -70,9 +74,9 @@ function Shop.start()
+ 		TextColor3 = Theme.colors.textDim,
+ 	}, panel)
+ 	local close = Theme.button({
+-		Size = UDim2.fromOffset(44, 40),
++		Size = UDim2.fromOffset(46, 46),
+ 		AnchorPoint = Vector2.new(1, 0),
+-		Position = UDim2.new(1, -12, 0, 12),
++		Position = UDim2.new(1, -10, 0, 8),
+ 		Text = "X",
+ 	}, panel, "ghost")
+ 	close.Activated:Connect(function()
+@@ -199,8 +203,10 @@ function Shop.start()
+ 	State.shop:observe(function()
+ 		refresh()
+ 	end)
++	local setPanelOpen = Polish.menu(panel)
+ 	State.shopOpen:observe(function(open)
+ 		gui.Enabled = open
++		setPanelOpen(open)
+ 		if open then
+ 			refresh()
+ 		end
+diff --git a/src/client/UI/Theme.luau b/src/client/UI/Theme.luau
+index 31dd9e2..1270986 100644
+--- a/src/client/UI/Theme.luau
++++ b/src/client/UI/Theme.luau
+@@ -1,11 +1,20 @@
+ --!strict
+--- Visual language for Starshard's UI (adapted from Finfathom's Theme): chunky and cartoony. Night-purple gradient
+--- panels with thick bright strokes, glossy gradient buttons that grow on hover and squash on press, gradient bars
+--- that tween, pill "chips", and a Shards counter that counts up and pops. Every screen builds from these constructors so
+--- the look stays consistent and no screen copies property blocks.
++-- Visual language for Starshard's UI (adapted from Finfathom's Theme): chunky and cartoony. Every screen builds from
++-- these constructors so the look stays consistent and no screen copies property blocks.
++-- codex/ui-polish (UI Polish Spec tokens, Shared/Visual/Palette): slate panels with a thin subdued outline, gold
++-- call-to-action buttons with slate text (pale on gold failed contrast), pale text on slate. Hover/press motion
++-- snaps instead of tweening under Roblox's Reduced Motion (through Vfx/VfxBudget).
+ 
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local TweenService = game:GetService("TweenService")
+ 
++local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
++local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
++
++local function rgb(triple: Palette.Rgb): Color3
++	return Color3.fromRGB(triple[1], triple[2], triple[3])
++end
++
+ local function commas(n: number): string
+ 	local text = tostring(math.floor(n))
+ 	local formatted = string.reverse((string.gsub(string.reverse(text), "(%d%d%d)", "%1,")))
+@@ -15,12 +24,13 @@ end
+ local Theme = {}
+ 
+ Theme.colors = table.freeze({
+-	panel = Color3.fromRGB(26, 14, 52),
+-	panelLight = Color3.fromRGB(52, 34, 96),
+-	stroke = Color3.fromRGB(240, 190, 255),
++	panel = rgb(Palette.slate),
++	panelLight = rgb(Palette.raised),
++	stroke = rgb(Palette.subdued),
+ 	accent = Color3.fromRGB(40, 220, 200),
+-	text = Color3.fromRGB(250, 248, 255),
+-	textDim = Color3.fromRGB(190, 170, 220),
++	text = rgb(Palette.pale),
++	textDim = rgb(Palette.subdued),
++	textOnLight = rgb(Palette.slate), -- text on gold / teal / green fills
+ 	good = Color3.fromRGB(110, 240, 140),
+ 	bad = Color3.fromRGB(255, 96, 120),
+ 	health = Color3.fromRGB(110, 235, 120),
+@@ -28,8 +38,9 @@ Theme.colors = table.freeze({
+ 	guard = Color3.fromRGB(120, 190, 255),
+ 	evasive = Color3.fromRGB(80, 235, 255),
+ 	surge = Color3.fromRGB(255, 120, 240),
++	surgeText = rgb(Palette.surgeText), -- Surge wording on slate panels
+ 	shard = Color3.fromRGB(200, 170, 255),
+-	gold = Color3.fromRGB(255, 214, 80),
++	gold = rgb(Palette.gold),
+ 	combo = Color3.fromRGB(255, 200, 60),
+ 	comboDeep = Color3.fromRGB(255, 120, 40),
+ })
+@@ -133,13 +144,13 @@ function Theme.frame(props: Props?, parent: Instance?): Frame
+ 	return frame
+ end
+ 
+--- A panel: navy-to-indigo gradient, rounded, thick light-cyan outline and a gloss highlight.
++-- A panel: raised-slate to slate gradient, 12 px corners, a thin subdued outline and a soft gloss.
+ function Theme.panel(props: Props?, parent: Instance?): Frame
+ 	local frame = Theme.frame({ BackgroundTransparency = 0, BackgroundColor3 = Color3.new(1, 1, 1) }, nil)
+ 	apply(frame, props)
+-	Theme.corner(frame, 14)
+-	Theme.gradient(frame, Theme.colors.panel, Color3.fromRGB(70, 30, 110))
+-	Theme.stroke(frame, Theme.colors.stroke, 3, 0)
++	Theme.corner(frame, 12)
++	Theme.gradient(frame, Theme.colors.panelLight, Theme.colors.panel)
++	Theme.stroke(frame, Theme.colors.stroke, 1.5, 0.4)
+ 	gloss(frame)
+ 	frame.Parent = parent
+ 	return frame
+@@ -174,7 +185,14 @@ function Theme.buttonStyle(button: TextButton, style: ButtonStyle)
+ 	local color = styleColor(style)
+ 	button:SetAttribute("Style", style)
+ 	button.BackgroundColor3 = Color3.new(1, 1, 1)
+-	button.TextColor3 = Theme.colors.text
++	-- Pale text only on ghost (raised slate); every bright fill carries slate text (Palette.buttonText).
++	local light = style ~= "ghost"
++	button.TextColor3 = if light then Theme.colors.textOnLight else Theme.colors.text
++	local outline = button:FindFirstChild("TextOutline")
++	if outline and outline:IsA("UIStroke") then
++		outline.Color = if light then color:Lerp(Color3.new(1, 1, 1), 0.45) else Color3.fromRGB(6, 14, 30)
++		outline.Thickness = if light then 1 else 2.5
++	end
+ 	local gradient = button:FindFirstChildOfClass("UIGradient")
+ 	if gradient then
+ 		gradient.Color = if style == "gold"
+@@ -203,6 +221,11 @@ function Theme.hover(object: GuiObject, button: GuiButton?)
+ 		if active then
+ 			active:Cancel()
+ 		end
++		if VfxBudget.reducedMotion() then
++			active = nil
++			scale.Scale = amount
++			return
++		end
+ 		local nextTween = TweenService:Create(
+ 			scale,
+ 			TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+@@ -270,7 +293,12 @@ task.spawn(function()
+ 		task.wait(3)
+ 		for button in shiny do
+ 			local gradient = button:FindFirstChildOfClass("UIGradient")
+-			if gradient and button:GetAttribute("Style") == "gold" and onScreen(button) then
++			if
++				gradient
++				and button:GetAttribute("Style") == "gold"
++				and onScreen(button)
++				and not VfxBudget.reducedMotion()
++			then
+ 				gradient.Offset = Vector2.new(0, -0.4)
+ 				TweenService:Create(gradient, SHINE_INFO, { Offset = Vector2.new(0, 0.4) }):Play()
+ 			end
+@@ -288,8 +316,8 @@ function Theme.button(props: Props?, parent: Instance?, style: ButtonStyle?): Te
+ 	button.TextSize = 20
+ 	button.Selectable = true
+ 	apply(button, props)
+-	Theme.corner(button, 12)
+-	Theme.stroke(button, nil, 3, 0)
++	Theme.corner(button, 8)
++	Theme.stroke(button, nil, 2, 0)
+ 	Theme.gradient(button, Theme.colors.accent, Theme.colors.accent)
+ 	Theme.textStroke(button, nil, 2.5)
+ 	local chosen: ButtonStyle = style
+@@ -386,7 +414,7 @@ export type Bar = {
+ 
+ -- A rounded progress bar with a glossy gradient fill that tweens to new values, and centred text.
+ function Theme.bar(props: Props?, color: Color3, parent: Instance?): Bar
+-	local frame = Theme.frame({ BackgroundTransparency = 0.3, BackgroundColor3 = Color3.fromRGB(14, 6, 28) }, nil)
++	local frame = Theme.frame({ BackgroundTransparency = 0.3, BackgroundColor3 = Color3.fromRGB(10, 14, 20) }, nil)
+ 	apply(frame, props)
+ 	Theme.corner(frame, 8)
+ 	local fill =
+diff --git a/src/client/Vfx/Auras.luau b/src/client/Vfx/Auras.luau
+index 580edc6..2c181fe 100644
+--- a/src/client/Vfx/Auras.luau
++++ b/src/client/Vfx/Auras.luau
+@@ -424,7 +424,13 @@ local function newHandle(item: Active, setModel: ((Model?) -> ())?): Handle
+ end
+ 
+ -- ───────── 1. character-select showcase pedestal ─────────
+-function Auras.pedestal(cframe: CFrame, hero: Types.Hero): Handle
++-- codex/ui-polish: `motion` (Shared/Logic/MotionPolicy.pedestal) holds the stage still on Low (0 animated auras)
++-- and under Reduced Motion / Camera Motion 0: rings and orbs stop, the hero stops bobbing and turning, and Reduced
++-- Effects drops the sparkles. Omitted = full motion (the old behaviour).
++export type PedestalMotion = { spin: boolean, bob: boolean, particles: boolean }
++
++function Auras.pedestal(cframe: CFrame, hero: Types.Hero, motion: PedestalMotion?): Handle
++	local moving: PedestalMotion = motion or { spin = true, bob = true, particles = true }
+ 	local glow, aura = heroColors(hero)
+ 	local budget = VfxBudget.budget()
+ 	local model = Instance.new("Model")
+@@ -481,9 +487,16 @@ function Auras.pedestal(cframe: CFrame, hero: Types.Hero): Handle
+ 	local orbs = if budget.particleScale < 0.5 then 3 else 6
+ 	local orbParts: { BasePart } = {}
+ 	for index = 1, orbs do
+-		table.insert(orbParts, orb(model, if index % 2 == 0 then aura else glow, budget.auras))
++		table.insert(orbParts, orb(model, if index % 2 == 0 then aura else glow, budget.auras and moving.spin))
++	end
++	if moving.particles then
++		emitter(center, { glow, aura }, 0, motifProps(hero, 1))
++	end
++	if not moving.spin then
++		for _, spinner in spinners do
++			spinner.speed = 0
++		end
+ 	end
+-	emitter(center, { glow, aura }, 0, motifProps(hero, 1))
+ 
+ 	model.Parent = effectsFolder()
+ 	local shown: Model? = nil
+@@ -495,7 +508,8 @@ function Auras.pedestal(cframe: CFrame, hero: Types.Hero): Handle
+ 		spinners = spinners,
+ 		dead = false,
+ 	}
+-	item.update = function(t: number, _dt: number, pivot: CFrame)
++	item.update = function(now: number, _dt: number, pivot: CFrame)
++		local t = if moving.spin then now else 0
+ 		for index, ball in orbParts do
+ 			local angle = t * 0.9 + index / #orbParts * math.pi * 2
+ 			local height = 1.5 + math.sin(t * 1.3 + index) * 1.4 + 1.5
+@@ -504,8 +518,9 @@ function Auras.pedestal(cframe: CFrame, hero: Types.Hero): Handle
+ 		-- Smooth idle bob and slow turn for the showcased hero.
+ 		local current = shown
+ 		if current and current.Parent then
+-			local bob = math.sin(t * 1.8) * 0.22
+-			current:PivotTo(pivot * CFrame.new(0, 3.1 + bob, 0) * CFrame.Angles(0, t * 0.45, 0))
++			local b = if moving.bob then now else 0
++			local bob = math.sin(b * 1.8) * 0.22
++			current:PivotTo(pivot * CFrame.new(0, 3.1 + bob, 0) * CFrame.Angles(0, b * 0.45, 0))
+ 		end
+ 	end
+ 	track(item)
+diff --git a/src/client/Vfx/VfxBudget.luau b/src/client/Vfx/VfxBudget.luau
+index 66780d3..7222717 100644
+--- a/src/client/Vfx/VfxBudget.luau
++++ b/src/client/Vfx/VfxBudget.luau
+@@ -17,14 +17,25 @@
+ --   VfxBudget.highlight(model, opts?) / unhighlight(model)
+ --   VfxBudget.requestFlight(req) -> FlightHandle?    R178 projectile flight Trail + light, globally capped per tier
+ --   VfxBudget.flightCounts() -> (trails, lights, candidates) / flashingLights()
++--   VfxBudget.popup(position, text, color, big, priority) -> boolean   codex/ui-polish: every billboard popup
++--                                                  (damage numbers, hit words, combo counts, BONKED!) from one
++--                                                  pool, capped per tier (Config.Ui.PopupCap; Shared/Logic/PopupPool)
++--   VfxBudget.reducedMotion() / cameraMotion() / onMotionChanged(fn)   Roblox ReducedMotion and the Camera Motion
++--                                                  setting attribute, read here so UI and popups agree (no bounce,
++--                                                  slide or spin when reduced; shake stays SurgeCamera's alone)
++local GuiService = game:GetService("GuiService")
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
++local TweenService = game:GetService("TweenService")
+ local UserInputService = game:GetService("UserInputService")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local GraphicsTier = require(ReplicatedStorage.Shared.Logic.GraphicsTier)
+ local Logic = require(ReplicatedStorage.Shared.Logic.VfxBudgetLogic)
++local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
++local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
++local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
+ local Quality = require(script.Parent.Parent.Controllers.Quality)
+ 
+ local VfxBudget = {}
+@@ -602,6 +613,163 @@ function VfxBudget.flightCounts(): (number, number, number)
+ 	return flightTrails, flightLights, flightLedger.count
+ end
+ 
++-- ───────── motion settings (codex/ui-polish) ─────────
++
++local motionListeners: { () -> () } = {}
++
++-- Roblox's Reduced Motion accessibility setting (pcall: older clients / test fakes may not have it).
++function VfxBudget.reducedMotion(): boolean
++	local ok, value = pcall(function()
++		return (GuiService :: any).ReducedMotionEnabled
++	end)
++	return ok and value == true
++end
++
++-- The Camera Motion setting (Settings Menu Spec §3; LocalPlayer attribute, 0..1, default 1; no menu yet).
++function VfxBudget.cameraMotion(): number
++	return MotionPolicy.cameraMotion(Players.LocalPlayer:GetAttribute(Config.Ui.CameraMotionAttribute))
++end
++
++function VfxBudget.motionPrefs(): MotionPolicy.Prefs
++	return {
++		tier = Quality.tier(),
++		reducedMotion = VfxBudget.reducedMotion(),
++		cameraMotion = VfxBudget.cameraMotion(),
++		reducedEffects = reduced,
++	}
++end
++
++function VfxBudget.onMotionChanged(fn: () -> ())
++	table.insert(motionListeners, fn)
++end
++
++local function motionChanged()
++	for _, fn in motionListeners do
++		task.spawn(fn)
++	end
++end
++
++-- ───────── billboard popups (codex/ui-polish) ─────────
++-- One pool of reusable BillboardGuis (an Attachment in Terrain each). The pool never builds more than the tier's
++-- cap; a tier drop destroys the instances above the new cap. Popups never shake and never touch the camera.
++
++type PopupEntry = {
++	anchor: Attachment,
++	gui: BillboardGui,
++	label: TextLabel,
++	stroke: UIStroke,
++	scale: UIScale,
++	tweens: { Tween },
++}
++
++local popupLedger = PopupPool.new(PopupPool.cap(Quality.tier(), Config.Ui))
++local popupEntries: { [number]: PopupEntry } = {}
++local POPUP_STROKE = Color3.fromRGB(Palette.slate[1], Palette.slate[2], Palette.slate[3])
++
++local function popupInstance(index: number): PopupEntry
++	local existing = popupEntries[index]
++	if existing then
++		return existing
++	end
++	local anchor = Instance.new("Attachment")
++	anchor.Name = `Popup{index}`
++	local gui = Instance.new("BillboardGui")
++	gui.AlwaysOnTop = true
++	gui.MaxDistance = 120
++	gui.Adornee = anchor
++	gui.Enabled = false
++	gui.Parent = anchor
++	local label = Instance.new("TextLabel")
++	label.BackgroundTransparency = 1
++	label.Size = UDim2.fromScale(1, 1)
++	label.TextScaled = true
++	label.Parent = gui
++	local stroke = Instance.new("UIStroke")
++	stroke.Color = POPUP_STROKE
++	stroke.Parent = label
++	local scale = Instance.new("UIScale")
++	scale.Parent = label
++	anchor.Parent = workspace.Terrain
++	local entry = { anchor = anchor, gui = gui, label = label, stroke = stroke, scale = scale, tweens = {} }
++	popupEntries[index] = entry
++	return entry
++end
++
++local function stopTweens(entry: PopupEntry)
++	for _, tween in entry.tweens do
++		tween:Cancel()
++	end
++	table.clear(entry.tweens)
++end
++
++local function play(entry: PopupEntry, target: Instance, info: TweenInfo, goal: { [string]: any })
++	local tween = TweenService:Create(target, info, goal)
++	table.insert(entry.tweens, tween)
++	tween:Play()
++end
++
++local function resizePopups()
++	for _, index in PopupPool.setCap(popupLedger, PopupPool.cap(Quality.tier(), Config.Ui)) do
++		local entry = popupEntries[index]
++		if entry then
++			stopTweens(entry)
++			entry.anchor:Destroy()
++			popupEntries[index] = nil
++		end
++	end
++end
++
++-- Shows a popup if the pool has room for its priority (PopupPool.Priority). Returns false when refused.
++function VfxBudget.popup(position: Vector3, text: string, color: Color3, big: boolean, priority: number?): boolean
++	local life = Config.Ui.PopupLife
++	local index, token = PopupPool.acquire(popupLedger, os.clock(), priority or PopupPool.Priority.Other, life)
++	if index == nil or token == nil then
++		return false
++	end
++	local style = PopupPool.style(Quality.tier(), VfxBudget.reducedMotion())
++	local entry = popupInstance(index)
++	stopTweens(entry)
++	local offset = Vector3.new(if style.jitter > 0 then (math.random() * 2 - 1) * style.jitter else 0, 2, 0)
++	entry.anchor.WorldPosition = position
++	entry.gui.Size = UDim2.fromOffset(if big then 160 else 110, if big then 64 else 44)
++	entry.gui.StudsOffset = offset
++	entry.label.Text = text
++	entry.label.FontFace = Font.fromEnum(if style.plain then Enum.Font.GothamBlack else Enum.Font.LuckiestGuy)
++	entry.label.TextColor3 = color
++	entry.label.TextTransparency = 0
++	entry.stroke.Thickness = style.stroke
++	entry.stroke.Transparency = 0
++	entry.scale.Scale = style.startScale
++	entry.gui.Enabled = true
++	if style.bounce then
++		play(entry, entry.scale, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = 1 })
++	end
++	if style.rise > 0 then
++		play(entry, entry.gui, TweenInfo.new(0.8), { StudsOffset = offset + Vector3.new(0, style.rise, 0) })
++	end
++	local fade = TweenInfo.new(0.35, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, 0.45)
++	play(entry, entry.label, fade, { TextTransparency = 1 })
++	play(entry, entry.stroke, fade, { Transparency = 1 })
++	task.delay(life, function()
++		if PopupPool.release(popupLedger, index, token) then
++			local current = popupEntries[index]
++			if current then
++				current.gui.Enabled = false
++			end
++		end
++	end)
++	return true
++end
++
++-- Live popups and built popup instances (inspection / phone check).
++function VfxBudget.popupCounts(): (number, number)
++	local built = 0
++	for _ in popupEntries do
++		built += 1
++	end
++	return PopupPool.live(popupLedger, os.clock()), built
++end
++
+ -- ───────── lifecycle ─────────
+ 
+ function VfxBudget.setReducedEffects(on: boolean)
+@@ -619,6 +787,7 @@ function VfxBudget.setReducedEffects(on: boolean)
+ 	for _, fn in listeners do
+ 		task.spawn(fn, on)
+ 	end
++	motionChanged()
+ end
+ 
+ function VfxBudget.start()
+@@ -628,6 +797,12 @@ function VfxBudget.start()
+ 	started = true
+ 	Quality.onChanged(rebalance)
+ 	Quality.onChanged(reconcileFlight)
++	Quality.onChanged(resizePopups)
++	Quality.onChanged(motionChanged)
++	Players.LocalPlayer:GetAttributeChangedSignal(Config.Ui.CameraMotionAttribute):Connect(motionChanged)
++	pcall(function()
++		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(motionChanged)
++	end)
+ 	Players.LocalPlayer:GetAttributeChangedSignal(FLASHING_LIGHTS):Connect(reconcileFlight)
+ 	Players.PlayerRemoving:Connect(function(leaving)
+ 		local character = leaving.Character
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index b589645..07f0588 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -315,6 +315,23 @@ local Config = {
+ 		FlightDistance = { Phone = 160, Desktop = 240 }, -- studs from the camera; cosmetic only, not a gameplay range
+ 		FlightLight = { Range = 8, Brightness = 1.5 }, -- Shadows off, no flicker
+ 	},
++	-- codex/ui-polish (TikTok triage in Battlegrounds Collab, UI Polish Spec, Claude R192). Client presentation
++	-- numbers only: nothing here is read by the server, combat timing, hit-stop or balance.
++	-- PopupCap: live billboard popups (damage numbers, hit words, combo counts, BONKED!) per viewing client, one
++	-- pool owned by Vfx/VfxBudget (Shared/Logic/PopupPool). The combo count comes only from the server's HitFx.Combo.
++	-- MinTouch: every HUD/picker touch target. MenuPop: Polish.menu opens from this scale, so anything inside a
++	-- popped panel is authored at least MenuTargetMin (46 x 0.96 = 44.2 px at the smallest frame).
++	-- CameraMotionAttribute: the Settings Menu Spec §3 LocalPlayer attribute (0-1, default 1; no menu yet).
++	Ui = {
++		PopupCap = { Low = 4, Medium = 6, High = 8 },
++		PopupLife = 0.9, -- s a popup stays (same as the old Debris time)
++		ComboMin = 3, -- smallest server combo count that shows a combo popup
++		MinTouch = 44,
++		MenuPop = 0.96,
++		MenuTargetMin = 46,
++		CameraMotionAttribute = "Set_CameraMotion",
++		SurgeCuePriority = 5, -- steady enemy-Surge outline on Low / Reduced Effects (VfxBudget highlight pool)
++	},
+ }
+ 
+ return table.freeze(Config)
+diff --git a/src/shared/Logic/HeroCard.luau b/src/shared/Logic/HeroCard.luau
+new file mode 100644
+index 0000000..ff69b24
+--- /dev/null
++++ b/src/shared/Logic/HeroCard.luau
+@@ -0,0 +1,120 @@
++--!strict
++-- Hero picker card data (codex/ui-polish, TikTok triage "cards"): name, a role pill and segmented stat bars.
++-- Display only: the bars are a reading of the existing move data relative to the roster (1-5 segments); they
++-- never feed combat and changing them changes nothing in balance.
++--
++-- No rarity, ever (Christian ethics guide: no manipulative monetization). A card has no rarity, tier, price, odds
++-- or "legendary"-style field; Hero.tier is the Shards price tier and stays off the card. The fields are fixed by
++-- HeroCard.FIELDS, and the spec checks every card against it.
++local Types = require("../Data/Types")
++
++export type Stat = { label: string, value: number } -- value = filled segments, 1..SEGMENTS
++
++export type Card = {
++	id: string,
++	name: string,
++	role: string,
++	rolePill: string,
++	tagline: string,
++	difficulty: number,
++	stats: { Stat },
++}
++
++local HeroCard = {}
++
++HeroCard.SEGMENTS = 5
++HeroCard.STATS = table.freeze({ "POWER", "SPEED", "RANGE" })
++HeroCard.FIELDS = table.freeze({ "id", "name", "role", "rolePill", "tagline", "difficulty", "stats" })
++
++local NO_HITS: { Types.Hit } = {}
++local NO_SHOTS: { Types.Projectile } = {}
++
++local function hitDamage(hits: { Types.Hit }?): number
++	local total = 0
++	for _, hit in hits or NO_HITS do
++		total += hit.damage
++	end
++	return total
++end
++
++-- Damage one use of every skill can deal (hits, follow-up steps, every projectile in a volley).
++local function power(hero: Types.Hero): number
++	local total = 0
++	for _, move in hero.skills do
++		total += hitDamage(move.hits)
++		if move.followUp then
++			total += hitDamage(move.followUp.hits)
++		end
++		for _, shot in move.projectiles or NO_SHOTS do
++			total += shot.damage * (shot.count or 1)
++		end
++	end
++	return total
++end
++
++-- Furthest a skill reaches, in studs: a projectile's range, or a melee box's front edge plus any rush.
++local function reach(hero: Types.Hero): number
++	local best = 0
++	for _, move in hero.skills do
++		for _, shot in move.projectiles or NO_SHOTS do
++			best = math.max(best, shot.range)
++		end
++		local box = move.box
++		if box then
++			best = math.max(best, box.forward + box.z / 2 + (move.rush or 0))
++		end
++	end
++	return best
++end
++
++local function segments(value: number, low: number, high: number): number
++	if high <= low then
++		return 3
++	end
++	return 1 + math.floor((value - low) / (high - low) * (HeroCard.SEGMENTS - 1) + 0.5)
++end
++
++-- Cards for a roster, in its order. Stats are relative to this roster (the strongest reading gets 5 segments).
++function HeroCard.build(heroes: { Types.Hero }): { Card }
++	local raw: { { number } } = {}
++	local low = { math.huge, math.huge, math.huge }
++	local high = { -math.huge, -math.huge, -math.huge }
++	for index, hero in heroes do
++		local values = { power(hero), hero.walkSpeed, reach(hero) }
++		raw[index] = values
++		for stat = 1, 3 do
++			low[stat] = math.min(low[stat], values[stat])
++			high[stat] = math.max(high[stat], values[stat])
++		end
++	end
++	local cards: { Card } = {}
++	for index, hero in heroes do
++		local stats: { Stat } = {}
++		for stat, label in HeroCard.STATS do
++			table.insert(stats, { label = label, value = segments(raw[index][stat], low[stat], high[stat]) })
++		end
++		table.insert(cards, {
++			id = hero.id,
++			name = hero.name,
++			role = hero.role :: string,
++			rolePill = string.upper(hero.role),
++			tagline = hero.tagline,
++			difficulty = hero.difficulty,
++			stats = stats,
++		})
++	end
++	return cards
++end
++
++-- The card / details button: SELECT previews a hero, PLAY asks the server to equip it (the picker flow is
++-- unchanged: only the server's HeroSelected Ok equips).
++function HeroCard.action(owned: boolean, equipped: boolean, pending: boolean): string
++	return if not owned then "LOCKED" elseif pending then "JOINING…" elseif equipped then "PLAYING ✓" else "PLAY"
++end
++
++function HeroCard.stars(difficulty: number): string
++	local count = math.clamp(math.floor(difficulty), 0, 3)
++	return string.rep("★", count) .. string.rep("☆", 3 - count)
++end
++
++return table.freeze(HeroCard)
+diff --git a/src/shared/Logic/HudLayout.luau b/src/shared/Logic/HudLayout.luau
+new file mode 100644
+index 0000000..c7b0a5f
+--- /dev/null
++++ b/src/shared/Logic/HudLayout.luau
+@@ -0,0 +1,241 @@
++--!strict
++-- Compact HUD and picker layout (codex/ui-polish: TikTok triage "compact bottom-centre HUD", UI Polish Spec
++-- phone checks, Phone HUD Audit). Pure: every rect is in pixels inside the ScreenGui, whose ScreenInsets keep it
++-- inside the device safe area (notch, home bar, Roblox top bar), so (0, 0, width, height) IS the safe area.
++--
++-- Rules the specs test: every touch target is at least Config.Ui.MinTouch (44 px); targets inside a panel that
++-- pops open (Polish.menu, 0.96) are at least MenuTargetMin (46 px); the bars, the touch cluster, the top row,
++-- the picker reminder and the KO feed never overlap; nothing leaves the safe area. Sizes on small phones shrink
++-- the bars (a UIScale, not a touch target), never a button below 44 px.
++export type Rect = { x: number, y: number, w: number, h: number }
++export type Button = { action: string, text: string, x: number, y: number, size: number } -- centre + diameter
++
++export type Hud = {
++	touch: boolean,
++	scale: number,
++	topRow: Rect,
++	heroes: Rect,
++	shards: Rect,
++	shop: Rect,
++	hint: Rect,
++	feed: Rect,
++	toast: Rect,
++	bars: Rect,
++	barsScale: number,
++	barsDesign: Vector2Like,
++	skills: boolean, -- the skill-card row shows under the bars (keyboard / gamepad)
++	cluster: Rect, -- touch only (zero size otherwise)
++	buttons: { Button },
++}
++
++export type Vector2Like = { x: number, y: number }
++
++export type Picker = {
++	portrait: boolean,
++	title: Rect,
++	titleSize: number,
++	hint: Rect,
++	back: Rect,
++	list: Rect,
++	cell: Vector2Like,
++	columns: number,
++	details: Rect,
++	showMoves: boolean,
++	play: Rect, -- relative to details
++}
++
++local HudLayout = {}
++
++HudLayout.MIN_TOUCH = 44
++HudLayout.MENU_TARGET = 46
++local GAP = 8
++
++-- The touch cluster as authored for a 330 x 300 frame (the R0xx layout), scaled per screen.
++HudLayout.CLUSTER = table.freeze({ w = 330, h = 300 })
++HudLayout.TOUCH_BUTTONS = table.freeze({
++	table.freeze({ action = "M1", text = "HIT", x = 250, y = 220, size = 104 }),
++	table.freeze({ action = "Skill1", text = "1", x = 150, y = 250, size = 62 }),
++	table.freeze({ action = "Skill2", text = "2", x = 160, y = 175, size = 62 }),
++	table.freeze({ action = "Skill3", text = "3", x = 215, y = 115, size = 62 }),
++	table.freeze({ action = "Skill4", text = "4", x = 290, y = 100, size = 62 }),
++	table.freeze({ action = "Block", text = "BLOCK", x = 60, y = 250, size = 70 }),
++	table.freeze({ action = "Dash", text = "DASH", x = 80, y = 170, size = 62 }),
++	table.freeze({ action = "Surge", text = "SURGE", x = 110, y = 95, size = 62 }),
++	table.freeze({ action = "BreakFree", text = "FREE", x = 190, y = 40, size = 56 }),
++})
++
++-- Bars block design sizes (UIScale'd): touch = bars only, keyboard/gamepad = bars + skill cards.
++HudLayout.BARS_TOUCH = table.freeze({ x = 420, y = 88 })
++HudLayout.BARS_DESKTOP = table.freeze({ x = 520, y = 176 })
++
++local function rect(x: number, y: number, w: number, h: number): Rect
++	return { x = x, y = y, w = w, h = h }
++end
++
++function HudLayout.overlaps(a: Rect, b: Rect): boolean
++	if a.w <= 0 or a.h <= 0 or b.w <= 0 or b.h <= 0 then
++		return false
++	end
++	return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
++end
++
++function HudLayout.inside(r: Rect, width: number, height: number): boolean
++	local eps = 1e-6
++	return r.x >= -eps and r.y >= -eps and r.x + r.w <= width + eps and r.y + r.h <= height + eps
++end
++
++function HudLayout.buttonRect(b: Button): Rect
++	return rect(b.x - b.size / 2, b.y - b.size / 2, b.size, b.size)
++end
++
++local function horizontal(a: Rect, b: Rect): boolean
++	return a.x < b.x + b.w and b.x < a.x + a.w
++end
++
++function HudLayout.hud(width: number, height: number, touch: boolean, minTouch: number?): Hud
++	local min = minTouch or HudLayout.MIN_TOUCH
++	local margin = if touch then 10 else 12
++	local scale = if touch
++		then math.clamp(math.min(width / 900, height / 420), 0.7, 1)
++		else math.clamp(math.min(width / 1100, height / 640), 0.75, 1)
++
++	-- Top row: HEROES, Shards, SHOP. Buttons keep full height on every screen.
++	-- Phones keep the KO feed in the top-right corner beside the row, so the row goes compact when they'd meet.
++	local wide = width >= 520 and (not touch or width - 2 * margin - 300 - GAP >= 420)
++	local heroesW, shardsW, shopW = if wide then 150 else 120, if wide then 150 else 116, if wide then 100 else 88
++	local rowH = math.max(44, min)
++	local heroes = rect(margin, margin, heroesW, rowH)
++	local shards = rect(heroes.x + heroesW + 10, margin + 2, shardsW, rowH - 4)
++	local shop = rect(shards.x + shardsW + 10, margin, shopW, rowH)
++	local topRow = rect(margin, margin, shop.x + shopW - margin, rowH)
++	local hint = rect(margin, topRow.y + rowH + 6, math.min(300, width - 2 * margin), 46)
++	local toast = rect((width - math.min(420, width - 2 * margin)) / 2, hint.y, math.min(420, width - 2 * margin), 40)
++
++	-- Touch cluster, bottom-right.
++	local cluster = rect(width, height, 0, 0)
++	local buttons: { Button } = {}
++	if touch then
++		local cw, ch = HudLayout.CLUSTER.w * scale, HudLayout.CLUSTER.h * scale
++		cluster = rect(width - margin - cw, height - margin - ch, cw, ch)
++		for _, b in HudLayout.TOUCH_BUTTONS do
++			table.insert(buttons, {
++				action = b.action,
++				text = b.text,
++				x = cluster.x + b.x * scale,
++				y = cluster.y + b.y * scale,
++				size = math.max(min, math.floor(b.size * scale + 0.5)),
++			})
++		end
++	end
++
++	-- Bars: bottom-centre; beside the cluster when it fits, otherwise stacked above it (portrait).
++	local design = if touch then HudLayout.BARS_TOUCH else HudLayout.BARS_DESKTOP
++	local barsScale = math.min(scale, (width - 2 * margin) / design.x)
++	local bw, bh = design.x * barsScale, design.y * barsScale
++	local bars = rect((width - bw) / 2, height - margin - bh, bw, bh)
++	if touch and bars.x + bars.w > cluster.x - GAP then
++		local available = cluster.x - GAP - margin
++		if available >= bw then
++			bars.x = margin + (available - bw) / 2
++		elseif available >= bw * 0.75 then
++			barsScale *= available / bw
++			bw, bh = design.x * barsScale, design.y * barsScale
++			bars = rect(margin, height - margin - bh, bw, bh)
++		else
++			bars.y = cluster.y - GAP - bh
++		end
++	end
++
++	-- KO feed, top-right: below the top row and reminder when they share its columns; never into the bottom HUD.
++	local feedW = math.min(300, width - 2 * margin)
++	local beside = width - 2 * margin - topRow.w - GAP
++	if touch and beside >= 220 then
++		feedW = math.min(feedW, beside)
++	end
++	local feed = rect(width - margin - feedW, margin, feedW, 0)
++	if horizontal(feed, rect(topRow.x, 0, topRow.w + GAP, 1)) or horizontal(feed, rect(hint.x, 0, hint.w + GAP, 1)) then
++		feed.y = hint.y + hint.h + GAP
++	end
++	local floor = height - margin
++	if touch and horizontal(feed, cluster) then
++		floor = math.min(floor, cluster.y - GAP)
++	end
++	if horizontal(feed, bars) then
++		floor = math.min(floor, bars.y - GAP)
++	end
++	feed.h = math.max(0, math.min(200, floor - feed.y))
++
++	return {
++		touch = touch,
++		scale = scale,
++		topRow = topRow,
++		heroes = heroes,
++		shards = shards,
++		shop = shop,
++		hint = hint,
++		feed = feed,
++		toast = toast,
++		bars = bars,
++		barsScale = barsScale,
++		barsDesign = { x = design.x, y = design.y },
++		skills = not touch,
++		cluster = cluster,
++		buttons = buttons,
++	}
++end
++
++-- Character select. Landscape: scrolling flat cards on the left, details on the right, the world showcase stage
++-- in between (the one preview). Portrait: cards above, details along the bottom.
++HudLayout.CARD = table.freeze({ x = 150, y = 104 })
++
++function HudLayout.picker(width: number, height: number): Picker
++	local margin = 10
++	local short = height < 500
++	local portrait = height > width
++	local back = rect(width - margin - 110, margin, 110, HudLayout.MENU_TARGET)
++	local titleH = if short then 40 else 60
++	local titleW = math.max(0, width - 2 * (margin + back.w + GAP))
++	local title = rect((width - titleW) / 2, margin, titleW, titleH)
++	local hint = rect(margin, title.y + titleH + 2, width - 2 * margin, 24)
++	local top = hint.y + hint.h + 6
++	local cardW = HudLayout.CARD.x
++	local details: Rect
++	local list: Rect
++	local columns: number
++	if portrait then
++		local dh = math.min(300, math.floor((height - top - margin) * 0.45))
++		details = rect(margin, height - margin - dh, width - 2 * margin, dh)
++		columns = math.max(1, math.floor((width - 2 * margin + 10) / (cardW + 10)))
++		-- At most two card rows tall so the world stage stays visible between the cards and the details.
++		local twoRows = 2 * HudLayout.CARD.y + 10 + 8
++		list = rect(margin, top, width - 2 * margin, math.min(twoRows, details.y - GAP - top))
++	else
++		local dw = math.min(330, math.floor(width * 0.42))
++		details = rect(width - margin - dw, top, dw, math.min(420, height - top - margin))
++		local room = details.x - GAP - margin - 8 -- 8 = scroll bar
++		columns = math.clamp(math.floor((room + 10) / (cardW + 10)), 1, 2)
++		list = rect(margin, top, columns * cardW + (columns - 1) * 10 + 8, height - top - margin)
++	end
++	local playH = 52
++	return {
++		portrait = portrait,
++		title = title,
++		titleSize = if short then 32 else 48,
++		hint = hint,
++		back = back,
++		list = list,
++		cell = { x = cardW, y = HudLayout.CARD.y },
++		columns = columns,
++		details = details,
++		showMoves = details.h >= 330,
++		play = rect(12, details.h - 12 - playH, details.w - 24, playH),
++	}
++end
++
++-- Rows the card grid needs and the canvas height that holds them (the ScrollingFrame reaches every hero).
++function HudLayout.canvasHeight(count: number, columns: number, cellH: number): number
++	local rows = math.ceil(count / math.max(1, columns))
++	return rows * cellH + math.max(0, rows - 1) * 10
++end
++
++return table.freeze(HudLayout)
+diff --git a/src/shared/Logic/MotionPolicy.luau b/src/shared/Logic/MotionPolicy.luau
+new file mode 100644
+index 0000000..aed08a0
+--- /dev/null
++++ b/src/shared/Logic/MotionPolicy.luau
+@@ -0,0 +1,70 @@
++--!strict
++-- Motion and readability rules for UI and showcase presentation (codex/ui-polish; Claude R192 must/should-fixes).
++-- Pure; the client reads Roblox's ReducedMotionEnabled, the Camera Motion setting attribute and the tier through
++-- Vfx/VfxBudget and asks here. Nothing here moves the camera: SurgeCamera stays the only owner of FOV and shake.
++--
++--   caption(prefs)          banners and the district arrival: "slide" or "static". ReducedMotion or Camera
++--                           Motion 0 is static; the Surge Cinematic setting is NOT part of this (R192).
++--   pedestal(prefs)         the picker's world-stage aura: Low = 0 animated auras; ReducedMotion = no spin/bob.
++--   menu(open, visible, reduced, popScale)  Polish.menu's step; closing a hidden panel never touches Visible.
++--   surgeCue(isLocal, tier, reducedEffects)  "outline" = a steady Highlight on an enemy in Surge (Low / Reduced).
++export type Prefs = {
++	tier: string,
++	reducedMotion: boolean, -- GuiService.ReducedMotionEnabled
++	cameraMotion: number, -- Set_CameraMotion 0..1 (default 1)
++	reducedEffects: boolean,
++	surgeCinematic: boolean?, -- accepted and ignored on purpose (see caption)
++}
++
++export type Pedestal = { spin: boolean, bob: boolean, particles: boolean }
++
++export type MenuStep = {
++	setVisible: boolean?, -- nil = leave Visible alone
++	scale: number?, -- snap the UIScale to this first (nil = leave it)
++	tween: ("open" | "close")?,
++}
++
++local MotionPolicy = {}
++
++function MotionPolicy.still(prefs: Prefs): boolean
++	return prefs.reducedMotion or prefs.cameraMotion <= 0
++end
++
++function MotionPolicy.caption(prefs: Prefs): "slide" | "static"
++	return if MotionPolicy.still(prefs) then "static" else "slide"
++end
++
++function MotionPolicy.pedestal(prefs: Prefs): Pedestal
++	if prefs.tier == "Low" then
++		return { spin = false, bob = false, particles = false }
++	end
++	local still = MotionPolicy.still(prefs)
++	return { spin = not still, bob = not still, particles = not prefs.reducedEffects }
++end
++
++function MotionPolicy.menu(open: boolean, visible: boolean, reduced: boolean, popScale: number): MenuStep
++	if not open and not visible then
++		return { setVisible = nil, scale = 1, tween = nil } -- R192 must-fix: no one-frame flash of a hidden panel
++	end
++	if reduced then
++		return { setVisible = open, scale = 1, tween = nil }
++	end
++	if open then
++		return { setVisible = true, scale = if visible then nil else popScale, tween = "open" }
++	end
++	return { setVisible = nil, scale = nil, tween = "close" } -- hidden when the close tween completes
++end
++
++function MotionPolicy.surgeCue(isLocal: boolean, tier: string, reducedEffects: boolean): "outline" | "none"
++	if isLocal then
++		return "none" -- your own Surge already has the HUD bar and banner
++	end
++	return if tier == "Low" or reducedEffects then "outline" else "none"
++end
++
++-- The Camera Motion setting from an attribute value (missing / bad = 1, clamped 0..1).
++function MotionPolicy.cameraMotion(value: any): number
++	return if type(value) == "number" and value == value then math.clamp(value, 0, 1) else 1
++end
++
++return table.freeze(MotionPolicy)
+diff --git a/src/shared/Logic/PopupPool.luau b/src/shared/Logic/PopupPool.luau
+new file mode 100644
+index 0000000..fac4e1b
+--- /dev/null
++++ b/src/shared/Logic/PopupPool.luau
+@@ -0,0 +1,150 @@
++--!strict
++-- Billboard popup pool (codex/ui-polish, TikTok triage "combo popups"). Pure ledger and style rules; the client
++-- instances live in Vfx/VfxBudget, the one effects-budget owner. Every popup (damage number, hit word, combo
++-- count, BONKED!) takes a slot here, so a viewer never holds more than Config.Ui.PopupCap[tier] live popups and
++-- never creates more instances than that: slots are reused, lowest index first.
++--
++-- A full pool recycles its lowest-priority popup (oldest first). Popups about the local player rank higher, so a
++-- crowd's numbers can't push yours off screen; a newcomer that ranks below every live popup is refused.
++-- Combo text comes only from the server's HitFx.Combo (the client never counts hits itself).
++export type Tier = "Low" | "Medium" | "High"
++
++export type Slot = { token: number, priority: number, startedAt: number, expiresAt: number }
++
++export type Pool = {
++	cap: number,
++	slots: { [number]: Slot },
++	nextToken: number,
++	made: number, -- highest slot index ever handed out = billboard instances the client has built
++}
++
++export type Style = {
++	bounce: boolean, -- pop-in scale overshoot
++	startScale: number,
++	rise: number, -- studs the popup drifts up over its life
++	jitter: number, -- studs of random sideways offset
++	plain: boolean, -- plain body font and a thin outline (Low)
++	stroke: number,
++}
++
++export type UiConfig = { PopupCap: { [string]: number }, ComboMin: number }
++
++local PopupPool = {}
++
++-- Priorities (higher survives longer when the pool is full).
++PopupPool.Priority = table.freeze({ Other = 1, Mine = 2, Combo = 3, Ko = 4 })
++
++-- The only words a popup ever shows besides numbers and HitFx kinds: comic, kid-safe, no taunts.
++PopupPool.WORDS = table.freeze({ "POW!", "BAM!", "BONK!", "WHAM!", "ZAP!" })
++
++function PopupPool.cap(tier: string, config: UiConfig): number
++	return config.PopupCap[tier] or config.PopupCap.Low
++end
++
++function PopupPool.new(cap: number): Pool
++	return { cap = math.max(0, cap), slots = {}, nextToken = 0, made = 0 }
++end
++
++local function free(slot: Slot?, now: number): boolean
++	return slot == nil or slot.expiresAt <= now
++end
++
++-- Changes the cap (tier change). Returns the slot indices now above the cap; the caller destroys their
++-- instances, so a tier drop also drops the built instances.
++function PopupPool.setCap(pool: Pool, cap: number): { number }
++	local dropped = {}
++	cap = math.max(0, cap)
++	for index = cap + 1, pool.made do
++		pool.slots[index] = nil
++		table.insert(dropped, index)
++	end
++	pool.cap = cap
++	pool.made = math.min(pool.made, cap)
++	return dropped
++end
++
++-- Takes a slot for a popup living `life` seconds. Returns (slotIndex, token), or nil when refused.
++function PopupPool.acquire(pool: Pool, now: number, priority: number, life: number): (number?, number?)
++	local chosen: number? = nil
++	for index = 1, pool.cap do
++		if free(pool.slots[index], now) then
++			chosen = index
++			break
++		end
++	end
++	if chosen == nil then
++		local victim: number? = nil
++		for index = 1, pool.cap do
++			local slot = pool.slots[index]
++			local best = if victim then pool.slots[victim] else nil
++			if
++				best == nil
++				or slot.priority < best.priority
++				or (slot.priority == best.priority and slot.startedAt < best.startedAt)
++			then
++				victim = index
++			end
++		end
++		if victim == nil or pool.slots[victim].priority > priority then
++			return nil, nil
++		end
++		chosen = victim
++	end
++	local index = chosen :: number
++	pool.nextToken += 1
++	pool.slots[index] = { token = pool.nextToken, priority = priority, startedAt = now, expiresAt = now + life }
++	pool.made = math.max(pool.made, index)
++	return index, pool.nextToken
++end
++
++-- Frees a slot if `token` still owns it (a recycled slot's old timer is a no-op). Returns true when freed.
++function PopupPool.release(pool: Pool, index: number, token: number): boolean
++	local slot = pool.slots[index]
++	if slot and slot.token == token then
++		pool.slots[index] = nil
++		return true
++	end
++	return false
++end
++
++function PopupPool.owns(pool: Pool, index: number, token: number): boolean
++	local slot = pool.slots[index]
++	return slot ~= nil and slot.token == token
++end
++
++function PopupPool.live(pool: Pool, now: number): number
++	local count = 0
++	for index = 1, pool.cap do
++		if not free(pool.slots[index], now) then
++			count += 1
++		end
++	end
++	return count
++end
++
++-- How a popup moves. ReducedMotion: static (no bounce, no rise, no jitter, never a shake). Low: plain text, no
++-- bounce. Nothing here ever shakes; the camera's shake belongs to Controllers/SurgeCamera alone.
++function PopupPool.style(tier: string, reducedMotion: boolean): Style
++	local low = tier == "Low"
++	if reducedMotion then
++		return { bounce = false, startScale = 1, rise = 0, jitter = 0, plain = low, stroke = if low then 2 else 3 }
++	end
++	return {
++		bounce = not low,
++		startScale = if low then 1 else 0.3,
++		rise = if low then 1.5 else 2.5,
++		jitter = if low then 0 else 1,
++		plain = low,
++		stroke = if low then 2 else 3,
++	}
++end
++
++-- The combo popup text for a server-confirmed combo count, or nil below the threshold.
++function PopupPool.comboText(combo: number?, config: UiConfig): string?
++	if type(combo) ~= "number" or combo < config.ComboMin then
++		return nil
++	end
++	return `x{math.floor(combo)} COMBO!`
++end
++
++return table.freeze(PopupPool)
+diff --git a/src/shared/Visual/Palette.luau b/src/shared/Visual/Palette.luau
+new file mode 100644
+index 0000000..d3676e7
+--- /dev/null
++++ b/src/shared/Visual/Palette.luau
+@@ -0,0 +1,46 @@
++--!strict
++-- UI colour tokens (UI Polish Spec, codex/ui-polish) as plain RGB triples so Lune can check contrast without
++-- Roblox. UI/Theme turns them into Color3. Slate panels, gold call-to-action, pale text; the old night-purple /
++-- neon-pink UI colours are gone (Claude R192: CharacterSelect SURGE line, title/hint strokes, card ring).
++-- World materials and hero combat colours are not UI tokens and do not live here.
++export type Rgb = { number }
++
++local Palette = {}
++
++Palette.slate = table.freeze({ 0x18, 0x20, 0x2B }) -- #18202B base panels
++Palette.raised = table.freeze({ 0x25, 0x31, 0x43 }) -- #253143 raised panels, ghost buttons
++Palette.gold = table.freeze({ 0xED, 0xBC, 0x72 }) -- #EDBC72 call to action, focus outline
++Palette.pale = table.freeze({ 0xF3, 0xF0, 0xE9 }) -- #F3F0E9 text on slate
++Palette.subdued = table.freeze({ 0xBB, 0xC4, 0xD0 }) -- #BBC4D0 secondary text, panel outline
++Palette.surgeText = table.freeze({ 0xF2, 0xA6, 0xE8 }) -- Surge accent for text on slate (replaces #FF78F0)
++
++-- Which text colour goes on which button fill. Gold carries slate text (pale on gold is about 1.5:1).
++Palette.buttonText = table.freeze({
++	gold = Palette.slate,
++	primary = Palette.slate,
++	coral = Palette.slate,
++	ghost = Palette.pale,
++})
++
++local function channel(value: number): number
++	local c = value / 255
++	return if c <= 0.03928 then c / 12.92 else ((c + 0.055) / 1.055) ^ 2.4
++end
++
++-- WCAG relative luminance of an sRGB triple (0..255).
++function Palette.luminance(rgb: Rgb): number
++	return 0.2126 * channel(rgb[1]) + 0.7152 * channel(rgb[2]) + 0.0722 * channel(rgb[3])
++end
++
++-- WCAG contrast ratio (1..21) between two colours.
++function Palette.contrast(a: Rgb, b: Rgb): number
++	local la, lb = Palette.luminance(a), Palette.luminance(b)
++	local hi, lo = math.max(la, lb), math.min(la, lb)
++	return (hi + 0.05) / (lo + 0.05)
++end
++
++function Palette.hex(rgb: Rgb): string
++	return string.format("#%02X%02X%02X", rgb[1], rgb[2], rgb[3])
++end
++
++return table.freeze(Palette)
+diff --git a/tests/HeroCard.spec.luau b/tests/HeroCard.spec.luau
+new file mode 100644
+index 0000000..a7955cc
+--- /dev/null
++++ b/tests/HeroCard.spec.luau
+@@ -0,0 +1,78 @@
++-- codex/ui-polish: picker cards carry a role pill and stat bars and never any rarity.
++local HeroCard = require("../src/shared/Logic/HeroCard")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local BANNED = { "RARE", "EPIC", "LEGEND", "MYTHIC", "COMMON", "UNCOMMON", "RARITY", "GACHA", "ODDS", "LIMITED" }
++
++cases["one card per hero, in picker order"] = function()
++	local cards = HeroCard.build(HeroRegistry.order)
++	expect.equal(#cards, #HeroRegistry.order)
++	for i, card in cards do
++		expect.equal(card.id, HeroRegistry.order[i].id)
++		expect.equal(card.rolePill, string.upper(HeroRegistry.order[i].role))
++	end
++end
++
++cases["cards have only whitelisted fields: no rarity, tier or price"] = function()
++	local allowed = {}
++	for _, key in HeroCard.FIELDS do
++		allowed[key] = true
++	end
++	for _, card in HeroCard.build(HeroRegistry.order) do
++		for key in card :: any do
++			expect.truthy(allowed[key], `{card.id} unexpected field {key}`)
++		end
++		expect.equal((card :: any).rarity, nil)
++		expect.equal((card :: any).tier, nil)
++		expect.equal((card :: any).price, nil)
++	end
++end
++
++cases["no rarity or gacha words anywhere on a card"] = function()
++	for _, card in HeroCard.build(HeroRegistry.order) do
++		local words = { card.name, card.role, card.rolePill, card.tagline }
++		for _, stat in card.stats do
++			table.insert(words, stat.label)
++		end
++		for _, text in words do
++			for _, banned in BANNED do
++				expect.equal(string.find(string.upper(text), banned, 1, true), nil, `{card.id}: "{text}"`)
++			end
++		end
++	end
++end
++
++cases["stat bars are 1..5 segments and use the full range across the roster"] = function()
++	local cards = HeroCard.build(HeroRegistry.order)
++	for stat = 1, #HeroCard.STATS do
++		local sawLow, sawHigh = false, false
++		for _, card in cards do
++			local value = card.stats[stat].value
++			expect.truthy(value >= 1 and value <= HeroCard.SEGMENTS, `{card.id} {card.stats[stat].label} {value}`)
++			expect.equal(value, math.floor(value))
++			sawLow = sawLow or value == 1
++			sawHigh = sawHigh or value == HeroCard.SEGMENTS
++		end
++		expect.truthy(sawLow and sawHigh, `{HeroCard.STATS[stat]} spans 1..5`)
++	end
++end
++
++cases["a one-hero roster shows middle bars"] = function()
++	local cards = HeroCard.build({ HeroRegistry.order[1] })
++	for _, stat in cards[1].stats do
++		expect.equal(stat.value, 3)
++	end
++end
++
++cases["button text never upsells"] = function()
++	expect.equal(HeroCard.action(false, false, false), "LOCKED")
++	expect.equal(HeroCard.action(true, false, false), "PLAY")
++	expect.equal(HeroCard.action(true, false, true), "JOINING…")
++	expect.equal(HeroCard.action(true, true, false), "PLAYING ✓")
++	expect.equal(HeroCard.stars(2), "★★☆")
++end
++
++return cases
+diff --git a/tests/HudLayout.spec.luau b/tests/HudLayout.spec.luau
+new file mode 100644
+index 0000000..1b9684b
+--- /dev/null
++++ b/tests/HudLayout.spec.luau
+@@ -0,0 +1,115 @@
++-- codex/ui-polish: the compact HUD and the picker fit every target screen's safe area, touch targets are at
++-- least 44 px (46 inside pop-open menus) and nothing overlaps.
++local Config = require("../src/shared/Config")
++local HudLayout = require("../src/shared/Logic/HudLayout")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++-- Safe-area sizes (ScreenInsets = CoreUISafeInsets): phones landscape and portrait, a notched phone after the
++-- notch and home bar, a small tablet, desktop.
++local PHONES = {
++	{ 800, 360 },
++	{ 844, 390 },
++	{ 750, 369 },
++	{ 667, 375 },
++	{ 1024, 600 },
++	{ 390, 844 },
++	{ 360, 800 },
++}
++local DESKTOPS = { { 1280, 720 }, { 1920, 1080 }, { 1024, 600 }, { 800, 600 } }
++
++local function solid(rects: { [string]: HudLayout.Rect }, w: number, h: number, label: string)
++	local names = {}
++	for name, r in rects do
++		expect.truthy(HudLayout.inside(r, w, h), `{label}: {name} inside the safe area`)
++		table.insert(names, name)
++	end
++	table.sort(names)
++	for i = 1, #names do
++		for j = i + 1, #names do
++			local a, b = names[i], names[j]
++			expect.truthy(not HudLayout.overlaps(rects[a], rects[b]), `{label}: {a} overlaps {b}`)
++		end
++	end
++end
++
++cases["touch HUD: buttons >= 44 px, inside the safe area, no overlaps"] = function()
++	for _, size in PHONES do
++		local w, h = size[1], size[2]
++		local label = `{w}x{h}`
++		local hud = HudLayout.hud(w, h, true, Config.Ui.MinTouch)
++		expect.equal(#hud.buttons, #HudLayout.TOUCH_BUTTONS, label)
++		for _, b in hud.buttons do
++			expect.truthy(b.size >= Config.Ui.MinTouch, `{label}: {b.action} {b.size}px`)
++			expect.truthy(HudLayout.inside(HudLayout.buttonRect(b), w, h), `{label}: {b.action} inside`)
++		end
++		for _, r in { hud.heroes, hud.shop } do
++			expect.truthy(r.h >= Config.Ui.MinTouch and r.w >= Config.Ui.MinTouch, `{label}: top button`)
++		end
++		solid(
++			{ topRow = hud.topRow, hint = hud.hint, cluster = hud.cluster, bars = hud.bars, feed = hud.feed },
++			w,
++			h,
++			label
++		)
++		expect.truthy(hud.feed.h >= 60, `{label}: KO feed keeps at least two lines ({hud.feed.h})`)
++	end
++end
++
++cases["touch buttons never overlap each other more than the authored layout"] = function()
++	-- At full scale the authored cluster has no overlapping buttons; scaling with a 44 px floor keeps it so.
++	for _, size in PHONES do
++		local hud = HudLayout.hud(size[1], size[2], true)
++		for i = 1, #hud.buttons do
++			for j = i + 1, #hud.buttons do
++				local a, b = hud.buttons[i], hud.buttons[j]
++				local dist = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
++				expect.truthy(dist >= (a.size + b.size) / 2 - 2, `{size[1]}x{size[2]}: {a.action}/{b.action}`)
++			end
++		end
++	end
++end
++
++cases["desktop HUD sits bottom-centre with skill cards and no touch cluster"] = function()
++	for _, size in DESKTOPS do
++		local w, h = size[1], size[2]
++		local hud = HudLayout.hud(w, h, false)
++		expect.equal(#hud.buttons, 0)
++		expect.truthy(hud.skills, "skill cards on desktop")
++		expect.truthy(math.abs(hud.bars.x + hud.bars.w / 2 - w / 2) < 1, `{w}x{h}: centred`)
++		solid({ topRow = hud.topRow, hint = hud.hint, bars = hud.bars, feed = hud.feed }, w, h, `{w}x{h}`)
++	end
++end
++
++cases["phone landscape keeps the bars bottom-centre-ish beside the cluster"] = function()
++	local hud = HudLayout.hud(844, 390, true)
++	expect.truthy(hud.bars.y + hud.bars.h > 390 - 20, "bars at the bottom")
++	expect.truthy(hud.bars.x + hud.bars.w <= hud.cluster.x, "left of the cluster")
++	local portrait = HudLayout.hud(390, 844, true)
++	expect.truthy(portrait.bars.y + portrait.bars.h <= portrait.cluster.y, "portrait stacks bars above the cluster")
++end
++
++cases["picker fits phones and desktop with 46 px buttons"] = function()
++	for _, size in
++		{ { 800, 360 }, { 844, 390 }, { 750, 369 }, { 390, 844 }, { 360, 800 }, { 1280, 720 }, { 1920, 1080 } }
++	do
++		local w, h = size[1], size[2]
++		local label = `picker {w}x{h}`
++		local p = HudLayout.picker(w, h)
++		expect.truthy(p.back.h >= Config.Ui.MenuTargetMin and p.back.w >= Config.Ui.MenuTargetMin, `{label}: BACK`)
++		expect.truthy(p.play.h >= Config.Ui.MenuTargetMin, `{label}: PLAY`)
++		expect.truthy(p.play.y >= 0 and p.play.y + p.play.h <= p.details.h, `{label}: PLAY inside details`)
++		expect.truthy(p.list.w >= p.cell.x, `{label}: list holds a card`)
++		expect.truthy(p.list.h >= p.cell.y, `{label}: list holds a row`)
++		expect.truthy(p.details.h >= 200, `{label}: details tall enough ({p.details.h})`)
++		solid({ title = p.title, back = p.back, list = p.list, details = p.details }, w, h, label)
++	end
++end
++
++cases["the card list scrolls to every hero"] = function()
++	expect.equal(HudLayout.canvasHeight(9, 2, 104), 5 * 104 + 4 * 10)
++	expect.equal(HudLayout.canvasHeight(1, 2, 104), 104)
++end
++
++return cases
+diff --git a/tests/MotionPolicy.spec.luau b/tests/MotionPolicy.spec.luau
+new file mode 100644
+index 0000000..5085812
+--- /dev/null
++++ b/tests/MotionPolicy.spec.luau
+@@ -0,0 +1,86 @@
++-- codex/ui-polish: ReducedMotion / Camera Motion / Low rules for captions, the showcase pedestal and menus.
++local Config = require("../src/shared/Config")
++local MotionPolicy = require("../src/shared/Logic/MotionPolicy")
++local Palette = require("../src/shared/Visual/Palette")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local function prefs(over: { [string]: any }?): MotionPolicy.Prefs
++	local p: any = { tier = "High", reducedMotion = false, cameraMotion = 1, reducedEffects = false }
++	for k, v in over or {} do
++		p[k] = v
++	end
++	return p
++end
++
++cases["captions go static on ReducedMotion or Camera Motion 0, never on the Surge Cinematic setting"] = function()
++	expect.equal(MotionPolicy.caption(prefs()), "slide")
++	expect.equal(MotionPolicy.caption(prefs({ reducedMotion = true })), "static")
++	expect.equal(MotionPolicy.caption(prefs({ cameraMotion = 0 })), "static")
++	expect.equal(MotionPolicy.caption(prefs({ surgeCinematic = false })), "slide", "R192: not the Surge setting")
++end
++
++cases["Low pedestal has no animated aura; ReducedMotion stops spin and bob"] = function()
++	local low = MotionPolicy.pedestal(prefs({ tier = "Low" }))
++	expect.truthy(not low.spin and not low.bob and not low.particles, "Low = 0 animated auras")
++	local still = MotionPolicy.pedestal(prefs({ reducedMotion = true }))
++	expect.truthy(not still.spin and not still.bob, "ReducedMotion = static")
++	expect.equal(MotionPolicy.pedestal(prefs({ cameraMotion = 0 })).spin, false)
++	expect.equal(MotionPolicy.pedestal(prefs({ reducedEffects = true })).particles, false)
++	local full = MotionPolicy.pedestal(prefs())
++	expect.truthy(full.spin and full.bob and full.particles, "High default animates")
++end
++
++cases["closing a hidden menu never touches Visible (R192 must-fix)"] = function()
++	local step = MotionPolicy.menu(false, false, false, Config.Ui.MenuPop)
++	expect.equal(step.setVisible, nil)
++	expect.equal(step.tween, nil)
++	expect.equal(step.scale, 1)
++end
++
++cases["menus snap under ReducedMotion and pop otherwise"] = function()
++	local snapOpen = MotionPolicy.menu(true, false, true, Config.Ui.MenuPop)
++	expect.equal(snapOpen.setVisible, true)
++	expect.equal(snapOpen.tween, nil)
++	expect.equal(snapOpen.scale, 1)
++	local snapClose = MotionPolicy.menu(false, true, true, Config.Ui.MenuPop)
++	expect.equal(snapClose.setVisible, false)
++	local open = MotionPolicy.menu(true, false, false, Config.Ui.MenuPop)
++	expect.equal(open.tween, "open")
++	expect.equal(open.scale, Config.Ui.MenuPop)
++	local close = MotionPolicy.menu(false, true, false, Config.Ui.MenuPop)
++	expect.equal(close.tween, "close")
++	expect.equal(close.setVisible, nil, "hidden only when the tween completes")
++end
++
++cases["a 46 px menu target stays at least 44 px at the smallest pop scale"] = function()
++	expect.truthy(Config.Ui.MenuTargetMin * Config.Ui.MenuPop >= Config.Ui.MinTouch, "46 x 0.96 >= 44")
++end
++
++cases["enemy Surge gets a steady outline on Low or Reduced Effects only"] = function()
++	expect.equal(MotionPolicy.surgeCue(false, "Low", false), "outline")
++	expect.equal(MotionPolicy.surgeCue(false, "High", true), "outline")
++	expect.equal(MotionPolicy.surgeCue(false, "High", false), "none")
++	expect.equal(MotionPolicy.surgeCue(true, "Low", true), "none")
++end
++
++cases["Camera Motion attribute defaults to 1 and clamps"] = function()
++	expect.equal(MotionPolicy.cameraMotion(nil), 1)
++	expect.equal(MotionPolicy.cameraMotion("x"), 1)
++	expect.equal(MotionPolicy.cameraMotion(0 / 0), 1)
++	expect.equal(MotionPolicy.cameraMotion(-2), 0)
++	expect.equal(MotionPolicy.cameraMotion(0.5), 0.5)
++end
++
++cases["UI tokens: slate text on gold passes WCAG AA, pale on gold does not"] = function()
++	expect.truthy(Palette.contrast(Palette.slate, Palette.gold) >= 4.5, "slate on gold")
++	expect.truthy(Palette.contrast(Palette.pale, Palette.gold) < 3, "pale on gold fails")
++	expect.truthy(Palette.contrast(Palette.pale, Palette.slate) >= 7, "pale on slate")
++	expect.truthy(Palette.contrast(Palette.subdued, Palette.slate) >= 4.5, "subdued on slate")
++	expect.truthy(Palette.contrast(Palette.surgeText, Palette.slate) >= 4.5, "surge text on slate")
++	expect.truthy(Palette.contrast(Palette.pale, Palette.raised) >= 4.5, "ghost buttons")
++	expect.equal(Palette.hex(Palette.gold), "#EDBC72")
++end
++
++return cases
+diff --git a/tests/PopupPool.spec.luau b/tests/PopupPool.spec.luau
+new file mode 100644
+index 0000000..41c03e5
+--- /dev/null
++++ b/tests/PopupPool.spec.luau
+@@ -0,0 +1,103 @@
++-- codex/ui-polish: popup pool cap, eviction, ReducedMotion style and combo text.
++local Config = require("../src/shared/Config")
++local PopupPool = require("../src/shared/Logic/PopupPool")
++local expect = require("./lib/expect")
++
++local cases = {}
++local Ui = Config.Ui
++
++cases["popup caps are 4 / 6 / 8 by tier, unknown tier falls back to Low"] = function()
++	expect.equal(PopupPool.cap("Low", Ui), 4)
++	expect.equal(PopupPool.cap("Medium", Ui), 6)
++	expect.equal(PopupPool.cap("High", Ui), 8)
++	expect.equal(PopupPool.cap("Ultra", Ui), 4)
++end
++
++cases["100 rapid popups never exceed the cap or build more than cap instances"] = function()
++	for _, tier in { "Low", "Medium", "High" } do
++		local cap = PopupPool.cap(tier, Ui)
++		local pool = PopupPool.new(cap)
++		local now = 0
++		for i = 1, 100 do
++			local slot = PopupPool.acquire(pool, now, if i % 3 == 0 then 2 else 1, Ui.PopupLife)
++			expect.truthy(slot == nil or (slot >= 1 and slot <= cap), `{tier} slot in range`)
++			expect.truthy(PopupPool.live(pool, now) <= cap, `{tier} live <= cap`)
++			expect.truthy(pool.made <= cap, `{tier} instances <= cap`)
++			now += 1 / 60
++		end
++		expect.equal(PopupPool.live(pool, now), cap, `{tier} pool full under spam`)
++	end
++end
++
++cases["expired slots are reused before anything is evicted"] = function()
++	local pool = PopupPool.new(2)
++	local a = PopupPool.acquire(pool, 0, 1, 0.5)
++	PopupPool.acquire(pool, 0.1, 1, 0.5)
++	local c = PopupPool.acquire(pool, 0.6, 1, 0.5)
++	expect.equal(c, a, "first slot expired and is reused")
++	expect.equal(pool.made, 2)
++end
++
++cases["a full pool recycles the oldest lowest-priority popup and refuses lower newcomers"] = function()
++	local P = PopupPool.Priority
++	local pool = PopupPool.new(3)
++	local mine = PopupPool.acquire(pool, 0, P.Mine, 5)
++	local other1 = PopupPool.acquire(pool, 0.1, P.Other, 5)
++	local other2 = PopupPool.acquire(pool, 0.2, P.Other, 5)
++	local combo, token = PopupPool.acquire(pool, 0.3, P.Combo, 5)
++	expect.equal(combo, other1, "oldest bystander popup recycled")
++	expect.truthy(token, "got a token")
++	expect.equal(PopupPool.acquire(pool, 0.4, P.Other, 5), other2, "equal priority recycles oldest equal")
++	-- now: Mine, Combo, Other(0.4). Fill with Mine-priority popups until only Combo/Mine remain.
++	PopupPool.acquire(pool, 0.5, P.Mine, 5)
++	local refused = PopupPool.acquire(pool, 0.6, P.Other, 5)
++	expect.equal(refused, nil, "a bystander popup can't push out your popups")
++	expect.truthy(mine, "mine slot")
++end
++
++cases["a recycled slot ignores the old popup's release"] = function()
++	local pool = PopupPool.new(1)
++	local slot, oldToken = PopupPool.acquire(pool, 0, 1, 5)
++	local _, newToken = PopupPool.acquire(pool, 0.1, 2, 5)
++	expect.equal(PopupPool.release(pool, slot :: number, oldToken :: number), false, "stale release is a no-op")
++	expect.truthy(PopupPool.owns(pool, slot :: number, newToken :: number), "new popup still owns the slot")
++	expect.equal(PopupPool.release(pool, slot :: number, newToken :: number), true)
++	expect.equal(PopupPool.release(pool, slot :: number, newToken :: number), false, "release only once")
++end
++
++cases["a tier drop shrinks the pool and reports the instances to destroy"] = function()
++	local pool = PopupPool.new(8)
++	for i = 1, 8 do
++		PopupPool.acquire(pool, i * 0.01, 1, 5)
++	end
++	local dropped = PopupPool.setCap(pool, 4)
++	expect.equal(#dropped, 4)
++	expect.equal(dropped[1], 5)
++	expect.equal(pool.made, 4)
++	expect.equal(PopupPool.live(pool, 0.1), 4)
++end
++
++cases["ReducedMotion popups never bounce, rise or jitter"] = function()
++	for _, tier in { "Low", "Medium", "High" } do
++		local style = PopupPool.style(tier, true)
++		expect.equal(style.bounce, false, tier)
++		expect.equal(style.startScale, 1, tier)
++		expect.equal(style.rise, 0, tier)
++		expect.equal(style.jitter, 0, tier)
++	end
++	expect.equal(PopupPool.style("High", false).bounce, true)
++	expect.equal(PopupPool.style("Low", false).bounce, false, "Low never bounces")
++	expect.equal(PopupPool.style("Low", false).plain, true, "Low uses plain text")
++end
++
++cases["combo text only from three hits and kid-safe words only"] = function()
++	expect.equal(PopupPool.comboText(nil, Ui), nil)
++	expect.equal(PopupPool.comboText(2, Ui), nil)
++	expect.equal(PopupPool.comboText(3, Ui), "x3 COMBO!")
++	expect.equal(PopupPool.comboText(12, Ui), "x12 COMBO!")
++	for _, word in PopupPool.WORDS do
++		expect.truthy(string.match(word, "^[A-Z]+!$"), `comic word {word}`)
++	end
++end
++
++return cases
+diff --git a/tests/runtime/ui-polish.scenario.luau b/tests/runtime/ui-polish.scenario.luau
+new file mode 100644
+index 0000000..2597c37
+--- /dev/null
++++ b/tests/runtime/ui-polish.scenario.luau
+@@ -0,0 +1,97 @@
++-- codex/ui-polish: the client-side polish logic fed by the real server. HitFx Combo values from a real M1 chain
++-- become "x3 COMBO!" text through PopupPool (Low cap 4, the KO / combo priorities win a full pool), hero cards are
++-- built from the real HeroRegistry with no rarity anywhere, and Reduced Motion turns every motion choice off.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++
++local cases = {}
++
++cases["Popups: a real M1 chain's HitFx combos map to combo text; the Low pool never exceeds 4"] = function(world)
++	local s = Boot.server(world)
++	local player = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4), BACK)
++	for _ = 1, 4 do
++		Boot.useMove(s, player, 0, FORWARD)
++		world.advance(0.36)
++	end
++	local fx = Boot.hitsOn(s, dummy)
++	assert(#fx == 4, `one HitFx per M1, got {#fx}`)
++	local Config = world.require("ReplicatedStorage.Shared.Config")
++	local PopupPool = world.require("ReplicatedStorage.Shared.Logic.PopupPool")
++	local pool = PopupPool.new(PopupPool.cap("Low", Config.Ui))
++	assert(pool.cap == 4, `Low cap is 4, got {pool.cap}`)
++	local combos = 0
++	for index, packet in fx do
++		assert(type(packet.Combo) == "number", `M1 {index}: HitFx has a Combo count`)
++		local text = PopupPool.comboText(packet.Combo, Config.Ui)
++		if packet.Combo >= Config.Ui.ComboMin then
++			assert(text == `x{packet.Combo} COMBO!`, `M1 {index}: combo text {text}`)
++			combos += 1
++		else
++			assert(text == nil, `M1 {index}: no combo text under ComboMin`)
++		end
++		-- Every hit asks for a damage-word popup and (from x3) a combo popup in the same frame.
++		PopupPool.acquire(pool, world.now, PopupPool.Priority.Mine, Config.Ui.PopupLife)
++		if text then
++			PopupPool.acquire(pool, world.now, PopupPool.Priority.Combo, Config.Ui.PopupLife)
++		end
++		assert(PopupPool.live(pool, world.now) <= 4, "never more than 4 popups live on Low")
++	end
++	assert(combos >= 1, "a 4-hit chain reaches a combo popup")
++	-- A crowded fight: 20 bystander popups, then a KO still gets a slot.
++	for _ = 1, 20 do
++		PopupPool.acquire(pool, world.now, PopupPool.Priority.Other, Config.Ui.PopupLife)
++	end
++	assert(PopupPool.live(pool, world.now) == 4, "the pool stays at its cap")
++	local ko = PopupPool.acquire(pool, world.now, PopupPool.Priority.Ko, Config.Ui.PopupLife)
++	assert(ko ~= nil, "a KO popup evicts a lower priority one")
++	world.advance(Config.Ui.PopupLife + 0.05)
++	assert(PopupPool.live(pool, world.now) == 0, "popups expire after PopupLife")
++end
++
++cases["Hero cards: every real hero gets POWER / SPEED / RANGE bars and a role pill, no rarity"] = function(world)
++	local HeroCard = world.require("ReplicatedStorage.Shared.Logic.HeroCard")
++	local HeroRegistry = world.require("ReplicatedStorage.Shared.Data.HeroRegistry")
++	local cards = HeroCard.build(HeroRegistry.order)
++	assert(#cards == #HeroRegistry.order and #cards > 0, "one card per hero")
++	local allowed = {}
++	for _, field in HeroCard.FIELDS do
++		allowed[field] = true
++	end
++	for _, card in cards do
++		for key in card do
++			assert(allowed[key], `{card.id}: unexpected card field {key}`)
++			local lower = string.lower(key)
++			assert(
++				not string.find(lower, "rarity") and not string.find(lower, "tier"),
++				`{card.id}: rarity-style field {key}`
++			)
++		end
++		assert(card.rolePill ~= "" and card.rolePill == string.upper(card.rolePill), `{card.id}: role pill`)
++		assert(#card.stats == 3, `{card.id}: three stat bars`)
++		for _, stat in card.stats do
++			assert(stat.value >= 1 and stat.value <= HeroCard.SEGMENTS, `{card.id}: {stat.label} {stat.value}`)
++		end
++	end
++end
++
++cases["Motion: Reduced Motion and Low hold every menu, caption and pedestal still"] = function(world)
++	local MotionPolicy = world.require("ReplicatedStorage.Shared.Logic.MotionPolicy")
++	local PopupPool = world.require("ReplicatedStorage.Shared.Logic.PopupPool")
++	local reduced = { tier = "High", reducedMotion = true, cameraMotion = 1, reducedEffects = false }
++	assert(MotionPolicy.still(reduced), "Reduced Motion is still")
++	assert(MotionPolicy.caption(reduced) == "static", "no sliding captions")
++	local pedestal = MotionPolicy.pedestal(reduced)
++	assert(not pedestal.spin and not pedestal.bob, "the stage holds still")
++	local open = MotionPolicy.menu(true, false, true, 0.96)
++	assert(open.tween == nil and open.scale == 1 and open.setVisible == true, "menus snap open")
++	local style = PopupPool.style("High", true)
++	assert(not style.bounce and style.jitter == 0, "no popup bounce or shake")
++	local low = MotionPolicy.pedestal({ tier = "Low", reducedMotion = false, cameraMotion = 1, reducedEffects = false })
++	assert(not low.spin and not low.bob and not low.particles, "Low has no animated auras")
++end
++
++return cases

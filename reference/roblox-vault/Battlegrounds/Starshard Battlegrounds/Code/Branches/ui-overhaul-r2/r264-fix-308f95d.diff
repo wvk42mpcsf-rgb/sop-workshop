@@ -1,0 +1,354 @@
+diff --git a/src/client/UI/Settings.luau b/src/client/UI/Settings.luau
+index 3bcf68e..d92ac09 100644
+--- a/src/client/UI/Settings.luau
++++ b/src/client/UI/Settings.luau
+@@ -4,9 +4,14 @@
+ -- Set_CameraMotion; AudioBus: Set_SfxVolume / Set_MusicVolume). Flashing Lights starts OFF. Session only (no
+ -- DataStore). Every target is 46 px (Config.Ui.MenuTargetMin) so it stays >= 44 px mid-pop; the panel pops with
+ -- UI/Polish.menu (snaps under Reduced Motion). Never touches the camera or FOV itself.
++-- codex/ui-overhaul-r2 (R264 MUST FIX 1): no fixed 520 x 380 frame. HudLayout.settingsPanel sizes the panel to the
++-- actual safe area on every AbsoluteSize change (rotation included); rows scroll inside it, narrow panels put the
++-- controls on their own line (never shrinking a target), and the close button stays in the header. Tapping the
++-- dimmed backdrop also closes.
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
++local HudLayout = require(ReplicatedStorage.Shared.Logic.HudLayout)
+ local Polish = require(script.Parent.Polish)
+ local SettingsModel = require(ReplicatedStorage.Shared.Logic.SettingsModel)
+ local State = require(script.Parent.Parent.State)
+@@ -33,18 +38,23 @@ function Settings.start()
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 
+ 	local rows = SettingsModel.ROWS
+-	local height = 76 + #rows * (ROW_H + 8) + 16
++	local scrim = Instance.new("TextButton")
++	scrim.Name = "SettingsBackdrop"
++	scrim.Text = ""
++	scrim.AutoButtonColor = false
++	scrim.BorderSizePixel = 0
++	scrim.Size = UDim2.fromScale(1, 1)
++	scrim.BackgroundColor3 = Theme.colors.ink
++	scrim.BackgroundTransparency = Theme.alpha.scrim
++	scrim.Parent = gui
++	scrim.Activated:Connect(function()
++		State.settingsOpen:set(false)
++	end)
+ 	local panel = Theme.panel({
+-		Size = UDim2.fromOffset(520, height),
+-		AnchorPoint = Vector2.new(0.5, 0.5),
+-		Position = UDim2.fromScale(0.5, 0.5),
++		Name = "SettingsPanel",
++		Size = UDim2.fromOffset(520, 380),
++		Active = true, -- taps on the panel don't fall through to the backdrop
+ 	}, gui)
+-	local fit = Instance.new("UISizeConstraint")
+-	fit.MaxSize = Vector2.new(520, height)
+-	fit.Parent = panel
+-	local aspect = Instance.new("UIAspectRatioConstraint")
+-	aspect.AspectRatio = 520 / height
+-	aspect.Parent = panel
+ 	Theme.accentBar(panel, Theme.colors.accent)
+ 	Theme.text({
+ 		Size = UDim2.new(1, -90, 0, 40),
+@@ -55,25 +65,34 @@ function Settings.start()
+ 		TextXAlignment = Enum.TextXAlignment.Left,
+ 	}, panel)
+ 	local close = Theme.button({
++		Name = "SettingsClose",
+ 		Size = UDim2.fromOffset(TARGET, TARGET),
+-		AnchorPoint = Vector2.new(1, 0),
+-		Position = UDim2.new(1, -12, 0, 12),
+ 		Text = "X",
+ 	}, panel, "ghost")
+ 	close.Activated:Connect(function()
+ 		State.settingsOpen:set(false)
+ 	end)
++	local scroll = Instance.new("ScrollingFrame")
++	scroll.Name = "Rows"
++	scroll.BackgroundTransparency = 1
++	scroll.BorderSizePixel = 0
++	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
++	scroll.ScrollBarThickness = 6
++	scroll.ScrollBarImageColor3 = Theme.colors.textDim
++	scroll.Parent = panel
++	type RowParts = { frame: Frame, label: TextLabel, hint: TextLabel, controls: Frame }
++	local rowParts: { RowParts } = {}
+ 
+ 	local refreshers: { () -> () } = {}
+ 	for index, row in rows do
+ 		local frame = Theme.frame({
+-			Size = UDim2.new(1, -40, 0, ROW_H),
+-			Position = UDim2.fromOffset(20, 72 + (index - 1) * (ROW_H + 8)),
++			Size = UDim2.new(1, -8, 0, ROW_H),
++			Position = UDim2.fromOffset(0, 8 + (index - 1) * (ROW_H + 8)),
+ 			BackgroundTransparency = 0,
+ 			BackgroundColor3 = Theme.colors.panelLight,
+-		}, panel)
++		}, scroll)
+ 		Theme.corner(frame, Theme.radius.md)
+-		Theme.text({
++		local label = Theme.text({
+ 			Size = UDim2.new(1, -200, 0, 24),
+ 			Position = UDim2.fromOffset(14, 9),
+ 			Text = row.label,
+@@ -81,7 +100,7 @@ function Settings.start()
+ 			Font = Theme.fonts.heading,
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 		}, frame)
+-		Theme.text({
++		local hint = Theme.text({
+ 			Size = UDim2.new(1, -200, 0, 20),
+ 			Position = UDim2.fromOffset(14, 34),
+ 			Text = row.hint,
+@@ -91,6 +110,9 @@ function Settings.start()
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 			TextTruncate = Enum.TextTruncate.AtEnd,
+ 		}, frame)
++		-- The controls sit in one group: beside the label on wide panels, on their own line on narrow ones.
++		local controls = Theme.frame({ Name = "Controls", Size = UDim2.fromOffset(0, TARGET) }, frame)
++		table.insert(rowParts, { frame = frame, label = label, hint = hint, controls = controls })
+ 		local function current(): number | boolean
+ 			return SettingsModel.read(row, player:GetAttribute(row.attribute))
+ 		end
+@@ -100,7 +122,7 @@ function Settings.start()
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -9, 0.5, 0),
+ 				Text = "OFF",
+-			}, frame, "ghost")
++			}, controls, "ghost")
+ 			local function refresh()
+ 				local on = current() == true
+ 				button.Text = SettingsModel.format(row, on)
+@@ -116,20 +138,20 @@ function Settings.start()
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -(9 + TARGET + 78), 0.5, 0),
+ 				Text = "–",
+-			}, frame, "ghost")
++			}, controls, "ghost")
+ 			local valueLabel = Theme.text({
+ 				Size = UDim2.fromOffset(74, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -(9 + TARGET + 2), 0.5, 0),
+ 				TextSize = Theme.textSizes.label,
+ 				Font = Theme.fonts.number,
+-			}, frame)
++			}, controls)
+ 			local plus = Theme.button({
+ 				Size = UDim2.fromOffset(TARGET, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -9, 0.5, 0),
+ 				Text = "+",
+-			}, frame, "ghost")
++			}, controls, "ghost")
+ 			local function nudge(direction: number)
+ 				local value = current()
+ 				local number = if type(value) == "number" then value else 0
+@@ -158,11 +180,41 @@ function Settings.start()
+ 	end
+ 	refreshAll()
+ 
++	-- Reflow to the real safe area (ScreenInsets) on open, resize and rotation.
++	local function applyLayout()
++		local size = gui.AbsoluteSize
++		if size.X <= 0 or size.Y <= 0 then
++			return
++		end
++		local plan = HudLayout.settingsPanel(size.X, size.Y, #rows)
++		panel.AnchorPoint = Vector2.new(0.5, 0.5) -- the pop (UIScale) grows from the centre
++		panel.Position = UDim2.fromOffset(plan.panel.x + plan.panel.w / 2, plan.panel.y + plan.panel.h / 2)
++		panel.Size = UDim2.fromOffset(plan.panel.w, plan.panel.h)
++		close.AnchorPoint = Vector2.zero
++		close.Position = UDim2.fromOffset(plan.close.x, plan.close.y)
++		scroll.Position = UDim2.fromOffset(plan.scroll.x, plan.scroll.y)
++		scroll.Size = UDim2.fromOffset(plan.scroll.w, plan.scroll.h)
++		scroll.CanvasSize = UDim2.fromOffset(0, plan.canvas)
++		local textRoom = if plan.stacked then 28 else plan.controlsW + 24
++		for index, parts in rowParts do
++			parts.frame.Position = UDim2.fromOffset(0, 8 + (index - 1) * (plan.rowH + 8))
++			parts.frame.Size = UDim2.new(1, -8, 0, plan.rowH)
++			parts.label.Size = UDim2.new(1, -textRoom, 0, 24)
++			parts.hint.Size = UDim2.new(1, -textRoom, 0, 20)
++			parts.controls.Size = UDim2.fromOffset(plan.controlsW, TARGET)
++			parts.controls.AnchorPoint = if plan.stacked then Vector2.new(1, 1) else Vector2.new(1, 0.5)
++			parts.controls.Position = if plan.stacked then UDim2.new(1, 0, 1, -6) else UDim2.fromScale(1, 0.5)
++		end
++	end
++	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
++	applyLayout()
++
+ 	local setPanelOpen = Polish.menu(panel)
+ 	State.settingsOpen:observe(function(open)
+ 		gui.Enabled = open
+ 		setPanelOpen(open)
+ 		if open then
++			applyLayout()
+ 			refreshAll()
+ 		end
+ 	end)
+diff --git a/src/shared/Logic/HudLayout.luau b/src/shared/Logic/HudLayout.luau
+index c7b59dd..1ebac45 100644
+--- a/src/shared/Logic/HudLayout.luau
++++ b/src/shared/Logic/HudLayout.luau
+@@ -58,6 +58,17 @@ export type BarsBlock = {
+ 	labels: boolean, -- guard / evasive bars are tall enough to carry text
+ }
+ 
++export type SettingsPanel = {
++	panel: Rect, -- inside the safe area, centred
++	header: number, -- title band height (close button lives here)
++	close: Rect, -- relative to the panel
++	scroll: Rect, -- relative to the panel: rows scroll here when they don't fit
++	rowH: number,
++	stacked: boolean, -- narrow: label on top, controls on a second line
++	canvas: number, -- total row height (the scroll canvas)
++	controlsW: number, -- width the controls need (toggle 96 or - value +)
++}
++
+ local HudLayout = {}
+ 
+ HudLayout.MIN_TOUCH = 44
+@@ -107,6 +118,29 @@ local function horizontal(a: Rect, b: Rect): boolean
+ 	return a.x < b.x + b.w and b.x < a.x + a.w
+ end
+ 
++-- Top row: HEROES, Shards, SHOP, gear. R264 MUST FIX 2: on narrow phones the non-interactive Shards chip gives
++-- way first, then HEROES / SHOP narrow, so the row (with full-height 44 px buttons) fits a 320 px safe area.
++local function topRowWidths(width: number, margin: number, touch: boolean, rowH: number)
++	local rowGap = if touch then 8 else 10
++	local wideRow = 140 + 140 + 100 + 48 + 3 * rowGap
++	local wide = width >= 600 and (not touch or width - 2 * margin - 300 - GAP >= wideRow)
++	local heroesW, shardsW, shopW = if wide then 140 else 104, if wide then 140 else 92, if wide then 100 else 80
++	local gearW = if wide then math.max(48, rowH) else rowH
++	local available = width - 2 * margin
++	local function total(): number
++		return heroesW + shardsW + shopW + gearW + 3 * rowGap
++	end
++	if total() > available then
++		shardsW = math.max(56, available - (heroesW + shopW + gearW + 3 * rowGap))
++	end
++	if total() > available then
++		local spare = available - (shardsW + gearW + 3 * rowGap)
++		heroesW = math.max(rowH, math.floor(spare * 0.56))
++		shopW = math.max(rowH, spare - heroesW)
++	end
++	return rowGap, heroesW, shardsW, shopW, gearW
++end
++
+ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch: number?): Hud
+ 	local min = minTouch or HudLayout.MIN_TOUCH
+ 	local margin = if touch then 10 else 12
+@@ -114,14 +148,9 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 		then math.clamp(math.min(width / 900, height / 420), 0.7, 1)
+ 		else math.clamp(math.min(width / 1100, height / 640), 0.75, 1)
+ 
+-	-- Top row: HEROES, Shards, SHOP, Settings gear. Buttons keep full height on every screen.
+-	-- Phones keep the KO feed in the top-right corner beside the row, so the row goes compact when they'd meet.
+-	local rowGap = if touch then 8 else 10
+-	local wideRow = 140 + 140 + 100 + 48 + 3 * rowGap
+-	local wide = width >= 600 and (not touch or width - 2 * margin - 300 - GAP >= wideRow)
+-	local heroesW, shardsW, shopW = if wide then 140 else 104, if wide then 140 else 92, if wide then 100 else 80
++	-- Top row: HEROES, Shards, SHOP, Settings gear. Buttons keep full height on every screen (topRowWidths).
+ 	local rowH = math.max(44, min)
+-	local gearW = if wide then math.max(48, rowH) else rowH
++	local rowGap, heroesW, shardsW, shopW, gearW = topRowWidths(width, margin, touch, rowH)
+ 	local heroes = rect(margin, margin, heroesW, rowH)
+ 	local shards = rect(heroes.x + heroesW + rowGap, margin + 2, shardsW, rowH - 4)
+ 	local shop = rect(shards.x + shardsW + rowGap, margin, shopW, rowH)
+@@ -204,6 +233,31 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 	}
+ end
+ 
++-- R264 MUST FIX 1: the Settings panel reflows to the actual safe area. Width min(520, safe - 20); narrow panels
++-- stack each row (label, then controls) instead of shrinking targets; rows scroll when the panel is short; the
++-- close button stays in the header, inside the panel, in both orientations.
++function HudLayout.settingsPanel(width: number, height: number, rows: number): SettingsPanel
++	local margin = 10
++	local target = HudLayout.MENU_TARGET
++	local controlsW = 9 + target + 78 + target
++	local pw = math.max(0, math.min(520, width - 2 * margin))
++	local stacked = pw < 440
++	local rowH = if stacked then 64 + target + 4 else 64
++	local header = 64
++	local canvas = rows * (rowH + 8) + 8
++	local ph = math.max(0, math.min(header + canvas + 12, height - 2 * margin))
++	return {
++		panel = rect((width - pw) / 2, (height - ph) / 2, pw, ph),
++		header = header,
++		close = rect(pw - 12 - target, 9, target, target),
++		scroll = rect(12, header, math.max(0, pw - 24), math.max(0, ph - header - 12)),
++		rowH = rowH,
++		stacked = stacked,
++		canvas = canvas,
++		controlsW = controlsW,
++	}
++end
++
+ -- Character select. Landscape: scrolling flat cards on the left, details on the right, the world showcase stage
+ -- in between (the one preview). Portrait: cards above, details along the bottom.
+ -- codex/ui-overhaul-r1: 160 x 112 so a card carries name, role, a two-line tagline and difficulty.
+diff --git a/tests/HudLayout.spec.luau b/tests/HudLayout.spec.luau
+index f4a6793..841dd5d 100644
+--- a/tests/HudLayout.spec.luau
++++ b/tests/HudLayout.spec.luau
+@@ -173,4 +173,60 @@ cases["picker confirm line sits right above PLAY inside the details panel"] = fu
+ 	end
+ end
+ 
++-- R264 (Codex review of r1 UI, ae2832b): MUST FIX 1 and 2, at 320 / 390 safe widths and a 320-high landscape.
++cases["R264 MUST FIX 2: the top row fits 320 px wide with the gear fully on screen"] = function()
++	for _, size in { { 320, 640 }, { 320, 700 }, { 340, 640 }, { 360, 640 }, { 390, 700 } } do
++		local w = size[1]
++		local hud = HudLayout.hud(w, size[2], true, Config.Ui.MinTouch)
++		expect.truthy(hud.settings.x + hud.settings.w <= w - 10 + 1e-6, `{w}: gear inside the margin`)
++		for name, r in { heroes = hud.heroes, shop = hud.shop, settings = hud.settings } do
++			expect.truthy(r.w >= Config.Ui.MinTouch and r.h >= Config.Ui.MinTouch, `{w}: {name} >= 44`)
++		end
++		expect.truthy(hud.shards.w >= 56, `{w}: Shards still readable`)
++		expect.truthy(not HudLayout.overlaps(hud.heroes, hud.shards), `{w}: heroes/shards`)
++		expect.truthy(not HudLayout.overlaps(hud.shards, hud.shop), `{w}: shards/shop`)
++	end
++end
++
++local SETTINGS_SCREENS = {
++	{ 390, 700 },
++	{ 844, 320 },
++	{ 320, 568 },
++	{ 568, 320 },
++	{ 1280, 720 },
++	{ 360, 640 },
++	{ 640, 360 },
++}
++
++cases["R264 MUST FIX 1: Settings reflows to the safe area in both orientations"] = function()
++	for _, size in SETTINGS_SCREENS do
++		local w, h = size[1], size[2]
++		local label = `settings {w}x{h}`
++		local s = HudLayout.settingsPanel(w, h, 4)
++		expect.truthy(HudLayout.inside(s.panel, w, h), `{label}: panel inside the safe area`)
++		local close = { x = s.panel.x + s.close.x, y = s.panel.y + s.close.y, w = s.close.w, h = s.close.h }
++		expect.truthy(HudLayout.inside(close, w, h), `{label}: close reachable`)
++		expect.truthy(close.w >= Config.Ui.MenuTargetMin and close.h >= Config.Ui.MenuTargetMin, `{label}: close`)
++		expect.truthy(s.close.y + s.close.h <= s.header, `{label}: close in the header`)
++		expect.truthy(s.scroll.h > 0 and s.scroll.y >= s.header, `{label}: rows below the header`)
++		expect.truthy(s.scroll.y + s.scroll.h <= s.panel.h, `{label}: scroll inside`)
++		-- Controls keep full size: stacked rows put them on their own line instead of squeezing the label.
++		expect.truthy(s.controlsW + 14 <= s.scroll.w, `{label}: controls fit the row`)
++		if not s.stacked then
++			expect.truthy(s.scroll.w - s.controlsW >= 180, `{label}: label room beside controls`)
++		end
++		if s.scroll.h < s.canvas then
++			expect.truthy(s.scroll.h >= s.rowH, `{label}: at least one whole row visible while scrolling`)
++		end
++	end
++	-- Entry / press states: Polish.menu pops the panel from 0.96 around its centre, so the 46 px targets are still
++	-- >= 44 px mid-pop, and a centred scale-down only moves children inward (never off the safe area).
++	expect.truthy(Config.Ui.MenuTargetMin * 0.96 >= Config.Ui.MinTouch, "46 px targets stay >= 44 at 0.96")
++	-- Rotation: the same panel recomputed for the rotated size stays valid (no stale 520 px frame).
++	local portrait = HudLayout.settingsPanel(390, 700, 4)
++	local landscape = HudLayout.settingsPanel(700, 390, 4)
++	expect.truthy(portrait.panel.w <= 370 and portrait.stacked, "portrait narrows and stacks")
++	expect.truthy(landscape.panel.w == 520 and not landscape.stacked, "landscape uses the full panel")
++end
++
+ return cases

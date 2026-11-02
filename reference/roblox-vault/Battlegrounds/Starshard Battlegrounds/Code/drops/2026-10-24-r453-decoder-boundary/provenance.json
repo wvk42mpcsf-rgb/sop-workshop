@@ -1,0 +1,18 @@
+{
+  "author": "Lead Dev's Codex",
+  "base": "4f05cbf304e02dcd15bdbc1ca9b3902db2cff64f",
+  "enabledByDefault": false,
+  "scope": "disposable decoder seam only",
+  "files": [
+    {
+      "path": "src/server/Test/DecoderProbe.luau",
+      "reference": "95a987c0ee55db3ebca14051bb08b5bf4661eea92f3b04c5343e15a75add8753",
+      "proposal": "fb884f759b9a9ec08ad1afd2d102f30ae948e2f5fc9371eef96e5446492a09bd"
+    },
+    {
+      "path": "tests/r442/decoder.luau",
+      "reference": "9738fa6d877931bca6d28aee890fbe77f33ce6558d8dbb64c25b655c33c16b45",
+      "proposal": "8e0760fcdf373ef0b8da85952e3a3bf0790f11a2a57c6bae137598b4664b11cf"
+    }
+  ]
+}

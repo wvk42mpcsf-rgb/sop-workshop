@@ -1,0 +1,1089 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 17a0d46..12fb63b 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -23,12 +23,14 @@ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+ local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
++local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local Net = require(script.Parent.Parent.Net)
+ local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+ local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
++local PredictLogic = require(ReplicatedStorage.Shared.Logic.PredictLogic)
+ local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
+ local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+ local State = require(script.Parent.Parent.State)
+@@ -302,6 +304,8 @@ type Active = {
+ 	flinch: PoseCurveLogic.FlinchShape?, -- R213: a victim flinch
+ 	angles: { [Motor6D]: Vector3 }?,
+ 	root: Motor6D?,
++	predicted: number?, -- gap 1: the PredictLogic generation of a pose started on our own press (nil once adopted)
++	fadeFrom: number?, -- gap 1: os.clock() the server refused that press; the pose blends out from here
+ }
+ local posing: { [Model]: Active } = {}
+ 
+@@ -432,6 +436,32 @@ end
+ 
+ -- Applied after the Animator each frame (Stepped). Legacy poses blend in fast and out slowly; curve poses and
+ -- flinches follow PoseCurveLogic. Hit-stop holds every kind where it is.
++local predictConfig = Config.Feel.Predict :: PredictLogic.PredictConfig
++local predictState = PredictLogic.new()
++local predictedSwing: Started? = nil -- the swing ref a pending prediction started (whoosh / smear seam)
++
++-- Gap 1: a press whose MoveFx never came was refused by the server: blend its pose out, drop its whoosh / smear.
++local function expirePrediction(t: number)
++	local refused = PredictLogic.expire(predictState, t)
++	if not refused then
++		return
++	end
++	local mine = player.Character
++	local active = if mine then posing[mine] else nil
++	if mine and active and active.predicted == refused.gen then
++		active.fadeFrom = t
++	end
++	if mine and predictedSwing and moveStarts[mine] == predictedSwing then
++		HitAudioLogic.swingCancel(moveStarts, mine)
++	end
++	predictedSwing = nil
++end
++
++local function poseFade(active: Active, t: number): number
++	local from = active.fadeFrom
++	return if from then PredictLogic.fadeAlpha(t - from, predictConfig) else 1
++end
++
+ local function applyPoses(_time: number, dt: number)
+ 	local t = os.clock()
+ 	for model, active in posing do
+@@ -439,7 +469,8 @@ local function applyPoses(_time: number, dt: number)
+ 			active.startedAt += dt -- hit-stop: hold the pose where it is
+ 		end
+ 		local age = t - active.startedAt
+-		if model.Parent == nil or age > active.duration or isLimp(model) then
++		local fade = poseFade(active, t)
++		if model.Parent == nil or age > active.duration or fade <= 0 or isLimp(model) then
+ 			for motor in active.motors do
+ 				motor.Transform = CFrame.new()
+ 			end
+@@ -456,6 +487,8 @@ local function applyPoses(_time: number, dt: number)
+ 			elseif flinch then
+ 				strike = PoseCurveLogic.flinch(age, flinch)
+ 			end
++			strike *= fade
++			dip *= fade
+ 			for motor, value in angles do
+ 				local lift = if motor == active.root and dip ~= 0 then CFrame.new(0, -dip, 0) else CFrame.new()
+ 				motor.Transform = lift * scaled(value, strike)
+@@ -464,7 +497,7 @@ local function applyPoses(_time: number, dt: number)
+ 		end
+ 		local blendIn = math.clamp(age / 0.06, 0, 1)
+ 		local blendOut = math.clamp((active.duration - age) / (active.duration * 0.5), 0, 1)
+-		local alpha = math.min(blendIn, blendOut)
++		local alpha = math.min(blendIn, blendOut) * fade
+ 		for motor, offset in active.motors do
+ 			-- Override (not multiply) so poses never compound on joints the Animator is not driving.
+ 			motor.Transform = CFrame.new():Lerp(offset, alpha)
+@@ -699,6 +732,112 @@ local function setFade(model: Model, on: boolean)
+ 	end
+ end
+ 
++-- The swing cosmetics of one move start: the move ref (hit matching, whoosh / smear seam), wind-up cue, the
++-- whoosh at SmearOn, the hand smear and the swing arc. Run once per move start: from the server's MoveFx, or for
++-- our own press from the prediction (gap 1), which the MoveFx then adopts instead of running this again.
++local function startSwing(model: Model, hero: Types.Hero?, move: Types.Move, glow: Color3, aim: Vector3): Started?
++	local ref: Started? = if hero
++		then { hero = hero, move = move, chainIndex = FeelLogic.chainIndexOf(hero, move), at = os.clock() }
++		else nil
++	if ref then
++		HitAudioLogic.swingStart(moveStarts, model, ref)
++	end
++	-- One wind-up per move start, timed from the move data: the hero's own (FeelLogic.HeroFeel, one entry per hero id,
++	-- R142) or the generic glow cue on slow startups (R138).
++	MoveFeel.windup(model, hero, move, if ref then ref.chainIndex else nil, glow)
++	-- R212 §2f whoosh at SmearOn: `lead` before this move's own first contact (already x the hero's pace). It
++	-- plays only if this same move start is still the fighter's latest (a newer MoveFx or a swap cancels it).
++	local whooshAt = HitAudioLogic.whooshDelay(move, Config.Feel.Audio :: HitAudioLogic.AudioConfig)
++	if ref and whooshAt and (move.kind == "Melee" or move.kind == "Grab") then
++		local weight: FeelLogic.Weight = HitAudioLogic.swingWeight(move, ref.chainIndex)
++		task.delay(whooshAt, function()
++			local root = model:FindFirstChild("HumanoidRootPart")
++			local humanoid = model:FindFirstChildOfClass("Humanoid")
++			local alive = humanoid == nil or humanoid.Health > 0 -- a KO'd rig that is still in place stays silent
++			if
++				HitAudioLogic.swingLive(moveStarts, model, ref)
++				and alive
++				and model.Parent
++				and root
++				and root:IsA("BasePart")
++			then
++				HitAudio.whoosh(root.Position, weight)
++			end
++		end)
++	end
++	-- codex/hit-vfx: the hand smear from SmearOn for this same move start (VfxBudget pooled Trail, gated there).
++	if ref and (move.kind == "Melee" or move.kind == "Grab") then
++		-- R-review: the same cancellation seam as the whoosh (any MoveFx, interrupting hits, KO cancel it)
++		HitVfx.smear(model, glow, ref.chainIndex, whooshAt, model == player.Character, function()
++			local humanoid = model:FindFirstChildOfClass("Humanoid")
++			return HitAudioLogic.swingLive(moveStarts, model, ref) and (humanoid == nil or humanoid.Health > 0)
++		end)
++	end
++	if move.kind == "Melee" or move.kind == "Grab" then
++		swingArc(model, aim, glow, (move.box and move.box.x or 5) > 7)
++	end
++	return ref
++end
++
++local function networkPing(): number
++	local ok, ping = pcall(function()
++		return player:GetNetworkPing()
++	end)
++	return if ok and type(ping) == "number" then ping else 0
++end
++
++-- Gap 1: our own attack press. If the local gates pass, start the pose / whoosh / smear now; the server's MoveFx
++-- adopts it. Nothing here changes what is sent or what the server does.
++local function predictPress(intent: State.AttackIntent)
++	local model = player.Character
++	if not predictConfig.Enabled or not model then
++		return
++	end
++	local hero = heroOf(model)
++	local fighter = State.fighter:get()
++	local now = os.clock()
++	local surge = fighter ~= nil and fighter.SurgeActive
++	local function cooling(key: string): boolean
++		local left = if fighter then fighter.Cooldowns[key] else nil
++		return left ~= nil and left - (now - (fighter :: State.Fighter).ReceivedAt) > 0
++	end
++	local key = MoveLookup.cooldownKey(intent.slot, surge)
++	local gate: PredictLogic.Gate = {
++		hero = hero ~= nil and fighter ~= nil and fighter.Hero == hero.id,
++		pickerOpen = State.selectOpen:get(),
++		phase = if fighter then fighter.Phase else nil,
++		cooling = cooling(key) or (intent.slot ~= 0 and surge and cooling("SurgeShared")),
++		limp = isLimp(model),
++	}
++	if not hero or not fighter or not PredictLogic.allowed(predictState, gate, now) then
++		return
++	end
++	local humanoid = model:FindFirstChildOfClass("Humanoid")
++	local airborne = (humanoid ~= nil and humanoid.FloorMaterial == Enum.Material.Air)
++		or table.find(fighter.Statuses, "Hover") ~= nil
++	local move = PredictLogic.resolve(
++		predictState,
++		hero,
++		intent.slot,
++		now,
++		surge,
++		intent.jump,
++		airborne,
++		Config.M1.ChainResetTime
++	)
++	if not move or not PredictLogic.predictable(move) then
++		return
++	end
++	local prediction = PredictLogic.press(predictState, hero, move, now, networkPing(), predictConfig)
++	HitAudioLogic.swingCancel(moveStarts, model)
++	startPose(model, hero, move, move.id)
++	local active = posing[model]
++	if active then
++		active.predicted = prediction.gen
++	end
++	predictedSwing = startSwing(model, hero, move, HeroLook.paletteColor(hero, "glow"), intent.aim)
++end
++
+ -- ───────── wiring ─────────
+ 
+ local HIT_COLORS: { [number]: Color3 } = {
+@@ -713,25 +852,53 @@ local HIT_WORDS: { [number]: string } =
+ 	{ [1] = "BLOCK", [2] = "PERFECT!", [3] = "GUARD BREAK!", [4] = "COUNTER!", [5] = "SAFE" }
+ 
+ function CombatFx.start()
+-	RunService.Stepped:Connect(applyPoses)
++	RunService.Stepped:Connect(function(time: number, dt: number)
++		expirePrediction(os.clock()) -- gap 1: a refused press starts its blend-out before this frame's poses
++		applyPoses(time, dt)
++	end)
+ 	RunService.RenderStepped:Connect(function()
+ 		updateShots()
+ 	end)
+ 	Feel.start()
+ 	SurgeCamera.start()
+ 
++	State.attackIntent:connect(predictPress)
++	player.CharacterAdded:Connect(function()
++		PredictLogic.cancel(predictState) -- a new rig (respawn, hero swap) never inherits a prediction
++		predictedSwing = nil
++	end)
++
+ 	Net.MoveFx.On(function(data)
+ 		local model = data.Fighter
+ 		if not model or not model:IsA("Model") then
+ 			return
+ 		end
+-		-- R-review: ANY MoveFx (Dash, BreakFree, Blink, an unknown id, a new move) cancels the last swing's
+-		-- pending whoosh before the early returns below; a real move then starts a fresh one.
+-		HitAudioLogic.swingCancel(moveStarts, model)
+ 		local hero = heroOf(model)
+ 		local move = if hero then moveById(hero, data.Move) else nil
+ 		local glow = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
+-		startPose(model, hero, move, data.Move)
++		-- Gap 1: our own MoveFx settles a predicted press. "adopt" keeps the running pose (same age) and its swing
++		-- (no second whoosh / smear); the swing's hit-matching clock moves to now, the server's timeline.
++		local verdict: PredictLogic.Verdict = "none"
++		if model == player.Character then
++			verdict =
++				PredictLogic.serverMove(predictState, hero, move, data.Move, os.clock(), networkPing(), predictConfig)
++			if verdict == "adopt" then
++				local active = posing[model]
++				if active then
++					active.predicted = nil
++				end
++				if predictedSwing and moveStarts[model] == predictedSwing then
++					predictedSwing.at = os.clock()
++				end
++			end
++			predictedSwing = nil
++		end
++		if verdict ~= "adopt" then
++			-- R-review: ANY MoveFx (Dash, BreakFree, Blink, an unknown id, a new move) cancels the last swing's
++			-- pending whoosh before the early returns below; a real move then starts a fresh one.
++			HitAudioLogic.swingCancel(moveStarts, model)
++			startPose(model, hero, move, data.Move)
++		end
+ 		-- codex/hit-vfx: your own dash kicks the FOV (SurgeCamera owns FOV; its gates decide if it moves at all).
+ 		local dashPunch: SurgeCameraLogic.PunchKind? =
+ 			SurgeCameraLogic.punchForMove(data.Move, model == player.Character)
+@@ -762,46 +929,10 @@ function CombatFx.start()
+ 		elseif move.effect == "SurfPlate" then
+ 			Auras.plate(model, glow, move.duration + 0.15)
+ 		end
+-		local ref: Started? = if hero
+-			then { hero = hero, move = move, chainIndex = FeelLogic.chainIndexOf(hero, move), at = os.clock() }
+-			else nil
+-		if ref then
+-			HitAudioLogic.swingStart(moveStarts, model, ref)
+-		end
+-		-- One wind-up per move start, timed from the move data: the hero's own (FeelLogic.HeroFeel, one entry per hero id,
+-		-- R142) or the generic glow cue on slow startups (R138).
+-		MoveFeel.windup(model, hero, move, if ref then ref.chainIndex else nil, glow)
+-		-- R212 §2f whoosh at SmearOn: `lead` before this move's own first contact (already x the hero's pace). It
+-		-- plays only if this same move start is still the fighter's latest (a newer MoveFx or a swap cancels it).
+-		local whooshAt = HitAudioLogic.whooshDelay(move, Config.Feel.Audio :: HitAudioLogic.AudioConfig)
+-		if ref and whooshAt and (move.kind == "Melee" or move.kind == "Grab") then
+-			local weight: FeelLogic.Weight = HitAudioLogic.swingWeight(move, ref.chainIndex)
+-			task.delay(whooshAt, function()
+-				local root = model:FindFirstChild("HumanoidRootPart")
+-				local humanoid = model:FindFirstChildOfClass("Humanoid")
+-				local alive = humanoid == nil or humanoid.Health > 0 -- a KO'd rig that is still in place stays silent
+-				if
+-					HitAudioLogic.swingLive(moveStarts, model, ref)
+-					and alive
+-					and model.Parent
+-					and root
+-					and root:IsA("BasePart")
+-				then
+-					HitAudio.whoosh(root.Position, weight)
+-				end
+-			end)
+-		end
+-		-- codex/hit-vfx: the hand smear from SmearOn for this same move start (VfxBudget pooled Trail, gated there).
+-		if ref and (move.kind == "Melee" or move.kind == "Grab") then
+-			-- R-review: the same cancellation seam as the whoosh (any MoveFx, interrupting hits, KO cancel it)
+-			HitVfx.smear(model, glow, ref.chainIndex, whooshAt, model == player.Character, function()
+-				local humanoid = model:FindFirstChildOfClass("Humanoid")
+-				return HitAudioLogic.swingLive(moveStarts, model, ref) and (humanoid == nil or humanoid.Health > 0)
+-			end)
++		if verdict ~= "adopt" then
++			startSwing(model, hero, move, glow, data.Aim)
+ 		end
+-		if move.kind == "Melee" or move.kind == "Grab" then
+-			swingArc(model, data.Aim, glow, (move.box and move.box.x or 5) > 7)
+-		elseif move.kind == "Self" then
++		if move.kind == "Self" then
+ 			shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), glow, 6)
+ 		end
+ 		if move.selfStatus and move.selfStatus.kind == "Fade" then
+diff --git a/src/client/Controllers/Input.luau b/src/client/Controllers/Input.luau
+index 735fc0d..41cf13b 100644
+--- a/src/client/Controllers/Input.luau
++++ b/src/client/Controllers/Input.luau
+@@ -77,7 +77,10 @@ local function useSlot(slot: number)
+ 	local direction = aim()
+ 	face(direction)
+ 	State.pressed:fire(slot)
+-	Net.UseMove.Fire({ Slot = slot, Aim = direction, Jump = jumpHeld() })
++	local jump = jumpHeld()
++	-- Gap 1: our own pose starts now (CombatFx predicts it; the server still decides, see PredictLogic).
++	State.attackIntent:fire({ slot = slot, aim = direction, jump = jump })
++	Net.UseMove.Fire({ Slot = slot, Aim = direction, Jump = jump })
+ end
+ 
+ local function dashDirection(): number
+diff --git a/src/client/State.luau b/src/client/State.luau
+index 6648e64..6432774 100644
+--- a/src/client/State.luau
++++ b/src/client/State.luau
+@@ -93,6 +93,8 @@ export type Profile = {
+ 
+ export type ShopState = { passes: { string }, skins: { string }, aura: string, koEffect: string }
+ 
++export type AttackIntent = { slot: number, aim: Vector3, jump: boolean }
++
+ export type Banner = { title: string, subtitle: string, color: Color3 }
+ 
+ local State = {
+@@ -111,6 +113,9 @@ local State = {
+ 	koFeed = signal() :: Signal<{ attacker: string, victim: string }>,
+ 	-- Local "press" feedback so buttons flash even before the server answers.
+ 	pressed = signal() :: Signal<number>,
++	-- Gap 1 (codex/predicted-pose): an attack press about to go to the server, so CombatFx can start our own pose
++	-- now (Controllers/CombatFx, Shared/Logic/PredictLogic). Fired just before Net.UseMove; never sent anywhere.
++	attackIntent = signal() :: Signal<AttackIntent>,
+ 	-- R177: an attack input while the picker is open or before the server gave us a hero (UI/CharacterSelect).
+ 	attackBlocked = signal() :: Signal<boolean>,
+ }
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index b7801f7..e4612f1 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -338,6 +338,17 @@ local Config = {
+ 			SmearLife = 0.1,
+ 			SmearWidth = 1.1,
+ 		},
++		-- Gap 1 (Claude's Feel Gap Review 2026-10-23, codex/predicted-pose): your OWN attack pose, whoosh and smear
++		-- start on the press (Shared/Logic/PredictLogic); the server's MoveFx adopts it (same age, no restart, no second
++		-- whoosh) within AdoptWindow. No MoveFx within min(round trip, RejectPingCap) + RejectBase = refused: the pose
++		-- blends out over BlendOut. Client presentation only; the press, the server and every timing are unchanged.
++		Predict = {
++			Enabled = true,
++			AdoptWindow = 0.4,
++			RejectBase = 0.15,
++			RejectPingCap = 0.3,
++			BlendOut = 0.08,
++		},
+ 	},
+ 	-- Client VFX budget (Lead Dev's Codex vfx-budget drop, R139; feel-integration branch). Tiers are Controllers/Quality's
+ 	-- (GraphicsTier: Low = graphics 1-3 or small touch screens, Medium = 4-6 or touch, High = 7-10); particle scale,
+diff --git a/src/shared/Logic/PredictLogic.luau b/src/shared/Logic/PredictLogic.luau
+new file mode 100644
+index 0000000..5b0b0d7
+--- /dev/null
++++ b/src/shared/Logic/PredictLogic.luau
+@@ -0,0 +1,246 @@
++--!strict
++-- Gap 1 (Claude, Starshard Feel Gap Review 2026-10-23; branch codex/predicted-pose): the LOCAL player's own attack
++-- pose starts on the press instead of one round trip later on the server's MoveFx. Presentation only: the press
++-- still goes to the server unchanged (Net.UseMove), the server still decides everything (move, hits, damage,
++-- timing, cooldowns), HitFx effects still wait for the server, and other players only ever see server MoveFx.
++--
++--   press        a predicted pose + whoosh + smear start, tagged with a local generation number
++--   serverMove   the server's own MoveFx for us: "adopt" (same move, keep the pose's age: no restart, no second
++--                whoosh), "replace" (a different move: the server's wins) or "none" (nothing predicted)
++--   expire       no MoveFx within min(ping, RejectPingCap) + RejectBase: the server refused (cooldown race, stun,
++--                parried out); the pose blends out over BlendOut and the whoosh / smear are cancelled
++--
++-- The predictor mirrors FighterState.tryMove's M1 chain from what the server CONFIRMED (its MoveFx ids), so a
++-- refused or mispredicted press never drifts the chain. Pure: every time is passed in (tests use a fake clock).
++local MoveLookup = require("./MoveLookup")
++local Types = require("../Data/Types")
++
++export type PredictConfig = {
++	Enabled: boolean,
++	AdoptWindow: number, -- s after the press a matching MoveFx may still adopt the predicted pose
++	RejectBase: number, -- s of jitter margin on top of the (capped) round trip before a press counts as refused
++	RejectPingCap: number, -- the round trip used for the reject timeout is capped here
++	BlendOut: number, -- s a refused pose takes to blend back to identity
++}
++
++-- What the client knows when the button goes down (all from State / the local rig; none of it is trusted).
++export type Gate = {
++	hero: boolean, -- the server gave us a hero and our character carries it
++	pickerOpen: boolean,
++	phase: number?, -- last FighterState.Phase: 0 Free, 1 Blocking, 2 Attacking, 3 Stunned, 4 Ragdolled, 5 Cinematic, 6 KO
++	cooling: boolean, -- the move's cooldown (or the shared Surge cooldown) is still running
++	limp: boolean, -- ragdolled or KO'd rig
++}
++
++export type Prediction = {
++	gen: number,
++	moveId: string,
++	at: number, -- press time
++	deadline: number, -- press time + reject timeout
++	prevChain: number, -- chain state before the press, restored if the press is refused
++	prevLastM1End: number,
++	prevBusyUntil: number,
++}
++
++export type State = {
++	gen: number,
++	pending: Prediction?,
++	chainIndex: number, -- next M1 in the chain, as the server last confirmed it (then advanced optimistically)
++	lastM1End: number, -- the server's lastM1End on the press clock (press + duration)
++	busyUntil: number, -- the server's busyUntil for our last move, on the press clock
++}
++
++export type Verdict = "adopt" | "replace" | "none"
++
++local PredictLogic = {}
++
++local function finite(x: number, default: number): number
++	if x ~= x or x == math.huge or x == -math.huge then
++		return default
++	end
++	return x
++end
++
++function PredictLogic.new(): State
++	return { gen = 0, pending = nil, chainIndex = 1, lastM1End = -math.huge, busyUntil = -math.huge }
++end
++
++-- The local gates from the review: hero set, picker closed, not cooling, not stunned / ragdolled / KO'd /
++-- in the Surge cinematic, not holding block (the server only lets a block turn into an attack inside its
++-- counter window, which the client cannot see), and not still busy with our own last move.
++function PredictLogic.allowed(s: State, gate: Gate, now: number): boolean
++	if not gate.hero or gate.pickerOpen or gate.cooling or gate.limp then
++		return false
++	end
++	local phase = gate.phase
++	if phase ~= nil and phase ~= 0 and phase ~= 2 then
++		return false
++	end
++	if s.pending ~= nil or now < s.busyUntil then
++		return false
++	end
++	return true
++end
++
++-- Only plain attacks are predicted. Self moves (Fade, Hover), behaviour effects (Blink, SurfPlate) and follow-up
++-- moves (a second press of a live chain) keep waiting for the server, where their visuals depend on server state.
++function PredictLogic.predictable(move: Types.Move?): boolean
++	if move == nil then
++		return false
++	end
++	if move.kind == "Self" or move.effect ~= nil or move.followUp ~= nil or move.selfStatus ~= nil then
++		return false
++	end
++	return true
++end
++
++-- The move the server will most likely pick for this press (FighterState.tryMove's chain rule, mirrored).
++function PredictLogic.resolve(
++	s: State,
++	hero: Types.Hero,
++	slot: number,
++	now: number,
++	surge: boolean,
++	jumpHeld: boolean,
++	airborne: boolean,
++	chainResetTime: number
++): Types.Move?
++	local chain = s.chainIndex
++	if slot == 0 and now - s.lastM1End > chainResetTime then
++		chain = 1
++	end
++	local move = MoveLookup.resolve(hero, slot, {
++		surge = surge,
++		chainIndex = chain,
++		jumpHeld = jumpHeld,
++		airborne = airborne,
++	})
++	return move
++end
++
++-- min(round trip, cap) + base. GetNetworkPing is a round trip (see server Fighter.ping); bad values count as 0.
++function PredictLogic.rejectTimeout(ping: number, cfg: PredictConfig): number
++	local rtt = math.clamp(finite(ping, 0), 0, cfg.RejectPingCap)
++	return rtt + cfg.RejectBase
++end
++
++-- Every chain / busy time below is kept on the PRESS clock: a press reaches the server one way later, and so does
++-- the next one, so "the server is still busy" for a new press means press time < last press + duration. A MoveFx
++-- we did not predict arrives a (capped) round trip after the press that caused it.
++local function roundTrip(ping: number, cfg: PredictConfig): number
++	return math.clamp(finite(ping, 0), 0, cfg.RejectPingCap)
++end
++
++-- The index of an M1 move in the hero's chain, and whether it ends the chain (finisher, launcher, slam).
++local function chainStep(hero: Types.Hero, moveId: string): (number?, boolean)
++	local chain = hero.m1.chain
++	for index, move in chain do
++		if move.id == moveId then
++			return index, index == #chain
++		end
++	end
++	if hero.m1.launcher.id == moveId or hero.m1.slam.id == moveId then
++		return #chain, true
++	end
++	return nil, false
++end
++
++local function advance(s: State, hero: Types.Hero, move: Types.Move, start: number)
++	local index, ends = chainStep(hero, move.id)
++	if index then
++		s.chainIndex = if ends then 1 else index + 1
++		s.lastM1End = start + move.duration
++	end
++end
++
++function PredictLogic.press(
++	s: State,
++	hero: Types.Hero,
++	move: Types.Move,
++	now: number,
++	ping: number,
++	cfg: PredictConfig
++): Prediction
++	s.gen += 1
++	local prediction: Prediction = {
++		gen = s.gen,
++		moveId = move.id,
++		at = now,
++		deadline = now + PredictLogic.rejectTimeout(ping, cfg),
++		prevChain = s.chainIndex,
++		prevLastM1End = s.lastM1End,
++		prevBusyUntil = s.busyUntil,
++	}
++	s.pending = prediction
++	s.busyUntil = now + move.duration
++	advance(s, hero, move, now)
++	return prediction
++end
++
++-- The server's MoveFx for our own character arrived at `now`. Always call it (predicted or not) so the mirrored
++-- chain follows the server. Returns the verdict and the prediction it settled, if any.
++function PredictLogic.serverMove(
++	s: State,
++	hero: Types.Hero?,
++	move: Types.Move?,
++	moveId: string,
++	now: number,
++	ping: number,
++	cfg: PredictConfig
++): (Verdict, Prediction?)
++	local p = s.pending
++	s.pending = nil
++	local verdict: Verdict = "none"
++	if p then
++		if p.moveId == moveId and now - p.at <= cfg.AdoptWindow then
++			verdict = "adopt"
++		else
++			verdict = "replace"
++		end
++	end
++	if verdict == "replace" and p then
++		-- The predicted press never became this move: undo its optimistic chain step first.
++		s.chainIndex = p.prevChain
++		s.lastM1End = p.prevLastM1End
++		s.busyUntil = p.prevBusyUntil
++	end
++	if verdict ~= "adopt" and hero and move then
++		local pressedAt = now - roundTrip(ping, cfg)
++		s.busyUntil = pressedAt + move.duration
++		advance(s, hero, move, pressedAt)
++	end
++	return verdict, p
++end
++
++-- A pending press whose MoveFx never came: refused. Restores the chain and returns it (once), else nil.
++function PredictLogic.expire(s: State, now: number): Prediction?
++	local p = s.pending
++	if p == nil or now < p.deadline then
++		return nil
++	end
++	s.pending = nil
++	s.chainIndex = p.prevChain
++	s.lastM1End = p.prevLastM1End
++	s.busyUntil = p.prevBusyUntil
++	return p
++end
++
++-- Respawn, death or a hero swap: forget everything (nothing predicted survives a new rig).
++function PredictLogic.cancel(s: State): Prediction?
++	local p = s.pending
++	s.pending = nil
++	s.chainIndex = 1
++	s.lastM1End = -math.huge
++	s.busyUntil = -math.huge
++	return p
++end
++
++-- Weight of a refused pose `since` seconds after the refusal: 1 -> 0 over BlendOut.
++function PredictLogic.fadeAlpha(since: number, cfg: PredictConfig): number
++	if cfg.BlendOut <= 0 then
++		return 0
++	end
++	return math.clamp(1 - finite(since, math.huge) / cfg.BlendOut, 0, 1)
++end
++
++return PredictLogic
+diff --git a/tests/Predict.spec.luau b/tests/Predict.spec.luau
+new file mode 100644
+index 0000000..4cd58d8
+--- /dev/null
++++ b/tests/Predict.spec.luau
+@@ -0,0 +1,217 @@
++-- Gap 1 (Claude's Starshard Feel Gap Review 2026-10-23, codex/predicted-pose): the client-predicted own attack pose
++-- (Shared/Logic/PredictLogic, wired in Controllers/CombatFx from Input's State.attackIntent). Presentation only:
++-- the press still goes to the server unchanged and the server's MoveFx decides. Fake clock from 100.
++local fs = require("@lune/fs")
++local Config = require("../src/shared/Config")
++local FighterState = require("../src/shared/Logic/FighterState")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local MoveLookup = require("../src/shared/Logic/MoveLookup")
++local Predict = require("../src/shared/Logic/PredictLogic")
++local expect = require("./lib/expect")
++
++local cfg = Config.Feel.Predict :: Predict.PredictConfig
++local RESET = Config.M1.ChainResetTime
++local cases = {}
++
++local function hero(id: string)
++	local h = HeroRegistry.byId[id]
++	assert(h, `missing hero {id}`)
++	return h
++end
++
++local function gate(over: { [string]: any }?): Predict.Gate
++	local g: Predict.Gate = { hero = true, pickerOpen = false, phase = 0, cooling = false, limp = false }
++	for k, v in over or {} do
++		(g :: any)[k] = v
++	end
++	return g
++end
++
++cases["config: the review's numbers (adopt 0.4 s, reject min(ping, 0.3) + 0.15, blend-out 0.08 s), on"] = function()
++	expect.equal(cfg.Enabled, true)
++	expect.equal(cfg.AdoptWindow, 0.4)
++	expect.equal(cfg.RejectBase, 0.15)
++	expect.equal(cfg.RejectPingCap, 0.3)
++	expect.equal(cfg.BlendOut, 0.08)
++	expect.equal(Predict.rejectTimeout(0.15, cfg), 0.3)
++	expect.equal(Predict.rejectTimeout(0, cfg), 0.15)
++	expect.truthy(math.abs(Predict.rejectTimeout(2, cfg) - 0.45) < 1e-9, "ping is capped at 0.3")
++	expect.equal(Predict.rejectTimeout(-1, cfg), 0.15, "a negative ping counts as 0")
++	expect.equal(Predict.rejectTimeout(0 / 0, cfg), 0.15, "NaN counts as 0")
++	expect.equal(Predict.rejectTimeout(math.huge, cfg), 0.15, "a non-finite ping counts as 0")
++end
++
++cases["gates: hero, picker, cooldown, limp, stun / ragdoll / cinematic / KO / blocking, busy, one at a time"] = function()
++	local s = Predict.new()
++	local t = 100
++	expect.equal(Predict.allowed(s, gate(), t), true)
++	expect.equal(Predict.allowed(s, gate({ phase = 2 }), t), true, "a stale Attacking packet alone does not gate")
++	expect.equal(Predict.allowed(s, gate({ phase = nil }), t), true)
++	expect.equal(Predict.allowed(s, gate({ hero = false }), t), false, "no hero")
++	expect.equal(Predict.allowed(s, gate({ pickerOpen = true }), t), false, "picker open")
++	expect.equal(Predict.allowed(s, gate({ cooling = true }), t), false, "cooling")
++	expect.equal(Predict.allowed(s, gate({ limp = true }), t), false, "limp")
++	for _, phase in { 1, 3, 4, 5, 6 } do
++		expect.equal(Predict.allowed(s, gate({ phase = phase }), t), false, `phase {phase}`)
++	end
++	local h = hero("Stone")
++	local m1 = h.m1.chain[1]
++	Predict.press(s, h, m1, t, 0.15, cfg)
++	expect.equal(Predict.allowed(s, gate(), t + 0.01), false, "a press is still pending")
++	Predict.serverMove(s, h, m1, m1.id, t + 0.15, 0.15, cfg)
++	expect.equal(Predict.allowed(s, gate(), t + m1.duration - 0.01), false, "still busy with our last move")
++	expect.equal(Predict.allowed(s, gate(), t + m1.duration), true, "free again when the server would be")
++end
++
++cases["predictable: plain attacks only; Self, effects (Blink), follow-ups and self-status moves wait"] = function()
++	expect.equal(Predict.predictable(nil), false)
++	local counts = { yes = 0, no = 0 }
++	for _, id in { "Stone", "Ember", "Shield", "Prism", "Tenfold", "Talonix", "Ferrovane", "Hexcharge", "Hopscotch" } do
++		local h = HeroRegistry.byId[id]
++		if not h then
++			continue
++		end
++		for _, move in MoveLookup.all(h) do
++			local want = move.kind ~= "Self" and move.effect == nil and move.followUp == nil and move.selfStatus == nil
++			expect.equal(Predict.predictable(move), want, move.id)
++			counts[if want then "yes" else "no"] += 1
++		end
++		for _, move in h.m1.chain do
++			expect.equal(Predict.predictable(move), true, `every M1 is predicted ({move.id})`)
++		end
++	end
++	expect.truthy(counts.yes > 0 and counts.no > 0, "both kinds exist in the roster")
++end
++
++cases["resolve mirrors FighterState.tryMove's M1 chain (1-2-3-4, the reset, launcher, slam)"] = function()
++	local h = hero("Stone")
++	local server = FighterState.new("Stone", 100)
++	server.protectedUntil = 0
++	local s = Predict.new()
++	local t = 100
++	local function both(jump: boolean, air: boolean): (string, string)
++		local predicted = Predict.resolve(s, h, 0, t, false, jump, air, RESET)
++		local move = FighterState.tryMove(server, h, 0, t, jump, air)
++		assert(predicted and move, "both resolve")
++		Predict.press(s, h, predicted, t, 0, cfg)
++		Predict.serverMove(s, h, move, move.id, t, 0, cfg)
++		return predicted.id, move.id
++	end
++	for _ = 1, 4 do
++		local a, b = both(false, false)
++		expect.equal(a, b, "chain step")
++		t += 0.5
++	end
++	t += RESET + 0.5
++	local a, b = both(false, false)
++	expect.equal(a, b, "after the idle reset")
++	expect.equal(a, h.m1.chain[1].id)
++	for _ = 1, 2 do
++		t += 0.5
++		both(false, false)
++	end
++	t += 0.5
++	a, b = both(true, false)
++	expect.equal(a, b)
++	expect.equal(a, h.m1.launcher.id, "jump held on the 4th = launcher")
++	t += 1
++	for _ = 1, 3 do
++		both(false, false)
++		t += 0.5
++	end
++	a, b = both(false, true)
++	expect.equal(a, h.m1.slam.id, "airborne 4th = slam")
++	expect.equal(a, b)
++end
++
++cases["adopt: the server's same move inside 0.4 s keeps the predicted pose (no restart, no second swing)"] = function()
++	local h = hero("Stone")
++	local s = Predict.new()
++	local m1 = h.m1.chain[1]
++	local p = Predict.press(s, h, m1, 100, 0.15, cfg)
++	expect.equal(p.gen, 1)
++	expect.equal(p.deadline, 100.3, "150 ms ping: refused after 0.3 s")
++	local verdict, settled = Predict.serverMove(s, h, m1, m1.id, 100.15, 0.15, cfg)
++	expect.equal(verdict, "adopt")
++	expect.equal(settled and settled.gen, 1)
++	expect.equal(s.pending, nil)
++	expect.equal(Predict.expire(s, 101), nil, "an adopted press never expires")
++	expect.equal(s.chainIndex, 2, "the chain moved on once")
++end
++
++cases["replace: a different move (or one past the adopt window) wins and the chain follows the server"] = function()
++	local h = hero("Stone")
++	local s = Predict.new()
++	local m1 = h.m1.chain[1]
++	Predict.press(s, h, m1, 100, 0.15, cfg)
++	local m3 = h.m1.chain[3]
++	local verdict = Predict.serverMove(s, h, m3, m3.id, 100.15, 0.15, cfg)
++	expect.equal(verdict, "replace")
++	expect.equal(s.chainIndex, 4, "the server's M1 3 sets the chain, not our guess")
++	local late = Predict.new()
++	Predict.press(late, h, m1, 100, 0.15, cfg)
++	expect.equal(Predict.serverMove(late, h, m1, m1.id, 100.41, 0.15, cfg), "replace", "past AdoptWindow")
++	local none = Predict.new()
++	expect.equal(Predict.serverMove(none, h, m1, m1.id, 100, 0.15, cfg), "none", "nothing predicted")
++	expect.equal(none.chainIndex, 2, "an unpredicted MoveFx still advances the mirrored chain")
++	local dash = Predict.new()
++	Predict.press(dash, h, m1, 100, 0.15, cfg)
++	expect.equal(Predict.serverMove(dash, h, nil, "Dash.2", 100.15, 0.15, cfg), "replace")
++	expect.equal(dash.chainIndex, 1, "a dash instead of our M1 undoes the optimistic chain step")
++end
++
++cases["reject: no MoveFx by the deadline restores the chain; the pose blends out over 0.08 s"] = function()
++	local h = hero("Stone")
++	local s = Predict.new()
++	local m1 = h.m1.chain[1]
++	Predict.press(s, h, m1, 100, 0.15, cfg)
++	expect.equal(s.chainIndex, 2)
++	expect.equal(Predict.expire(s, 100.29), nil, "not yet")
++	local refused = Predict.expire(s, 100.3)
++	expect.truthy(refused and refused.gen == 1, "refused once")
++	expect.equal(Predict.expire(s, 100.31), nil, "only once")
++	expect.equal(s.chainIndex, 1, "chain restored")
++	expect.equal(Predict.allowed(s, gate(), 100.31), true, "busy restored too")
++	expect.equal(Predict.fadeAlpha(0, cfg), 1)
++	expect.truthy(math.abs(Predict.fadeAlpha(0.04, cfg) - 0.5) < 1e-9)
++	expect.equal(Predict.fadeAlpha(0.08, cfg), 0)
++	expect.equal(Predict.fadeAlpha(1, cfg), 0)
++	expect.equal(Predict.fadeAlpha(0 / 0, cfg), 0, "NaN never leaves a pose stuck")
++	-- A MoveFx arriving after the refusal is just a normal server move (not adopted).
++	expect.equal(Predict.serverMove(s, h, m1, m1.id, 100.5, 0.15, cfg), "none")
++end
++
++cases["cancel: respawn / swap forgets the pending press and the mirrored chain"] = function()
++	local h = hero("Stone")
++	local s = Predict.new()
++	Predict.press(s, h, h.m1.chain[1], 100, 0.15, cfg)
++	Predict.serverMove(s, h, h.m1.chain[1], h.m1.chain[1].id, 100.1, 0.15, cfg)
++	Predict.press(s, h, h.m1.chain[2], 101, 0.15, cfg)
++	local p = Predict.cancel(s)
++	expect.truthy(p and p.gen == 2)
++	expect.equal(s.pending, nil)
++	expect.equal(s.chainIndex, 1)
++	expect.equal(Predict.allowed(s, gate(), 101), true)
++	expect.equal(Predict.expire(s, 200), nil)
++end
++
++cases["wiring: Input fires attackIntent before UseMove; CombatFx adopts only our own MoveFx, never others'"] = function()
++	local input = fs.readFile("src/client/Controllers/Input.luau")
++	local intent = string.find(input, "State.attackIntent:fire", 1, true)
++	local send = string.find(input, "Net.UseMove.Fire", 1, true)
++	expect.truthy(intent and send and intent < send, "the prediction starts before the press is sent")
++	local fx = string.gsub(fs.readFile("src/client/Controllers/CombatFx.luau"), "%-%-[^\n]*", "")
++	expect.truthy(string.find(fx, "State.attackIntent:connect(predictPress)", 1, true))
++	local own = string.find(fx, "if model == player.Character then\n\t\t\tverdict =", 1, true)
++	expect.truthy(own, "only our own character's MoveFx is settled against the prediction")
++	expect.truthy(string.find(fx, "PredictLogic.cancel(predictState)", 1, true), "respawn cancels")
++	-- HitFx effects never come from the prediction: nothing in predictPress touches HitFx-only paths.
++	local s = string.find(fx, "local function predictPress(", 1, true)
++	local e = string.find(fx, "\nend\n", s, true)
++	local body = string.sub(fx, s :: number, e :: number)
++	for _, banned in { "HitVfx.onHit", "Feel.onHit", "HitAudio.play", "SurgeCamera.punch", "Net." } do
++		expect.equal(string.find(body, banned, 1, true), nil, `predictPress must not call {banned}`)
++	end
++end
++
++return cases
+diff --git a/tests/runtime/predict.scenario.luau b/tests/runtime/predict.scenario.luau
+new file mode 100644
+index 0000000..073c74d
+--- /dev/null
++++ b/tests/runtime/predict.scenario.luau
+@@ -0,0 +1,236 @@
++-- S12 · gap 1 (Claude, Starshard Feel Gap Review 2026-10-23; branch codex/predicted-pose): the local player's own
++-- attack pose is predicted on the press and adopted by the server's MoveFx. The REAL server runs here; the client
++-- side is PredictLogic (the pure core CombatFx drives) fed exactly what a client on a 150 ms round trip would see:
++-- each UseMove reaches the server 75 ms after the press, each MoveFx / FighterState reaches the client 75 ms after
++-- the server sent it. Presentation only: nothing here changes what the server receives or decides.
++local Boot = require("./harness/Boot")
++local Predict = require("../../src/shared/Logic/PredictLogic")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++local BACK = v(0, 0, 1)
++local ONE_WAY = 0.075
++local PING = 2 * ONE_WAY -- GetNetworkPing is a round trip
++local FRAME = 1 / 60
++
++type Log = { gen: number, moveId: string, startAt: number, adoptedAt: number?, rejectedAt: number?, verdict: string? }
++
++-- One simulated client: its predictor, its view of the server (delayed packets) and a log like the probe's predictLog.
++local function client(s: any, player: any, fighter: any)
++	local world = s.world
++	local cfg = s.Config.Feel.Predict
++	local c = {
++		state = Predict.new(),
++		log = {} :: { Log },
++		byGen = {} :: { [number]: Log },
++		moveFx = {} :: { string }, -- own MoveFx ids, in client arrival order
++		otherFx = 0,
++		outbox = {} :: { { at: number, slot: number, aim: any, jump: boolean } },
++		seen = #world.sent,
++		view = nil :: any, -- the last FighterState that has ARRIVED
++	}
++	function c.press(slot: number, jump: boolean?)
++		local now = world.now
++		local view = c.view
++		local surge = view ~= nil and view.SurgeActive
++		local key = s.MoveLookup.cooldownKey(slot, surge)
++		local function cooling(k: string): boolean
++			-- the packet's "left" counted down by its age, exactly like Input's cooling()
++			return view ~= nil and view.Cooldowns[k] ~= nil and view.Cooldowns[k] - (now - view.arrivedAt) > 0
++		end
++		local gate = {
++			hero = true,
++			pickerOpen = false,
++			phase = if view then view.Phase else nil,
++			cooling = cooling(key),
++			limp = false,
++		}
++		if Predict.allowed(c.state, gate, now) then
++			local move = Predict.resolve(
++				c.state,
++				fighter.hero,
++				slot,
++				now,
++				surge,
++				jump == true,
++				false,
++				s.Config.M1.ChainResetTime
++			)
++			if move and Predict.predictable(move) then
++				local p = Predict.press(c.state, fighter.hero, move, now, PING, cfg)
++				local entry: Log = { gen = p.gen, moveId = move.id, startAt = now }
++				table.insert(c.log, entry)
++				c.byGen[p.gen] = entry
++			end
++		end
++		table.insert(c.outbox, { at = now + ONE_WAY, slot = slot, aim = FORWARD, jump = jump == true })
++	end
++	table.insert(world.preStep, function()
++		local now = world.now
++		-- presses reaching the server
++		while c.outbox[1] and c.outbox[1].at <= now + 1e-9 do
++			local intent = table.remove(c.outbox, 1)
++			world.client("UseMove", player, { Slot = intent.slot, Aim = intent.aim, Jump = intent.jump })
++		end
++		-- packets reaching this client (in send order)
++		while c.seen < #world.sent do
++			local packet = world.sent[c.seen + 1]
++			if packet.at + ONE_WAY > now + 1e-9 then
++				break
++			end
++			c.seen += 1
++			if packet.event == "FighterState" and packet.to == player then
++				c.view = table.clone(packet.data)
++				c.view.arrivedAt = now
++			elseif packet.event == "MoveFx" and (packet.to == "all" or packet.to == player) then
++				if packet.data.Fighter == fighter.model then
++					local move = nil
++					for _, m in s.MoveLookup.all(fighter.hero) do
++						if m.id == packet.data.Move then
++							move = m
++						end
++					end
++					local verdict, settled =
++						Predict.serverMove(c.state, fighter.hero, move, packet.data.Move, now, PING, cfg)
++					table.insert(c.moveFx, packet.data.Move)
++					local entry = if settled then c.byGen[settled.gen] else nil
++					if entry then
++						entry.verdict = verdict
++						if verdict == "adopt" then
++							entry.adoptedAt = now
++						end
++					end
++				else
++					c.otherFx += 1
++				end
++			end
++		end
++		local refused = Predict.expire(c.state, now)
++		if refused then
++			c.byGen[refused.gen].rejectedAt = now
++		end
++	end)
++	return c
++end
++
++local cases = {}
++
++cases["S12 gap 1: own M1 starts on the press; at 150 ms RTT the server MoveFx adopts it 0.15 s later, once"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, "Ava", 1001, "Stone", v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4.5), BACK)
++	local c = client(s, player, fighter)
++	world.advance(0.2)
++	local pressAt = world.now
++	c.press(0)
++	assert(#c.log == 1 and c.log[1].startAt == pressAt, "the pose starts on the press frame")
++	assert(c.log[1].moveId == fighter.hero.m1.chain[1].id)
++	world.advance(0.5)
++	local entry = c.log[1]
++	assert(entry.verdict == "adopt", `verdict {entry.verdict}`)
++	local wait = (entry.adoptedAt :: number) - pressAt
++	assert(Boot.near(wait, PING, FRAME + 1e-6), `adopted {wait} s after the press, want one round trip`)
++	assert(entry.rejectedAt == nil, "never rejected")
++	assert(#c.moveFx == 1, "one MoveFx for one press (no second start)")
++	local hits = Boot.hitsOn(s, dummy)
++	assert(#hits == 1, `one HitFx, got {#hits}`)
++	world.assertClean("S12 adopt")
++end
++
++cases["S12 gap 1: a 4-hit M1 chain is predicted id-for-id with the server, then restarts after the idle reset"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, "Ava", 1001, "Stone", v(0, 3, 0), FORWARD)
++	Boot.dummy(s, "Stone", v(0, 3, -4.5), BACK)
++	local c = client(s, player, fighter)
++	world.advance(0.2)
++	for _ = 1, 4 do
++		c.press(0)
++		world.advance(0.45)
++	end
++	world.advance(s.Config.M1.ChainResetTime + 0.5)
++	c.press(0)
++	world.advance(0.5)
++	assert(#c.log == 5, `5 predictions, got {#c.log}`)
++	assert(#c.moveFx == 5, `5 server MoveFx, got {#c.moveFx}`)
++	for i, entry in c.log do
++		assert(entry.moveId == c.moveFx[i], `press {i}: predicted {entry.moveId}, server did {c.moveFx[i]}`)
++		assert(entry.verdict == "adopt", `press {i}: {entry.verdict}`)
++	end
++	assert(c.log[5].moveId == fighter.hero.m1.chain[1].id, "the idle reset restarts at hit 1")
++end
++
++cases["S12 gap 1: a press the server refuses (stunned by a hit still in flight) blends out at min(ping,0.3)+0.15"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, "Ava", 1001, "Stone", v(0, 3, 0), FORWARD)
++	local dummy = Boot.dummy(s, "Stone", v(0, 3, -4.5), BACK)
++	local c = client(s, player, fighter)
++	world.advance(0.2)
++	-- the server already has Ava stunned; her client has not heard yet (the hit is still on its way)
++	fighter.state.stunUntil = world.now + 0.6
++	fighter.state.stun.comboStart = world.now -- a fresh combo (no automatic Break Free yet)
++	local pressAt = world.now
++	c.press(0)
++	assert(#c.log == 1, "predicted: the client did not know")
++	local before = #Boot.hitsOn(s, dummy)
++	world.advance(0.6)
++	local entry = c.log[1]
++	assert(#c.moveFx == 0, "the server refused: no MoveFx")
++	assert(entry.adoptedAt == nil and entry.rejectedAt, "rejected, never adopted")
++	local after = (entry.rejectedAt :: number) - pressAt
++	local want = Predict.rejectTimeout(PING, s.Config.Feel.Predict)
++	assert(Boot.near(after, want, FRAME + 1e-6), `rejected {after} s after the press, want {want}`)
++	assert(want <= 0.3 + 1e-9, "150 ms ping: 0.30 s")
++	local cfg = s.Config.Feel.Predict
++	assert(Predict.fadeAlpha(cfg.BlendOut, cfg) == 0 and cfg.BlendOut <= 0.1, "fully gone 0.08 s after the refusal")
++	assert(#Boot.hitsOn(s, dummy) == before, "a refused press never lands a hit")
++	-- once free again the next press is predicted from the server-confirmed chain: hit 1 again, adopted
++	world.advance(0.5)
++	c.press(0)
++	world.advance(0.4)
++	assert(#c.log == 2 and c.log[2].verdict == "adopt", "the next press adopts")
++	assert(c.log[2].moveId == fighter.hero.m1.chain[1].id and c.moveFx[1] == c.log[2].moveId, "chain did not drift")
++end
++
++cases["S12 gap 1: a skill is predicted and adopted; a second press while it is cooling never predicts or sends a move"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local player, fighter = Boot.player(s, "Ava", 1001, "Stone", v(0, 3, 0), FORWARD)
++	Boot.dummy(s, "Stone", v(0, 3, -4.5), BACK)
++	local c = client(s, player, fighter)
++	local slot = Boot.slotOf(s, fighter, "Stone.GroundPound")
++	world.advance(0.2)
++	c.press(slot)
++	world.advance(0.1)
++	c.press(slot) -- still pending / busy: no second prediction
++	world.advance(1.5)
++	assert(#c.log == 1 and c.log[1].verdict == "adopt", "one predicted skill, adopted")
++	assert(c.view and c.view.Cooldowns[s.MoveLookup.cooldownKey(slot, false)], "the client knows the cooldown")
++	c.press(slot) -- cooling: Input still sends it (the server refuses), but no pose is predicted
++	world.advance(0.6)
++	assert(#c.log == 1, `no prediction while cooling, got {#c.log}`)
++	assert(#c.moveFx == 1, "the server only ever started the skill once")
++end
++
++cases["S12 gap 1: other clients see only server MoveFx; their predictor stays idle"] = function(world)
++	local s = Boot.server(world)
++	local ava, attacker = Boot.player(s, "Ava", 1001, "Stone", v(0, 3, 0), FORWARD)
++	local ben, watcher = Boot.player(s, "Ben", 1002, nil, v(20, 3, 0), FORWARD)
++	local a = client(s, ava, attacker)
++	local b = client(s, ben, watcher)
++	world.advance(0.2)
++	a.press(0)
++	world.advance(0.5)
++	assert(a.log[1] and a.log[1].verdict == "adopt")
++	assert(#b.log == 0 and b.state.pending == nil, "Ben predicted nothing")
++	assert(b.otherFx >= 1, "Ben received Ava's MoveFx (the normal, server-timed pose)")
++	assert(#b.moveFx == 0 and b.state.chainIndex == 1, "Ava's move never touches Ben's own chain")
++end
++
++return cases

@@ -1,0 +1,75 @@
+{
+  "master": "5c8a07877468c53251211f2553d3f3a2988aa442",
+  "author": "Lead Dev's Codex",
+  "flagEnabled": false,
+  "generatedNetIncluded": false,
+  "patchSha256": "aab506349b74df4ee59e3fee1f24d80b1732198d5c13ee7756c2b576e4fd3d0c",
+  "files": [
+    {
+      "path": "src/shared/Config.luau",
+      "rawBase": "9b56e1ce457817df4bf62fe8e9578a96a130b4dfc747423986598d54d5930cfb",
+      "base": "9b56e1ce457817df4bf62fe8e9578a96a130b4dfc747423986598d54d5930cfb",
+      "after": "e41291060eb04cf3b48cf0057ee38b9d6443ad31d86c879c2ef2d3b819637987"
+    },
+    {
+      "path": "net/game.blink",
+      "rawBase": "fd6e78d70250e9798e58baa119b90a0e45ddbb1d360a1a0eaa1ce84dc48a6aa8",
+      "base": "fd6e78d70250e9798e58baa119b90a0e45ddbb1d360a1a0eaa1ce84dc48a6aa8",
+      "after": "12e3e2dd5ec06687b3c4c1e90e26febdd0d3b0dffe72c8d063277c63cb57eb52"
+    },
+    {
+      "path": "src/client/State.luau",
+      "rawBase": "33ba16bd5d2d973c0ea30cdab5e0446d121c8d7f1e9cf30a0bf0bd59c7a149f4",
+      "base": "33ba16bd5d2d973c0ea30cdab5e0446d121c8d7f1e9cf30a0bf0bd59c7a149f4",
+      "after": "6ce2dda8ad4c5f99280b43a195b16ca2d90415b55b13dcf47ef9178548ddc4f3"
+    },
+    {
+      "path": "src/client/Controllers/Input.luau",
+      "rawBase": "2ef2059c6ef9723fda9c6c2e28fd2da722f4d816869c4a5f0af4103c4d4b50de",
+      "base": "2ef2059c6ef9723fda9c6c2e28fd2da722f4d816869c4a5f0af4103c4d4b50de",
+      "after": "b99abb317876108d67932a27f908d9313e3e5d5032fee93d8c4643102be1256a"
+    },
+    {
+      "path": "src/shared/Logic/PredictLogic.luau",
+      "rawBase": "dd763d3025c551d95dfca6998f159ae31fb31455aa57916f01247778fad6fb2a",
+      "base": "dd763d3025c551d95dfca6998f159ae31fb31455aa57916f01247778fad6fb2a",
+      "after": "aeae3710001ee6869c9c0ce2523a26c5af3724d05c70ddfb4c2c0a9a50ac84f3"
+    },
+    {
+      "path": "tests/HitAudio.spec.luau",
+      "rawBase": "b635bda73ed348bc7e4710951d3187bb9439a8a8d220a6c97120bc79d1bac65a",
+      "base": "b635bda73ed348bc7e4710951d3187bb9439a8a8d220a6c97120bc79d1bac65a",
+      "after": "e6bb310c595131ba1538fcd8b1c76b3d65b83433a3675af62755530d40f2a0b4"
+    },
+    {
+      "path": "src/server/Services/CombatService.luau",
+      "rawBase": "218a91bd2f9bf7bb042f59832a9ac00f0c7aaebd2afcac3ea2f7039c6bdd780f",
+      "base": "218a91bd2f9bf7bb042f59832a9ac00f0c7aaebd2afcac3ea2f7039c6bdd780f",
+      "after": "6bab9a36be280f4b6d44ae8925f9a068c206dbc1bb2052dd70c7c47650ba5521"
+    },
+    {
+      "path": "src/client/Controllers/CombatFx.luau",
+      "rawBase": "a1bd47ddcd5b8076aecf945c6bffad34a5b3562e78d81a2828d68768bbea2d30",
+      "base": "a1bd47ddcd5b8076aecf945c6bffad34a5b3562e78d81a2828d68768bbea2d30",
+      "after": "4ab1cb743b11006cf927f24d9f6c00782eb3fdaa02bc94270cc872ffa9a9c917"
+    },
+    {
+      "path": "src/shared/Logic/OwnerAck.luau",
+      "rawBase": null,
+      "base": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after": "1753abe2fb7b3bef7b8dc14c82921f4f656ddbb7a62168fe259644bcfda9a31c"
+    },
+    {
+      "path": "tests/OwnerAck.spec.luau",
+      "rawBase": null,
+      "base": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after": "8d9126758829f9313d50c23ab6ad7412bcc3caa7b3230239331aaef2f0113c8b"
+    },
+    {
+      "path": "tests/runtime/owner-ack.scenario.luau",
+      "rawBase": null,
+      "base": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after": "4375c05ae6d2ba57023590f1765e94d8a4dd259ba85492207f9c4076ea5c6c68"
+    }
+  ]
+}

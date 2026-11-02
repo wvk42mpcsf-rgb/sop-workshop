@@ -1,0 +1,15 @@
+{
+  "status": "PASS",
+  "notes": 6,
+  "propertyChecks": 24,
+  "resolvedExplicitLinks": 27,
+  "masterManifestHashes": 5,
+  "captureScan": {
+    "date": "2026-10-24",
+    "sinceLocal": "19:30",
+    "ownCodexDirectories": [],
+    "ownConversationFiles": 0,
+    "unlinkedOwnBullets": 0,
+    "separateCRDExcluded": true
+  }
+}

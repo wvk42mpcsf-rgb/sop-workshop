@@ -1,0 +1,16 @@
+{
+  "base": "5c8a07877468c53251211f2553d3f3a2988aa442",
+  "author": "Lead Dev's Codex",
+  "files": {
+    "src/shared/Config.luau": {
+      "rawMasterSha256": "9b56e1ce457817df4bf62fe8e9578a96a130b4dfc747423986598d54d5930cfb",
+      "preimageSha256": "9b56e1ce457817df4bf62fe8e9578a96a130b4dfc747423986598d54d5930cfb",
+      "postimageSha256": "166dee21a722ab43cb17d218145e448d406436eb607eae95d8b39467d4668b16"
+    },
+    "src/client/Controllers/Motion.luau": {
+      "rawMasterSha256": "7a453c10e723c17e7213b3b6093b10789fad1c72db7679e2efbbb1711e224c13",
+      "preimageSha256": "7a453c10e723c17e7213b3b6093b10789fad1c72db7679e2efbbb1711e224c13",
+      "postimageSha256": "b0e1b40551660dae340ea418efe1d6a9d8ccf78fb14dddb7584766731f923672"
+    }
+  }
+}

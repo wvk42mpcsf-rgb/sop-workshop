@@ -1,0 +1,22 @@
+{
+  "author": "Lead Dev's Codex; runner fills actual outcomes",
+  "base": "3fdc8a2f43e3d6b40a07c9bf96fe77b31ce82c4c",
+  "testedHead": null,
+  "sourceHashes": {},
+  "generatedEndpointHashes": {},
+  "flags": {"shippingOwnerAck": false, "testOwnerAck": null, "R442Enabled": null, "R442DecoderEnabled": null},
+  "unitAdapterCases": {"prepared": 9, "status": "not_run"},
+  "cases": {
+    "N1": "not_run", "N2AcceptedNewer": "not_run", "N2NewerPending": "not_run",
+    "N2AcceptedPendingUnpredictedNewer": "not_run", "N2OldRefusal": "not_run",
+    "N3NoPending": "not_run", "N3NewerPending": "not_run", "N3VisualPolicy": "open",
+    "N4Respawn": "not_run", "N4HeroSwap": "not_run", "N5DuplicateUnknown": "not_run", "N5Eviction": "not_run",
+    "decoderPositive": "not_run", "decoderPrefixes": "not_run", "decoderRawTypes": "not_run",
+    "decoderMissingInstances": "not_run", "decoderRecovery": "not_run", "encoderNegatives": "not_run"
+  },
+  "runs": [],
+  "errors": null,
+  "warnings": null,
+  "lateVisualPolicyDecision": null,
+  "acceptance": "open"
+}

@@ -1,0 +1,160 @@
+commit 523744497ab7672275b73442777a4de2affe7943
+Author: Codex Roblox Developer <[removed]>
+Date:   Fri Oct 23 05:51:30 2026 -0700
+
+    R244 hit-vfx test-only (S07/S11 coverage): the replaced ref's delayed smear enables 0 Trails (per-ref, real seam + smear window, controls) and HitVfx.smear gates before acquire; the 7 forbidden-white cells get the fallback glow outline for FlashLife on an unoccupied target (control: the 1 white cell)
+
+diff --git a/tests/HitVfx.spec.luau b/tests/HitVfx.spec.luau
+index e7c100c..13a5c22 100644
+--- a/tests/HitVfx.spec.luau
++++ b/tests/HitVfx.spec.luau
+@@ -640,4 +640,149 @@ cases["R232: never-reach-zero = no rescale drift; Camera Motion 0 clears a playi
+ 	expect.truthy(string.find(code, "if punchAmp <= 0 then\n\t\tLogic.clearPunches(punches)", 1, true), "cleared")
+ end
+ 
++-- ── R244 MUST FIX (Codex R242 fix review 2026-10-23): smoke S07 / S11 coverage gaps ──
++
++-- S07: the replaced ref's delayed SMEAR (Trail) never enables. Real seam (HitAudioLogic) + this move's real smear
++-- window (HitVfxLogic.smearWindow at the whoosh delay), per ref, with a positive and a sensitivity control.
++local HitAudioLogic = require("../src/shared/Logic/HitAudioLogic")
++local function perRefSmear(events: { { at: number, ref: string } }, gate: ((any, any, any) -> boolean)?)
++	local live = gate or HitAudioLogic.swingLive
++	local starts: { [string]: any } = {}
++	local timers: { { at: number, ref: any } } = {}
++	local enabled: { [string]: number } = {}
++	local afterCancel: { [string]: number } = {}
++	local canceledAt: { [string]: number } = {}
++	local move = { id = "S.Skill", kind = "Melee", hits = { { at = 0.6 } } } :: any
++	local smearOn = HitAudioLogic.whooshDelay(move, Config.Feel.Audio :: any)
++	local delay = Logic.smearWindow(smearOn, vfx) :: number
++	local function advance(to: number)
++		table.sort(timers, function(a, b)
++			return a.at < b.at
++		end)
++		while timers[1] and timers[1].at <= to do
++			local timer = table.remove(timers, 1) :: any
++			if live(starts, "rig", timer.ref) then -- HitVfx.smear: `if not stillCurrent() ... return`
++				enabled[timer.ref.name] = (enabled[timer.ref.name] or 0) + 1
++				local cut = canceledAt[timer.ref.name]
++				if cut and timer.at >= cut then
++					afterCancel[timer.ref.name] = (afterCancel[timer.ref.name] or 0) + 1
++				end
++			end
++		end
++	end
++	for _, event in events do
++		advance(event.at)
++		local old = starts["rig"]
++		if old then
++			canceledAt[old.name] = event.at
++		end
++		HitAudioLogic.swingCancel(starts, "rig")
++		local ref = { name = event.ref }
++		HitAudioLogic.swingStart(starts, "rig", ref)
++		table.insert(timers, { at = event.at + delay, ref = ref })
++	end
++	advance(math.huge)
++	return enabled, afterCancel, delay
++end
++
++cases["R244: S07 replace: the replaced ref's delayed smear enables 0 Trails after canceledAt; the newer ref's 1"] = function()
++	local control = perRefSmear({ { at = 0, ref = "control" } })
++	expect.equal(control.control, 1, "control: an unreplaced swing's smear enables once")
++	local enabled, afterCancel, delay = perRefSmear({ { at = 0, ref = "old" }, { at = 0.05, ref = "newer" } })
++	expect.truthy(delay > 0.05, "the newer MoveFx lands before the old ref's smear timer")
++	expect.equal(enabled.old, nil, "replaced ref: 0 Trails enabled")
++	expect.equal(afterCancel.old, nil, "replaced ref: 0 Trails enabled after canceledAt")
++	expect.equal(enabled.newer, 1, "the newer ref keeps its own smear")
++	local mutant = function(starts: any, key: any, ref: any): boolean
++		return ref ~= nil and starts[key] ~= nil
++	end
++	local leaked = perRefSmear({ { at = 0, ref = "old" }, { at = 0.05, ref = "newer" } }, mutant)
++	expect.equal(leaked.old, 1, "sensitivity: a 'something is live' gate leaks the replaced ref's smear")
++end
++
++cases["R244: HitVfx.smear's delayed callback asks stillCurrent() before it acquires the Trail"] = function()
++	local code = source("src/client/Vfx/HitVfx.luau")
++	local at = string.find(code, "function HitVfx.smear(", 1, true)
++	assert(at, "HitVfx.smear")
++	local delayAt = string.find(code, "task.delay(delay, function()", at, true)
++	local currentAt = string.find(code, "if not stillCurrent()", delayAt or at, true)
++	local acquireAt = string.find(code, "VfxBudget.acquire(template", delayAt or at, true)
++	assert(delayAt and currentAt and acquireAt, "delay, gate, acquire")
++	expect.truthy(delayAt < currentAt and currentAt < acquireAt, "the gate runs at fire time, before the Trail")
++	expect.equal(
++		select(2, string.gsub(string.sub(code, at, acquireAt), "VfxBudget.acquire%(", "")),
++		0,
++		"no Trail before the gate"
++	)
++end
++
++-- S11: on an UNOCCUPIED target every forbidden-white cell still shows the fallback hero-tint outline for its
++-- FlashLife. flash() in HitVfx: wantsWhite = FL and not RE and not RM; mode = flashMode(wantsWhite, RE, room, RM).
++cases["R244: S11 matrix: the 7 forbidden-white cells get the fallback outline (control: the 1 white cell)"] = function()
++	local whites, outlines = 0, 0
++	for _, fl in { false, true } do
++		for _, rm in { false, true } do
++			for _, re in { false, true } do
++				local wantsWhite = fl and not re and not rm
++				local mode = Logic.flashMode(wantsWhite, re, wantsWhite, rm) -- room: claimFlash only when wanted
++				if fl and not rm and not re then
++					expect.equal(mode, "white", "control cell FL=on RM=off RE=off")
++					whites += 1
++				else
++					expect.equal(mode, "outline", `FL={fl} RM={rm} RE={re}: fallback outline`)
++					outlines += 1
++				end
++			end
++		end
++	end
++	expect.equal(whites, 1, "positive control: exactly one white cell")
++	expect.equal(outlines, 7, "7 forbidden-white cells, each with an outline")
++	expect.equal(Logic.flashMode(true, false, false, false), "outline", "rate counter full: outline, not nothing")
++	-- the expected lifetimes the smoke asserts (S11 R9)
++	expect.equal(Logic.flashLife("Light", vfx), 0.08)
++	expect.equal(Logic.flashLife("Heavy", vfx), 0.1)
++	expect.equal(Logic.flashLife("Ender", vfx), 0.12)
++end
++
++cases["R244: S11 fallback outline is admitted on an unoccupied target: glow outline, no fill, FlashLife, no early out"] = function()
++	local code = source("src/client/Vfx/HitVfx.luau")
++	local at = string.find(code, "local function flash(", 1, true)
++	local stop = string.find(code, "\nend", at or 1, true)
++	assert(at and stop, "flash()")
++	local body = string.sub(code, at, stop)
++	expect.truthy(
++		string.find(body, "else { priority = config.FlashPriority, outline = glow }", 1, true),
++		"outline mode: the attacker's glow outline and no fill"
++	)
++	expect.truthy(
++		string.find(body, "VfxBudget.flash(victim, options, Logic.flashLife(weight, config))", 1, true),
++		"both modes are admitted for FlashLife"
++	)
++	expect.equal(string.find(body, "return", 1, true), nil, "no early return: the outline is never skipped")
++	local onHit = string.find(code, "function HitVfx.onHit(", 1, true)
++	assert(onHit)
++	expect.truthy(
++		string.find(
++			string.sub(code, onHit, (string.find(code, "\nend", onHit, true))),
++			"flash(victim, glow, weight)",
++			1,
++			true
++		),
++		"every landed hit with a victim flashes"
++	)
++	local budget = source("src/client/Vfx/VfxBudget.luau")
++	expect.truthy(
++		string.find(budget, "entry.highlight.FillTransparency = if opts.fill then 0.75 else 1", 1, true),
++		"no fill => outline only"
++	)
++	local f = string.find(budget, "function VfxBudget.flash(", 1, true)
++	assert(f)
++	local fb = string.sub(budget, f, (string.find(budget, "\nend", f, true)))
++	local occupied = string.find(fb, "if highlights[model] then", 1, true)
++	local admit = string.find(fb, "VfxBudget.highlight(model, options)", 1, true)
++	local expire = string.find(fb, "task.delay(seconds, function()", 1, true)
++	assert(occupied and admit and expire, "occupied check, admit, timed end")
++	expect.truthy(occupied < admit and admit < expire, "unoccupied: admitted, then ends after FlashLife")
++end
++
+ return cases

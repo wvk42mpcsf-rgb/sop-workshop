@@ -1,0 +1,15 @@
+P EDIT-LOADED place=starshard-v44-tmp-r473-T1-off-noinject-d4d6b3c.rbxlx version=0.744.0.7441077
+S PROBE-LOADED case=T1-off-noinject
+S R473-SHIM enabled=false place=0 game=0 realPlace=0 realGame=0
+S R473-POLICY allowed=true
+P SERVER-LOADED
+P server args ok=true mark=starshard-v44-tmp device=nil
+S PLUGIN-SERVER-MARKER present=true
+P CLIENT-LOADED
+S R473 case=T1-off-noinject gameId=0 placeId=0 injectedPlace=nil injectedGame=nil MainAttrs={BootOk=true,Started_CameraService=true,Started_CombatService=true,Started_DataService=true,Started_DummyService=true,Started_HeroService=true,Started_MonetizationService=true,Started_SettingsSave=true,Started_WorldService=true} denyWarnings=0 remotes={BLINK_RELIABLE_REMOTE,BLINK_UNRELIABLE_REMOTE,ChannelNameColorUpdated,GetInitDataRequest,MutePlayerRequest,OnChannelJoined,OnChannelLeft,OnMainChannelSet,OnMessageDoneFiltering,OnMuted,OnNewMessage,OnNewSystemMessage,OnUnmuted,SayMessageRequest,SetBlockedUserIdsRequest,UnMutePlayerRequest} ownerCredit=nil leaderstats=true playerAttrs={SavedSet_Set_MusicVolume=0.7,Save_State=ready,SavedSet_FlashingLights=false,SavedSet_Set_CameraMotion=1,Save_TutorialDone=false,SavedSet_Set_ShowHpNumbers=false,SavedSet_Set_ButtonLabels=true,Supporter=false,SavedSet_Set_SfxVolume=1} character=true dumm
+S R473-SCRIPTS case=T1-off-noinject enabledServerSideScripts(excluding probe)={ServerScriptService.ChatServiceRunner(Script,Legacy); ServerScriptService.Server.Main(Script,Legacy); StarterPlayer.StarterCharacterScripts.Health(Script,Legacy); StarterPlayer.StarterPlayerScripts.BubbleChat(LocalScript,Legacy); StarterPlayer.StarterPlayerScripts.ChatScript(LocalScript,Legacy); StarterPlayer.StarterPlayerScripts.Client.Main(LocalScript,Legacy); StarterPlayer.StarterPlayerScripts.PlayerScriptsLoader(LocalScript,Legacy); StarterPlayer.StarterPlayerScripts.RbxCharacterSounds(LocalScript,Legacy); Workspace.Dummies.Blocking Dummy.Animate(LocalScript,Legacy); Workspace.Dummies.Parry Dummy.Animate(LocalScript,Legacy); Workspace.Dummies.Standing Dummy.Animate(LocalScript,Legacy); Workspace.Dummies.Strafing Dummy.Animate(LocalScript,Legacy); Workspace.Player1.Animate(LocalScript,Legacy); Workspace.Player1.Health(Script,Legacy)}
+S PROBE-END case=T1-off-noinject
+P server EndTest r473-T1-off-noinject
+P edit: multiplayer(1) returned true r473-T1-off-noinject
+P server EndTest called ok=true nil
+P ALLDONE

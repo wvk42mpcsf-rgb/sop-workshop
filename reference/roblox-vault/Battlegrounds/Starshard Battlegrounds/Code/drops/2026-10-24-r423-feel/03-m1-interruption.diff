@@ -1,0 +1,44 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -478,6 +478,9 @@
+ 	end
+ 	local mine = player.Character
+ 	local active = if mine then posing[mine] else nil
++	if mine then
++		M1Anim.stop(mine) -- Animator clips have no entry in posing
++	end
+ 	if mine and active and active.predicted == refused.gen then
+ 		active.fadeFrom = t
+ 	end
+@@ -1055,6 +1058,9 @@
+ 		end
+ 		wallChips(data.Point, data.Normal)
+ 	end)
++	player.CharacterRemoving:Connect(function(model)
++		M1Anim.stop(model)
++	end)
+ 	player.CharacterAdded:Connect(function()
+ 		PredictLogic.cancel(predictState) -- a new rig (respawn, hero swap) never inherits a prediction
+ 		predictedSwing = nil
+diff --git a/src/client/Vfx/M1Anim.luau b/src/client/Vfx/M1Anim.luau
+--- a/src/client/Vfx/M1Anim.luau
++++ b/src/client/Vfx/M1Anim.luau
+@@ -22,6 +22,17 @@
+ local tracks: { [Animator]: { [string]: AnimationTrack } } = setmetatable({} :: any, { __mode = "k" })
+ local playing: { [Model]: AnimationTrack } = setmetatable({} :: any, { __mode = "k" })
+ 
++-- A clip has no procedural pose entry. Check interruption separately, before simulation.
++RunService.Stepped:Connect(function()
++	for model in playing do
++		local humanoid = model:FindFirstChildOfClass("Humanoid")
++		if not model.Parent or not humanoid or humanoid.Health <= 0
++			or model:GetAttribute("Ragdolled") == true or model:GetAttribute("Stunned") == true then
++			M1Anim.stop(model)
++		end
++	end
++end)
++
+ function M1Anim.active(): boolean
+ 	return M1AnimLogic.active(cfg, isStudio, if isStudio then workspace:GetAttribute(cfg.Attribute) else nil)
+ end

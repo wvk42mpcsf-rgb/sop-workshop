@@ -1,0 +1,263 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "build": null,
+  "build_requires": "codex/guard-feedback 24ac1ac (or later). a branch that adds per-hero stances (published Animate ids or the procedural fallback; Claude Feel Gap Review gap 5). On 28dd3dc, A1 fails by design (default Animate idle).",
+  "place_sha256": null,
+  "evidence": [],
+  "id": "S15",
+  "file": "15-hero-idle-stance.json",
+  "category": "combat-feel",
+  "title": "All 9 heroes spawn into their own idle stance within 0.5 s; attack -> stance -> attack has no pop; Motor6D Transforms reset on respawn; the stance still plays on Low",
+  "covers": [
+    "Claude Feel Gap Review 2026-10-23 gap 5",
+    "no AnimationId in src (Move Feel Spec A2); default Animate idle/run on every hero (28dd3dc)"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the SmokeProbe harness has poseLog with poseKind 'Stance' and per-frame Motor6D Transform angles for the local character",
+    "all 9 heroes are unlocked in the smoke copy (PLAYTEST.md dev unlock); hero swaps use the S2 picker flow and wait >= 2.5 s between swaps (Select rate limit, plan section 5)"
+  ],
+  "tools": [
+    "start_stop_play",
+    "execute_luau",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: mark('S15-heroes')"
+    },
+    {
+      "n": 2,
+      "tool": "user_mouse_input",
+      "do": "for each hero in the picker order (Stone, Ember/Cinderstreak, Shield, Prism, Tenfold/Jadewind, Talonix, Ferrovane, Hexcharge, Hopscotch/Skipstep): locate('HeroCard_<id>'), click it, click PickerPlay; wait for '[SMOKE][client] CHARACTER n=<k> hero=<id>'; stand still 2 s; capture S15-<id>-stance; wait so the next swap is >= 2.5 s later"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Client: report('S15-heroes')"
+    },
+    {
+      "n": 4,
+      "tool": "execute_luau",
+      "do": "Client: mark('S15-blend'); as Stone next to the Standing Dummy ('place'): 4 M1s 0.45 s apart, wait 1 s, 4 more M1s; report('S15-blend')"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "Client: mark('S15-run'); hold W 2 s (real input), release, stand 1 s; report('S15-run')"
+    },
+    {
+      "n": 6,
+      "tool": "execute_luau",
+      "do": "Client: mark('S15-respawn'); Server: 'respawn' (humanoid.Health = 0); wait for CHARACTER n+1; report('S15-respawn')"
+    },
+    {
+      "n": 7,
+      "tool": "execute_luau",
+      "do": "try to force Low (plan section 5 order); if status.tier == 'Low': mark('S15-low'), stand 2 s, report('S15-low'), capture S15-low-stance"
+    },
+    {
+      "n": 8,
+      "tool": "get_console_output",
+      "do": "full dump into evidence"
+    },
+    {
+      "n": 9,
+      "tool": "start_stop_play",
+      "do": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "report S15-heroes",
+      "rule": "for all 9 heroes: poseLog shows poseKind 'Stance' with that hero's stance id within 0.5 s of the CHARACTER line",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A2",
+      "source": "report S15-heroes",
+      "rule": "the 9 stances differ: no two heroes have the same stance id, and the stance id is never the default Animate idle",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A3",
+      "source": "report S15-blend",
+      "rule": "(i) attack -> stance: no Motor6D joint changes more than 15 deg in one frame; (ii) stance -> attack: the attack's first frame starts from the stance value (within 1 deg); the attack's snap frames (Move Feel Spec 2a) are exempt",
+      "superseded_by": "r232",
+      "replaced_by": "R1, R2, R6, R7",
+      "r240_note": "replaced, NOT evaluated: (ii) 'first frame starts from the stance' is now 'first render starts from the RENDERED pose' (R240 guard fix 02fe41c)"
+    },
+    {
+      "id": "A4",
+      "source": "report S15-run",
+      "rule": "above 0.55 x the hero's walkSpeed the stance arm weight reaches 0 within 0.2 s and poseKind 'Run' takes over; the stance comes back within 0.5 s of stopping",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    },
+    {
+      "id": "A5",
+      "source": "report S15-respawn",
+      "rule": "on the new character, every Motor6D Transform is identity before the first Stance frame (no leftover pose from the dead rig)",
+      "superseded_by": "r232",
+      "replaced_by": "R4"
+    },
+    {
+      "id": "A6",
+      "source": "report S15-low",
+      "rule": "on Low the stance still plays (A1 holds); 'partial' if Low can't be forced",
+      "kept_by": "r232",
+      "r240_note": "partial if Low can't be forced"
+    },
+    {
+      "id": "A7",
+      "source": "console",
+      "rule": "no game-script errors; no 'Failed to load animation' or 'not authorized' line if Animate ids are used",
+      "kept_by": "r232",
+      "r240_note": "still decides"
+    }
+  ],
+  "screenshots": [
+    "S15-Stone-stance",
+    "S15-Ember-stance",
+    "S15-Shield-stance",
+    "S15-Prism-stance",
+    "S15-Tenfold-stance",
+    "S15-Talonix-stance",
+    "S15-Ferrovane-stance",
+    "S15-Hexcharge-stance",
+    "S15-Hopscotch-stance"
+  ],
+  "pass_rule": "A1-A5 and A7 all true; A6 'partial' if Low can't be forced. Whether each stance READS like its hero is Lead Dev's call from the 9 screenshots; it never decides the pass.",
+  "drafted_by": "Claude, 2026-10-23 (R218), from the Feel Gap Review gap 5",
+  "crd_branch": "codex/guard-feedback 24ac1ac (or later)",
+  "crd_stack": "stack: master 28dd3dc <- ui-camera-integration-r1 6d2371c <- hit-audio 3878f8b <- pose-curves e3d7156 <- codex/hit-vfx 6904843 <- codex/predicted-pose 2f7d462 <- codex/guard-feedback 24ac1ac <- codex/block-vfx-fix 9b2f4ee <- codex/move-audio eacfbab",
+  "studio_only_harness_needed": [
+    "SmokeProbe poseLog with kind 'Stance' and poseKind 'Run'",
+    "per-frame Motor6D Transform angle sampling"
+  ],
+  "crd_notes": "Claude's REVISED S15 (A3 snap exemption, A4 at 0.55 x each hero's own walkSpeed). Built as gap 5 (stance commit 24ac1ac): Vfx/Stance from the Hero Stance Spec for all 9 heroes; attacks blend from the stance and return over 0.25 s smoothstep; run layer is upper-body only and keyed to the hero's own walkSpeed (read only). Stance ids are Stance.<code id>. HeroCard_<code id> verified in CharacterSelect.luau (commit 18fac6a). Note: HeroRegistry.order is Shield, Ember, Stone, Prism, Tenfold, Talonix, Ferrovane, Hexcharge, Hopscotch; step 2 lists Stone first, which is fine because cards are addressed by Name, not index. Adjusted by Codex Roblox Developer, 2026-10-23 ~4:19 AM MST; the Studio-only harness pieces are NOT built (they need Lead Dev's OK).",
+  "r232": {
+    "updated_by": "Codex Roblox Developer",
+    "updated_local": "2026-10-23 ~5:08 AM MST",
+    "build": "codex/morning-playtest-r1 5c825e1 = move-audio 5c825e1 on block-vfx-fix 15cbf64 on guard-feedback 02fe41c on predicted-pose 885cc37 on hit-vfx e8a1d03 on pose-curves b80186d on hit-audio 4b56233 on ui-camera-integration-r1 d1a4358",
+    "source_place": {
+      "file": "/workspace/roblox/starshard-morning/build/starshard-v22.rbxlx",
+      "sha256": "18bf9d1a0a87d5ccafca99e0d3c6593875b8eb643eb07e196e2e35dca2deaa99",
+      "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+    },
+    "harness": "blocked: needs the SmokeProbe / setter-instrumentation harness pieces, which wait on Lead Dev (not built in R232)",
+    "addresses": "R-review S12-S16: pin a build containing the feature heads; absent harnesses / missing listening evidence stay blocked or partial; S15 needs joint endpoint and full-stun checks",
+    "steps_added": [],
+    "control": {
+      "trial": "idle 2 s, no input",
+      "expect": [
+        {
+          "id": "K1",
+          "source": "poseLog",
+          "metric": "poseKind=='Stance' within 0.5 s of CHARACTER",
+          "op": "==",
+          "value": true
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "R1",
+        "source": "Shield and Stone M1 chains started 0-10 frames after the previous move",
+        "metric": "max per-frame joint change on STRICT FIRST-RENDER handover frames (the first rendered frame after ANY attack start, whatever its age) and on hand-back / gap frames (deg)",
+        "op": "<=",
+        "value": 15,
+        "superseded": {
+          "metric": "max per-frame joint change at handover frames (deg)",
+          "source": "Shield and Stone M1 chains started 0-10 frames after the previous move"
+        },
+        "note": "R240 tolerance definitions: guard-feedback BRANCH.md; running frames get max(15, authored + entry-blend + 1) deg"
+      },
+      {
+        "id": "R2",
+        "source": "same",
+        "metric": "last rendered frame of a COMPLETED curve vs the settled stance per joint (deg)",
+        "op": "<=",
+        "value": 1,
+        "note": "finite-sample endpoint scope (R240): only curves that complete (next frame's visual age > duration, not faded, not replaced); 1 deg frame-aligned, 3 deg sub-frame starts (one frame of the recover's smoothstep tail, worst 2.67); a replaced / refused curve has no endpoint, its successor's first render is strict (R6/R7)",
+        "superseded": {
+          "metric": "last frame vs settled stance per joint (deg)",
+          "note": "3 deg for sub-frame starts (posechain.scenario S18)"
+        }
+      },
+      {
+        "id": "R3",
+        "source": "ordinary M1 stun",
+        "metric": "for the whole ordinary M1 stun (Config.Stun.M1 0.40 s): stance weight never rises frame to frame, reaches 0 within Config.Feel.Stance.WeightRate 0.2 s (+1 frame) of the stun start as suppression blends it down, and then stays 0 until the stun ends (no return during the stun)",
+        "op": "==",
+        "value": true,
+        "superseded": {
+          "metric": "stance weight stays 0 for the full Config.Stun.M1 0.40 s"
+        },
+        "note": "R240: reconciles 'stays 0 for the whole stun' with S13 R1 / the guard.scenario coverage test ('does not rise as suppression blends down'); the full-stun no-return requirement is kept"
+      },
+      {
+        "id": "R4",
+        "source": "respawn",
+        "metric": "non-identity Motor6D Transforms before the first Stance frame",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R5",
+        "source": "console",
+        "metric": "game-script error lines",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R6",
+        "source": "Shield and Stone M1 chains started on the server / prediction wall clock (next move at the previous move's DURATION + gap -10..4 frames) with hit-stop 0 / 0.04 / 0.09 / 0.14 s per contact: the old pose frozen or mid-recover",
+        "metric": "max joint change on the STRICT FIRST-RENDER handover frame (deg)",
+        "op": "<=",
+        "value": 15,
+        "note": "R240 guard fix 02fe41c: every new pose blends from the rendered pose; lune S18 worst 1.48 deg (was 104.6 deg on dd370f3)"
+      },
+      {
+        "id": "R7",
+        "source": "interrupted entries (next move 1-3 frames after the previous start) and a refused prediction blending out / handing back then a new press 0-10 frames later",
+        "metric": "max joint change on the strict first-render handover frame (deg)",
+        "op": "<=",
+        "value": 15
+      }
+    ],
+    "pass_rule": "K1 first, then R1-R7 plus original A1, A2, A4, A6 (partial if Low can't be forced), A7. Original A3 and A5 are superseded (not evaluated).",
+    "passes": false,
+    "superseded": {
+      "build": "codex/morning-playtest-r1 39d536e = move-audio 39d536e on block-vfx-fix dd00d42 on guard-feedback dd370f3 on predicted-pose c6c4576 on hit-vfx e8bcb8f on pose-curves fd0d833 on hit-audio b33bc3c on ui-camera-integration-r1 3a71537",
+      "source_place": {
+        "file": "/workspace/roblox/starshard-morning/build/starshard-v21.rbxlx",
+        "sha256": "2f5b87d6da795931fa30651444bd4a93812dacaf9939320da921a70337266b1c",
+        "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+      },
+      "pass_rule": "K1 first, then R1-R5 plus the original A1-A7.",
+      "updated_local": "2026-10-23 ~5:08 AM MST"
+    },
+    "r240_updated_by": "Codex Roblox Developer",
+    "r240_updated_local": "2026-10-23 ~5:35 AM MST",
+    "r240_source": "[[Codex/Starshard R238 Fix Review 2026-10-23]]",
+    "effective": "r232 is the effective definition: the r232 control/checks/pass_rule decide; each original assertion says kept_by / superseded_by (replaced_by or blocked_as). The top-level build/place_sha256/pass_rule are history."
+  },
+  "build_superseded_by": "r232",
+  "pass_rule_superseded_by": "r232"
+}

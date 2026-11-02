@@ -1,0 +1,151 @@
+commit 80808915ac34857c5dbde9365a1a14c76a543686
+Author:     Codex Roblox Developer <codex-roblox-dev@local>
+AuthorDate: Fri Oct 23 12:03:24 2026 -0700
+Commit:     Codex Roblox Developer <codex-roblox-dev@local>
+CommitDate: Fri Oct 23 12:07:39 2026 -0700
+
+    R295 fix 2 (port of eb50568): phone N HITS counter top-left under the reminder, out of the centre zone (narrows to >= 120 px at 320 wide; beside the reminder on short 844x320 landscape); layout test. Also drops the nil hud.hp from the R295Menu cover list (no HP block on this branch)
+
+diff --git a/src/shared/Logic/HudLayout.luau b/src/shared/Logic/HudLayout.luau
+index c6ef230..d8e99c9 100644
+--- a/src/shared/Logic/HudLayout.luau
++++ b/src/shared/Logic/HudLayout.luau
+@@ -261,9 +261,18 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 		end
+ 	end
+ 
+-	-- Combo counter: centred just above the stack (where the eye already is during a fight).
++	-- Combo counter. Desktop: centred just above the stack (where the eye already is during a fight).
++	-- R295 MUST FIX 2 (phones): the centred counter sat in the middle of a 666x374 screen, over the fight. Phones put
++	-- it top-left, under the chip row (and the reminder when it shares columns), TSB-style, clear of the
++	-- thumbstick corner; HudLayout.comboClearOfCentre is the rule the spec checks.
+ 	local combo =
+ 		rect((width - HudLayout.COMBO.x) / 2, bars.y - 6 - HudLayout.COMBO.y, HudLayout.COMBO.x, HudLayout.COMBO.y)
++	if touch then
++		combo = rect(margin, topRow.y + rowH + GAP, HudLayout.COMBO.x, HudLayout.COMBO.y)
++		if horizontal(combo, rect(hint.x - GAP, 0, hint.w + 2 * GAP, 1)) then
++			combo.y = math.max(combo.y, hint.y + hint.h + GAP)
++		end
++	end
+ 
+ 	-- KO feed, top-right: below the top row and reminder when they share its columns; never into the bottom HUD.
+ 	local feedW = math.min(300, width - 2 * margin)
+@@ -271,6 +280,15 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 	if touch and beside >= 220 then
+ 		feedW = math.min(feedW, beside)
+ 	end
++	-- R295: on phones the feed leaves the combo counter's columns when there is room for a 140 px feed beside it;
++	-- on the narrowest phones (320 wide) the counter gives up a few px (never under 120) so the two sit side by side.
++	if touch then
++		combo.w = math.max(120, math.min(combo.w, width - 2 * margin - GAP - 140))
++	end
++	local besideCombo = width - margin - (combo.x + combo.w) - GAP
++	if touch and besideCombo >= 140 then
++		feedW = math.min(feedW, besideCombo)
++	end
+ 	local feed = rect(width - margin - feedW, margin, feedW, 0)
+ 	if horizontal(feed, rect(topRow.x, 0, topRow.w + GAP, 1)) or horizontal(feed, rect(hint.x, 0, hint.w + GAP, 1)) then
+ 		feed.y = hint.y + hint.h + GAP
+@@ -282,10 +300,18 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 	if horizontal(feed, bars) then
+ 		floor = math.min(floor, bars.y - GAP)
+ 	end
+-	if horizontal(feed, combo) then
++	if not touch and horizontal(feed, combo) then
+ 		floor = math.min(floor, combo.y - GAP)
+ 	end
+ 	feed.h = math.max(0, math.min(200, floor - feed.y))
++	if touch and HudLayout.overlaps(feed, combo) then
++		combo.y = feed.y + feed.h + GAP -- no room beside the feed: the counter drops under it
++	end
++	-- Short landscape phones (844x320): under the reminder would reach the thumbstick, so the counter sits beside
++	-- the reminder instead, still in the top band.
++	if touch and HudLayout.overlaps(combo, thumb) then
++		combo.x, combo.y = hint.x + hint.w + GAP, hint.y
++	end
+ 
+ 	return {
+ 		touch = touch,
+@@ -518,4 +544,14 @@ function HudLayout.canvasHeight(count: number, columns: number, cellH: number):
+ 	return rows * cellH + math.max(0, rows - 1) * 10
+ end
+ 
++-- R295 MUST FIX 2: the screen's centre zone (the middle 40 % each way) where the fight happens. On phones the
++-- combo counter stays out of it.
++function HudLayout.centreZone(width: number, height: number): Rect
++	return rect(width * 0.3, height * 0.3, width * 0.4, height * 0.4)
++end
++
++function HudLayout.comboClearOfCentre(hud: Hud, width: number, height: number): boolean
++	return not HudLayout.overlaps(hud.combo, HudLayout.centreZone(width, height))
++end
++
+ return table.freeze(HudLayout)
+diff --git a/tests/R295Combo.spec.luau b/tests/R295Combo.spec.luau
+new file mode 100644
+index 0000000..5b0f718
+--- /dev/null
++++ b/tests/R295Combo.spec.luau
+@@ -0,0 +1,49 @@
++--!strict
++-- R295 fix 2, combo (Owner, after the R294 Studio receipts) MUST FIX closures on codex/graphics-r1:
++--   1. Shop and Settings hide the whole HUD (chip row + fight HUD) and block combat input like the picker; their
++--      panels (so their headers) are opaque.
++--   2. On phones the combo counter ("N HITS") leaves the screen centre for the top-left, under the chip row.
++--   3. Deterministic contrast: every audited control's text / icon against its own fill AND the surface around it,
++--      from the same UiTheme tokens UI/Theme paints, >= 4.5:1 in every state; the +/- steppers are 4 px bars.
++-- Sizes: the Acceptance spec sizes 360x640, 640x360, 812x375 and the R294 simulator sizes 666x374, 801x413.
++local HudLayout = require("../src/shared/Logic/HudLayout")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local SIZES = { { 360, 640 }, { 640, 360 }, { 812, 375 }, { 666, 374 }, { 801, 413 } }
++
++cases["phone combo counter: out of the centre zone, top-left, clear of every other HUD block"] = function()
++	for _, size in SIZES do
++		local w, h = size[1], size[2]
++		local label = `{w}x{h}`
++		local hud = HudLayout.hud(w, h, true, 44)
++		expect.truthy(HudLayout.comboClearOfCentre(hud, w, h), `{label}: combo clear of the centre zone`)
++		expect.truthy(HudLayout.inside(hud.combo, w, h), `{label}: combo inside`)
++		expect.truthy(hud.combo.x + hud.combo.w / 2 < w / 2, `{label}: left half`)
++		expect.truthy(hud.combo.y + hud.combo.h <= h * 0.45, `{label}: upper part ({hud.combo.y})`)
++		for name, r in
++			{
++				topRow = hud.topRow,
++				hint = hud.hint,
++				feed = hud.feed,
++				bars = hud.bars,
++				cluster = hud.cluster,
++				thumb = hud.thumb,
++				jump = hud.jump,
++			}
++		do
++			expect.truthy(not HudLayout.overlaps(hud.combo, r), `{label}: combo vs {name}`)
++		end
++		-- the feed keeps its 54230f5 height (640x360 was already 58.9 = two 28 px lines, floored by the cluster)
++		expect.truthy(hud.feed.h >= 56, `{label}: feed keeps 2 lines ({hud.feed.h})`)
++	end
++end
++
++cases["desktop combo counter stays centred above the stack"] = function()
++	local hud = HudLayout.hud(1280, 720, false)
++	expect.truthy(math.abs(hud.combo.x + hud.combo.w / 2 - 640) < 1)
++	expect.truthy(hud.combo.y + hud.combo.h <= hud.bars.y)
++end
++
++return cases
+diff --git a/tests/R295Menu.spec.luau b/tests/R295Menu.spec.luau
+index d4e7023..6d0098f 100644
+--- a/tests/R295Menu.spec.luau
++++ b/tests/R295Menu.spec.luau
+@@ -68,7 +68,7 @@ cases["at every R295 size the open Shop / Settings panel covers chip-row or figh
+ 		do
+ 			expect.truthy(HudLayout.inside(panel, w, h), `{label}: {name} panel inside`)
+ 			local covers = false
+-			for _, r in { hud.topRow, hud.bars, hud.cluster, hud.feed, hud.hp, hud.combo } do
++			for _, r in { hud.topRow, hud.bars, hud.cluster, hud.feed, hud.combo } do
+ 				covers = covers or HudLayout.overlaps(panel, r)
+ 			end
+ 			expect.truthy(covers, `{label}: {name} panel overlaps HUD space`)

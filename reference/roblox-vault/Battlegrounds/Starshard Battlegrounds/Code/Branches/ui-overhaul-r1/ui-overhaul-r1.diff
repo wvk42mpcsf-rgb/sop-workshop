@@ -1,0 +1,3146 @@
+diff --git a/src/client/Main.client.luau b/src/client/Main.client.luau
+index 8154dd1..b851eda 100644
+--- a/src/client/Main.client.luau
++++ b/src/client/Main.client.luau
+@@ -16,6 +16,7 @@ local Motion = require(script.Parent.Controllers.Motion)
+ local MoveAudio = require(script.Parent.Vfx.MoveAudio)
+ local Net = require(script.Parent.Net)
+ local Quality = require(script.Parent.Controllers.Quality)
++local Settings = require(script.Parent.UI.Settings)
+ local Shop = require(script.Parent.UI.Shop)
+ local State = require(script.Parent.State)
+ 
+@@ -100,6 +101,7 @@ start("MoveAudio", MoveAudio) -- gap 10: movement audio, ambience, Surge music,
+ start("Hud", Hud)
+ start("CharacterSelect", CharacterSelect)
+ start("Shop", Shop)
++start("Settings", Settings) -- codex/ui-overhaul-r1: the gear panel (Flashing Lights, Camera Motion, volumes)
+ 
+ -- R133, Studio only: playtest tools can press controls through the real Input -> Net path, because synthetic
+ -- mouse clicks may never reach ContextActionService. From the command bar in the Client view:
+diff --git a/src/client/State.luau b/src/client/State.luau
+index 6432774..0591e03 100644
+--- a/src/client/State.luau
++++ b/src/client/State.luau
+@@ -107,6 +107,7 @@ local State = {
+ 	-- R178: the server has confirmed one of this session's picks (UI/CharacterSelect sets it; it survives respawns).
+ 	pickerConfirmed = value(false) :: Value<boolean>,
+ 	shopOpen = value(false) :: Value<boolean>, -- only the SHOP button opens it (UI/Shop)
++	settingsOpen = value(false) :: Value<boolean>, -- codex/ui-overhaul-r1: the HUD gear opens UI/Settings
+ 	shop = value({ passes = {}, skins = {}, aura = "Hero", koEffect = "Poof" } :: ShopState) :: Value<ShopState>,
+ 	notice = signal() :: Signal<string>,
+ 	banner = signal() :: Signal<Banner>,
+diff --git a/src/client/UI/CharacterSelect.luau b/src/client/UI/CharacterSelect.luau
+index becab03..05c40b4 100644
+--- a/src/client/UI/CharacterSelect.luau
++++ b/src/client/UI/CharacterSelect.luau
+@@ -7,6 +7,9 @@
+ -- so the world stage is the one live preview (no per-card ViewportFrames, rigs or spin loop). The stage holds
+ -- still on Low and under Reduced Motion (MotionPolicy.pedestal). Layout from Shared/Logic/HudLayout.picker inside
+ -- the safe area; BACK and PLAY are >= 46 px; the details panel pops open with UI/Polish.menu.
++-- codex/ui-overhaul-r1: flat slate cards (hero strip, name, role pill, difficulty, a plain role blurb from
++-- HeroCard.roleBlurb, lock), the chosen card gets a gold outline and edge bar, a dark header band and card scrim,
++-- and a "SELECTED: NAME" confirm line right above PLAY. The neon-galaxy stage is now a clean slate pedestal.
+ -- R177 (picker-hint drop): "Pick a hero to fight" under the heading while the picker is open, and as a notice
+ -- when someone attacks with no hero. The picker closes only on the server's Net.HeroSelected Ok; a refusal or a
+ -- timed-out request keeps it open (Shared/Logic/PickerFlow). R178: each PLAY carries a RequestId the server
+@@ -51,9 +54,10 @@ local function previewRig(hero: Types.Hero): Model?
+ 	return rig
+ end
+ 
+-type Card = { button: TextButton, lock: TextLabel }
++type Card = { button: TextButton, lock: TextLabel, mark: Frame, name: TextLabel, blurb: TextLabel }
+ 
+ local SURGE_HEX = Palette.hex(Palette.surgeText)
++local GOLD_HEX = Palette.hex(Palette.gold)
+ 
+ function CharacterSelect.start()
+ 	local gui = Instance.new("ScreenGui")
+@@ -65,6 +69,23 @@ function CharacterSelect.start()
+ 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 
++	-- codex/ui-overhaul-r1: a dark header band (title + hint) and a scrim behind the cards so text reads over the
++	-- 3D stage; flat slate cards with role, a one-line role blurb and difficulty; a clear SELECTED line over PLAY.
++	local header = Theme.frame({
++		Name = "Header",
++		BackgroundTransparency = 0,
++		BackgroundColor3 = Theme.colors.ink,
++		Size = UDim2.new(1, 0, 0, 100),
++		ZIndex = 0,
++	}, gui)
++	local headerFade = Instance.new("UIGradient")
++	headerFade.Rotation = 90
++	headerFade.Transparency = NumberSequence.new({
++		NumberSequenceKeypoint.new(0, 0.1),
++		NumberSequenceKeypoint.new(0.7, 0.35),
++		NumberSequenceKeypoint.new(1, 1),
++	})
++	headerFade.Parent = header
+ 	local title = Theme.text({
+ 		Size = UDim2.new(1, 0, 0, 60),
+ 		Position = UDim2.fromOffset(0, 10),
+@@ -76,21 +97,31 @@ function CharacterSelect.start()
+ 	local titleSize = Instance.new("UITextSizeConstraint")
+ 	titleSize.MaxTextSize = 48
+ 	titleSize.Parent = title
+-	Theme.textStroke(title, Theme.colors.panel, 3)
++	Theme.textStroke(title, Theme.colors.ink, 1.5)
+ 	local hint = Theme.text({
+ 		Size = UDim2.new(1, 0, 0, 24),
+ 		Position = UDim2.fromOffset(0, 68),
+ 		Text = PickerFlow.HINT,
+ 		TextSize = 18,
+-		TextColor3 = Theme.colors.text,
++		TextColor3 = Theme.colors.textDim,
+ 		TextScaled = true,
++		Font = Theme.fonts.body,
+ 	}, gui)
+-	Theme.textStroke(hint, Theme.colors.panel, 2)
++	local hintSize = Instance.new("UITextSizeConstraint")
++	hintSize.MaxTextSize = 18
++	hintSize.MinTextSize = 11
++	hintSize.Parent = hint
+ 	local flow = PickerFlow.new()
+ 
+-	-- Cards on the left.
++	-- Cards on the left, on a soft dark scrim.
+ 	-- R178 review (Phone HUD Audit): the cards start below the hint (y 68..92), not across it.
+ 	-- codex/ui-polish: a scrolling list so every hero is reachable on a 360 px-tall phone.
++	local scrim = Theme.frame({
++		Name = "CardScrim",
++		BackgroundTransparency = Theme.alpha.scrim,
++		BackgroundColor3 = Theme.colors.ink,
++	}, gui)
++	Theme.corner(scrim, Theme.radius.xl)
+ 	local list = Instance.new("ScrollingFrame")
+ 	list.Name = "Cards"
+ 	list.BackgroundTransparency = 1
+@@ -116,52 +147,82 @@ function CharacterSelect.start()
+ 		Position = UDim2.new(1, -16, 0.55, 0),
+ 	}, gui)
+ 	Theme.padding(details, 12)
++	local detailAccent = Theme.accentBar(details, Theme.colors.gold, 3)
++	detailAccent.Position = UDim2.fromOffset(0, -6)
+ 	local heroTitle = Theme.text({
+-		Size = UDim2.new(1, 0, 0, 36),
+-		TextSize = 32,
++		Size = UDim2.new(1, 0, 0, 32),
++		TextSize = 30,
+ 		TextScaled = true,
++		TextXAlignment = Enum.TextXAlignment.Left,
+ 		Font = Theme.fonts.display,
+ 	}, details)
+-	local pillRow = Theme.frame({ Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 38) }, details)
+-	local rolePill = Theme.chip({ Size = UDim2.fromOffset(120, 24), TextSize = 14 }, pillRow, Theme.colors.panelLight)
++	local heroTitleSize = Instance.new("UITextSizeConstraint")
++	heroTitleSize.MaxTextSize = 30
++	heroTitleSize.Parent = heroTitle
++	local pillRow = Theme.frame({ Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 36) }, details)
++	local rolePill = Theme.chip({ Size = UDim2.fromOffset(110, 22), TextSize = 13 }, pillRow, Theme.colors.accent)
+ 	local difficulty = Theme.text({
+-		Size = UDim2.new(1, -128, 1, 0),
+-		Position = UDim2.fromOffset(128, 0),
+-		TextSize = 16,
++		Size = UDim2.new(1, -118, 1, 0),
++		Position = UDim2.fromOffset(118, 0),
++		TextSize = 15,
+ 		TextXAlignment = Enum.TextXAlignment.Left,
+ 		TextColor3 = Theme.colors.gold,
++		Font = Theme.fonts.ui,
+ 	}, pillRow)
+-	local tagline = Theme.text({
+-		Size = UDim2.new(1, 0, 0, 38),
+-		Position = UDim2.fromOffset(0, 64),
++	local blurb = Theme.text({
++		Size = UDim2.new(1, 0, 0, 18),
++		Position = UDim2.fromOffset(0, 62),
+ 		TextSize = 15,
+-		TextWrapped = true,
++		TextXAlignment = Enum.TextXAlignment.Left,
++		TextTruncate = Enum.TextTruncate.AtEnd,
++	}, details)
++	local tagline = Theme.text({
++		Size = UDim2.new(1, 0, 0, 18),
++		Position = UDim2.fromOffset(0, 80),
++		TextSize = 14,
++		TextXAlignment = Enum.TextXAlignment.Left,
++		TextTruncate = Enum.TextTruncate.AtEnd,
+ 		TextColor3 = Theme.colors.textDim,
+ 	}, details)
+-	local statsFrame = Theme.frame({ Size = UDim2.new(1, 0, 0, 54), Position = UDim2.fromOffset(0, 104) }, details)
++	local statsFrame = Theme.frame({ Size = UDim2.new(1, 0, 0, 54), Position = UDim2.fromOffset(0, 102) }, details)
+ 	local moves = Theme.text({
+-		Size = UDim2.new(1, 0, 1, -236),
+-		Position = UDim2.fromOffset(0, 164),
+-		TextSize = 16,
++		Size = UDim2.new(1, 0, 1, -246),
++		Position = UDim2.fromOffset(0, 162),
++		TextSize = 15,
+ 		TextWrapped = true,
+ 		TextXAlignment = Enum.TextXAlignment.Left,
+ 		TextYAlignment = Enum.TextYAlignment.Top,
+ 		RichText = true,
+ 	}, details)
++	local confirm = Theme.text({
++		Name = "PickerConfirm",
++		Size = UDim2.new(1, 0, 0, 22),
++		AnchorPoint = Vector2.new(0, 1),
++		Position = UDim2.new(0, 0, 1, -56),
++		TextSize = 15,
++		TextScaled = true,
++		Font = Theme.fonts.ui,
++		TextColor3 = Theme.colors.gold,
++	}, details)
++	local confirmSize = Instance.new("UITextSizeConstraint")
++	confirmSize.MaxTextSize = 15
++	confirmSize.MinTextSize = 11
++	confirmSize.Parent = confirm
+ 	local play = Theme.button({
+ 		Name = "PickerPlay", -- stable Names for the Studio MCP smoke suite (R214)
+ 		Size = UDim2.new(1, 0, 0, 52),
+ 		AnchorPoint = Vector2.new(0, 1),
+ 		Position = UDim2.fromScale(0, 1),
+ 		Text = "PLAY",
+-		TextSize = 28,
++		TextSize = 26,
++		Font = Theme.fonts.display,
+ 	}, details, "gold")
+ 	local close = Theme.button({
+ 		Name = "PickerBack",
+ 		Size = UDim2.fromOffset(110, 46), -- codex/ui-polish: >= 46 px (44 px after the 0.96 menu pop)
+ 		AnchorPoint = Vector2.new(1, 0),
+ 		Position = UDim2.new(1, -10, 0, 10),
+-		Text = "BACK",
++		Text = "‹  BACK",
+ 	}, gui, "ghost")
+ 	local setDetailsOpen = Polish.menu(details)
+ 
+@@ -193,9 +254,9 @@ function CharacterSelect.start()
+ 						y + rowHeight / 2
+ 					),
+ 					BackgroundTransparency = 0,
+-					BackgroundColor3 = Theme.colors.panelLight,
++					BackgroundColor3 = Theme.colors.ink,
+ 				}, parent)
+-				Theme.corner(bit, 3)
++				Theme.corner(bit, 2)
+ 				table.insert(segments, bit)
+ 			end
+ 			table.insert(rows, { label = label, segments = segments })
+@@ -206,7 +267,7 @@ function CharacterSelect.start()
+ 		for index, row in rows do
+ 			local value = card.stats[index].value
+ 			for segment, bit in row.segments do
+-				bit.BackgroundColor3 = if segment <= value then color else Theme.colors.panelLight
++				bit.BackgroundColor3 = if segment <= value then color else Theme.colors.ink
+ 			end
+ 		end
+ 	end
+@@ -233,29 +294,48 @@ function CharacterSelect.start()
+ 	local function refreshDetails()
+ 		local hero = selected
+ 		local glow = HeroLook.paletteColor(hero, "glow")
++		local tint = glow:Lerp(Color3.new(1, 1, 1), 0.45)
+ 		heroTitle.Text = string.upper(hero.name)
+-		heroTitle.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.45)
++		heroTitle.TextColor3 = tint
++		detailAccent.BackgroundColor3 = glow
+ 		local info = heroCards[hero.id]
+ 		rolePill.Text = info.rolePill
+ 		difficulty.Text = HeroCard.stars(info.difficulty)
+-		tagline.Text = info.tagline
++		blurb.Text = HeroCard.roleBlurb(info.role)
++		tagline.Text = `"{info.tagline}"`
+ 		fillRows(detailStats, info, glow)
+ 		local lines = {}
+ 		for index, move in hero.skills do
+-			table.insert(lines, `<b>{index}</b>  {move.glyph} {move.name}`)
++			table.insert(lines, `<font color="{GOLD_HEX}"><b>{index}</b></font>   {move.glyph}  {move.name}`)
+ 		end
+-		table.insert(lines, `<font color="{SURGE_HEX}"><b>SURGE</b>  {hero.surge.name}</font>`)
++		table.insert(lines, `<font color="{SURGE_HEX}"><b>G</b>   SURGE  {hero.surge.name}</font>`)
+ 		moves.Text = table.concat(lines, "\n")
+ 		local equipped = State.profile:get()
+ 		local isEquipped = equipped ~= nil and equipped.Equipped == hero.id
+-		play.Text = HeroCard.action(owns(hero.id), isEquipped, flow.pending == hero.id)
+-		Theme.buttonStyle(play, if owns(hero.id) then "gold" else "ghost")
++		local owned = owns(hero.id)
++		local pending = flow.pending == hero.id
++		play.Text = HeroCard.action(owned, isEquipped, pending)
++		Theme.buttonStyle(play, if owned then "gold" else "ghost")
++		local name = string.upper(hero.name)
++		confirm.Text = if not owned
++			then "🔒  LOCKED: unlock with Shards"
++			elseif pending then `JOINING AS {name}…`
++			elseif isEquipped then `NOW PLAYING: {name}`
++			else `SELECTED: {name}`
++		confirm.TextColor3 = if owned then Theme.colors.gold else Theme.colors.textDim
+ 		for id, card in cards do
++			local chosen = id == hero.id
+ 			local stroke = card.button:FindFirstChildOfClass("UIStroke")
+ 			if stroke then
+-				stroke.Thickness = if id == hero.id then 3 else 1.5
+-				stroke.Color = if id == hero.id then Theme.colors.gold else Theme.colors.stroke
++				stroke.Thickness = if chosen then 2 else 1
++				stroke.Color = if chosen then Theme.colors.gold else Theme.colors.line
+ 			end
++			local gradient = card.button:FindFirstChildOfClass("UIGradient")
++			if gradient then
++				local fill = if chosen then Theme.colors.selected else Theme.colors.panelLight
++				gradient.Color = ColorSequence.new(fill, fill:Lerp(Theme.colors.panel, 0.4))
++			end
++			card.mark.Visible = chosen
+ 		end
+ 	end
+ 
+@@ -290,45 +370,72 @@ function CharacterSelect.start()
+ 			list,
+ 			"ghost"
+ 		)
+-		local swatch = Theme.frame({
+-			Size = UDim2.fromOffset(6, 0),
+-			Position = UDim2.fromOffset(6, 8),
++		-- hero colour strip along the top, a gold bar down the left edge when chosen
++		local strip = Theme.frame({
++			Size = UDim2.new(1, -16, 0, 3),
++			Position = UDim2.fromOffset(8, 0),
+ 			BackgroundTransparency = 0,
+ 			BackgroundColor3 = glow,
+ 		}, button)
+-		swatch.Size = UDim2.new(0, 6, 1, -16)
+-		Theme.corner(swatch, 3)
++		Theme.corner(strip, 2)
++		local mark = Theme.frame({
++			Name = "Selected",
++			Size = UDim2.new(0, 4, 1, -20),
++			Position = UDim2.fromOffset(0, 10),
++			BackgroundTransparency = 0,
++			BackgroundColor3 = Theme.colors.gold,
++			Visible = false,
++			ZIndex = 3,
++		}, button)
++		Theme.corner(mark, 2)
+ 		local name = Theme.text({
+-			Size = UDim2.new(1, -24, 0, 24),
+-			Position = UDim2.fromOffset(18, 6),
+-			Text = info.name,
+-			TextSize = 18,
++			Size = UDim2.new(1, -48, 0, 22),
++			Position = UDim2.fromOffset(10, 9),
++			Text = string.upper(info.name),
++			TextSize = 17,
+ 			TextScaled = true,
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 			Font = Theme.fonts.display,
+ 		}, button)
+ 		local nameSize = Instance.new("UITextSizeConstraint")
+-		nameSize.MaxTextSize = 18
++		nameSize.MaxTextSize = 17
+ 		nameSize.Parent = name
+-		name.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.5)
++		name.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.55)
+ 		Theme.chip({
+-			Size = UDim2.fromOffset(84, 18),
+-			Position = UDim2.fromOffset(18, 32),
++			Size = UDim2.fromOffset(86, 18),
++			Position = UDim2.fromOffset(10, 35),
+ 			Text = info.rolePill,
+ 			TextSize = 11,
+-		}, button, Theme.colors.panel)
+-		local stats = Theme.frame({ Size = UDim2.new(1, -28, 0, 42), Position = UDim2.fromOffset(18, 56) }, button)
+-		fillRows(statRows(stats, 14, 10), info, glow)
++		}, button, glow)
++		Theme.text({
++			Size = UDim2.new(1, -104, 0, 18),
++			Position = UDim2.fromOffset(100, 35),
++			Text = HeroCard.stars(info.difficulty),
++			TextSize = 12,
++			TextXAlignment = Enum.TextXAlignment.Right,
++			TextColor3 = Theme.colors.gold,
++		}, button)
++		local blurbText = Theme.text({
++			Size = UDim2.new(1, -20, 0, 34),
++			Position = UDim2.fromOffset(10, 58),
++			Text = HeroCard.roleBlurb(info.role),
++			TextSize = 13,
++			TextWrapped = true,
++			TextXAlignment = Enum.TextXAlignment.Left,
++			TextYAlignment = Enum.TextYAlignment.Top,
++			TextColor3 = Theme.colors.textDim,
++			Font = Theme.fonts.body,
++		}, button)
+ 		local lock = Theme.chip({
+-			Size = UDim2.fromOffset(28, 22),
++			Size = UDim2.fromOffset(30, 22),
+ 			AnchorPoint = Vector2.new(1, 0),
+-			Position = UDim2.new(1, -6, 0, 6),
++			Position = UDim2.new(1, -8, 0, 8),
+ 			Text = "🔒",
+ 			TextSize = 12,
+ 			Visible = false,
+ 			ZIndex = 5,
+-		}, button, Theme.colors.panel)
+-		local card: Card = { button = button, lock = lock }
++		}, button, Theme.colors.textDim)
++		local card: Card = { button = button, lock = lock, mark = mark, name = name, blurb = blurbText }
+ 		cards[hero.id] = card
+ 		button.Activated:Connect(function()
+ 			choose(hero)
+@@ -352,9 +459,18 @@ function CharacterSelect.start()
+ 		place(hint, plan.hint)
+ 		place(close, plan.back)
+ 		place(list, plan.list)
++		place(scrim, {
++			x = plan.list.x - 6,
++			y = plan.list.y - 6,
++			w = plan.list.w + 12,
++			h = math.min(plan.list.h, HudLayout.canvasHeight(#HeroRegistry.order, plan.columns, plan.cell.y)) + 12,
++		})
++		header.Size = UDim2.new(1, 0, 0, plan.hint.y + plan.hint.h + 24)
++		grid.CellSize = UDim2.fromOffset(plan.cell.x, plan.cell.y)
+ 		place(details, plan.details)
+ 		moves.Visible = plan.showMoves
+ 		play.Size = UDim2.new(1, 0, 0, plan.play.h)
++		confirm.Size = UDim2.new(1, 0, 0, plan.confirm.h)
+ 	end
+ 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
+ 	applyLayout()
+@@ -393,7 +509,13 @@ function CharacterSelect.start()
+ 				return -- R178 review nit: no pulse on a hidden hint (onboarding already confirmed)
+ 			end
+ 			hint.TextColor3 = Theme.colors.gold
+-			TweenService:Create(hint, TweenInfo.new(0.6), { TextColor3 = Theme.colors.text }):Play()
++			if MotionPolicy.still(VfxBudget.motionPrefs()) then
++				task.delay(0.6, function()
++					hint.TextColor3 = Theme.colors.textDim
++				end)
++			else
++				TweenService:Create(hint, TweenInfo.new(0.6), { TextColor3 = Theme.colors.textDim }):Play()
++			end
+ 		elseif action == "notice" then
+ 			State.notice:fire(PickerFlow.HINT)
+ 		end
+@@ -404,7 +526,10 @@ function CharacterSelect.start()
+ 
+ 	State.profile:observe(function(profile)
+ 		for id, card in cards do
+-			card.lock.Visible = not owns(id)
++			local owned = owns(id)
++			card.lock.Visible = not owned
++			card.name.TextTransparency = if owned then 0 else 0.35
++			card.blurb.TextTransparency = if owned then 0 else 0.35
+ 		end
+ 		if profile and not gui.Enabled and flow.pending == nil then
+ 			local equipped = HeroRegistry.get(profile.Equipped)
+diff --git a/src/client/UI/Hud.luau b/src/client/UI/Hud.luau
+index 2b3b357..d0da257 100644
+--- a/src/client/UI/Hud.luau
++++ b/src/client/UI/Hud.luau
+@@ -15,8 +15,10 @@ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local HudLayout = require(ReplicatedStorage.Shared.Logic.HudLayout)
++local HudMeters = require(ReplicatedStorage.Shared.Logic.HudMeters)
+ local Input = require(script.Parent.Parent.Controllers.Input)
+ local Map = require(ReplicatedStorage.Shared.Data.Map)
++local Settings = require(script.Parent.Settings)
+ local Shop = require(script.Parent.Shop)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+@@ -58,82 +60,196 @@ local KEY_HINTS: { [string]: { [string]: string } } = {
+ 	Touch = {},
+ }
+ 
+-type SkillCard = { frame: Frame, name: TextLabel, key: TextLabel, cover: Frame, timer: TextLabel, glyph: TextLabel }
++-- codex/ui-overhaul-r1: one clockwise radial cooldown sweep (Shared/Logic/HudMeters.sweep) over a slot or a round
++-- touch button: two half masks, each clipping a full-size dark square whose UIGradient is a hard 0 / 1 step.
++local SWEEP_STEP = NumberSequence.new({
++	NumberSequenceKeypoint.new(0, 0),
++	NumberSequenceKeypoint.new(0.499, 0),
++	NumberSequenceKeypoint.new(0.5, 1),
++	NumberSequenceKeypoint.new(1, 1),
++})
+ 
+-local function skillCard(parent: Instance, order: number): SkillCard
+-	local frame = Theme.panel({ Size = UDim2.fromOffset(96, 80), LayoutOrder = order }, parent)
++type Sweep = { root: Frame, set: (remaining: number) -> () }
++
++local function sweepOverlay(parent: Instance, radius: UDim, z: number): Sweep
++	local root = Theme.frame({ Name = "Sweep", Size = UDim2.fromScale(1, 1), ZIndex = z, Visible = false }, parent)
++	local function half(right: boolean): (Frame, UIGradient)
++		local mask = Theme.frame({
++			Size = UDim2.fromScale(0.5, 1),
++			Position = UDim2.fromScale(if right then 0.5 else 0, 0),
++			ClipsDescendants = true,
++			ZIndex = z,
++		}, root)
++		local square = Theme.frame({
++			Size = UDim2.fromScale(2, 1),
++			Position = UDim2.fromScale(if right then -1 else 0, 0),
++			BackgroundTransparency = Theme.alpha.cooldown,
++			BackgroundColor3 = Theme.colors.cooldown,
++			ZIndex = z,
++		}, mask)
++		local corner = Instance.new("UICorner")
++		corner.CornerRadius = radius
++		corner.Parent = square
++		local gradient = Instance.new("UIGradient")
++		gradient.Transparency = SWEEP_STEP
++		gradient.Parent = square
++		return mask, gradient
++	end
++	local rightMask, rightGradient = half(true)
++	local leftMask, leftGradient = half(false)
++	return {
++		root = root,
++		set = function(remaining: number)
++			local s = HudMeters.sweep(remaining)
++			root.Visible = s.right or s.left
++			rightMask.Visible = s.right
++			rightGradient.Rotation = s.rightRotation
++			leftMask.Visible = s.left
++			leftGradient.Rotation = s.leftRotation
++		end,
++	}
++end
++
++-- A square hotbar slot (keyboard / gamepad): glyph, move name, keycap, radial sweep and the seconds left.
++type Slot = {
++	frame: Frame,
++	stroke: UIStroke,
++	glyph: TextLabel,
++	name: TextLabel,
++	key: TextLabel,
++	sweep: Sweep,
++	timer: TextLabel,
++	cooling: boolean,
++}
++
++local function hotbarSlot(parent: Instance): Slot
++	local frame = Theme.frame({
++		BackgroundTransparency = Theme.alpha.hudPanel,
++		BackgroundColor3 = Theme.colors.ink,
++	}, parent)
++	Theme.corner(frame, Theme.radius.md)
++	local stroke = Theme.stroke(frame, Theme.colors.line, Theme.strokes.bold, 0)
+ 	local glyph = Theme.text({
+-		Size = UDim2.new(1, 0, 0, 30),
+-		Position = UDim2.fromOffset(0, 4),
+-		TextSize = 26,
++		Size = UDim2.new(1, 0, 0, 36),
++		Position = UDim2.fromOffset(0, 8),
++		TextSize = 30,
+ 		Font = Theme.fonts.display,
++		ZIndex = 2,
+ 	}, frame)
+ 	local name = Theme.text({
+-		Size = UDim2.new(1, -8, 0, 30),
+-		Position = UDim2.fromOffset(4, 36),
+-		TextSize = 13,
++		Size = UDim2.new(1, -8, 0, 28),
++		Position = UDim2.fromOffset(4, 47),
++		TextSize = Theme.textSizes.caption,
++		Font = Theme.fonts.ui,
+ 		TextWrapped = true,
++		TextYAlignment = Enum.TextYAlignment.Top,
++		ZIndex = 2,
+ 	}, frame)
+ 	local key = Theme.chip({
+-		Size = UDim2.fromOffset(28, 22),
+-		Position = UDim2.new(1, -20, 0, -10),
+-		TextSize = 14,
+-		ZIndex = 4,
++		Size = UDim2.fromOffset(26, 20),
++		Position = UDim2.fromOffset(-6, -8),
++		TextSize = Theme.textSizes.caption,
++		ZIndex = 8,
+ 	}, frame, Theme.colors.gold)
+-	key.TextColor3 = Theme.colors.textOnLight
+-	Theme.textStroke(key, nil, 0)
+-	local cover = Theme.frame({
+-		Size = UDim2.fromScale(1, 0),
+-		AnchorPoint = Vector2.new(0, 1),
+-		Position = UDim2.fromScale(0, 1),
+-		BackgroundTransparency = 0.35,
+-		BackgroundColor3 = Color3.fromRGB(10, 14, 20),
+-		ZIndex = 3,
++	local sweep = sweepOverlay(frame, UDim.new(0, Theme.radius.md), 5)
++	local timer = Theme.text({
++		Size = UDim2.new(1, 0, 0, 36),
++		Position = UDim2.fromOffset(0, 8),
++		TextSize = Theme.textSizes.number + 4,
++		Font = Theme.fonts.number,
++		ZIndex = 7,
+ 	}, frame)
+-	Theme.corner(cover, 12)
+-	local timer =
+-		Theme.text({ Size = UDim2.fromScale(1, 1), TextSize = 26, ZIndex = 4, Font = Theme.fonts.display }, frame)
+-	return { frame = frame, name = name, key = key, cover = cover, timer = timer, glyph = glyph }
++	Theme.textStroke(timer, nil, 2)
++	return {
++		frame = frame,
++		stroke = stroke,
++		glyph = glyph,
++		name = name,
++		key = key,
++		sweep = sweep,
++		timer = timer,
++		cooling = false,
++	}
+ end
+ 
+-local function touchButton(
+-	parent: Instance,
+-	text: string,
+-	size: number,
+-	position: UDim2,
+-	action: Input.Action,
+-	hold: boolean
+-): TextButton
+-	local button = Theme.button({
+-		Size = UDim2.fromOffset(size, size),
+-		Position = position,
+-		AnchorPoint = Vector2.new(0.5, 0.5),
++-- A round thumb-cluster button (touch): big glyph or word, the move name under skill glyphs, and a sweep + number
++-- while it cools down. Pressing darkens the fill (no motion). Never below Config.Ui.MinTouch (HudLayout).
++type TouchButton = {
++	button: TextButton,
++	stroke: UIStroke,
++	main: TextLabel,
++	name: TextLabel,
++	sweep: Sweep,
++	timer: TextLabel,
++	skill: boolean,
++}
++
++local function touchButton(parent: Instance, text: string, action: Input.Action, hold: boolean): TouchButton
++	local skill = string.sub(action, 1, 5) == "Skill"
++	local tint = if action == "M1"
++		then Theme.colors.healthLow
++		elseif action == "Surge" then Theme.colors.surge
++		elseif action == "Block" then Theme.colors.guard
++		elseif action == "BreakFree" then Theme.colors.evasive
++		elseif skill then Theme.colors.accent
++		else Theme.colors.line
++	local button = Instance.new("TextButton")
++	button.Name = `Touch_{action}`
++	button.Text = ""
++	button.AutoButtonColor = false
++	button.AnchorPoint = Vector2.new(0.5, 0.5)
++	button.BackgroundColor3 = Theme.colors.ink
++	button.BackgroundTransparency = Theme.alpha.hudPanel
++	button.BorderSizePixel = 0
++	button.Parent = parent
++	local corner = Instance.new("UICorner")
++	corner.CornerRadius = UDim.new(0.5, 0)
++	corner.Parent = button
++	local stroke = Theme.stroke(button, tint, Theme.strokes.bold, 0)
++	local main = Theme.text({
++		Size = if skill then UDim2.fromScale(1, 0.56) else UDim2.fromScale(1, 1),
++		Position = if skill then UDim2.fromScale(0, 0.12) else UDim2.fromScale(0, 0),
+ 		Text = text,
+-		TextSize = math.floor(size / 4.2),
+-		TextWrapped = true,
+-	}, parent, if action == "M1" then "coral" elseif action == "Surge" then "gold" else "primary")
+-	local corner = button:FindFirstChildOfClass("UICorner") or Theme.corner(button)
+-	corner.CornerRadius = UDim.new(0, size // 2)
+-	button.InputBegan:Connect(function(inputObject)
+-		if
+-			inputObject.UserInputType == Enum.UserInputType.Touch
++		Font = if skill then Theme.fonts.display else Theme.fonts.ui,
++		ZIndex = 2,
++	}, button)
++	local name = Theme.text({
++		Size = UDim2.new(1, -10, 0.24, 0),
++		Position = UDim2.new(0, 5, 0.62, 0),
++		TextSize = Theme.textSizes.caption,
++		Font = Theme.fonts.ui,
++		TextTruncate = Enum.TextTruncate.AtEnd,
++		Visible = skill,
++		ZIndex = 2,
++	}, button)
++	local sweep = sweepOverlay(button, UDim.new(0.5, 0), 5)
++	local timer = Theme.text({
++		Size = UDim2.fromScale(1, 1),
++		Font = Theme.fonts.number,
++		ZIndex = 7,
++	}, button)
++	Theme.textStroke(timer, nil, 2)
++	local function isPress(inputObject: InputObject): boolean
++		return inputObject.UserInputType == Enum.UserInputType.Touch
+ 			or inputObject.UserInputType == Enum.UserInputType.MouseButton1
+-		then
++	end
++	button.InputBegan:Connect(function(inputObject)
++		if isPress(inputObject) then
++			button.BackgroundTransparency = 0
++			button.BackgroundColor3 = Theme.colors.ink:Lerp(tint, 0.35)
+ 			Input.press(action, true)
+ 		end
+ 	end)
+ 	button.InputEnded:Connect(function(inputObject)
+-		if
+-			hold
+-			and (
+-				inputObject.UserInputType == Enum.UserInputType.Touch
+-				or inputObject.UserInputType == Enum.UserInputType.MouseButton1
+-			)
+-		then
+-			Input.press(action, false)
++		if isPress(inputObject) then
++			button.BackgroundTransparency = Theme.alpha.hudPanel
++			button.BackgroundColor3 = Theme.colors.ink
++			if hold then
++				Input.press(action, false)
++			end
+ 		end
+ 	end)
+-	return button
++	return { button = button, stroke = stroke, main = main, name = name, sweep = sweep, timer = timer, skill = skill }
+ end
+ 
+ function Hud.start()
+@@ -145,9 +261,9 @@ function Hud.start()
+ 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 
+-	-- ── top-left: hero + shards ──
++	-- ── top row: HEROES · Shards · SHOP · gear ──
+ 	local topLeft = Theme.frame({ Size = UDim2.fromScale(1, 1) }, gui) -- children placed by HudLayout
+-	local heroButton = Theme.button({ Size = UDim2.fromOffset(150, 44), Text = "HEROES" }, topLeft, "gold")
++	local heroButton = Theme.button({ Size = UDim2.fromOffset(140, 44), Text = "HEROES" }, topLeft, "gold")
+ 	heroButton.Activated:Connect(function()
+ 		Input.press("Select", true)
+ 	end)
+@@ -158,40 +274,40 @@ function Hud.start()
+ 		Size = UDim2.new(1, -24, 0, 46),
+ 		Position = UDim2.fromOffset(12, 60),
+ 		Text = PickerFlow.REMINDER,
+-		TextSize = 18,
++		TextSize = Theme.textSizes.body,
+ 		TextWrapped = true,
+-		BackgroundTransparency = 0,
+-		BackgroundColor3 = Theme.colors.panel,
++		BackgroundTransparency = Theme.alpha.hudPanel,
++		BackgroundColor3 = Theme.colors.ink,
+ 		Active = false,
+ 	}, gui)
+ 	local hintSize = Instance.new("UISizeConstraint")
+ 	hintSize.MaxSize = Vector2.new(300, 46)
+ 	hintSize.Parent = pickerHint
+-	Theme.corner(pickerHint, 8)
++	Theme.corner(pickerHint, Theme.radius.md)
++	Theme.stroke(pickerHint, Theme.colors.gold, Theme.strokes.hair, 0.2)
+ 	local function refreshPickerHint()
+ 		pickerHint.Visible = PickerFlow.reminderVisible(State.pickerConfirmed:get(), State.selectOpen:get())
+ 	end
+ 	State.pickerConfirmed:observe(refreshPickerHint)
+ 	State.selectOpen:observe(refreshPickerHint)
+ 	refreshPickerHint()
+-	local shards = Theme.chip(
+-		{ Size = UDim2.fromOffset(150, 40), Position = UDim2.fromOffset(160, 2), TextSize = 18 },
+-		topLeft,
+-		Theme.colors.panelLight
+-	)
++	local shards =
++		Theme.chip({ Size = UDim2.fromOffset(140, 40), TextSize = Theme.textSizes.label }, topLeft, Theme.colors.shard)
+ 	-- SHOP opens the Shop menu on click only, and only outside a fight (UI/Shop.request).
+-	local shopButton = Theme.button(
+-		{ Size = UDim2.fromOffset(100, 44), Position = UDim2.fromOffset(320, 0), Text = "SHOP" },
+-		topLeft,
+-		"primary"
+-	)
++	local shopButton = Theme.button({ Size = UDim2.fromOffset(100, 44), Text = "SHOP" }, topLeft, "ghost")
+ 	shopButton.Activated:Connect(function()
+ 		Shop.request()
+ 	end)
++	-- codex/ui-overhaul-r1: the gear opens UI/Settings (Flashing Lights, Camera Motion, volumes).
++	local gearButton =
++		Theme.button({ Name = "SettingsGear", Size = UDim2.fromOffset(48, 44), Text = "⚙" }, topLeft, "ghost")
++	gearButton.Activated:Connect(function()
++		Settings.toggle()
++	end)
+ 	local setShards = Theme.shardCounter(shards)
+ 	setShards(0)
+ 
+-	-- ── bottom-centre: bars (+ skill cards off touch), one block scaled by HudLayout ──
++	-- ── bottom-centre: bars (+ hotbar off touch), one block laid out by HudLayout.barsBlock and UIScale'd ──
+ 	local bottom = Theme.frame({
+ 		Size = UDim2.fromOffset(HudLayout.BARS_DESKTOP.x, HudLayout.BARS_DESKTOP.y),
+ 		AnchorPoint = Vector2.new(0.5, 0.5),
+@@ -199,90 +315,112 @@ function Hud.start()
+ 	local bottomScale = Instance.new("UIScale")
+ 	bottomScale.Parent = bottom
+ 	local heroName = Theme.text({
+-		Size = UDim2.new(1, 0, 0, 22),
+-		Position = UDim2.fromOffset(0, 0),
+ 		TextXAlignment = Enum.TextXAlignment.Left,
+-		TextSize = 20,
++		TextSize = Theme.textSizes.label + 2,
+ 		Font = Theme.fonts.display,
++		TextTruncate = Enum.TextTruncate.AtEnd,
+ 	}, bottom)
+-	local hp =
+-		Theme.bar({ Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 26) }, Theme.colors.health, bottom)
+-	local guard =
+-		Theme.bar({ Size = UDim2.new(0.5, -4, 0, 12), Position = UDim2.fromOffset(0, 54) }, Theme.colors.guard, bottom)
+-	local evasive = Theme.bar(
+-		{ Size = UDim2.new(0.5, -4, 0, 12), Position = UDim2.new(0.5, 4, 0, 54) },
+-		Theme.colors.evasive,
+-		bottom
+-	)
+-	local surge =
+-		Theme.bar({ Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 70) }, Theme.colors.surge, bottom)
+-	local skillRow = Theme.frame({ Size = UDim2.new(1, 0, 0, 80), Position = UDim2.fromOffset(0, 94) }, bottom)
+-	local layout = Instance.new("UIListLayout")
+-	layout.FillDirection = Enum.FillDirection.Horizontal
+-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+-	layout.SortOrder = Enum.SortOrder.LayoutOrder
+-	layout.Padding = UDim.new(0, 8)
+-	layout.Parent = skillRow
+-	local cards: { SkillCard } = {}
++	local hpText = Theme.text({
++		TextXAlignment = Enum.TextXAlignment.Right,
++		TextSize = Theme.textSizes.label + 2,
++		Font = Theme.fonts.number,
++		RichText = true,
++	}, bottom)
++	local hp = Theme.bar({}, Theme.colors.health, bottom, { trail = true, ticks = 4, radius = Theme.radius.sm })
++	local guard = Theme.bar({}, Theme.colors.guard, bottom)
++	local evasive = Theme.bar({}, Theme.colors.evasive, bottom)
++	local surge = Theme.bar({}, Theme.colors.surge, bottom, { ticks = 4 })
++	surge.label.TextSize = Theme.textSizes.caption
++	local slots: { Slot } = {}
+ 	for index = 1, 5 do
+-		cards[index] = skillCard(skillRow, index)
++		slots[index] = hotbarSlot(bottom)
+ 	end
++	local trail = HudMeters.newTrail(1)
++	local barsLabels = true
+ 
+ 	local stunHint = Theme.chip({
+-		Size = UDim2.fromOffset(260, 36),
++		Size = UDim2.fromOffset(280, 36),
+ 		AnchorPoint = Vector2.new(0.5, 1),
+ 		Position = UDim2.new(0.5, 0, 0, -8),
+ 		Text = "",
+-		TextSize = 18,
++		TextSize = Theme.textSizes.label,
+ 		Visible = false,
+ 	}, bottom, Theme.colors.evasive)
+-	stunHint.TextColor3 = Theme.colors.textOnLight
+-	Theme.textStroke(stunHint, nil, 0)
+ 
+-	-- ── KO feed (top-right) ──
++	-- ── KO feed (top-right): newest on top, at most HudMeters.FEED_MAX rows, gold edge on my own KOs ──
+ 	local feed = Theme.frame({ Size = UDim2.fromOffset(300, 200), ClipsDescendants = true }, gui)
+ 	local feedLayout = Instance.new("UIListLayout")
+-	feedLayout.Padding = UDim.new(0, 6)
++	feedLayout.Padding = UDim.new(0, 4)
+ 	feedLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+ 	feedLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ 	feedLayout.Parent = feed
+ 	local feedOrder = 0
++	local feedRows: { Frame } = {}
+ 	State.koFeed:connect(function(entry)
+ 		feedOrder -= 1
+-		local text = if entry.attacker ~= ""
+-			then `{entry.attacker} bonked {entry.victim}!`
+-			else `{entry.victim} took a tumble!`
+-		local chip = Theme.chip({
+-			Size = UDim2.new(1, -10, 0, 30),
+-			Text = text,
+-			TextSize = 16,
+-			TextTruncate = Enum.TextTruncate.AtEnd,
++		local line = HudMeters.koLine(entry.attacker, entry.victim, player.DisplayName)
++		local row = Theme.frame({
++			Name = "KoRow",
++			Size = UDim2.new(1, 0, 0, 28),
++			BackgroundTransparency = Theme.alpha.hudPanel,
++			BackgroundColor3 = if line.mine then Theme.colors.ink:Lerp(Theme.colors.gold, 0.18) else Theme.colors.ink,
+ 			LayoutOrder = feedOrder,
+-		}, feed, Theme.colors.panelLight)
+-		task.delay(6, function()
+-			TweenService:Create(chip, TweenInfo.new(0.4), { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
+-			task.wait(0.45)
+-			chip:Destroy()
+-		end)
+-		local children = feed:GetChildren()
+-		if #children > 7 then
+-			for _, child in children do
+-				if child:IsA("TextLabel") and child.LayoutOrder > feedOrder + 4 then
+-					child:Destroy()
+-				end
++		}, feed)
++		Theme.corner(row, Theme.radius.sm)
++		if line.mine then
++			local edge = Theme.frame({
++				Size = UDim2.new(0, 3, 1, 0),
++				Position = UDim2.new(1, -3, 0, 0),
++				BackgroundTransparency = 0,
++				BackgroundColor3 = Theme.colors.gold,
++			}, row)
++			Theme.corner(edge, 2)
++		end
++		local label = Theme.text({
++			Size = UDim2.new(1, -18, 1, 0),
++			Position = UDim2.fromOffset(8, 0),
++			Text = line.text,
++			RichText = true,
++			TextSize = Theme.textSizes.small,
++			Font = Theme.fonts.ui,
++			TextXAlignment = Enum.TextXAlignment.Right,
++			TextTruncate = Enum.TextTruncate.AtEnd,
++		}, row)
++		table.insert(feedRows, 1, row)
++		while #feedRows > HudMeters.FEED_MAX do
++			local oldest = table.remove(feedRows)
++			if oldest then
++				oldest:Destroy()
+ 			end
+ 		end
++		task.delay(HudMeters.FEED_LIFE, function()
++			if not row.Parent then
++				return
++			end
++			local index = table.find(feedRows, row)
++			if index then
++				table.remove(feedRows, index)
++			end
++			if MotionPolicy.still(VfxBudget.motionPrefs()) then
++				row:Destroy()
++				return
++			end
++			TweenService:Create(row, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
++			TweenService:Create(label, TweenInfo.new(0.3), { TextTransparency = 1 }):Play()
++			task.delay(0.35, function()
++				row:Destroy()
++			end)
++		end)
+ 	end)
+ 
+ 	-- ── toast ──
+ 	local toast = Theme.chip({
+ 		Size = UDim2.fromOffset(420, 40),
+-		TextSize = 18,
++		TextSize = Theme.textSizes.body,
+ 		TextWrapped = true,
+ 		Visible = false,
+ 	}, gui, Theme.colors.accent)
+-	toast.TextColor3 = Theme.colors.textOnLight
+-	Theme.textStroke(toast, nil, 0)
++	toast.TextColor3 = Theme.colors.text
+ 	local toastToken = 0
+ 	State.notice:connect(function(text)
+ 		toastToken += 1
+@@ -410,12 +548,11 @@ function Hud.start()
+ 
+ 	-- ── touch controls (placed by HudLayout; never below 44 px) ──
+ 	local touch = Theme.frame({ Size = UDim2.fromScale(1, 1), Visible = false }, gui)
+-	local touchButtons: { [string]: TextButton } = {}
++	local touchButtons: { [string]: TouchButton } = {}
+ 	for _, spec in HudLayout.TOUCH_BUTTONS do
+ 		local hold = spec.action == "Block"
+ 		local action: Input.Action = spec.action :: any
+-		touchButtons[spec.action] =
+-			touchButton(touch, spec.text, spec.size, UDim2.fromOffset(spec.x, spec.y), action, hold)
++		touchButtons[spec.action] = touchButton(touch, spec.text, action, hold)
+ 	end
+ 
+ 	local function place(object: GuiObject, r: HudLayout.Rect)
+@@ -436,24 +573,40 @@ function Hud.start()
+ 		place(heroButton, plan.heroes)
+ 		place(shards, plan.shards)
+ 		place(shopButton, plan.shop)
++		place(gearButton, plan.settings)
+ 		place(pickerHint, plan.hint)
+ 		place(feed, plan.feed)
+ 		place(toast, plan.toast)
+ 		bottom.Size = UDim2.fromOffset(plan.barsDesign.x, plan.barsDesign.y)
+ 		bottom.Position = UDim2.fromOffset(plan.bars.x + plan.bars.w / 2, plan.bars.y + plan.bars.h / 2)
+ 		bottomScale.Scale = plan.barsScale
+-		skillRow.Visible = plan.skills
++		local block = HudLayout.barsBlock(isTouch)
++		place(heroName, block.name)
++		place(hpText, block.hpText)
++		place(hp.frame, block.hp)
++		place(guard.frame, block.guard)
++		place(evasive.frame, block.evasive)
++		place(surge.frame, block.surge)
++		barsLabels = block.labels
++		guard.label.Visible = block.labels
++		evasive.label.Visible = block.labels
++		for index, slot in slots do
++			local r = block.slots[index]
++			slot.frame.Visible = plan.skills and r ~= nil
++			if r then
++				place(slot.frame, r)
++			end
++		end
+ 		touch.Visible = isTouch
+ 		for _, b in plan.buttons do
+-			local button = touchButtons[b.action]
+-			if button then
+-				button.Position = UDim2.fromOffset(b.x, b.y)
+-				button.Size = UDim2.fromOffset(b.size, b.size)
+-				button.TextSize = math.max(12, math.floor(b.size / 4.2))
+-				local corner = button:FindFirstChildOfClass("UICorner")
+-				if corner then
+-					corner.CornerRadius = UDim.new(0, b.size // 2)
+-				end
++			local t = touchButtons[b.action]
++			if t then
++				t.button.Position = UDim2.fromOffset(b.x, b.y)
++				t.button.Size = UDim2.fromOffset(b.size, b.size)
++				t.main.TextSize = if t.skill
++					then math.max(Theme.textSizes.label, math.floor(b.size / 2.6))
++					else math.max(Theme.textSizes.caption, math.floor(b.size / 4.4))
++				t.timer.TextSize = math.max(Theme.textSizes.label, math.floor(b.size / 3))
+ 			end
+ 		end
+ 	end
+@@ -463,11 +616,11 @@ function Hud.start()
+ 		applyLayout()
+ 		local hints: { [string]: string } = KEY_HINTS[device] or {}
+ 		local keys = { "M1", "Skill1", "Skill2", "Skill3", "Skill4" }
+-		for index, card in cards do
+-			card.key.Text = hints[keys[index]] or ""
+-			card.key.Visible = card.key.Text ~= ""
++		for index, slot in slots do
++			slot.key.Text = hints[keys[index]] or ""
++			slot.key.Visible = slot.key.Text ~= ""
+ 		end
+-		heroButton.Text = if hints.Select then `HEROES ({hints.Select})` else "HEROES"
++		heroButton.Text = if hints.Select then `HEROES  {hints.Select}` else "HEROES"
+ 	end)
+ 
+ 	State.profile:observe(function(profile)
+@@ -481,25 +634,39 @@ function Hud.start()
+ 	local currentSurge = false
+ 	local function refreshCards(hero: Types.Hero, surgeActive: boolean)
+ 		local list = if surgeActive then hero.surge.skills else hero.skills
+-		cards[1].glyph.Text = "✊"
+-		cards[1].name.Text = "Combo"
++		slots[1].glyph.Text = "✊"
++		slots[1].name.Text = "Combo"
+ 		for slot = 1, 4 do
+ 			local move = list[slot]
+-			cards[slot + 1].glyph.Text = move.glyph
+-			cards[slot + 1].name.Text = move.name
++			slots[slot + 1].glyph.Text = move.glyph
++			slots[slot + 1].name.Text = move.name
++			local t = touchButtons[`Skill{slot}`]
++			if t then
++				t.main.Text = move.glyph
++				t.name.Text = move.name
++			end
+ 		end
+ 		local glow = HeroLook.paletteColor(hero, "glow")
+-		for _, card in cards do
+-			local stroke = card.frame:FindFirstChildOfClass("UIStroke")
+-			if stroke then
+-				stroke.Color = if surgeActive then Theme.colors.surge else glow
+-			end
++		for _, slot in slots do
++			slot.stroke.Color = if surgeActive then Theme.colors.surge else glow:Lerp(Theme.colors.line, 0.35)
++		end
++		heroName.Text = string.upper(if surgeActive then `{hero.name} · {hero.surge.name}` else hero.name)
++		heroName.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.55)
++	end
++
++	local function cooldownLeft(fighter: any, hero: Types.Hero?, slot: number, elapsed: number): (number, number?)
++		local key = if slot == 0 then "M1" else MoveLookup.cooldownKey(slot, fighter.SurgeActive)
++		local total: number? = nil
++		if hero and slot > 0 then
++			local list = if fighter.SurgeActive then hero.surge.skills else hero.skills
++			total = list[slot].cooldown
+ 		end
+-		heroName.Text = if surgeActive then `{hero.name} · {hero.surge.name}` else hero.name
+-		heroName.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.5)
++		return math.max(0, (fighter.Cooldowns[key] or 0) - elapsed), total
+ 	end
+ 
+-	RunService.RenderStepped:Connect(function()
++	local whiteHex = Theme.hex(Theme.colors.text)
++	local dimHex = Theme.hex(Theme.colors.textDim)
++	RunService.RenderStepped:Connect(function(dt: number)
+ 		local fighter = State.fighter:get()
+ 		if not fighter then
+ 			return
+@@ -510,39 +677,65 @@ function Hud.start()
+ 			refreshCards(hero, fighter.SurgeActive)
+ 		end
+ 		local elapsed = os.clock() - fighter.ReceivedAt
++		local maxHp = Config.Fighter.MaxHealth
+ 		local hpValue = math.max(0, fighter.Hp)
+-		hp.set(hpValue / Config.Fighter.MaxHealth, `{math.ceil(hpValue)} / {Config.Fighter.MaxHealth}`)
+-		hp.fill.BackgroundColor3 = if hpValue <= Config.Evasive.LowHealthThreshold
+-			then Theme.colors.healthLow
+-			else Theme.colors.health
+-		guard.set(fighter.Guard / Config.Block.GuardMax, "GUARD")
++		local fraction = hpValue / maxHp
++		hp.set(fraction)
++		HudMeters.stepTrail(trail, fraction, dt, VfxBudget.reducedMotion())
++		hp.setTrail(trail.value)
++		local tone = HudMeters.healthTone(hpValue, maxHp, Config.Evasive.LowHealthThreshold)
++		hp.setColor(
++			if tone == "low"
++				then Theme.colors.healthLow
++				elseif tone == "mid" then Theme.colors.healthMid
++				else Theme.colors.health
++		)
++		hpText.Text =
++			`<font color="{whiteHex}">{math.ceil(hpValue)}</font><font color="{dimHex}" size="14"> / {maxHp}</font>`
++		guard.set(fighter.Guard / Config.Block.GuardMax, if barsLabels then "GUARD" else nil)
++		local freeReady = fighter.Evasive >= Config.Evasive.Max
+ 		evasive.set(
+ 			fighter.Evasive / Config.Evasive.Max,
+-			if fighter.Evasive >= Config.Evasive.Max then "BREAK FREE READY" else "EVASIVE"
++			if not barsLabels then nil elseif freeReady then "BREAK FREE READY" else "EVASIVE"
+ 		)
++		local hints: { [string]: string } = KEY_HINTS[State.device:get()] or {}
+ 		if fighter.SurgeActive then
+ 			surge.set(math.max(0, fighter.SurgeLeft - elapsed) / Config.Surge.Duration, "SURGE ACTIVE")
++			surge.setColor(Theme.colors.gold)
+ 		else
++			local ready = fighter.Surge >= Config.Surge.Max
+ 			surge.set(
+ 				fighter.Surge / Config.Surge.Max,
+-				if fighter.Surge >= Config.Surge.Max then "SURGE READY!" else "SURGE"
++				if ready then (if hints.Surge then `SURGE READY  ·  {hints.Surge}` else "SURGE READY") else "SURGE"
+ 			)
++			surge.setColor(if ready then Theme.colors.gold else Theme.colors.surge)
++		end
++		for index, slot in slots do
++			local left, total = cooldownLeft(fighter, hero, index - 1, elapsed)
++			slot.sweep.set(HudMeters.cooldownFraction(left, total))
++			slot.timer.Text = HudMeters.cooldownText(left)
++			local cooling = left > 0.05
++			slot.glyph.TextTransparency = if cooling then 0.6 else 0
++			slot.cooling = cooling
+ 		end
+-		for index, card in cards do
+-			local key = if index == 1 then "M1" else MoveLookup.cooldownKey(index - 1, fighter.SurgeActive)
+-			local total: number? = nil
+-			if hero and index > 1 then
+-				local list = if fighter.SurgeActive then hero.surge.skills else hero.skills
+-				total = list[index - 1].cooldown
++		for slot = 1, 4 do
++			local t = touchButtons[`Skill{slot}`]
++			if t then
++				local left, total = cooldownLeft(fighter, hero, slot, elapsed)
++				t.sweep.set(HudMeters.cooldownFraction(left, total))
++				t.timer.Text = HudMeters.cooldownText(left)
++				t.main.TextTransparency = if left > 0.05 then 0.6 else 0
+ 			end
+-			local left = math.max(0, (fighter.Cooldowns[key] or 0) - elapsed)
+-			card.cover.Size = UDim2.fromScale(1, if left > 0 then math.clamp(left / (total or 1), 0, 1) else 0)
+-			card.timer.Text = if left > 0.05 then string.format("%.1f", left) else ""
++		end
++		local surgeButton = touchButtons.Surge
++		if surgeButton then
++			surgeButton.stroke.Color = if fighter.Surge >= Config.Surge.Max or fighter.SurgeActive
++				then Theme.colors.gold
++				else Theme.colors.surge
+ 		end
+ 		local stunned = fighter.Phase == 3 or fighter.Phase == 4
+-		stunHint.Visible = stunned and fighter.Evasive >= Config.Evasive.Max
+-		local hints: { [string]: string } = KEY_HINTS[State.device:get()] or {}
+-		stunHint.Text = if hints.BreakFree then `Press {hints.BreakFree} to BREAK FREE!` else "Tap FREE to break free!"
++		stunHint.Visible = stunned and freeReady
++		stunHint.Text = if hints.BreakFree then `Press {hints.BreakFree} to BREAK FREE` else "Tap FREE to break free"
+ 	end)
+ 
+ 	-- ── district arrival banners ──
+diff --git a/src/client/UI/Settings.luau b/src/client/UI/Settings.luau
+new file mode 100644
+index 0000000..3bcf68e
+--- /dev/null
++++ b/src/client/UI/Settings.luau
+@@ -0,0 +1,171 @@
++--!strict
++-- codex/ui-overhaul-r1: the Settings panel behind the HUD gear. One row per Shared/Logic/SettingsModel.ROWS entry;
++-- each row writes a LocalPlayer attribute the client already listens to (VfxBudget: FlashingLights and
++-- Set_CameraMotion; AudioBus: Set_SfxVolume / Set_MusicVolume). Flashing Lights starts OFF. Session only (no
++-- DataStore). Every target is 46 px (Config.Ui.MenuTargetMin) so it stays >= 44 px mid-pop; the panel pops with
++-- UI/Polish.menu (snaps under Reduced Motion). Never touches the camera or FOV itself.
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Polish = require(script.Parent.Polish)
++local SettingsModel = require(ReplicatedStorage.Shared.Logic.SettingsModel)
++local State = require(script.Parent.Parent.State)
++local Theme = require(script.Parent.Theme)
++
++local Settings = {}
++
++local player = Players.LocalPlayer
++
++local ROW_H = 64
++local TARGET = 46
++
++function Settings.toggle()
++	State.settingsOpen:set(not State.settingsOpen:get())
++end
++
++function Settings.start()
++	local gui = Instance.new("ScreenGui")
++	gui.Name = "StarshardSettings"
++	gui.ResetOnSpawn = false
++	gui.DisplayOrder = 9
++	gui.Enabled = false
++	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
++	gui.Parent = player:WaitForChild("PlayerGui")
++
++	local rows = SettingsModel.ROWS
++	local height = 76 + #rows * (ROW_H + 8) + 16
++	local panel = Theme.panel({
++		Size = UDim2.fromOffset(520, height),
++		AnchorPoint = Vector2.new(0.5, 0.5),
++		Position = UDim2.fromScale(0.5, 0.5),
++	}, gui)
++	local fit = Instance.new("UISizeConstraint")
++	fit.MaxSize = Vector2.new(520, height)
++	fit.Parent = panel
++	local aspect = Instance.new("UIAspectRatioConstraint")
++	aspect.AspectRatio = 520 / height
++	aspect.Parent = panel
++	Theme.accentBar(panel, Theme.colors.accent)
++	Theme.text({
++		Size = UDim2.new(1, -90, 0, 40),
++		Position = UDim2.fromOffset(20, 14),
++		Text = "SETTINGS",
++		TextSize = Theme.textSizes.title,
++		Font = Theme.fonts.display,
++		TextXAlignment = Enum.TextXAlignment.Left,
++	}, panel)
++	local close = Theme.button({
++		Size = UDim2.fromOffset(TARGET, TARGET),
++		AnchorPoint = Vector2.new(1, 0),
++		Position = UDim2.new(1, -12, 0, 12),
++		Text = "X",
++	}, panel, "ghost")
++	close.Activated:Connect(function()
++		State.settingsOpen:set(false)
++	end)
++
++	local refreshers: { () -> () } = {}
++	for index, row in rows do
++		local frame = Theme.frame({
++			Size = UDim2.new(1, -40, 0, ROW_H),
++			Position = UDim2.fromOffset(20, 72 + (index - 1) * (ROW_H + 8)),
++			BackgroundTransparency = 0,
++			BackgroundColor3 = Theme.colors.panelLight,
++		}, panel)
++		Theme.corner(frame, Theme.radius.md)
++		Theme.text({
++			Size = UDim2.new(1, -200, 0, 24),
++			Position = UDim2.fromOffset(14, 9),
++			Text = row.label,
++			TextSize = Theme.textSizes.label,
++			Font = Theme.fonts.heading,
++			TextXAlignment = Enum.TextXAlignment.Left,
++		}, frame)
++		Theme.text({
++			Size = UDim2.new(1, -200, 0, 20),
++			Position = UDim2.fromOffset(14, 34),
++			Text = row.hint,
++			TextSize = Theme.textSizes.small,
++			TextColor3 = Theme.colors.textDim,
++			Font = Theme.fonts.body,
++			TextXAlignment = Enum.TextXAlignment.Left,
++			TextTruncate = Enum.TextTruncate.AtEnd,
++		}, frame)
++		local function current(): number | boolean
++			return SettingsModel.read(row, player:GetAttribute(row.attribute))
++		end
++		if row.kind == "toggle" then
++			local button = Theme.button({
++				Size = UDim2.fromOffset(96, TARGET),
++				AnchorPoint = Vector2.new(1, 0.5),
++				Position = UDim2.new(1, -9, 0.5, 0),
++				Text = "OFF",
++			}, frame, "ghost")
++			local function refresh()
++				local on = current() == true
++				button.Text = SettingsModel.format(row, on)
++				Theme.buttonStyle(button, if on then "gold" else "ghost")
++			end
++			button.Activated:Connect(function()
++				player:SetAttribute(row.attribute, not (current() == true))
++			end)
++			table.insert(refreshers, refresh)
++		else
++			local minus = Theme.button({
++				Size = UDim2.fromOffset(TARGET, TARGET),
++				AnchorPoint = Vector2.new(1, 0.5),
++				Position = UDim2.new(1, -(9 + TARGET + 78), 0.5, 0),
++				Text = "–",
++			}, frame, "ghost")
++			local valueLabel = Theme.text({
++				Size = UDim2.fromOffset(74, TARGET),
++				AnchorPoint = Vector2.new(1, 0.5),
++				Position = UDim2.new(1, -(9 + TARGET + 2), 0.5, 0),
++				TextSize = Theme.textSizes.label,
++				Font = Theme.fonts.number,
++			}, frame)
++			local plus = Theme.button({
++				Size = UDim2.fromOffset(TARGET, TARGET),
++				AnchorPoint = Vector2.new(1, 0.5),
++				Position = UDim2.new(1, -9, 0.5, 0),
++				Text = "+",
++			}, frame, "ghost")
++			local function nudge(direction: number)
++				local value = current()
++				local number = if type(value) == "number" then value else 0
++				player:SetAttribute(row.attribute, SettingsModel.step(row, number, direction))
++			end
++			minus.Activated:Connect(function()
++				nudge(-1)
++			end)
++			plus.Activated:Connect(function()
++				nudge(1)
++			end)
++			table.insert(refreshers, function()
++				valueLabel.Text = SettingsModel.format(row, current())
++			end)
++		end
++		player:GetAttributeChangedSignal(row.attribute):Connect(function()
++			for _, fn in refreshers do
++				fn()
++			end
++		end)
++	end
++	local function refreshAll()
++		for _, fn in refreshers do
++			fn()
++		end
++	end
++	refreshAll()
++
++	local setPanelOpen = Polish.menu(panel)
++	State.settingsOpen:observe(function(open)
++		gui.Enabled = open
++		setPanelOpen(open)
++		if open then
++			refreshAll()
++		end
++	end)
++end
++
++return Settings
+diff --git a/src/client/UI/Shop.luau b/src/client/UI/Shop.luau
+index 7b93df5..8b14f6c 100644
+--- a/src/client/UI/Shop.luau
++++ b/src/client/UI/Shop.luau
+@@ -59,19 +59,24 @@ function Shop.start()
+ 	scale.AspectRatio = 640 / 500
+ 	scale.Parent = panel
+ 
++	-- codex/ui-overhaul-r1: flat restyle only (left-aligned header, row cards, 46 px style buttons). Same items,
++	-- same exact prices, same server checks; no timers, rarity or "deal" wording.
++	Theme.accentBar(panel, Theme.colors.accent)
+ 	Theme.text({
+-		Size = UDim2.new(1, 0, 0, 44),
+-		Position = UDim2.fromOffset(0, 8),
++		Size = UDim2.new(1, -90, 0, 40),
++		Position = UDim2.fromOffset(20, 12),
+ 		Text = "SHOP",
+-		TextSize = 38,
++		TextSize = Theme.textSizes.title,
+ 		Font = Theme.fonts.display,
++		TextXAlignment = Enum.TextXAlignment.Left,
+ 	}, panel)
+ 	Theme.text({
+-		Size = UDim2.new(1, -40, 0, 22),
++		Size = UDim2.new(1, -90, 0, 20),
+ 		Position = UDim2.fromOffset(20, 50),
+ 		Text = "Cosmetics only. Prices are in Robux. Nothing here changes combat.",
+-		TextSize = 16,
++		TextSize = Theme.textSizes.small,
+ 		TextColor3 = Theme.colors.textDim,
++		TextXAlignment = Enum.TextXAlignment.Left,
+ 	}, panel)
+ 	local close = Theme.button({
+ 		Size = UDim2.fromOffset(46, 46),
+@@ -95,17 +100,24 @@ function Shop.start()
+ 	local keys: { string } = { "AuraPack", "EmotePack", "KoEffects", "Supporter" }
+ 	for _, key in keys do
+ 		local pass = (Monetization.Passes :: any)[key] :: Monetization.Pass
+-		local row = Theme.frame({ Size = UDim2.new(1, 0, 0, 54), LayoutOrder = pass.order }, list)
++		local row = Theme.frame({
++			Size = UDim2.new(1, 0, 0, 54),
++			LayoutOrder = pass.order,
++			BackgroundTransparency = 0,
++			BackgroundColor3 = Theme.colors.panelLight,
++		}, list)
++		Theme.corner(row, Theme.radius.md)
+ 		Theme.text({
+-			Size = UDim2.new(0.62, 0, 0, 24),
++			Size = UDim2.new(0.62, -10, 0, 24),
++			Position = UDim2.fromOffset(10, 2),
+ 			Text = pass.name,
+-			TextSize = 22,
++			TextSize = Theme.textSizes.label,
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+-			Font = Theme.fonts.display,
++			Font = Theme.fonts.heading,
+ 		}, row)
+ 		Theme.text({
+-			Size = UDim2.new(0.62, 0, 0, 30),
+-			Position = UDim2.fromOffset(0, 24),
++			Size = UDim2.new(0.62, -10, 0, 28),
++			Position = UDim2.fromOffset(10, 24),
+ 			Text = pass.blurb,
+ 			TextSize = 14,
+ 			TextWrapped = true,
+@@ -138,14 +150,14 @@ function Shop.start()
+ 	type Picker = { slot: Monetization.CosmeticSlot, buttons: { [string]: TextButton } }
+ 	local pickers: { Picker } = {}
+ 	local function picker(slot: Monetization.CosmeticSlot, label: string, order: number)
+-		local frame = Theme.frame({ Size = UDim2.new(1, 0, 0, 58), LayoutOrder = order }, list)
++		local frame = Theme.frame({ Size = UDim2.new(1, 0, 0, 70), LayoutOrder = order }, list)
+ 		Theme.text({
+ 			Size = UDim2.new(1, 0, 0, 20),
+ 			Text = label,
+ 			TextSize = 16,
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 		}, frame)
+-		local row = Theme.frame({ Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 22) }, frame)
++		local row = Theme.frame({ Size = UDim2.new(1, 0, 0, 46), Position = UDim2.fromOffset(0, 22) }, frame)
+ 		local rowLayout = Instance.new("UIListLayout")
+ 		rowLayout.FillDirection = Enum.FillDirection.Horizontal
+ 		rowLayout.Padding = UDim.new(0, 6)
+@@ -154,7 +166,7 @@ function Shop.start()
+ 		local choices: { string } = choicesFor(slot)
+ 		for index, choice in choices do
+ 			local button = Theme.button({
+-				Size = UDim2.fromOffset(if slot == "Aura" then 92 else 130, 32),
++				Size = UDim2.fromOffset(if slot == "Aura" then 92 else 130, 46),
+ 				LayoutOrder = index,
+ 				Text = Monetization.ChoiceNames[choice] or choice,
+ 				TextSize = 13,
+diff --git a/src/client/UI/Theme.luau b/src/client/UI/Theme.luau
+index 40d8a07..f33e116 100644
+--- a/src/client/UI/Theme.luau
++++ b/src/client/UI/Theme.luau
+@@ -1,9 +1,12 @@
+ --!strict
+--- Visual language for Starshard's UI (adapted from Finfathom's Theme): chunky and cartoony. Every screen builds from
+--- these constructors so the look stays consistent and no screen copies property blocks.
+--- codex/ui-polish (UI Polish Spec tokens, Shared/Visual/Palette): slate panels with a thin subdued outline, gold
+--- call-to-action buttons with slate text (pale on gold failed contrast), pale text on slate. Hover/press motion
+--- snaps instead of tweening under Roblox's Reduced Motion (through Vfx/VfxBudget).
++-- Visual language for Starshard's UI. Every screen builds from these constructors so the look stays consistent and
++-- no screen copies property blocks.
++-- codex/ui-overhaul-r1 (tester: "the ui needs MAJOR improvements"): one shared token set, Shared/Visual/UiTheme
++-- (colours, fonts, radius, strokes, spacing, text sizes; Lune-tested for contrast and the phone text floor). The
++-- chunky cartoon look (LuckiestGuy / FredokaOne, glossy highlights, thick outlines, the gold shine loop) is replaced
++-- by flat slate panels with a 1 px cool outline, bold Gotham / Builder Sans type, one gold call to action and bright
++-- flat bars with a damage-trail chip. API unchanged for CharacterSelect / Hud / Shop. Hover/press, bars and the Shards
++-- counter snap instead of tweening under Roblox's Reduced Motion (through Vfx/VfxBudget). Built-in fonts only.
+ 
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local TweenService = game:GetService("TweenService")
+@@ -11,6 +14,7 @@ local TweenService = game:GetService("TweenService")
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
++local UiTheme = require(ReplicatedStorage.Shared.Visual.UiTheme)
+ local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+ 
+ local function rgb(triple: Palette.Rgb): Color3
+@@ -25,34 +29,60 @@ end
+ 
+ local Theme = {}
+ 
++local c = UiTheme.colors
++
+ Theme.colors = table.freeze({
+-	panel = rgb(Palette.slate),
+-	panelLight = rgb(Palette.raised),
+-	stroke = rgb(Palette.subdued),
+-	accent = Color3.fromRGB(40, 220, 200),
+-	text = rgb(Palette.pale),
+-	textDim = rgb(Palette.subdued),
+-	textOnLight = rgb(Palette.slate), -- text on gold / teal / green fills
+-	good = Color3.fromRGB(110, 240, 140),
+-	bad = Color3.fromRGB(255, 96, 120),
+-	health = Color3.fromRGB(110, 235, 120),
+-	healthLow = Color3.fromRGB(255, 120, 90),
+-	guard = Color3.fromRGB(120, 190, 255),
+-	evasive = Color3.fromRGB(80, 235, 255),
+-	surge = Color3.fromRGB(255, 120, 240),
+-	surgeText = rgb(Palette.surgeText), -- Surge wording on slate panels
+-	shard = Color3.fromRGB(200, 170, 255),
+-	gold = rgb(Palette.gold),
++	ink = rgb(c.ink),
++	panel = rgb(c.panel),
++	panelLight = rgb(c.raised),
++	selected = rgb(c.selected),
++	stroke = rgb(c.line),
++	line = rgb(c.line),
++	accent = rgb(c.cyan),
++	text = rgb(c.text),
++	textDim = rgb(c.textDim),
++	textOnLight = rgb(c.textOnLight), -- text on gold / cyan / green fills
++	good = rgb(c.good),
++	bad = rgb(c.danger),
++	health = rgb(c.health),
++	healthMid = rgb(c.healthMid),
++	healthLow = rgb(c.healthLow),
++	trail = rgb(c.trail),
++	guard = rgb(c.guard),
++	evasive = rgb(c.evasive),
++	surge = rgb(c.surge),
++	surgeText = rgb(c.surgeText), -- Surge wording on slate panels
++	shard = rgb(c.shard),
++	gold = rgb(c.gold),
++	cooldown = rgb(c.cooldown),
+ 	combo = Color3.fromRGB(255, 200, 60),
+ 	comboDeep = Color3.fromRGB(255, 120, 40),
+ })
+ 
++local function font(name: string): Font
++	local item = (Enum.Font :: any)[name]
++	return Font.fromEnum(item)
++end
++
+ Theme.fonts = table.freeze({
+-	display = Font.fromEnum(Enum.Font.LuckiestGuy),
+-	body = Font.fromEnum(Enum.Font.FredokaOne),
+-	ui = Font.fromEnum(Enum.Font.FredokaOne),
++	display = font(UiTheme.fonts.display),
++	heading = font(UiTheme.fonts.heading),
++	body = font(UiTheme.fonts.body),
++	ui = font(UiTheme.fonts.ui),
++	number = font(UiTheme.fonts.number),
+ })
+ 
++Theme.radius = UiTheme.radius
++Theme.space = UiTheme.space
++Theme.textSizes = UiTheme.text
++Theme.alpha = UiTheme.alpha
++Theme.strokes = UiTheme.stroke
++
++-- Text size for a role after a layout scale, floored at UiTheme.MIN_TEXT (phones).
++function Theme.size(role: UiTheme.TextRole, scale: number?): number
++	return UiTheme.textSize(role, scale)
++end
++
+ export type Props = { [string]: any }
+ 
+ local function apply(instance: Instance, props: Props?)
+@@ -68,6 +98,11 @@ local function apply(instance: Instance, props: Props?)
+ 	end
+ end
+ 
++-- "#RRGGBB" for RichText colour tags.
++function Theme.hex(color: Color3): string
++	return "#" .. color:ToHex()
++end
++
+ function Theme.gradient(parent: Instance, top: Color3, bottom: Color3, rotation: number?): UIGradient
+ 	local gradient = Instance.new("UIGradient")
+ 	gradient.Color = ColorSequence.new(top, bottom)
+@@ -76,54 +111,43 @@ function Theme.gradient(parent: Instance, top: Color3, bottom: Color3, rotation:
+ 	return gradient
+ end
+ 
+--- A darker version of a colour, used for strokes so every shape has a bold cartoon outline.
++-- A darker version of a colour (pressed fills, outlines on bright chips).
+ function Theme.shade(color: Color3): Color3
+-	return color:Lerp(Color3.fromRGB(4, 12, 40), 0.65)
+-end
+-
+--- A soft white highlight across the top third: the "glossy plastic" look.
+-local function gloss(parent: Instance)
+-	local highlight = Theme.frame({
+-		Position = UDim2.fromOffset(5, 3),
+-		Size = UDim2.new(1, -10, 0.3, 0),
+-		BackgroundTransparency = 0.87,
+-		BackgroundColor3 = Color3.new(1, 1, 1),
+-		Active = false,
+-	}, parent)
+-	Theme.corner(highlight, 10)
++	return color:Lerp(Theme.colors.ink, 0.55)
+ end
+ 
+ function Theme.corner(parent: Instance, radius: number?): UICorner
+ 	local corner = Instance.new("UICorner")
+-	corner.CornerRadius = UDim.new(0, radius or 10)
++	corner.CornerRadius = UDim.new(0, radius or UiTheme.radius.lg)
+ 	corner.Parent = parent
+ 	return corner
+ end
+ 
+ function Theme.stroke(parent: Instance, color: Color3?, thickness: number?, transparency: number?): UIStroke
+ 	local stroke = Instance.new("UIStroke")
+-	stroke.Color = color or Theme.colors.stroke
+-	stroke.Thickness = thickness or 1.5
+-	stroke.Transparency = transparency or 0.35
++	stroke.Color = color or Theme.colors.line
++	stroke.Thickness = thickness or UiTheme.stroke.hair
++	stroke.Transparency = transparency or 0
+ 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+ 	stroke.Parent = parent
+ 	return stroke
+ end
+ 
+--- Outline around text (for labels floating over the busy ocean).
++-- A soft dark outline around text so labels floating over the arena stay readable; follows TextTransparency.
+ function Theme.textStroke(parent: Instance, color: Color3?, thickness: number?): UIStroke
+ 	local existing = parent:FindFirstChild("TextOutline")
+ 	local stroke = if existing and existing:IsA("UIStroke") then existing else Instance.new("UIStroke")
++	local base = 0.35
+ 	if not existing and (parent:IsA("TextLabel") or parent:IsA("TextButton")) then
+ 		local textObject = parent
+-		stroke.Transparency = textObject.TextTransparency
++		stroke.Transparency = math.max(base, textObject.TextTransparency)
+ 		textObject:GetPropertyChangedSignal("TextTransparency"):Connect(function()
+-			stroke.Transparency = textObject.TextTransparency
++			stroke.Transparency = math.max(base, textObject.TextTransparency)
+ 		end)
+ 	end
+ 	stroke.Name = "TextOutline"
+-	stroke.Color = color or Color3.fromRGB(6, 14, 30)
+-	stroke.Thickness = thickness or 2
++	stroke.Color = color or Theme.colors.ink
++	stroke.Thickness = thickness or 1
+ 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+ 	stroke.Parent = parent
+ 	return stroke
+@@ -146,28 +170,43 @@ function Theme.frame(props: Props?, parent: Instance?): Frame
+ 	return frame
+ end
+ 
+--- A panel: raised-slate to slate gradient, 12 px corners, a thin subdued outline and a soft gloss.
++-- A panel: flat slate (a 4% top lift, no gloss), 8 px corners, a 1 px cool outline.
+ function Theme.panel(props: Props?, parent: Instance?): Frame
+-	local frame = Theme.frame({ BackgroundTransparency = 0, BackgroundColor3 = Color3.new(1, 1, 1) }, nil)
++	local frame = Theme.frame({
++		BackgroundTransparency = UiTheme.alpha.panel,
++		BackgroundColor3 = Color3.new(1, 1, 1),
++	}, nil)
+ 	apply(frame, props)
+-	Theme.corner(frame, 12)
+-	Theme.gradient(frame, Theme.colors.panelLight, Theme.colors.panel)
+-	Theme.stroke(frame, Theme.colors.stroke, 1.5, 0.4)
+-	gloss(frame)
++	Theme.corner(frame, UiTheme.radius.lg)
++	Theme.gradient(frame, Theme.colors.panel:Lerp(Theme.colors.panelLight, 0.35), Theme.colors.panel)
++	Theme.stroke(frame, Theme.colors.line, UiTheme.stroke.hair, 0)
+ 	frame.Parent = parent
+ 	return frame
+ end
+ 
++-- A thin accent strip along a panel's top edge (section headers, the selected card).
++function Theme.accentBar(parent: Instance, color: Color3?, height: number?): Frame
++	local bar = Theme.frame({
++		Name = "AccentBar",
++		BackgroundTransparency = 0,
++		BackgroundColor3 = color or Theme.colors.gold,
++		Size = UDim2.new(1, 0, 0, height or 3),
++		ZIndex = 4,
++	}, parent)
++	Theme.corner(bar, 2)
++	return bar
++end
++
+ function Theme.text(props: Props?, parent: Instance?): TextLabel
+ 	local label = Instance.new("TextLabel")
+ 	label.BackgroundTransparency = 1
+ 	label.BorderSizePixel = 0
+ 	label.FontFace = Theme.fonts.body
+ 	label.TextColor3 = Theme.colors.text
+-	label.TextSize = 18
++	label.TextSize = UiTheme.text.label
+ 	label.Text = ""
+ 	apply(label, props)
+-	Theme.textStroke(label, nil, 2)
++	Theme.textStroke(label, nil, 1)
+ 	label.Parent = parent
+ 	return label
+ end
+@@ -182,7 +221,7 @@ local function styleColor(style: ButtonStyle): Color3
+ 		else Theme.colors.accent
+ end
+ 
+--- Restyles a Theme.button (gradient and outline colours). Gold buttons also get a periodic shine.
++-- Restyles a Theme.button: a flat fill with a slightly darker foot, a thin outline, no text outline on bright fills.
+ function Theme.buttonStyle(button: TextButton, style: ButtonStyle)
+ 	local color = styleColor(style)
+ 	button:SetAttribute("Style", style)
+@@ -192,24 +231,21 @@ function Theme.buttonStyle(button: TextButton, style: ButtonStyle)
+ 	button.TextColor3 = if light then Theme.colors.textOnLight else Theme.colors.text
+ 	local outline = button:FindFirstChild("TextOutline")
+ 	if outline and outline:IsA("UIStroke") then
+-		outline.Color = if light then color:Lerp(Color3.new(1, 1, 1), 0.45) else Color3.fromRGB(6, 14, 30)
+-		outline.Thickness = if light then 1 else 2.5
++		outline.Color = Theme.colors.ink
++		outline.Thickness = if light then 0 else 1
+ 	end
+ 	local gradient = button:FindFirstChildOfClass("UIGradient")
+ 	if gradient then
+-		gradient.Color = if style == "gold"
+-			then ColorSequence.new({
+-				ColorSequenceKeypoint.new(0, color),
+-				ColorSequenceKeypoint.new(0.4, color),
+-				ColorSequenceKeypoint.new(0.5, color:Lerp(Color3.new(1, 1, 1), 0.5)),
+-				ColorSequenceKeypoint.new(0.6, color),
+-				ColorSequenceKeypoint.new(1, color:Lerp(Theme.shade(color), 0.35)),
+-			})
+-			else ColorSequence.new(color, color:Lerp(Theme.shade(color), 0.35))
++		gradient.Color = ColorSequence.new({
++			ColorSequenceKeypoint.new(0, color),
++			ColorSequenceKeypoint.new(0.82, color),
++			ColorSequenceKeypoint.new(1, color:Lerp(Theme.colors.ink, 0.25)),
++		})
+ 	end
+ 	local stroke = button:FindFirstChildOfClass("UIStroke")
+ 	if stroke then
+-		stroke.Color = Theme.shade(color)
++		stroke.Color = if light then color:Lerp(Color3.new(1, 1, 1), 0.3) else Theme.colors.line
++		stroke.Thickness = UiTheme.stroke.hair
+ 	end
+ end
+ 
+@@ -267,7 +303,7 @@ function Theme.hover(object: GuiObject, button: GuiButton?)
+ 	end
+ 	object.MouseEnter:Connect(function()
+ 		hovered = true
+-		resize(1.06)
++		resize(1.04)
+ 	end)
+ 	object.MouseLeave:Connect(function()
+ 		hovered = false
+@@ -276,7 +312,7 @@ function Theme.hover(object: GuiObject, button: GuiButton?)
+ 	if button then
+ 		button.SelectionGained:Connect(function()
+ 			hovered = true
+-			resize(1.06)
++			resize(1.04)
+ 		end)
+ 		button.SelectionLost:Connect(function()
+ 			hovered = false
+@@ -289,68 +325,32 @@ function Theme.hover(object: GuiObject, button: GuiButton?)
+ 		end)
+ 		button.InputEnded:Connect(function(input)
+ 			if input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.Return then
+-				resize(if hovered then 1.06 else 1)
++				resize(if hovered then 1.04 else 1)
+ 			end
+ 		end)
+ 		button.MouseButton1Down:Connect(function()
+ 			resize(pressed())
+ 		end)
+ 		button.MouseButton1Up:Connect(function()
+-			resize(if hovered then 1.06 else 1)
++			resize(if hovered then 1.04 else 1)
+ 		end)
+ 	end
+ end
+ 
+--- Gold call-to-action buttons sweep a shine across themselves every few seconds while on screen.
+--- One shared loop serves every button; weak keys let destroyed buttons drop out.
+-local shiny: { [TextButton]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+-local SHINE_INFO = TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+-
+-local function onScreen(object: GuiObject): boolean
+-	local node: Instance? = object
+-	while node do
+-		if node:IsA("GuiObject") and not node.Visible then
+-			return false
+-		elseif node:IsA("LayerCollector") then
+-			return node.Enabled
+-		end
+-		node = node.Parent
+-	end
+-	return false
+-end
+-
+-task.spawn(function()
+-	while true do
+-		task.wait(3)
+-		for button in shiny do
+-			local gradient = button:FindFirstChildOfClass("UIGradient")
+-			if
+-				gradient
+-				and button:GetAttribute("Style") == "gold"
+-				and onScreen(button)
+-				and not VfxBudget.reducedMotion()
+-			then
+-				gradient.Offset = Vector2.new(0, -0.4)
+-				TweenService:Create(gradient, SHINE_INFO, { Offset = Vector2.new(0, 0.4) }):Play()
+-			end
+-		end
+-	end
+-end)
+-
+--- A rounded gradient button with a thick outline and press animation. `style` defaults from the legacy
++-- A flat rounded button with a 1 px outline and press animation. `style` defaults from the legacy
+ -- BackgroundColor3 prop (gold / panelLight) so older call sites keep their look.
+ function Theme.button(props: Props?, parent: Instance?, style: ButtonStyle?): TextButton
+ 	local button = Instance.new("TextButton")
+ 	button.AutoButtonColor = false
+ 	button.BorderSizePixel = 0
+-	button.FontFace = Theme.fonts.display
+-	button.TextSize = 20
++	button.FontFace = Theme.fonts.ui
++	button.TextSize = UiTheme.text.label
+ 	button.Selectable = true
+ 	apply(button, props)
+-	Theme.corner(button, 8)
+-	Theme.stroke(button, nil, 2, 0)
++	Theme.corner(button, UiTheme.radius.md)
++	Theme.stroke(button, nil, UiTheme.stroke.hair, 0)
+ 	Theme.gradient(button, Theme.colors.accent, Theme.colors.accent)
+-	Theme.textStroke(button, nil, 2.5)
++	Theme.textStroke(button, nil, 1)
+ 	local chosen: ButtonStyle = style
+ 		or (
+ 			if button.BackgroundColor3 == Theme.colors.gold
+@@ -361,19 +361,19 @@ function Theme.button(props: Props?, parent: Instance?, style: ButtonStyle?): Te
+ 	Theme.buttonStyle(button, chosen)
+ 	Theme.hover(button, button)
+ 	button.Parent = parent
+-	shiny[button] = true
+ 	return button
+ end
+ 
+--- A small rounded pill label with a gradient fill (Shards counter, rewards, stat values).
++-- A small rounded pill label: a dark tinted fill with tinted text and outline (Shards counter, role tags).
+ function Theme.chip(props: Props?, parent: Instance?, color: Color3?): TextLabel
+ 	local label = Theme.text(props, parent)
+ 	local tint = color or Theme.colors.accent
+ 	label.BackgroundTransparency = 0
+-	label.BackgroundColor3 = Color3.new(1, 1, 1)
+-	Theme.corner(label, 12)
+-	Theme.gradient(label, tint, tint:Lerp(Theme.shade(tint), 0.4))
+-	Theme.stroke(label, Theme.shade(tint), 3, 0)
++	label.BackgroundColor3 = Theme.colors.panel:Lerp(tint, 0.18)
++	label.FontFace = Theme.fonts.ui
++	label.TextColor3 = Theme.colors.panel:Lerp(tint, 0.85):Lerp(Color3.new(1, 1, 1), 0.25)
++	Theme.corner(label, UiTheme.radius.md)
++	Theme.stroke(label, tint, UiTheme.stroke.hair, 0.2)
+ 	return label
+ end
+ 
+@@ -385,7 +385,7 @@ function Theme.shardCounter(label: TextLabel): (number) -> ()
+ 	local scale = Instance.new("UIScale")
+ 	scale.Parent = label
+ 	local float = Theme.text(
+-		{ Size = UDim2.fromScale(1, 1), TextColor3 = Theme.colors.shard, TextSize = 20, Visible = false },
++		{ Size = UDim2.fromScale(1, 1), TextColor3 = Theme.colors.shard, TextSize = 18, Visible = false },
+ 		label
+ 	)
+ 	local counting: Tween? = nil
+@@ -413,10 +413,16 @@ function Theme.shardCounter(label: TextLabel): (number) -> ()
+ 			render(amount)
+ 			return
+ 		end
++		if VfxBudget.reducedMotion() then
++			-- codex/ui-overhaul-r1: Reduced Motion: no count-up, pop or float, just the new total
++			shown.Value = amount
++			render(amount)
++			return
++		end
+ 		local nextCount = TweenService:Create(shown, TweenInfo.new(0.4), { Value = amount })
+ 		counting = nextCount
+ 		nextCount:Play()
+-		scale.Scale = 1.18
++		scale.Scale = 1.1
+ 		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+ 		if rising then
+ 			rising:Cancel()
+@@ -441,20 +447,65 @@ export type Bar = {
+ 	fill: Frame,
+ 	label: TextLabel,
+ 	set: (fraction: number, text: string?) -> (),
++	trail: Frame?, -- codex/ui-overhaul-r1: the damage chip behind the fill (opts.trail)
++	setTrail: (fraction: number) -> (),
++	setColor: (color: Color3) -> (),
+ }
+ 
+--- A rounded progress bar with a glossy gradient fill that tweens to new values, and centred text.
+-function Theme.bar(props: Props?, color: Color3, parent: Instance?): Bar
+-	local frame = Theme.frame({ BackgroundTransparency = 0.3, BackgroundColor3 = Color3.fromRGB(10, 14, 20) }, nil)
++export type BarOptions = { trail: boolean?, ticks: number?, radius: number? }
++
++-- A flat progress bar on a dark track: optional damage-trail chip and quarter ticks, centred text. The fill tweens
++-- to new values (snaps under Reduced Motion).
++function Theme.bar(props: Props?, color: Color3, parent: Instance?, options: BarOptions?): Bar
++	local opts: BarOptions = options or {}
++	local radius = opts.radius or UiTheme.radius.sm
++	local frame = Theme.frame({
++		BackgroundTransparency = UiTheme.alpha.track,
++		BackgroundColor3 = Theme.colors.ink,
++	}, nil)
+ 	apply(frame, props)
+-	Theme.corner(frame, 8)
+-	local fill =
+-		Theme.frame({ BackgroundTransparency = 0, BackgroundColor3 = color, Size = UDim2.fromScale(1, 1) }, frame)
+-	fill.ClipsDescendants = true
+-	Theme.corner(fill, 8)
+-	Theme.gradient(fill, Color3.new(1, 1, 1), Color3.fromRGB(155, 180, 205))
+-	gloss(fill)
+-	local label = Theme.text({ Size = UDim2.fromScale(1, 1), TextSize = 13, ZIndex = 3 }, frame)
++	frame.ClipsDescendants = false
++	Theme.corner(frame, radius)
++	Theme.stroke(frame, Theme.colors.ink, UiTheme.stroke.hair, 0.1)
++	local trail: Frame? = nil
++	if opts.trail then
++		local chip = Theme.frame({
++			Name = "Trail",
++			BackgroundTransparency = 0,
++			BackgroundColor3 = Theme.colors.trail,
++			Size = UDim2.fromScale(1, 1),
++			ZIndex = 1,
++		}, frame)
++		Theme.corner(chip, radius)
++		trail = chip
++	end
++	local fill = Theme.frame({
++		Name = "Fill",
++		BackgroundTransparency = 0,
++		BackgroundColor3 = color,
++		Size = UDim2.fromScale(1, 1),
++		ZIndex = 2,
++	}, frame)
++	Theme.corner(fill, radius)
++	Theme.gradient(fill, Color3.new(1, 1, 1), Color3.fromRGB(205, 215, 225))
++	local ticks = opts.ticks or 0
++	for i = 1, ticks - 1 do
++		Theme.frame({
++			Name = "Tick",
++			BackgroundTransparency = 0.55,
++			BackgroundColor3 = Theme.colors.ink,
++			AnchorPoint = Vector2.new(0.5, 0),
++			Position = UDim2.fromScale(i / ticks, 0),
++			Size = UDim2.new(0, 2, 1, 0),
++			ZIndex = 3,
++		}, frame)
++	end
++	local label = Theme.text({
++		Size = UDim2.fromScale(1, 1),
++		TextSize = UiTheme.text.caption,
++		FontFace = Theme.fonts.ui,
++		ZIndex = 4,
++	}, frame)
+ 	Theme.textStroke(label, nil, 1.5)
+ 	frame.Parent = parent
+ 	local active: Tween? = nil
+@@ -463,19 +514,34 @@ function Theme.bar(props: Props?, color: Color3, parent: Instance?): Bar
+ 		frame = frame,
+ 		fill = fill,
+ 		label = label,
++		trail = trail,
+ 		set = function(fraction: number, text: string?)
+ 			local bounded = math.clamp(fraction, 0, 1)
+ 			if bounded ~= lastFraction then
+ 				lastFraction = bounded
+ 				if active then
+ 					active:Cancel()
++					active = nil
++				end
++				if VfxBudget.reducedMotion() then
++					fill.Size = UDim2.fromScale(bounded, 1)
++				else
++					local nextTween =
++						TweenService:Create(fill, TweenInfo.new(0.12), { Size = UDim2.fromScale(bounded, 1) })
++					active = nextTween
++					nextTween:Play()
+ 				end
+-				local nextTween = TweenService:Create(fill, TweenInfo.new(0.16), { Size = UDim2.fromScale(bounded, 1) })
+-				active = nextTween
+-				nextTween:Play()
+ 			end
+ 			label.Text = text or ""
+ 		end,
++		setTrail = function(fraction: number)
++			if trail then
++				trail.Size = UDim2.fromScale(math.clamp(fraction, 0, 1), 1)
++			end
++		end,
++		setColor = function(next: Color3)
++			fill.BackgroundColor3 = next
++		end,
+ 	}
+ end
+ 
+diff --git a/src/client/Vfx/Auras.luau b/src/client/Vfx/Auras.luau
+index 2c181fe..8822e20 100644
+--- a/src/client/Vfx/Auras.luau
++++ b/src/client/Vfx/Auras.luau
+@@ -380,29 +380,6 @@ local function light(parent: Instance, color: Color3, brightness: number, range:
+ 	return point
+ end
+ 
+--- Orbiting glow orbs with trails (the "floating particles" read even on Low, where emitters are thin).
+-local function orb(parent: Instance, color: Color3, withTrail: boolean): BasePart
+-	local ball = neonPart(parent, Vector3.one * 0.5, color, Enum.PartType.Ball)
+-	if withTrail then
+-		local a0 = Instance.new("Attachment")
+-		a0.Position = Vector3.new(0, 0.2, 0)
+-		a0.Parent = ball
+-		local a1 = Instance.new("Attachment")
+-		a1.Position = Vector3.new(0, -0.2, 0)
+-		a1.Parent = ball
+-		local trail = Instance.new("Trail")
+-		trail.Attachment0 = a0
+-		trail.Attachment1 = a1
+-		trail.Lifetime = 0.45
+-		trail.LightEmission = 1
+-		trail.Color = ColorSequence.new(color)
+-		trail.Transparency = NumberSequence.new(0.2, 1)
+-		trail.FaceCamera = true
+-		trail.Parent = ball
+-	end
+-	return ball
+-end
+-
+ local function heroColors(hero: Types.Hero): (Color3, Color3)
+ 	return HeroLook.paletteColor(hero, "glow"), HeroLook.paletteColor(hero, "aura")
+ end
+@@ -425,78 +402,68 @@ end
+ 
+ -- ───────── 1. character-select showcase pedestal ─────────
+ -- codex/ui-polish: `motion` (Shared/Logic/MotionPolicy.pedestal) holds the stage still on Low (0 animated auras)
+--- and under Reduced Motion / Camera Motion 0: rings and orbs stop, the hero stops bobbing and turning, and Reduced
+--- Effects drops the sparkles. Omitted = full motion (the old behaviour).
++-- and under Reduced Motion / Camera Motion 0: the floor ring stops, the hero stops bobbing and turning. Omitted =
++-- full motion.
++-- codex/ui-overhaul-r1 (tester: "the ui needs MAJOR improvements"): the neon-galaxy stage (purple base, rune
++-- disc, floating rings, orbiting orbs, sparkles) is replaced by a clean showroom: a slate plinth with one thin
++-- hero-coloured trim and floor ring, a dark backdrop wall and floor behind it (the camera looks toward +Z), and one
++-- soft hero-tinted light plus a neutral key light. Fewer parts, nothing flashing, nothing orbiting.
+ export type PedestalMotion = { spin: boolean, bob: boolean, particles: boolean }
+ 
+ function Auras.pedestal(cframe: CFrame, hero: Types.Hero, motion: PedestalMotion?): Handle
+ 	local moving: PedestalMotion = motion or { spin = true, bob = true, particles = true }
+-	local glow, aura = heroColors(hero)
+-	local budget = VfxBudget.budget()
++	local glow = heroColors(hero)
+ 	local model = Instance.new("Model")
+ 	model.Name = `Pedestal_{hero.id}`
+ 
+-	-- Stepped pedestal with neon trims.
+-	local base = Instance.new("Part")
+-	base.Shape = Enum.PartType.Cylinder
+-	base.Size = Vector3.new(1.4, 9, 9)
+-	base.Color = Color3.fromRGB(40, 26, 70)
+-	base.Material = Enum.Material.SmoothPlastic
+-	decor(base)
+-	base.CFrame = cframe * CFrame.new(0, -0.7, 0) * CFrame.Angles(0, 0, math.pi / 2)
+-	base.Parent = model
+-	local trim = neonPart(model, Vector3.new(0.3, 9.4, 9.4), glow, Enum.PartType.Cylinder)
+-	trim.CFrame = cframe * CFrame.new(0, -0.05, 0) * CFrame.Angles(0, 0, math.pi / 2)
+-	local cyclone = usesSpirals(hero)
+-	-- Cyclone heroes get a spiral floor sigil instead of the circular rune disc.
+-	local runes = if cyclone
+-		then spiral(model, 4.6, 0.05, 1.25, aura, 28, 3)
+-		else runeCircle(model, 5.5, aura, "✦◇✧◆✶✷")
++	local function block(size: Vector3, color: Color3, at: CFrame, shape: Enum.PartType?): Part
++		local part = Instance.new("Part")
++		part.Shape = shape or Enum.PartType.Block
++		part.Size = size
++		part.Color = color
++		part.Material = Enum.Material.SmoothPlastic
++		decor(part)
++		part.CFrame = at
++		part.Parent = model
++		return part
++	end
++	-- Showroom: floor and backdrop wall in deep slate (UiTheme ink / panel family), the plinth one step lighter.
++	block(Vector3.new(80, 1, 60), Color3.fromRGB(20, 26, 35), cframe * CFrame.new(0, -1.9, 10))
++	block(Vector3.new(80, 40, 1), Color3.fromRGB(14, 18, 25), cframe * CFrame.new(0, 12, 16))
++	local cylinder = CFrame.Angles(0, 0, math.pi / 2)
++	block(
++		Vector3.new(1.4, 9, 9),
++		Color3.fromRGB(37, 49, 67),
++		cframe * CFrame.new(0, -0.7, 0) * cylinder,
++		Enum.PartType.Cylinder
++	)
++	local trim = neonPart(model, Vector3.new(0.12, 9.2, 9.2), glow, Enum.PartType.Cylinder)
++	trim.CFrame = cframe * CFrame.new(0, -0.02, 0) * cylinder
++	trim.Transparency = 0.25
++	local floorRing = ring(model, 5.6, 0.08, glow, 36, true)
+ 	local center = Instance.new("Part")
+ 	center.Size = Vector3.one * 0.2
+ 	center.Transparency = 1
+ 	decor(center)
+ 	center.Parent = model
+ 	center.CFrame = cframe * CFrame.new(0, 3, 0)
+-	light(center, glow, 2.5, 18)
++	light(center, glow, 1.4, 14)
++	local key = Instance.new("Part")
++	key.Size = Vector3.one * 0.2
++	key.Transparency = 1
++	decor(key)
++	key.Parent = model
++	key.CFrame = cframe * CFrame.new(-4, 7, -6)
++	light(key, Color3.fromRGB(243, 240, 233), 1.2, 20)
+ 
+ 	local spinners: { Spinner } = {
+-		{ part = runes, offset = CFrame.new(0, 0.02, 0), speed = 0.35, axis = Vector3.yAxis },
+-	}
+-	local rings = if budget.particleScale < 0.5 then 2 else 3
+-	for index = 1, rings do
+-		if cyclone then
+-			-- Rising wind spirals around the hero (no rings anywhere for this motif).
+-			local pivot = spiral(model, 3.6 + index * 0.4, 5.5, 1.5, if index % 2 == 0 then aura else glow, 24, 1)
+-			table.insert(spinners, {
+-				part = pivot,
+-				offset = CFrame.new(0, 0.2, 0) * CFrame.Angles(0, index * 2.1, 0),
+-				speed = 1.6 + index * 0.35,
+-				axis = Vector3.yAxis,
+-			})
+-			continue
+-		end
+-		local pivot = ring(model, 3.4 + index * 0.55, 0.16, if index % 2 == 0 then aura else glow, 24)
+-		table.insert(spinners, {
+-			part = pivot,
+-			offset = CFrame.new(0, 1.2 + index * 1.1, 0) * CFrame.Angles(math.rad(12 * index), 0, math.rad(-9 * index)),
+-			speed = if index % 2 == 0 then -0.8 else 0.6 + index * 0.15,
++		{
++			part = floorRing,
++			offset = CFrame.new(0, -1.3, 0),
++			speed = if moving.spin then 0.15 else 0,
+ 			axis = Vector3.yAxis,
+-		})
+-	end
+-	local orbs = if budget.particleScale < 0.5 then 3 else 6
+-	local orbParts: { BasePart } = {}
+-	for index = 1, orbs do
+-		table.insert(orbParts, orb(model, if index % 2 == 0 then aura else glow, budget.auras and moving.spin))
+-	end
+-	if moving.particles then
+-		emitter(center, { glow, aura }, 0, motifProps(hero, 1))
+-	end
+-	if not moving.spin then
+-		for _, spinner in spinners do
+-			spinner.speed = 0
+-		end
+-	end
++		},
++	}
+ 
+ 	model.Parent = effectsFolder()
+ 	local shown: Model? = nil
+@@ -509,18 +476,12 @@ function Auras.pedestal(cframe: CFrame, hero: Types.Hero, motion: PedestalMotion
+ 		dead = false,
+ 	}
+ 	item.update = function(now: number, _dt: number, pivot: CFrame)
+-		local t = if moving.spin then now else 0
+-		for index, ball in orbParts do
+-			local angle = t * 0.9 + index / #orbParts * math.pi * 2
+-			local height = 1.5 + math.sin(t * 1.3 + index) * 1.4 + 1.5
+-			ball.CFrame = pivot * CFrame.new(math.cos(angle) * 3.6, height, math.sin(angle) * 3.6)
+-		end
+ 		-- Smooth idle bob and slow turn for the showcased hero.
+ 		local current = shown
+ 		if current and current.Parent then
+ 			local b = if moving.bob then now else 0
+-			local bob = math.sin(b * 1.8) * 0.22
+-			current:PivotTo(pivot * CFrame.new(0, 3.1 + bob, 0) * CFrame.Angles(0, b * 0.45, 0))
++			local bob = math.sin(b * 1.8) * 0.15
++			current:PivotTo(pivot * CFrame.new(0, 3.1 + bob, 0) * CFrame.Angles(0, b * 0.35, 0))
+ 		end
+ 	end
+ 	track(item)
+diff --git a/src/shared/Logic/HeroCard.luau b/src/shared/Logic/HeroCard.luau
+index ff69b24..d2bcb3e 100644
+--- a/src/shared/Logic/HeroCard.luau
++++ b/src/shared/Logic/HeroCard.luau
+@@ -112,6 +112,20 @@ function HeroCard.action(owned: boolean, equipped: boolean, pending: boolean): s
+ 	return if not owned then "LOCKED" elseif pending then "JOINING…" elseif equipped then "PLAYING ✓" else "PLAY"
+ end
+ 
++-- codex/ui-overhaul-r1: one plain line per role so a new player knows how a hero plays before reading moves.
++-- Display only (not a card field: HeroCard.FIELDS stays fixed).
++HeroCard.ROLE_BLURBS = table.freeze({
++	Bruiser = "Tough up close. Soaks hits, wins trades.",
++	Controller = "Owns space with range and zones.",
++	Speedster = "Fast hit-and-run. Never stands still.",
++	Striker = "Big burst combos when you get in.",
++	Trickster = "Tricky setups that catch foes off guard.",
++} :: { [string]: string })
++
++function HeroCard.roleBlurb(role: string): string
++	return HeroCard.ROLE_BLURBS[role] or "A Starshard hero."
++end
++
+ function HeroCard.stars(difficulty: number): string
+ 	local count = math.clamp(math.floor(difficulty), 0, 3)
+ 	return string.rep("★", count) .. string.rep("☆", 3 - count)
+diff --git a/src/shared/Logic/HudLayout.luau b/src/shared/Logic/HudLayout.luau
+index c7b0a5f..c7b59dd 100644
+--- a/src/shared/Logic/HudLayout.luau
++++ b/src/shared/Logic/HudLayout.luau
+@@ -17,6 +17,7 @@ export type Hud = {
+ 	heroes: Rect,
+ 	shards: Rect,
+ 	shop: Rect,
++	settings: Rect, -- codex/ui-overhaul-r1: the gear that opens the Settings panel
+ 	hint: Rect,
+ 	feed: Rect,
+ 	toast: Rect,
+@@ -42,6 +43,19 @@ export type Picker = {
+ 	details: Rect,
+ 	showMoves: boolean,
+ 	play: Rect, -- relative to details
++	confirm: Rect, -- relative to details: "SELECTED: NAME" line right above PLAY
++}
++
++-- codex/ui-overhaul-r1: the bars block in its design space (BARS_TOUCH / BARS_DESKTOP, UIScale'd by barsScale).
++export type BarsBlock = {
++	name: Rect,
++	hpText: Rect,
++	hp: Rect,
++	guard: Rect,
++	evasive: Rect,
++	surge: Rect,
++	slots: { Rect }, -- desktop only: five square hotbar slots (M1 + four skills); empty on touch
++	labels: boolean, -- guard / evasive bars are tall enough to carry text
+ }
+ 
+ local HudLayout = {}
+@@ -54,10 +68,11 @@ local GAP = 8
+ HudLayout.CLUSTER = table.freeze({ w = 330, h = 300 })
+ HudLayout.TOUCH_BUTTONS = table.freeze({
+ 	table.freeze({ action = "M1", text = "HIT", x = 250, y = 220, size = 104 }),
+-	table.freeze({ action = "Skill1", text = "1", x = 150, y = 250, size = 62 }),
+-	table.freeze({ action = "Skill2", text = "2", x = 160, y = 175, size = 62 }),
+-	table.freeze({ action = "Skill3", text = "3", x = 215, y = 115, size = 62 }),
+-	table.freeze({ action = "Skill4", text = "4", x = 290, y = 100, size = 62 }),
++	-- codex/ui-overhaul-r1: skills 62 -> 68 so the move name and cooldown number fit under the glyph.
++	table.freeze({ action = "Skill1", text = "1", x = 150, y = 250, size = 68 }),
++	table.freeze({ action = "Skill2", text = "2", x = 160, y = 175, size = 68 }),
++	table.freeze({ action = "Skill3", text = "3", x = 215, y = 115, size = 68 }),
++	table.freeze({ action = "Skill4", text = "4", x = 290, y = 100, size = 68 }),
+ 	table.freeze({ action = "Block", text = "BLOCK", x = 60, y = 250, size = 70 }),
+ 	table.freeze({ action = "Dash", text = "DASH", x = 80, y = 170, size = 62 }),
+ 	table.freeze({ action = "Surge", text = "SURGE", x = 110, y = 95, size = 62 }),
+@@ -99,15 +114,19 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 		then math.clamp(math.min(width / 900, height / 420), 0.7, 1)
+ 		else math.clamp(math.min(width / 1100, height / 640), 0.75, 1)
+ 
+-	-- Top row: HEROES, Shards, SHOP. Buttons keep full height on every screen.
++	-- Top row: HEROES, Shards, SHOP, Settings gear. Buttons keep full height on every screen.
+ 	-- Phones keep the KO feed in the top-right corner beside the row, so the row goes compact when they'd meet.
+-	local wide = width >= 520 and (not touch or width - 2 * margin - 300 - GAP >= 420)
+-	local heroesW, shardsW, shopW = if wide then 150 else 120, if wide then 150 else 116, if wide then 100 else 88
++	local rowGap = if touch then 8 else 10
++	local wideRow = 140 + 140 + 100 + 48 + 3 * rowGap
++	local wide = width >= 600 and (not touch or width - 2 * margin - 300 - GAP >= wideRow)
++	local heroesW, shardsW, shopW = if wide then 140 else 104, if wide then 140 else 92, if wide then 100 else 80
+ 	local rowH = math.max(44, min)
++	local gearW = if wide then math.max(48, rowH) else rowH
+ 	local heroes = rect(margin, margin, heroesW, rowH)
+-	local shards = rect(heroes.x + heroesW + 10, margin + 2, shardsW, rowH - 4)
+-	local shop = rect(shards.x + shardsW + 10, margin, shopW, rowH)
+-	local topRow = rect(margin, margin, shop.x + shopW - margin, rowH)
++	local shards = rect(heroes.x + heroesW + rowGap, margin + 2, shardsW, rowH - 4)
++	local shop = rect(shards.x + shardsW + rowGap, margin, shopW, rowH)
++	local settings = rect(shop.x + shopW + rowGap, margin, gearW, rowH)
++	local topRow = rect(margin, margin, settings.x + gearW - margin, rowH)
+ 	local hint = rect(margin, topRow.y + rowH + 6, math.min(300, width - 2 * margin), 46)
+ 	local toast = rect((width - math.min(420, width - 2 * margin)) / 2, hint.y, math.min(420, width - 2 * margin), 40)
+ 
+@@ -172,6 +191,7 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 		heroes = heroes,
+ 		shards = shards,
+ 		shop = shop,
++		settings = settings,
+ 		hint = hint,
+ 		feed = feed,
+ 		toast = toast,
+@@ -186,7 +206,8 @@ end
+ 
+ -- Character select. Landscape: scrolling flat cards on the left, details on the right, the world showcase stage
+ -- in between (the one preview). Portrait: cards above, details along the bottom.
+-HudLayout.CARD = table.freeze({ x = 150, y = 104 })
++-- codex/ui-overhaul-r1: 160 x 112 so a card carries name, role, a two-line tagline and difficulty.
++HudLayout.CARD = table.freeze({ x = 160, y = 112 })
+ 
+ function HudLayout.picker(width: number, height: number): Picker
+ 	local margin = 10
+@@ -217,6 +238,7 @@ function HudLayout.picker(width: number, height: number): Picker
+ 		list = rect(margin, top, columns * cardW + (columns - 1) * 10 + 8, height - top - margin)
+ 	end
+ 	local playH = 52
++	local play = rect(12, details.h - 12 - playH, details.w - 24, playH)
+ 	return {
+ 		portrait = portrait,
+ 		title = title,
+@@ -227,8 +249,46 @@ function HudLayout.picker(width: number, height: number): Picker
+ 		cell = { x = cardW, y = HudLayout.CARD.y },
+ 		columns = columns,
+ 		details = details,
+-		showMoves = details.h >= 330,
+-		play = rect(12, details.h - 12 - playH, details.w - 24, playH),
++		showMoves = details.h >= 340, -- codex/ui-overhaul-r1: room for five move rows under stats + confirm
++		play = play,
++		confirm = rect(12, play.y - 4 - 22, details.w - 24, 22),
++	}
++end
++
++-- The bars block inside its design frame. Desktop: name + HP number, a tall HP bar, guard | evasive, Surge, then
++-- five square 80 px hotbar slots (square so the radial cooldown sweep is round). Touch: bars only (the skill
++-- buttons live in the thumb cluster).
++function HudLayout.barsBlock(touch: boolean): BarsBlock
++	if touch then
++		local d = HudLayout.BARS_TOUCH
++		return {
++			name = rect(0, 0, 250, 20),
++			hpText = rect(256, 0, d.x - 256, 20),
++			hp = rect(0, 22, d.x, 24),
++			guard = rect(0, 50, (d.x - 8) / 2, 8),
++			evasive = rect((d.x + 8) / 2, 50, (d.x - 8) / 2, 8),
++			surge = rect(0, 62, d.x, 20),
++			slots = {},
++			labels = false,
++		}
++	end
++	local d = HudLayout.BARS_DESKTOP
++	local slot, gap = 80, 10
++	local count = 5
++	local x0 = (d.x - (count * slot + (count - 1) * gap)) / 2
++	local slots = {}
++	for i = 1, count do
++		table.insert(slots, rect(x0 + (i - 1) * (slot + gap), d.y - slot, slot, slot))
++	end
++	return {
++		name = rect(0, 0, 300, 22),
++		hpText = rect(310, 0, d.x - 310, 22),
++		hp = rect(0, 24, d.x, 28),
++		guard = rect(0, 56, (d.x - 8) / 2, 14),
++		evasive = rect((d.x + 8) / 2, 56, (d.x - 8) / 2, 14),
++		surge = rect(0, 74, d.x, 18),
++		slots = slots,
++		labels = true,
+ 	}
+ end
+ 
+diff --git a/src/shared/Logic/HudMeters.luau b/src/shared/Logic/HudMeters.luau
+new file mode 100644
+index 0000000..7f55f41
+--- /dev/null
++++ b/src/shared/Logic/HudMeters.luau
+@@ -0,0 +1,140 @@
++--!strict
++-- codex/ui-overhaul-r1: pure HUD meter logic (Lune-tested) behind UI/Hud and UI/Theme.
++--   cooldownText / cooldownFraction   the number on a cooling slot (>= 10 s whole seconds, < 10 s one decimal)
++--   sweep(remaining)                  the two half-masks of a clockwise radial cooldown sweep (UIGradient rotations)
++--   newTrail / stepTrail              the health damage-trail chip: holds at the old value, then drains to the fill
++--   healthTone                        "full" / "mid" / "low" fill colour band
++--   koLine                            one kid-safe KO feed row as RichText (names escaped)
++local Palette = require("../Visual/Palette")
++
++local HudMeters = {}
++
++-- Damage trail: after a hit the pale chip waits TRAIL_HOLD seconds at the old health, then shrinks at TRAIL_DRAIN
++-- (fraction of the bar per second). Healing snaps it to the fill. Under Reduced Motion it waits, then snaps.
++HudMeters.TRAIL_HOLD = 0.45
++HudMeters.TRAIL_DRAIN = 0.9
++HudMeters.FEED_LIFE = 6
++HudMeters.FEED_MAX = 5
++
++function HudMeters.cooldownText(left: number): string
++	if left ~= left or left <= 0.05 then
++		return ""
++	elseif left < 10 then
++		return string.format("%.1f", left)
++	end
++	return tostring(math.ceil(left))
++end
++
++-- Remaining share of the cooldown, 0..1 (0 = ready). Unknown or zero totals read as 1 while anything is left.
++function HudMeters.cooldownFraction(left: number, total: number?): number
++	if left ~= left or left <= 0 then
++		return 0
++	end
++	local whole = total or 0
++	if whole <= 0 then
++		return 1
++	end
++	return math.clamp(left / whole, 0, 1)
++end
++
++export type Sweep = { right: boolean, rightRotation: number, left: boolean, leftRotation: number }
++
++-- A clockwise sweep that starts full at 12 o'clock and empties clockwise. Each half of the slot holds a dark square
++-- whose UIGradient is opaque on one side of a line through the centre (Transparency 0 below 0.5, 1 above);
++-- rotating that gradient by r darkens the clock angles (r - 180, r). The dark wedge is (theta, 360) with
++-- theta = (1 - remaining) * 360: the right half shows (theta, 180) while remaining >= 0.5, the left half is
++-- fully dark until then and shows (theta, 360) after.
++function HudMeters.sweep(remaining: number): Sweep
++	local p = if remaining ~= remaining then 0 else math.clamp(remaining, 0, 1)
++	if p <= 0 then
++		return { right = false, rightRotation = 0, left = false, leftRotation = 0 }
++	end
++	local theta = (1 - p) * 360
++	if p >= 0.5 then
++		return { right = true, rightRotation = (theta + 180) % 360, left = true, leftRotation = 0 }
++	end
++	return { right = false, rightRotation = 0, left = true, leftRotation = (theta + 180) % 360 }
++end
++
++-- Is the clock angle (degrees clockwise from 12 o'clock) dark for a gradient rotated by `rotation`? (spec helper)
++function HudMeters.darkAt(angle: number, rotation: number): boolean
++	local a = math.rad(angle - rotation)
++	return math.sin(a) < -1e-9
++end
++
++export type Trail = { value: number, goal: number, hold: number }
++
++function HudMeters.newTrail(fraction: number): Trail
++	local f = math.clamp(fraction, 0, 1)
++	return { value = f, goal = f, hold = 0 }
++end
++
++-- One frame of the trail. `target` is the current health fraction. A new drop (target below the last target)
++-- restarts the hold; healing snaps the trail to the fill; otherwise it holds, then drains (snaps under
++-- Reduced Motion: no UI animation, the chip still shows for the hold so the hit stays readable).
++function HudMeters.stepTrail(trail: Trail, target: number, dt: number, reducedMotion: boolean?): Trail
++	local goal = math.clamp(if target ~= target then 0 else target, 0, 1)
++	if goal >= trail.value then
++		trail.value, trail.goal, trail.hold = goal, goal, 0
++		return trail
++	end
++	if goal < trail.goal - 1e-6 then
++		trail.hold = HudMeters.TRAIL_HOLD
++	end
++	trail.goal = goal
++	if trail.hold > 0 then
++		trail.hold = math.max(0, trail.hold - dt)
++		return trail
++	end
++	trail.value = if reducedMotion then goal else math.max(goal, trail.value - HudMeters.TRAIL_DRAIN * dt)
++	return trail
++end
++
++export type Tone = "full" | "mid" | "low"
++
++function HudMeters.healthTone(hp: number, max: number, lowThreshold: number): Tone
++	if hp <= lowThreshold then
++		return "low"
++	elseif max > 0 and hp / max <= 0.5 then
++		return "mid"
++	end
++	return "full"
++end
++
++-- RichText-safe display name.
++function HudMeters.escape(text: string): string
++	return (
++		string.gsub(text, "[&<>\"']", {
++			["&"] = "&amp;",
++			["<"] = "&lt;",
++			[">"] = "&gt;",
++			['"'] = "&quot;",
++			["'"] = "&apos;",
++		})
++	)
++end
++
++export type FeedLine = { text: string, mine: boolean }
++
++-- "Attacker  KO  Victim" (or "Victim  was knocked out" with no attacker). Kid-safe words only. Rows that involve
++-- the local player get mine = true (gold accent) so a player sees their own KOs at a glance.
++function HudMeters.koLine(attacker: string, victim: string, me: string?): FeedLine
++	local pale = Palette.hex(Palette.pale)
++	local dim = Palette.hex(Palette.subdued)
++	local gold = Palette.hex(Palette.gold)
++	local mine = me ~= nil and me ~= "" and (attacker == me or victim == me)
++	local v = HudMeters.escape(victim)
++	if attacker == "" then
++		return {
++			text = `<font color="{pale}"><b>{v}</b></font>  <font color="{dim}">was knocked out</font>`,
++			mine = mine,
++		}
++	end
++	local a = HudMeters.escape(attacker)
++	return {
++		text = `<font color="{pale}"><b>{a}</b></font>  <font color="{gold}"><b>KO</b></font>  <font color="{dim}"><b>{v}</b></font>`,
++		mine = mine,
++	}
++end
++
++return table.freeze(HudMeters)
+diff --git a/src/shared/Logic/SettingsModel.luau b/src/shared/Logic/SettingsModel.luau
+new file mode 100644
+index 0000000..1dc4ae6
+--- /dev/null
++++ b/src/shared/Logic/SettingsModel.luau
+@@ -0,0 +1,105 @@
++--!strict
++-- codex/ui-overhaul-r1: the in-game Settings panel model (Settings Menu Spec). Rows write LocalPlayer attributes that
++-- the client already listens to: FlashingLights (VfxBudget, default OFF), Set_CameraMotion (MotionPolicy /
++-- SurgeCamera / CameraFollow, 0..1 default 1), Set_SfxVolume / Set_MusicVolume (AudioBus). Session only: nothing is
++-- saved to a DataStore in this round. Pure so Lune can test clamping, stepping and labels.
++local Config = require("../Config")
++
++export type Kind = "toggle" | "slider"
++export type Row = {
++	id: string,
++	attribute: string,
++	label: string,
++	hint: string,
++	kind: Kind,
++	default: number | boolean,
++	min: number?,
++	max: number?,
++	step: number?,
++}
++
++local SettingsModel = {}
++
++local audio = (Config.Feel.Audio :: any).Buses :: { SfxDefault: number, MusicDefault: number }
++
++local function defineRow(r: Row): Row
++	return table.freeze(r)
++end
++
++SettingsModel.ROWS = table.freeze({
++	defineRow({
++		id = "FlashingLights",
++		attribute = "FlashingLights",
++		label = "Flashing Lights",
++		hint = "Bright full-screen flashes on big hits",
++		kind = "toggle",
++		default = Config.ImpactFrame.FlashingLightsDefault,
++	}),
++	defineRow({
++		id = "CameraMotion",
++		attribute = Config.Ui.CameraMotionAttribute,
++		label = "Camera Motion",
++		hint = "Shake, zoom and screen motion",
++		kind = "slider",
++		default = 1,
++		min = 0,
++		max = 1,
++		step = 0.1,
++	}),
++	defineRow({
++		id = "SfxVolume",
++		attribute = "Set_SfxVolume",
++		label = "Effects Volume",
++		hint = "Hits, moves and footsteps",
++		kind = "slider",
++		default = audio.SfxDefault,
++		min = 0,
++		max = 1,
++		step = 0.1,
++	}),
++	defineRow({
++		id = "MusicVolume",
++		attribute = "Set_MusicVolume",
++		label = "Music Volume",
++		hint = "Menu and Surge music",
++		kind = "slider",
++		default = audio.MusicDefault,
++		min = 0,
++		max = 1,
++		step = 0.1,
++	}),
++} :: { Row })
++
++-- The value a row shows for a raw attribute (wrong type / NaN = the default; sliders clamped).
++function SettingsModel.read(row: Row, raw: any): number | boolean
++	if row.kind == "toggle" then
++		if type(raw) == "boolean" then
++			return raw
++		end
++		return row.default
++	end
++	if type(raw) ~= "number" or raw ~= raw then
++		return row.default
++	end
++	return math.clamp(raw, row.min or 0, row.max or 1)
++end
++
++-- One press of - (direction -1) or + (+1), snapped to the step grid so repeated presses never drift.
++function SettingsModel.step(row: Row, value: number, direction: number): number
++	local step = row.step or 0.1
++	local lo, hi = row.min or 0, row.max or 1
++	local n = math.floor(value / step + 0.5) + (if direction < 0 then -1 else 1)
++	local snapped = math.floor(n * step * 1000 + 0.5) / 1000
++	return math.clamp(snapped, lo, hi)
++end
++
++function SettingsModel.format(row: Row, value: number | boolean): string
++	if row.kind == "toggle" then
++		return if value == true then "ON" else "OFF"
++	end
++	local lo, hi = row.min or 0, row.max or 1
++	local share = if hi > lo then ((value :: number) - lo) / (hi - lo) else 0
++	return `{math.floor(share * 100 + 0.5)}%`
++end
++
++return table.freeze(SettingsModel)
+diff --git a/src/shared/Visual/UiTheme.luau b/src/shared/Visual/UiTheme.luau
+new file mode 100644
+index 0000000..3eb39ae
+--- /dev/null
++++ b/src/shared/Visual/UiTheme.luau
+@@ -0,0 +1,99 @@
++--!strict
++-- codex/ui-overhaul-r1: the one shared UI theme (tokens only, no Roblox types), so every screen pulls the same
++-- colours, fonts, corner radii, strokes, spacing and text sizes, and Lune can test contrast and phone text sizes.
++-- UI/Theme turns these into Color3 / Font / UDim. The look: flat slate panels, thin cool outlines, one gold call to
++-- action, bold sans-serif type (built-in Roblox fonts only), bright readable bars. The old chunky cartoon style
++-- (LuckiestGuy / FredokaOne, glossy highlights, gold shine loop) and the neon-galaxy picker are gone.
++local Palette = require("./Palette")
++
++export type Rgb = Palette.Rgb
++export type TextRole = "caption" | "small" | "body" | "label" | "heading" | "title" | "display" | "number"
++export type FontRole = "display" | "heading" | "body" | "ui" | "number"
++
++local UiTheme = {}
++
++local function rgb(r: number, g: number, b: number): Rgb
++	return table.freeze({ r, g, b })
++end
++
++-- Colours. Text tokens (text, textDim, surgeText, accentText) are checked against panel / raised in the specs.
++UiTheme.colors = table.freeze({
++	ink = rgb(0x0B, 0x0F, 0x15), -- bar tracks, full-screen scrims
++	panel = Palette.slate, -- #18202B base panels
++	raised = Palette.raised, -- #253143 raised panels, ghost buttons, idle cards
++	selected = rgb(0x2E, 0x3D, 0x54), -- the chosen card / row
++	line = rgb(0x46, 0x55, 0x6B), -- 1 px panel outline
++	text = Palette.pale, -- #F3F0E9
++	textDim = Palette.subdued, -- #BBC4D0
++	textOnLight = Palette.slate, -- text on gold / cyan / green fills
++	gold = Palette.gold, -- #EDBC72 the one call to action, focus, "you" in the KO feed
++	cyan = rgb(0x5C, 0xC8, 0xF0), -- secondary buttons (SHOP), info toasts
++	health = rgb(0x4A, 0xDE, 0x80),
++	healthMid = rgb(0xFA, 0xCC, 0x15),
++	healthLow = rgb(0xF2, 0x54, 0x5B),
++	trail = rgb(0xFF, 0xE3, 0xB3), -- damage-trail chip behind the health fill
++	guard = rgb(0x60, 0xA5, 0xFA),
++	evasive = rgb(0x22, 0xD3, 0xEE),
++	surge = rgb(0xE8, 0x79, 0xF9), -- Surge bar fill
++	surgeText = Palette.surgeText, -- Surge wording on slate
++	shard = rgb(0xC8, 0xAA, 0xFF),
++	danger = rgb(0xF2, 0x54, 0x5B),
++	good = rgb(0x4A, 0xDE, 0x80),
++	cooldown = rgb(0x05, 0x08, 0x0C), -- cooldown sweep (drawn at CooldownAlpha)
++})
++
++-- Transparency for layered fills.
++UiTheme.alpha = table.freeze({
++	panel = 0.06, -- panels stay nearly opaque so text over a busy arena stays readable
++	hudPanel = 0.2, -- skill slots and the feed sit lighter over the fight
++	track = 0.2,
++	cooldown = 0.35,
++	scrim = 0.35, -- picker side scrims
++})
++
++-- Fonts: built-in Roblox families only (Enum.Font names; UI/Theme calls Font.fromEnum).
++UiTheme.fonts = table.freeze({
++	display = "GothamBlack", -- titles, hero names, big numbers
++	heading = "GothamBold",
++	body = "BuilderSansBold",
++	ui = "BuilderSansExtraBold", -- buttons, chips, key caps
++	number = "GothamBold", -- cooldown numbers, HP
++})
++
++UiTheme.radius = table.freeze({ sm = 4, md = 6, lg = 8, xl = 12 })
++UiTheme.stroke = table.freeze({ hair = 1, bold = 2, focus = 3 })
++UiTheme.space = table.freeze({ xs = 4, sm = 8, md = 12, lg = 16, xl = 24 })
++
++UiTheme.text = table.freeze({
++	caption = 12,
++	small = 14,
++	body = 16,
++	label = 18,
++	heading = 22,
++	title = 32,
++	display = 44,
++	number = 22,
++})
++
++-- No text the player has to read goes under this many pixels after HUD / phone scaling.
++UiTheme.MIN_TEXT = 11
++
++-- Text size for a role after a layout scale, floored at MIN_TEXT.
++function UiTheme.textSize(role: TextRole, scale: number?): number
++	local base = UiTheme.text[role]
++	return math.max(UiTheme.MIN_TEXT, math.floor(base * (scale or 1) + 0.5))
++end
++
++-- The smallest layout scale at which a role still meets MIN_TEXT without the floor kicking in.
++function UiTheme.minScale(role: TextRole): number
++	return UiTheme.MIN_TEXT / UiTheme.text[role]
++end
++
++-- WCAG AA: 4.5:1 for body text, 3:1 for large/bold text (>= 18 px bold here).
++function UiTheme.readable(fg: Rgb, bg: Rgb, large: boolean?): boolean
++	return Palette.contrast(fg, bg) >= (if large then 3 else 4.5)
++end
++
++UiTheme.hex = Palette.hex
++
++return table.freeze(UiTheme)
+diff --git a/tests/HeroCard.spec.luau b/tests/HeroCard.spec.luau
+index a7955cc..ff7b41d 100644
+--- a/tests/HeroCard.spec.luau
++++ b/tests/HeroCard.spec.luau
+@@ -75,4 +75,16 @@ cases["button text never upsells"] = function()
+ 	expect.equal(HeroCard.stars(2), "★★☆")
+ end
+ 
++cases["codex/ui-overhaul-r1: every roster role has a short plain blurb for the picker card"] = function()
++	for _, hero in HeroRegistry.order do
++		local blurb = HeroCard.roleBlurb(hero.role)
++		expect.truthy(HeroCard.ROLE_BLURBS[hero.role] ~= nil, `{hero.id}: {hero.role} has a blurb`)
++		expect.truthy(#blurb <= 44, `{hero.role}: fits two card lines ({#blurb})`)
++		for _, word in { "rare", "legendary", "epic", "odds", "buy", "robux" } do
++			expect.truthy(string.find(string.lower(blurb), word, 1, true) == nil, `{hero.role}: no "{word}"`)
++		end
++	end
++	expect.equal(HeroCard.roleBlurb("Nope"), "A Starshard hero.")
++end
++
+ return cases
+diff --git a/tests/HudLayout.spec.luau b/tests/HudLayout.spec.luau
+index 1b9684b..f4a6793 100644
+--- a/tests/HudLayout.spec.luau
++++ b/tests/HudLayout.spec.luau
+@@ -112,4 +112,65 @@ cases["the card list scrolls to every hero"] = function()
+ 	expect.equal(HudLayout.canvasHeight(1, 2, 104), 104)
+ end
+ 
++-- codex/ui-overhaul-r1
++cases["the settings gear joins the top row at touch size on every screen"] = function()
++	for _, size in PHONES do
++		local w, h = size[1], size[2]
++		local hud = HudLayout.hud(w, h, true)
++		expect.truthy(hud.settings.w >= Config.Ui.MinTouch and hud.settings.h >= Config.Ui.MinTouch, `{w}x{h}: gear`)
++		expect.truthy(HudLayout.inside(hud.settings, w, h), `{w}x{h}: gear inside`)
++		expect.truthy(not HudLayout.overlaps(hud.settings, hud.shop), `{w}x{h}: gear clear of SHOP`)
++		expect.truthy(hud.settings.x + hud.settings.w <= hud.topRow.x + hud.topRow.w + 1e-6, `{w}x{h}: gear in row`)
++		expect.truthy(not HudLayout.overlaps(hud.topRow, hud.feed), `{w}x{h}: row clear of the feed`)
++	end
++	for _, size in DESKTOPS do
++		local hud = HudLayout.hud(size[1], size[2], false)
++		expect.truthy(not HudLayout.overlaps(hud.topRow, hud.feed), `desktop {size[1]}: row clear of the feed`)
++		expect.truthy(HudLayout.inside(hud.topRow, size[1], size[2]), `desktop {size[1]}: row inside`)
++	end
++end
++
++cases["the bars block keeps its parts apart and inside the design frame"] = function()
++	for _, touch in { true, false } do
++		local b = HudLayout.barsBlock(touch)
++		local d = if touch then HudLayout.BARS_TOUCH else HudLayout.BARS_DESKTOP
++		local parts: { [string]: HudLayout.Rect } =
++			{ name = b.name, hpText = b.hpText, hp = b.hp, guard = b.guard, evasive = b.evasive, surge = b.surge }
++		for i, slot in b.slots do
++			parts[`slot{i}`] = slot
++		end
++		solid(parts, d.x, d.y, if touch then "touch bars" else "desktop bars")
++		expect.truthy(b.hp.h >= b.surge.h and b.hp.h >= b.guard.h, "health is the boldest bar")
++		expect.truthy(b.hp.w == d.x and b.surge.w == d.x, "health and Surge span the block")
++	end
++	local desk = HudLayout.barsBlock(false)
++	expect.equal(#desk.slots, 5)
++	for i, slot in desk.slots do
++		expect.equal(slot.w, slot.h, `slot {i} is square (round sweep)`)
++		expect.truthy(slot.w >= 72, `slot {i} big enough for glyph, name and number`)
++	end
++	expect.equal(#HudLayout.barsBlock(true).slots, 0)
++end
++
++cases["phone skill buttons are 68 px design so name and number fit"] = function()
++	for _, b in HudLayout.TOUCH_BUTTONS do
++		if string.sub(b.action, 1, 5) == "Skill" then
++			expect.equal(b.size, 68, b.action)
++		end
++	end
++	local hud = HudLayout.hud(667, 375, true)
++	for _, b in hud.buttons do
++		expect.truthy(b.size >= Config.Ui.MinTouch, `{b.action} >= 44 on a small phone`)
++	end
++end
++
++cases["picker confirm line sits right above PLAY inside the details panel"] = function()
++	for _, size in { { 800, 360 }, { 844, 390 }, { 390, 844 }, { 360, 800 }, { 1280, 720 }, { 1920, 1080 } } do
++		local p = HudLayout.picker(size[1], size[2])
++		expect.truthy(p.confirm.y >= 0 and p.confirm.y + p.confirm.h <= p.play.y, `{size[1]}x{size[2]}: confirm`)
++		expect.truthy(p.confirm.h >= 20, "confirm readable")
++		expect.equal(p.cell.x, HudLayout.CARD.x)
++	end
++end
++
+ return cases
+diff --git a/tests/HudMeters.spec.luau b/tests/HudMeters.spec.luau
+new file mode 100644
+index 0000000..5758c22
+--- /dev/null
++++ b/tests/HudMeters.spec.luau
+@@ -0,0 +1,121 @@
++-- codex/ui-overhaul-r1: cooldown numbers, the radial sweep, the health damage trail, tone bands, the KO feed.
++local HudMeters = require("../src/shared/Logic/HudMeters")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++cases["cooldown numbers: one decimal under 10 s, whole seconds above, blank when ready"] = function()
++	expect.equal(HudMeters.cooldownText(0), "")
++	expect.equal(HudMeters.cooldownText(0.04), "")
++	expect.equal(HudMeters.cooldownText(0.3), "0.3")
++	expect.equal(HudMeters.cooldownText(4.26), "4.3")
++	expect.equal(HudMeters.cooldownText(9.94), "9.9")
++	expect.equal(HudMeters.cooldownText(10), "10")
++	expect.equal(HudMeters.cooldownText(12.2), "13")
++	expect.equal(HudMeters.cooldownText(0 / 0), "")
++end
++
++cases["cooldown fraction is clamped and safe with unknown totals"] = function()
++	expect.equal(HudMeters.cooldownFraction(0, 8), 0)
++	expect.equal(HudMeters.cooldownFraction(4, 8), 0.5)
++	expect.equal(HudMeters.cooldownFraction(9, 8), 1)
++	expect.equal(HudMeters.cooldownFraction(2, nil), 1)
++	expect.equal(HudMeters.cooldownFraction(2, 0), 1)
++	expect.equal(HudMeters.cooldownFraction(-1, 8), 0)
++end
++
++local function dark(s: HudMeters.Sweep, angle: number): boolean
++	if angle < 180 then
++		return s.right and HudMeters.darkAt(angle, s.rightRotation)
++	end
++	return s.left and HudMeters.darkAt(angle, s.leftRotation)
++end
++
++cases["the sweep darkens exactly the remaining wedge, clockwise from 12"] = function()
++	for _, p in { 1, 0.9, 0.75, 0.6, 0.5, 0.4, 0.25, 0.1, 0.02 } do
++		local s = HudMeters.sweep(p)
++		local theta = (1 - p) * 360
++		for angle = 2.5, 357.5, 5 do
++			local want = angle > theta
++			if math.abs(angle - theta) > 3 then
++				expect.equal(dark(s, angle), want, `p={p} angle={angle}`)
++			end
++		end
++	end
++	local full = HudMeters.sweep(1)
++	expect.equal(full.rightRotation, 180)
++	expect.equal(full.leftRotation, 0)
++	expect.equal(HudMeters.sweep(0.25).leftRotation, 90)
++	local ready = HudMeters.sweep(0)
++	expect.truthy(not ready.left and not ready.right, "ready = no sweep")
++	expect.truthy(not HudMeters.sweep(0 / 0).left, "NaN = no sweep")
++end
++
++cases["the damage trail holds, then drains to the fill"] = function()
++	local t = HudMeters.newTrail(1)
++	HudMeters.stepTrail(t, 0.6, 0.1)
++	expect.equal(t.value, 1, "holds the old health right after the hit")
++	for _ = 1, 4 do
++		HudMeters.stepTrail(t, 0.6, 0.1)
++	end
++	expect.equal(t.value, 1, "still held inside TRAIL_HOLD")
++	for _ = 1, 3 do
++		HudMeters.stepTrail(t, 0.6, 0.1)
++	end
++	expect.truthy(t.value < 1 and t.value > 0.6, `draining ({t.value})`)
++	for _ = 1, 20 do
++		HudMeters.stepTrail(t, 0.6, 0.1)
++	end
++	expect.equal(t.value, 0.6, "reaches the fill and stops")
++end
++
++cases["a second hit restarts the hold; healing snaps"] = function()
++	local t = HudMeters.newTrail(1)
++	HudMeters.stepTrail(t, 0.8, 0.1)
++	for _ = 1, 3 do
++		HudMeters.stepTrail(t, 0.8, 0.1)
++	end
++	HudMeters.stepTrail(t, 0.5, 0.1)
++	expect.truthy(math.abs(t.hold - (HudMeters.TRAIL_HOLD - 0.1)) < 1e-9, "hold restarted")
++	expect.equal(t.value, 1)
++	HudMeters.stepTrail(t, 1, 0.1)
++	expect.equal(t.value, 1)
++	expect.equal(t.hold, 0)
++	HudMeters.stepTrail(t, 0.9, 0.1)
++	HudMeters.stepTrail(t, 0.95, 0.1)
++	expect.equal(t.value, 1, "partial heal while held keeps the chip")
++end
++
++cases["reduced motion: the chip still shows for the hold, then snaps (no drain animation)"] = function()
++	local t = HudMeters.newTrail(1)
++	HudMeters.stepTrail(t, 0.4, 0.1, true)
++	expect.equal(t.value, 1)
++	for _ = 1, 5 do
++		HudMeters.stepTrail(t, 0.4, 0.1, true)
++	end
++	expect.equal(t.value, 0.4)
++end
++
++cases["health tone bands"] = function()
++	expect.equal(HudMeters.healthTone(100, 100, 25), "full")
++	expect.equal(HudMeters.healthTone(50, 100, 25), "mid")
++	expect.equal(HudMeters.healthTone(25, 100, 25), "low")
++	expect.equal(HudMeters.healthTone(0, 0, 25), "low")
++end
++
++cases["KO feed lines are kid-safe, escaped and flag the local player"] = function()
++	local line = HudMeters.koLine("Nova<b>", "Rook & Co", "Me")
++	expect.truthy(string.find(line.text, "Nova&lt;b&gt;", 1, true) ~= nil, "attacker escaped")
++	expect.truthy(string.find(line.text, "Rook &amp; Co", 1, true) ~= nil, "victim escaped")
++	expect.truthy(string.find(line.text, "KO", 1, true) ~= nil)
++	expect.equal(line.mine, false)
++	expect.equal(HudMeters.koLine("Me", "Rook", "Me").mine, true)
++	expect.equal(HudMeters.koLine("Rook", "Me", "Me").mine, true)
++	local solo = HudMeters.koLine("", "Rook", nil)
++	expect.truthy(string.find(solo.text, "was knocked out", 1, true) ~= nil)
++	for _, bad in { "kill", "dead", "die", "murder", "blood" } do
++		expect.truthy(string.find(string.lower(line.text .. solo.text), bad, 1, true) == nil, `no "{bad}"`)
++	end
++end
++
++return cases
+diff --git a/tests/SettingsModel.spec.luau b/tests/SettingsModel.spec.luau
+new file mode 100644
+index 0000000..c1bfc2a
+--- /dev/null
++++ b/tests/SettingsModel.spec.luau
+@@ -0,0 +1,57 @@
++-- codex/ui-overhaul-r1: the Settings panel model.
++local Config = require("../src/shared/Config")
++local SettingsModel = require("../src/shared/Logic/SettingsModel")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local function row(id: string): SettingsModel.Row
++	for _, r in SettingsModel.ROWS do
++		if r.id == id then
++			return r
++		end
++	end
++	error(id)
++end
++
++cases["flashing lights default OFF and camera motion default full"] = function()
++	expect.equal(row("FlashingLights").default, false)
++	expect.equal(row("FlashingLights").default, Config.ImpactFrame.FlashingLightsDefault)
++	expect.equal(SettingsModel.read(row("FlashingLights"), nil), false)
++	expect.equal(SettingsModel.read(row("FlashingLights"), "yes"), false)
++	expect.equal(SettingsModel.read(row("FlashingLights"), true), true)
++	expect.equal(row("CameraMotion").attribute, Config.Ui.CameraMotionAttribute)
++	expect.equal(SettingsModel.read(row("CameraMotion"), nil), 1)
++end
++
++cases["sliders clamp, step on a grid and format as percent"] = function()
++	local cam = row("CameraMotion")
++	expect.equal(SettingsModel.read(cam, 3), 1)
++	expect.equal(SettingsModel.read(cam, -2), 0)
++	expect.equal(SettingsModel.read(cam, 0 / 0), 1)
++	expect.equal(SettingsModel.step(cam, 1, 1), 1)
++	expect.equal(SettingsModel.step(cam, 0, -1), 0)
++	local v = 1
++	for _ = 1, 7 do
++		v = SettingsModel.step(cam, v, -1)
++	end
++	expect.equal(v, 0.3)
++	expect.equal(SettingsModel.format(cam, 0.3), "30%")
++	expect.equal(SettingsModel.format(row("FlashingLights"), true), "ON")
++	expect.equal(SettingsModel.format(row("FlashingLights"), false), "OFF")
++end
++
++cases["every row writes a known client attribute"] = function()
++	local known = {
++		FlashingLights = true,
++		[Config.Ui.CameraMotionAttribute] = true,
++		Set_SfxVolume = true,
++		Set_MusicVolume = true,
++	}
++	for _, r in SettingsModel.ROWS do
++		expect.truthy(known[r.attribute], r.attribute)
++		expect.truthy(#r.label > 0 and #r.hint > 0, r.id)
++	end
++end
++
++return cases
+diff --git a/tests/UiOverhaul.spec.luau b/tests/UiOverhaul.spec.luau
+new file mode 100644
+index 0000000..9a8a1ca
+--- /dev/null
++++ b/tests/UiOverhaul.spec.luau
+@@ -0,0 +1,80 @@
++-- codex/ui-overhaul-r1: wiring guards for the rebuilt HUD / picker / Settings / Shop (source reads, comments stripped).
++local fs = require("@lune/fs")
++local HudLayout = require("../src/shared/Logic/HudLayout")
++local SettingsModel = require("../src/shared/Logic/SettingsModel")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local function source(path: string): string
++	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++end
++
++local UI = { "Hud", "CharacterSelect", "Settings", "Shop", "Theme", "Polish" }
++
++-- (CharacterSelect's existing picker zoom holds the camera and restores Config.Camera.BaseFov; CameraFollow.spec
++-- covers it. Every other UI file must never write FOV.)
++cases["UI files never touch the camera FOV (SurgeCamera owns it)"] = function()
++	for _, name in { "Hud", "Settings", "Shop", "Theme", "Polish" } do
++		local code = source(`src/client/UI/{name}.luau`)
++		expect.equal(string.find(code, "FieldOfView", 1, true), nil, name)
++	end
++end
++
++cases["UI uses built-in fonts only: no uploaded asset ids or image decals"] = function()
++	for _, name in UI do
++		local code = source(`src/client/UI/{name}.luau`)
++		expect.equal(string.find(code, "rbxassetid://", 1, true), nil, name)
++		expect.equal(string.find(code, "ImageLabel", 1, true), nil, name)
++	end
++end
++
++cases["HUD: KO feed goes through HudMeters.koLine (escaped names, kid-safe words)"] = function()
++	local code = source("src/client/UI/Hud.luau")
++	expect.truthy(string.find(code, "HudMeters.koLine(", 1, true) ~= nil)
++	expect.equal(string.find(code, "bonked", 1, true), nil, "old feed wording gone")
++	expect.truthy(string.find(code, "HudMeters.FEED_MAX", 1, true) ~= nil, "row cap")
++end
++
++cases["HUD: hotbar and touch skills use the radial sweep + number; HP has the damage trail"] = function()
++	local code = source("src/client/UI/Hud.luau")
++	expect.truthy(string.find(code, "HudMeters.sweep(", 1, true) ~= nil)
++	expect.truthy(string.find(code, "HudMeters.cooldownText(", 1, true) ~= nil)
++	expect.truthy(string.find(code, "HudMeters.stepTrail(", 1, true) ~= nil)
++	expect.truthy(string.find(code, "trail = true", 1, true) ~= nil)
++	expect.truthy(string.find(code, "HudLayout.barsBlock(", 1, true) ~= nil)
++end
++
++cases["HUD: the feed fade and the trail drain respect Reduced Motion / Camera Motion"] = function()
++	local code = source("src/client/UI/Hud.luau")
++	expect.truthy(string.find(code, "MotionPolicy.still(VfxBudget.motionPrefs())", 1, true) ~= nil)
++	expect.truthy(string.find(code, "stepTrail(trail, fraction, dt, VfxBudget.reducedMotion())", 1, true) ~= nil)
++end
++
++cases["Settings: every row is wired, targets are 46 px, Flashing Lights defaults OFF"] = function()
++	local code = source("src/client/UI/Settings.luau")
++	expect.truthy(string.find(code, "local TARGET = 46", 1, true) ~= nil)
++	expect.truthy(string.find(code, "SettingsModel.ROWS", 1, true) ~= nil)
++	expect.truthy(string.find(code, "Polish.menu(panel)", 1, true) ~= nil)
++	expect.truthy(HudLayout.MENU_TARGET >= 46)
++	local flashing = nil
++	for _, row in SettingsModel.ROWS do
++		if row.attribute == "FlashingLights" then
++			flashing = row
++		end
++	end
++	expect.truthy(flashing ~= nil)
++	expect.equal(SettingsModel.read(flashing, nil), false)
++	local main = source("src/client/Main.client.luau")
++	expect.truthy(string.find(main, 'start("Settings", Settings)', 1, true) ~= nil)
++	expect.truthy(string.find(source("src/client/UI/Hud.luau"), "Settings.toggle()", 1, true) ~= nil)
++end
++
++cases["Shop: honest wording only (no timers, rarity, odds or 'deal' language)"] = function()
++	local code = string.lower(source("src/client/UI/Shop.luau"))
++	for _, word in { "limited", "hurry", "rare", "legendary", "odds", "deal", "only today", "spin" } do
++		expect.equal(string.find(code, word, 1, true), nil, word)
++	end
++end
++
++return cases
+diff --git a/tests/UiTheme.spec.luau b/tests/UiTheme.spec.luau
+new file mode 100644
+index 0000000..6fcadc5
+--- /dev/null
++++ b/tests/UiTheme.spec.luau
+@@ -0,0 +1,86 @@
++-- codex/ui-overhaul-r1: the shared UI theme tokens: readable text, phone-safe sizes, one consistent scale.
++local Palette = require("../src/shared/Visual/Palette")
++local UiTheme = require("../src/shared/Visual/UiTheme")
++local expect = require("./lib/expect")
++
++local cases = {}
++local c = UiTheme.colors
++
++cases["body text reads on every panel shade (WCAG AA 4.5:1)"] = function()
++	for _, bg in { c.panel, c.raised, c.selected } do
++		expect.truthy(UiTheme.readable(c.text, bg), `text on {Palette.hex(bg)}`)
++		expect.truthy(UiTheme.readable(c.textDim, bg), `dim text on {Palette.hex(bg)}`)
++	end
++	expect.truthy(UiTheme.readable(c.surgeText, c.panel), "Surge wording on slate")
++	expect.truthy(UiTheme.readable(c.gold, c.panel), "gold accent text on slate")
++end
++
++cases["dark labels read on the bright fills (buttons, chips)"] = function()
++	for name, fill in { gold = c.gold, cyan = c.cyan, health = c.health, good = c.good, healthMid = c.healthMid } do
++		expect.truthy(UiTheme.readable(c.textOnLight, fill), `slate text on {name}`)
++	end
++end
++
++cases["bars stand out from their track (3:1 non-text contrast)"] = function()
++	for name, fill in
++		{
++			health = c.health,
++			mid = c.healthMid,
++			low = c.healthLow,
++			guard = c.guard,
++			evasive = c.evasive,
++			surge = c.surge,
++			trail = c.trail,
++		}
++	do
++		expect.truthy(Palette.contrast(fill, c.ink) >= 3, `{name} vs track`)
++	end
++	expect.truthy(Palette.contrast(c.trail, c.health) > 1.2, "damage trail differs from the health fill")
++end
++
++cases["text sizes never go below the phone floor"] = function()
++	for role in UiTheme.text do
++		expect.truthy(UiTheme.textSize(role :: any, 0.5) >= UiTheme.MIN_TEXT, `{role} at 0.5`)
++		expect.truthy(UiTheme.textSize(role :: any, 1) >= UiTheme.MIN_TEXT, `{role} at 1`)
++	end
++	expect.equal(UiTheme.textSize("body", 1), 16)
++	expect.equal(UiTheme.textSize("caption", 0.7), UiTheme.MIN_TEXT)
++	expect.truthy(UiTheme.minScale("body") < 0.75, "body text survives the HUD's smallest desktop scale")
++end
++
++cases["one spacing, radius and stroke scale"] = function()
++	local s = UiTheme.space
++	expect.truthy(s.xs < s.sm and s.sm < s.md and s.md < s.lg and s.lg < s.xl, "spacing ascends")
++	local r = UiTheme.radius
++	expect.truthy(r.sm < r.md and r.md < r.lg and r.lg < r.xl, "radius ascends")
++	expect.truthy(UiTheme.stroke.hair < UiTheme.stroke.bold and UiTheme.stroke.bold < UiTheme.stroke.focus, "strokes")
++	local t = UiTheme.text
++	expect.truthy(t.caption < t.small and t.small < t.body and t.body < t.label and t.label < t.heading, "type")
++	expect.truthy(t.heading < t.title and t.title < t.display, "type (big)")
++end
++
++cases["fonts are built-in Roblox families only"] = function()
++	local builtIn = {
++		GothamBlack = true,
++		GothamBold = true,
++		GothamMedium = true,
++		BuilderSans = true,
++		BuilderSansBold = true,
++		BuilderSansExtraBold = true,
++		BuilderSansMedium = true,
++	}
++	for role, name in UiTheme.fonts do
++		expect.truthy(builtIn[name], `{role} = {name}`)
++	end
++end
++
++cases["no neon-galaxy purple panels remain"] = function()
++	-- the old picker base was (40, 26, 70): panels must be neutral slate now (blue >= red, low saturation)
++	for _, bg in { c.panel, c.raised, c.selected } do
++		local maxc, minc = math.max(bg[1], bg[2], bg[3]), math.min(bg[1], bg[2], bg[3])
++		expect.truthy(maxc - minc <= 0x30, `{Palette.hex(bg)} is a neutral slate`)
++		expect.truthy(bg[3] >= bg[1], `{Palette.hex(bg)} leans cool, not purple`)
++	end
++end
++
++return cases

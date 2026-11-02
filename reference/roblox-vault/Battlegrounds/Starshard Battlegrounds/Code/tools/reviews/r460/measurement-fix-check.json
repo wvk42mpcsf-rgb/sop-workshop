@@ -1,0 +1,24 @@
+{
+  "author": "Lead Dev's Codex",
+  "report": [
+    {
+      "file": "harness/harness-r449c/feel-trace.patch.py",
+      "sourceSha256": "32941364feb71a06e401ed6e63d27f233434be85b2a3daab217054a0acd54ed7",
+      "uniqueEdits": 1,
+      "reconstruction": "PASS",
+      "sourceUntouched": true
+    },
+    {
+      "file": "harness/harness-r449c/R449cDriver.client.luau",
+      "sourceSha256": "3f8153b29ac98febd41242830c2a37f510eb205dc9a1c4d5fb5de6d416a305b2",
+      "uniqueEdits": 7,
+      "reconstruction": "PASS",
+      "sourceUntouched": true
+    }
+  ],
+  "productEdits": 0,
+  "savedFlagChanges": 0,
+  "luau": "not_run",
+  "studio": "not_run",
+  "note": "Apply to TEMP harness only; regenerate its Feel trace build from pristine reviewed source. Ordinary-input adoption remains UNRUN."
+}

@@ -1,0 +1,30 @@
+{
+  "checks": 19,
+  "passed": [
+    "src/shared/Config.luau frozen preimage hash",
+    "src/shared/Config.luau proposal hash",
+    "src/shared/Config.luau independent patch application",
+    "src/shared/Config.luau changed preimage rejection",
+    "src/shared/Config.luau malformed hunk rejection",
+    "src/client/Controllers/Motion.luau frozen preimage hash",
+    "src/client/Controllers/Motion.luau proposal hash",
+    "src/client/Controllers/Motion.luau independent patch application",
+    "src/client/Controllers/Motion.luau changed preimage rejection",
+    "src/client/Controllers/Motion.luau malformed hunk rejection",
+    "default flag OFF",
+    "stop drive before Knockback path",
+    "replacement stops before creating new constraint",
+    "interruption skips release cap",
+    "only current owned completion clears active slot",
+    "callback cleanup retained",
+    "obsolete death guard",
+    "existing distance wall and knockback rules retained",
+    "seven actual-controller controls prepared"
+  ],
+  "base": "5c8a07877468c53251211f2553d3f3a2988aa442",
+  "luau": "UNRUN",
+  "studio": "UNRUN",
+  "testCasesPrepared": 7,
+  "productPatchSha256": "9539da9ce278b5f760480cbc8db8ca97bd764b956719e4955a2ace9868df9875",
+  "testSha256": "82f91bb767999950ee771335778e8c69ce708ae9e2858894fc3d016098ac93bb"
+}

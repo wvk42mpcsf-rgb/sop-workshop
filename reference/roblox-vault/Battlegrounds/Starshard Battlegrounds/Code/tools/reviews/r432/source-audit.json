@@ -1,0 +1,142 @@
+{
+  "scope": "Delivered LF-normalized postimage blob/hunk identity and static contracts only",
+  "declaredHead": "dae264dea939d4365d011c1946f3b698d95ed393",
+  "commitObjectVerified": false,
+  "checks": 79,
+  "passed": true,
+  "files": [
+    {
+      "path": "default.project.json",
+      "sha256": "bdff39101b0660ec8bf61f1f033c56ffed581bc57f05c2c1bfcd2d9409a6a910",
+      "gitBlob": "978baf605c59ca6447fa6db5c6eda546af5618e4",
+      "hunks": 1
+    },
+    {
+      "path": "net/game.blink",
+      "sha256": "12e3e2dd5ec06687b3c4c1e90e26febdd0d3b0dffe72c8d063277c63cb57eb52",
+      "gitBlob": "d73b5274f2c3eb5e9a25b855d0efb302b4319a92",
+      "hunks": 2
+    },
+    {
+      "path": "src/client/Controllers/CombatFx.luau",
+      "sha256": "15ceeeff072bc3381f8be30a9031973459c6388493e70251056a39dfb8bf238c",
+      "gitBlob": "41a9987d6a9521d4ea15bd561d63ffab97a31968",
+      "hunks": 10
+    },
+    {
+      "path": "src/client/Controllers/Input.luau",
+      "sha256": "b1c6ecf0946bcde669d293bedceb6a05c945da77486ecc57455d6e59e5b39d07",
+      "gitBlob": "3caea213e4c0d920d1cc2932cba9ddbeec5dcc31",
+      "hunks": 6
+    },
+    {
+      "path": "src/client/State.luau",
+      "sha256": "6ce2dda8ad4c5f99280b43a195b16ca2d90415b55b13dcf47ef9178548ddc4f3",
+      "gitBlob": "e2889f46078cb0f344a5cef2ec9cbbd73d36a36e",
+      "hunks": 1
+    },
+    {
+      "path": "src/client/Vfx/Feel.luau",
+      "sha256": "def726a640bcea5d5222f9696f950a48989aa7f3bee3989aac173b0290fb78ce",
+      "gitBlob": "31ad275d343d1778d23a6e1a3d27fd920c49beb2",
+      "hunks": 1
+    },
+    {
+      "path": "src/client/Vfx/M1Anim.luau",
+      "sha256": "625ca5f8d2c54b95557f2940d01199e1b7776abbc7b4fdd899933c86d09ef4fe",
+      "gitBlob": "9e6837a998c3b2620f326d1e162159668927b9e6",
+      "hunks": 4
+    },
+    {
+      "path": "src/client/Vfx/NeonImpact.luau",
+      "sha256": "851ecf8e1258ff831ddf3af8a7d0384ac54e08553f817359a9ed31c6be21fce1",
+      "gitBlob": "1a0696b3662f8c6bd20de2b53bc25ecb02557164",
+      "hunks": 1
+    },
+    {
+      "path": "src/server/Main.server.luau",
+      "sha256": "223a77abc8113a84027776857d7b8a6fc39aed87e3c3cd4e4bee4a5f3d1f9d23",
+      "gitBlob": "f0bf05188e859272b52bbe8be4ba7b145735820a",
+      "hunks": 1
+    },
+    {
+      "path": "src/server/Services/CombatService.luau",
+      "sha256": "f979cf75f370f0c18ad45cca0296462c9b3f5dafe5eac00c57731c969af6582f",
+      "gitBlob": "45629441af45e2183e11579bb9118d76493b2938",
+      "hunks": 8
+    },
+    {
+      "path": "src/shared/Config.luau",
+      "sha256": "635bbb5ea61956fb695a614530cdd5d6ea0a8b5cdce0baa3ba6324210b9edadb",
+      "gitBlob": "7b2b5ad75ccb488df4274c69f0ce26ee8b5a4422",
+      "hunks": 2
+    },
+    {
+      "path": "src/shared/Logic/M1AnimLogic.luau",
+      "sha256": "28aa833b4d6bb482f799686c1e0264aba8d03884fd6829bacb2c969c7f8c4d50",
+      "gitBlob": "df2a19ff09a44d68770c56e32ece2876fc26fc99",
+      "hunks": 3
+    },
+    {
+      "path": "src/shared/Logic/NeonImpactLogic.luau",
+      "sha256": "35c9813814cd754e5a477a3e47d6b453493842d80e97a3b0a575bbebf1c9e28e",
+      "gitBlob": "58ccf7fe8a42a8eb9056f85d1673e9f8219154ae",
+      "hunks": 1
+    },
+    {
+      "path": "src/shared/Logic/OwnerAck.luau",
+      "sha256": "a97faadd1c41e0f4237c63698dea8f41f5d4e2c53d8f8e030c0640f012445ed3",
+      "gitBlob": "b8c4d7aa5625ad513918fbc3462fa5f00a38fe36",
+      "hunks": 1
+    },
+    {
+      "path": "src/shared/Logic/PredictLogic.luau",
+      "sha256": "aeae3710001ee6869c9c0ce2523a26c5af3724d05c70ddfb4c2c0a9a50ac84f3",
+      "gitBlob": "e18d85c186bf24b9d5193c4913d7306c02622209",
+      "hunks": 1
+    },
+    {
+      "path": "tests/HitAudio.spec.luau",
+      "sha256": "e6bb310c595131ba1538fcd8b1c76b3d65b83433a3675af62755530d40f2a0b4",
+      "gitBlob": "4f8e8af9bafa5309e8558502672ae2775c5a7865",
+      "hunks": 1
+    },
+    {
+      "path": "tests/M1Anim.spec.luau",
+      "sha256": "26d248873d2c288eae22be363e0d413f233e0110405e4c4a8959f9455b41015b",
+      "gitBlob": "34c6d4c95a8f26459816e04d19f9c9e2c71adbec",
+      "hunks": 4
+    },
+    {
+      "path": "tests/NeonImpactLogic.spec.luau",
+      "sha256": "b45bbe84b28239aff233e722a81e1a5a19ad5c2977bd789162b7abf0e608f64f",
+      "gitBlob": "bec35aa4cf4eeb4ef8d7dd0a59e287b6de4bd711",
+      "hunks": 1
+    },
+    {
+      "path": "tests/OwnerAck.spec.luau",
+      "sha256": "054bff808c6ba0001efc778a9217f8deb8b93a224f3c953b1306b0e3e105d44e",
+      "gitBlob": "5e291fa17672c2ae0f1e55c68949c08eef522367",
+      "hunks": 1
+    },
+    {
+      "path": "tests/runtime/owner-ack.scenario.luau",
+      "sha256": "b14c39b6aced38bb1d1f843c209249340cbc6fb591d727837dc8a876c3136837",
+      "gitBlob": "3b7009083085734f08863d364e4dd85cc8c61cdb",
+      "hunks": 1
+    }
+  ],
+  "diffSha256": "c44d0d0be3519d166b6032f57313a9b4b29f0962aa11b4c806176ef1129d3439",
+  "diagnostics": {
+    "unsafeTrackAncestryPresent": true,
+    "coldPlayCanLoad": true,
+    "generatedEndpointsDelivered": false
+  },
+  "luauExecuted": false,
+  "studioExecuted": false,
+  "crdReportedDefaultTests": {
+    "unit": 747,
+    "runtime": 235
+  },
+  "flagOnAcceptance": "BLOCKED: CRD reports 68 harness failures; client loss/reorder/respawn evidence pending"
+}

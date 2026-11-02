@@ -1,0 +1,292 @@
+{
+  "declaredBase": "3fdc8a2f43e3d6b40a07c9bf96fe77b31ce82c4c",
+  "declaredHead": "e83b9f194839bbf8aad18b069afa420547d3dab4",
+  "passed": true,
+  "checks": 121,
+  "details": [
+    "default.project.json blob",
+    "default.project.json postimage hunk 8",
+    "net/game.blink blob",
+    "net/game.blink postimage hunk 16",
+    "net/game.blink postimage hunk 154",
+    "src/client/Controllers/CombatFx.luau blob",
+    "src/client/Controllers/CombatFx.luau postimage hunk 24",
+    "src/client/Controllers/CombatFx.luau postimage hunk 38",
+    "src/client/Controllers/CombatFx.luau postimage hunk 471",
+    "src/client/Controllers/CombatFx.luau postimage hunk 496",
+    "src/client/Controllers/CombatFx.luau postimage hunk 961",
+    "src/client/Controllers/CombatFx.luau postimage hunk 1051",
+    "src/client/Controllers/CombatFx.luau postimage hunk 1094",
+    "src/client/Controllers/CombatFx.luau postimage hunk 1150",
+    "src/client/Controllers/CombatFx.luau postimage hunk 1228",
+    "src/client/Controllers/CombatFx.luau postimage hunk 1382",
+    "src/client/Controllers/Input.luau blob",
+    "src/client/Controllers/Input.luau postimage hunk 16",
+    "src/client/Controllers/Input.luau postimage hunk 169",
+    "src/client/Controllers/Input.luau postimage hunk 191",
+    "src/client/Controllers/Input.luau postimage hunk 270",
+    "src/client/Controllers/Input.luau postimage hunk 371",
+    "src/client/Controllers/Input.luau postimage hunk 381",
+    "src/client/Controllers/Motion.luau blob",
+    "src/client/Controllers/Motion.luau postimage hunk 25",
+    "src/client/Controllers/Motion.luau postimage hunk 72",
+    "src/client/Controllers/Motion.luau postimage hunk 95",
+    "src/client/Controllers/Motion.luau postimage hunk 260",
+    "src/client/Controllers/Motion.luau postimage hunk 333",
+    "src/client/State.luau blob",
+    "src/client/State.luau postimage hunk 93",
+    "src/client/Vfx/Feel.luau blob",
+    "src/client/Vfx/Feel.luau postimage hunk 147",
+    "src/client/Vfx/M1Anim.luau blob",
+    "src/client/Vfx/M1Anim.luau postimage hunk 1",
+    "src/client/Vfx/M1Anim.luau postimage hunk 19",
+    "src/client/Vfx/M1Anim.luau postimage hunk 50",
+    "src/client/Vfx/M1Anim.luau postimage hunk 259",
+    "src/client/Vfx/NeonImpact.luau blob",
+    "src/client/Vfx/NeonImpact.luau postimage hunk 1",
+    "src/server/Combat/Airborne.luau blob",
+    "src/server/Combat/Airborne.luau postimage hunk 1",
+    "src/server/Main.server.luau blob",
+    "src/server/Main.server.luau postimage hunk 44",
+    "src/server/Services/CombatService.luau blob",
+    "src/server/Services/CombatService.luau postimage hunk 27",
+    "src/server/Services/CombatService.luau postimage hunk 123",
+    "src/server/Services/CombatService.luau postimage hunk 578",
+    "src/server/Services/CombatService.luau postimage hunk 599",
+    "src/server/Services/CombatService.luau postimage hunk 780",
+    "src/server/Services/CombatService.luau postimage hunk 837",
+    "src/server/Services/CombatService.luau postimage hunk 949",
+    "src/server/Services/CombatService.luau postimage hunk 1179",
+    "src/shared/Config.luau blob",
+    "src/shared/Config.luau postimage hunk 33",
+    "src/shared/Config.luau postimage hunk 311",
+    "src/shared/Config.luau postimage hunk 838",
+    "src/shared/Logic/M1AnimLogic.luau blob",
+    "src/shared/Logic/M1AnimLogic.luau postimage hunk 1",
+    "src/shared/Logic/M1AnimLogic.luau postimage hunk 7",
+    "src/shared/Logic/M1AnimLogic.luau postimage hunk 51",
+    "src/shared/Logic/NeonImpactLogic.luau blob",
+    "src/shared/Logic/NeonImpactLogic.luau postimage hunk 1",
+    "src/shared/Logic/OwnerAck.luau blob",
+    "src/shared/Logic/OwnerAck.luau postimage hunk 1",
+    "src/shared/Logic/PredictLogic.luau blob",
+    "src/shared/Logic/PredictLogic.luau postimage hunk 225",
+    "tests/HitAudio.spec.luau blob",
+    "tests/HitAudio.spec.luau postimage hunk 396",
+    "tests/M1Anim.spec.luau blob",
+    "tests/M1Anim.spec.luau postimage hunk 44",
+    "tests/M1Anim.spec.luau postimage hunk 130",
+    "tests/M1Anim.spec.luau postimage hunk 174",
+    "tests/M1Anim.spec.luau postimage hunk 233",
+    "tests/M1AnimOwnership.spec.luau blob",
+    "tests/M1AnimOwnership.spec.luau postimage hunk 1",
+    "tests/MotionHandover.spec.luau blob",
+    "tests/MotionHandover.spec.luau postimage hunk 1",
+    "tests/NeonImpactLogic.spec.luau blob",
+    "tests/NeonImpactLogic.spec.luau postimage hunk 1",
+    "tests/OwnerAck.spec.luau blob",
+    "tests/OwnerAck.spec.luau postimage hunk 1",
+    "tests/runtime/airborne-reconcile.scenario.luau blob",
+    "tests/runtime/airborne-reconcile.scenario.luau postimage hunk 1",
+    "tests/runtime/harness/OwnerAckHarness.luau blob",
+    "tests/runtime/harness/OwnerAckHarness.luau postimage hunk 1",
+    "tests/runtime/harness/World.luau blob",
+    "tests/runtime/harness/World.luau postimage hunk 226",
+    "tests/runtime/owner-ack-harness.scenario.luau blob",
+    "tests/runtime/owner-ack-harness.scenario.luau postimage hunk 1",
+    "tests/runtime/owner-ack.scenario.luau blob",
+    "tests/runtime/owner-ack.scenario.luau postimage hunk 1",
+    "tests/runtime/run-owner-ack.luau blob",
+    "tests/runtime/run-owner-ack.luau postimage hunk 1",
+    "src/client/Controllers/Motion.luau delta preimage blob",
+    "src/client/Controllers/Motion.luau exact delta application",
+    "src/server/Combat/Airborne.luau delta preimage blob",
+    "src/server/Combat/Airborne.luau exact delta application",
+    "src/server/Services/CombatService.luau delta preimage blob",
+    "src/server/Services/CombatService.luau exact delta application",
+    "src/shared/Config.luau delta preimage blob",
+    "src/shared/Config.luau exact delta application",
+    "tests/MotionHandover.spec.luau delta preimage blob",
+    "tests/MotionHandover.spec.luau exact delta application",
+    "tests/runtime/airborne-reconcile.scenario.luau delta preimage blob",
+    "tests/runtime/airborne-reconcile.scenario.luau exact delta application",
+    "tests/runtime/harness/World.luau delta preimage blob",
+    "tests/runtime/harness/World.luau exact delta application",
+    "Motion exact proposal source",
+    "Airborne proposal token identity",
+    "seven Motion cases preserve assertions after only IsA fixture fix",
+    "ten Airborne cases preserve assertions after rawSet fixture fix",
+    "MotionHandover default OFF under Feel",
+    "AirborneReconcile default OFF under Feel",
+    "actual Airborne gate path is Feel, not top-level",
+    "trusted geometry precedes tryMove",
+    "src/client/Controllers/CombatFx.luau unchanged since R440",
+    "src/client/Controllers/Input.luau unchanged since R440",
+    "src/client/Vfx/M1Anim.luau unchanged since R440",
+    "src/shared/Logic/OwnerAck.luau unchanged since R440",
+    "net/game.blink unchanged since R440"
+  ],
+  "files": [
+    {
+      "path": "default.project.json",
+      "sha256": "bdff39101b0660ec8bf61f1f033c56ffed581bc57f05c2c1bfcd2d9409a6a910",
+      "gitBlob": "978baf605c59ca6447fa6db5c6eda546af5618e4"
+    },
+    {
+      "path": "net/game.blink",
+      "sha256": "12e3e2dd5ec06687b3c4c1e90e26febdd0d3b0dffe72c8d063277c63cb57eb52",
+      "gitBlob": "d73b5274f2c3eb5e9a25b855d0efb302b4319a92"
+    },
+    {
+      "path": "src/client/Controllers/CombatFx.luau",
+      "sha256": "15ceeeff072bc3381f8be30a9031973459c6388493e70251056a39dfb8bf238c",
+      "gitBlob": "41a9987d6a9521d4ea15bd561d63ffab97a31968"
+    },
+    {
+      "path": "src/client/Controllers/Input.luau",
+      "sha256": "b1c6ecf0946bcde669d293bedceb6a05c945da77486ecc57455d6e59e5b39d07",
+      "gitBlob": "3caea213e4c0d920d1cc2932cba9ddbeec5dcc31"
+    },
+    {
+      "path": "src/client/Controllers/Motion.luau",
+      "sha256": "b0e1b40551660dae340ea418efe1d6a9d8ccf78fb14dddb7584766731f923672",
+      "gitBlob": "24899cb3166afc18f254f0f232b2de3df2980835"
+    },
+    {
+      "path": "src/client/State.luau",
+      "sha256": "6ce2dda8ad4c5f99280b43a195b16ca2d90415b55b13dcf47ef9178548ddc4f3",
+      "gitBlob": "e2889f46078cb0f344a5cef2ec9cbbd73d36a36e"
+    },
+    {
+      "path": "src/client/Vfx/Feel.luau",
+      "sha256": "def726a640bcea5d5222f9696f950a48989aa7f3bee3989aac173b0290fb78ce",
+      "gitBlob": "31ad275d343d1778d23a6e1a3d27fd920c49beb2"
+    },
+    {
+      "path": "src/client/Vfx/M1Anim.luau",
+      "sha256": "0d51ea171f1b837719e2d71343f686bf62d0fe08541a2fc13c21bb177b3b60fc",
+      "gitBlob": "0ea0cc03d4ba47a715b3a17f8876a4f2ee34ca29"
+    },
+    {
+      "path": "src/client/Vfx/NeonImpact.luau",
+      "sha256": "851ecf8e1258ff831ddf3af8a7d0384ac54e08553f817359a9ed31c6be21fce1",
+      "gitBlob": "1a0696b3662f8c6bd20de2b53bc25ecb02557164"
+    },
+    {
+      "path": "src/server/Combat/Airborne.luau",
+      "sha256": "6996e1ef8a855082be205b28424b59a0abb888fe6c814a8322161212aac4799b",
+      "gitBlob": "b3c4038db8dba94c5fdb91bd7ce82e798c4ec3f0"
+    },
+    {
+      "path": "src/server/Main.server.luau",
+      "sha256": "223a77abc8113a84027776857d7b8a6fc39aed87e3c3cd4e4bee4a5f3d1f9d23",
+      "gitBlob": "f0bf05188e859272b52bbe8be4ba7b145735820a"
+    },
+    {
+      "path": "src/server/Services/CombatService.luau",
+      "sha256": "ae19d2685c0d83acfe6403d30347c76e73ea6381a1760034d9cc0b1cf3c29f4e",
+      "gitBlob": "6208e87464e7c8d4798132bd14294971f669b09b"
+    },
+    {
+      "path": "src/shared/Config.luau",
+      "sha256": "208c70d0ac6505592228d8ba6de3beea895013dd1438ba6894441f7fda28bbbd",
+      "gitBlob": "f390d7ca29936d1d156a448849b21f3f2ca39972"
+    },
+    {
+      "path": "src/shared/Logic/M1AnimLogic.luau",
+      "sha256": "28aa833b4d6bb482f799686c1e0264aba8d03884fd6829bacb2c969c7f8c4d50",
+      "gitBlob": "df2a19ff09a44d68770c56e32ece2876fc26fc99"
+    },
+    {
+      "path": "src/shared/Logic/NeonImpactLogic.luau",
+      "sha256": "35c9813814cd754e5a477a3e47d6b453493842d80e97a3b0a575bbebf1c9e28e",
+      "gitBlob": "58ccf7fe8a42a8eb9056f85d1673e9f8219154ae"
+    },
+    {
+      "path": "src/shared/Logic/OwnerAck.luau",
+      "sha256": "a97faadd1c41e0f4237c63698dea8f41f5d4e2c53d8f8e030c0640f012445ed3",
+      "gitBlob": "b8c4d7aa5625ad513918fbc3462fa5f00a38fe36"
+    },
+    {
+      "path": "src/shared/Logic/PredictLogic.luau",
+      "sha256": "aeae3710001ee6869c9c0ce2523a26c5af3724d05c70ddfb4c2c0a9a50ac84f3",
+      "gitBlob": "e18d85c186bf24b9d5193c4913d7306c02622209"
+    },
+    {
+      "path": "tests/HitAudio.spec.luau",
+      "sha256": "e6bb310c595131ba1538fcd8b1c76b3d65b83433a3675af62755530d40f2a0b4",
+      "gitBlob": "4f8e8af9bafa5309e8558502672ae2775c5a7865"
+    },
+    {
+      "path": "tests/M1Anim.spec.luau",
+      "sha256": "26d248873d2c288eae22be363e0d413f233e0110405e4c4a8959f9455b41015b",
+      "gitBlob": "34c6d4c95a8f26459816e04d19f9c9e2c71adbec"
+    },
+    {
+      "path": "tests/M1AnimOwnership.spec.luau",
+      "sha256": "1ac0ad8778847dc77f9612dbf385c4cfe42fa075f985bf5241f214244fa6bdea",
+      "gitBlob": "a7db883b33c8e91ff514b85393a0c8f1ab710de4"
+    },
+    {
+      "path": "tests/MotionHandover.spec.luau",
+      "sha256": "74967cd00b955d10688feea4c49991791e2e0d559c70faf8ad9cbebc98cb01a0",
+      "gitBlob": "6d080aabe0f0e0e1aefd533290739654f58eaa75"
+    },
+    {
+      "path": "tests/NeonImpactLogic.spec.luau",
+      "sha256": "b45bbe84b28239aff233e722a81e1a5a19ad5c2977bd789162b7abf0e608f64f",
+      "gitBlob": "bec35aa4cf4eeb4ef8d7dd0a59e287b6de4bd711"
+    },
+    {
+      "path": "tests/OwnerAck.spec.luau",
+      "sha256": "054bff808c6ba0001efc778a9217f8deb8b93a224f3c953b1306b0e3e105d44e",
+      "gitBlob": "5e291fa17672c2ae0f1e55c68949c08eef522367"
+    },
+    {
+      "path": "tests/runtime/airborne-reconcile.scenario.luau",
+      "sha256": "1746734b47a46d111fd5f7512071a5b2dde907c2eca11ad6290f5610e816014e",
+      "gitBlob": "9e180eaea4ec857c6ac3588d5508dca7fbc49825"
+    },
+    {
+      "path": "tests/runtime/harness/OwnerAckHarness.luau",
+      "sha256": "bc745ad4f2ebe8b38ad824a085156e87d9d63831533e6226ea6e6ad98006c481",
+      "gitBlob": "7f90306ab6f0ff60cb9ca33920658c756f8bfd57"
+    },
+    {
+      "path": "tests/runtime/harness/World.luau",
+      "sha256": "b2a1ba7cfdf712e0838a2b7de0c2129d5a5b2b37ff7e7859dde4f669793482de",
+      "gitBlob": "57206c712fc439d6e23dad69a89ea338d70816c7"
+    },
+    {
+      "path": "tests/runtime/owner-ack-harness.scenario.luau",
+      "sha256": "ca1ab9862694ca762d414a633e9c06c4053f9d62f1d70727e0c432b7782c1133",
+      "gitBlob": "a6ce85567f81fb4e493547c43406f2ad93b811c2"
+    },
+    {
+      "path": "tests/runtime/owner-ack.scenario.luau",
+      "sha256": "b14c39b6aced38bb1d1f843c209249340cbc6fb591d727837dc8a876c3136837",
+      "gitBlob": "3b7009083085734f08863d364e4dd85cc8c61cdb"
+    },
+    {
+      "path": "tests/runtime/run-owner-ack.luau",
+      "sha256": "5e608c9a10946fa5bc902b93577e1fc78e58e4a6d95b151731a9eba28b6e3d0e",
+      "gitBlob": "02dd94e9d0be48010b903e28f996f946cf5e5726"
+    }
+  ],
+  "diffSha256": "b10692a16d80bf9e1080ea21749178cf15ebae1a55daba94775d52e91e3755ba",
+  "deltaSha256": "6f86737038c575e2bb370b3c6bd28701cab4554dec28aaa7cc08fc4b478ca916",
+  "luauExecuted": false,
+  "studioExecuted": false,
+  "crdReportedTests": {
+    "default": [
+      760,
+      249
+    ],
+    "flagsOn": [
+      760,
+      249
+    ]
+  },
+  "generatedEndpointsVerified": false,
+  "buildVerified": false
+}

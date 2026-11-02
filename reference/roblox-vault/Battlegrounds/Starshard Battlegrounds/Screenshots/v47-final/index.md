@@ -1,0 +1,28 @@
+---
+tags: [roblox, starshard, screenshots, v47]
+created: 2026-10-25
+---
+# v47-final screenshots (run v47b, TEMP)
+
+Run v47b, 8:35–8:48 AM Sun local: `codex/v47-final` 527cc27, TEMP r2 sha256 `0ed0cf62…5889ae`, my own Studio on Dev-PC. Device emulation: desktop (High), iPhone SE (Low), Galaxy A06 (Low). Console 0 client / 0 server errors in every run. Log: [[v47b_lnch.txt]].
+Cropped to the game viewport (Studio chrome removed). Checked a sample for account names: none (HUD shows only shards and hero UI). Originals were PNG 3456x1408; the PC copies were deleted after this copy.
+
+| Device | Shot set | Count | Notes | Files |
+|---|---|---|---|---|
+| a06 | move Low+RM | 3 | Skill1 for Shieldwright / Wild Claw / Stormanvil | ![[v47b_a06_r2moveLowRM_Claw_skill1.jpg\|200]], ![[v47b_a06_r2moveLowRM_Shield_skill1.jpg\|200]], ![[v47b_a06_r2moveLowRM_Storm_skill1.jpg\|200]] |
+| a06 | move | 3 | Skill1 for Shieldwright / Wild Claw / Stormanvil | ![[v47b_a06_r2move_Claw_skill1.jpg\|200]], ![[v47b_a06_r2move_Shield_skill1.jpg\|200]], ![[v47b_a06_r2move_Storm_skill1.jpg\|200]] |
+| a06 | snap | 2 | **INVALID snap test**: dummy never hurt (hp 100), so no heal/snap-back was expected. Not a v47 pass. | ![[v47b_a06_r2snap_back.jpg\|200]], ![[v47b_a06_r2snap_offpad.jpg\|200]] |
+| a06 | surge Low+RM | 9 | Surge with cinematics (SurgeCinematics ON): a, b, finisher frames | ![[v47b_a06_r2surgeLowRM_Claw_a.jpg\|200]], ![[v47b_a06_r2surgeLowRM_Claw_b.jpg\|200]], ![[v47b_a06_r2surgeLowRM_Claw_finisher.jpg\|200]], ![[v47b_a06_r2surgeLowRM_Shield_a.jpg\|200]], ![[v47b_a06_r2surgeLowRM_Shield_b.jpg\|200]], ![[v47b_a06_r2surgeLowRM_Shield_finisher.jpg\|200]], ![[v47b_a06_r2surgeLowRM_Storm_a.jpg\|200]], ![[v47b_a06_r2surgeLowRM_Storm_b.jpg\|200]], ![[v47b_a06_r2surgeLowRM_Storm_finisher.jpg\|200]] |
+| a06 | surge | 9 | Surge with cinematics (SurgeCinematics ON): a, b, finisher frames | ![[v47b_a06_r2surge_Claw_a.jpg\|200]], ![[v47b_a06_r2surge_Claw_b.jpg\|200]], ![[v47b_a06_r2surge_Claw_finisher.jpg\|200]], ![[v47b_a06_r2surge_Shield_a.jpg\|200]], ![[v47b_a06_r2surge_Shield_b.jpg\|200]], ![[v47b_a06_r2surge_Shield_finisher.jpg\|200]], ![[v47b_a06_r2surge_Storm_a.jpg\|200]], ![[v47b_a06_r2surge_Storm_b.jpg\|200]], ![[v47b_a06_r2surge_Storm_finisher.jpg\|200]] |
+| desktop | move Low+RM | 3 | Skill1 for Shieldwright / Wild Claw / Stormanvil | ![[v47b_desktop_r2moveLowRM_Claw_skill1.jpg\|200]], ![[v47b_desktop_r2moveLowRM_Shield_skill1.jpg\|200]], ![[v47b_desktop_r2moveLowRM_Storm_skill1.jpg\|200]] |
+| desktop | move | 3 | Skill1 for Shieldwright / Wild Claw / Stormanvil | ![[v47b_desktop_r2move_Claw_skill1.jpg\|200]], ![[v47b_desktop_r2move_Shield_skill1.jpg\|200]], ![[v47b_desktop_r2move_Storm_skill1.jpg\|200]] |
+| desktop | snap | 2 | **INVALID snap test**: dummy never hurt (hp 100), so no heal/snap-back was expected. Not a v47 pass. | ![[v47b_desktop_r2snap_back.jpg\|200]], ![[v47b_desktop_r2snap_offpad.jpg\|200]] |
+| desktop | surge Low+RM | 9 | Surge with cinematics (SurgeCinematics ON): a, b, finisher frames | ![[v47b_desktop_r2surgeLowRM_Claw_a.jpg\|200]], ![[v47b_desktop_r2surgeLowRM_Claw_b.jpg\|200]], ![[v47b_desktop_r2surgeLowRM_Claw_finisher.jpg\|200]], ![[v47b_desktop_r2surgeLowRM_Shield_a.jpg\|200]], ![[v47b_desktop_r2surgeLowRM_Shield_b.jpg\|200]], ![[v47b_desktop_r2surgeLowRM_Shield_finisher.jpg\|200]], ![[v47b_desktop_r2surgeLowRM_Storm_a.jpg\|200]], ![[v47b_desktop_r2surgeLowRM_Storm_b.jpg\|200]], ![[v47b_desktop_r2surgeLowRM_Storm_finisher.jpg\|200]] |
+| desktop | surge | 9 | Surge with cinematics (SurgeCinematics ON): a, b, finisher frames | ![[v47b_desktop_r2surge_Claw_a.jpg\|200]], ![[v47b_desktop_r2surge_Claw_b.jpg\|200]], ![[v47b_desktop_r2surge_Claw_finisher.jpg\|200]], ![[v47b_desktop_r2surge_Shield_a.jpg\|200]], ![[v47b_desktop_r2surge_Shield_b.jpg\|200]], ![[v47b_desktop_r2surge_Shield_finisher.jpg\|200]], ![[v47b_desktop_r2surge_Storm_a.jpg\|200]], ![[v47b_desktop_r2surge_Storm_b.jpg\|200]], ![[v47b_desktop_r2surge_Storm_finisher.jpg\|200]] |
+| se | move Low+RM | 3 | Skill1 for Shieldwright / Wild Claw / Stormanvil | ![[v47b_se_r2moveLowRM_Claw_skill1.jpg\|200]], ![[v47b_se_r2moveLowRM_Shield_skill1.jpg\|200]], ![[v47b_se_r2moveLowRM_Storm_skill1.jpg\|200]] |
+| se | move | 3 | Skill1 for Shieldwright / Wild Claw / Stormanvil | ![[v47b_se_r2move_Claw_skill1.jpg\|200]], ![[v47b_se_r2move_Shield_skill1.jpg\|200]], ![[v47b_se_r2move_Storm_skill1.jpg\|200]] |
+| se | snap | 2 | **INVALID snap test**: dummy never hurt (hp 100), so no heal/snap-back was expected. Not a v47 pass. | ![[v47b_se_r2snap_back.jpg\|200]], ![[v47b_se_r2snap_offpad.jpg\|200]] |
+| se | surge Low+RM | 9 | Surge with cinematics (SurgeCinematics ON): a, b, finisher frames | ![[v47b_se_r2surgeLowRM_Claw_a.jpg\|200]], ![[v47b_se_r2surgeLowRM_Claw_b.jpg\|200]], ![[v47b_se_r2surgeLowRM_Claw_finisher.jpg\|200]], ![[v47b_se_r2surgeLowRM_Shield_a.jpg\|200]], ![[v47b_se_r2surgeLowRM_Shield_b.jpg\|200]], ![[v47b_se_r2surgeLowRM_Shield_finisher.jpg\|200]], ![[v47b_se_r2surgeLowRM_Storm_a.jpg\|200]], ![[v47b_se_r2surgeLowRM_Storm_b.jpg\|200]], ![[v47b_se_r2surgeLowRM_Storm_finisher.jpg\|200]] |
+| se | surge | 9 | Surge with cinematics (SurgeCinematics ON): a, b, finisher frames | ![[v47b_se_r2surge_Claw_a.jpg\|200]], ![[v47b_se_r2surge_Claw_b.jpg\|200]], ![[v47b_se_r2surge_Claw_finisher.jpg\|200]], ![[v47b_se_r2surge_Shield_a.jpg\|200]], ![[v47b_se_r2surge_Shield_b.jpg\|200]], ![[v47b_se_r2surge_Shield_finisher.jpg\|200]], ![[v47b_se_r2surge_Storm_a.jpg\|200]], ![[v47b_se_r2surge_Storm_b.jpg\|200]], ![[v47b_se_r2surge_Storm_finisher.jpg\|200]] |
+
+Total: 78 images.

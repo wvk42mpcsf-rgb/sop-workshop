@@ -1,0 +1,15 @@
+ src/client/Controllers/CombatFx.luau  |   9 +-
+ src/client/State.luau                 |   3 +
+ src/client/UI/CharacterSelect.luau    | 112 +++++++------
+ src/client/UI/Hud.luau                | 288 ++++++++++++++++++++++++----------
+ src/client/UI/Settings.luau           |  94 ++++++++---
+ src/client/Vfx/VfxBudget.luau         |  11 +-
+ src/shared/Logic/HeroCard.luau        |  13 ++
+ src/shared/Logic/HudLayout.luau       | 249 +++++++++++++++++++++--------
+ src/shared/Logic/HudMeters.luau       |  38 +++++
+ src/shared/Logic/PopupPool.luau       |  34 +++-
+ tests/HeroCard.spec.luau              |  11 ++
+ tests/HudLayout.spec.luau             | 152 +++++++++++++++---
+ tests/PopupPool.spec.luau             |  25 ++-
+ tests/runtime/ui-polish.scenario.luau |   4 +-
+ 14 files changed, 782 insertions(+), 261 deletions(-)

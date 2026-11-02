@@ -1,0 +1,556 @@
+diff --git a/src/client/Controllers/SurgeCamera.luau b/src/client/Controllers/SurgeCamera.luau
+index da92ce4..c05e60c 100644
+--- a/src/client/Controllers/SurgeCamera.luau
++++ b/src/client/Controllers/SurgeCamera.luau
+@@ -20,6 +20,11 @@
+ --     and punches are dropped once ("yield"), and the exact base is written only after ownership returns;
+ --   * the Surge, its delayed reveal shake and the punches all follow the global motion policy (Reduced Motion or
+ --     Camera Motion 0 = no FOV motion; Camera Motion scales it); a live change cancels what is now disallowed.
++-- R232 MUST FIX (camera lifecycle): ownership lives in Logic's Life (owned / bound / yielded), apart from the camera
++-- instance and from whether an envelope is live. cancel() and a CurrentCamera replacement always release or
++-- re-target the binding (even with both channels empty after a yield), never write the obsolete camera, never
++-- write into another holder's view, and restore the exact base on the NEW camera once that holder lets go; fresh
++-- effects are admitted again afterwards.
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+@@ -38,9 +43,7 @@ local config = Config.Camera.Surge :: Logic.SurgeConfig
+ local punchConfig = Config.Camera.Punch :: Logic.PunchConfig
+ local channel = Logic.newChannel()
+ local punches = Logic.newPunches()
+-local owned: Camera? = nil
+-local bound = false
+-local yielded = false -- another holder owns the view: write nothing until it comes back
++local life = Logic.newLife() -- R232: owned camera, render binding, yielded (another holder owns the view)
+ local surgeAdmitted = 0 -- the Surge amplitude when this cinematic started (the live no-jump cap)
+ local started = false
+ 
+@@ -68,27 +71,33 @@ local function viewHeld(): boolean
+ 	return CameraFollow.held() or State.selectOpen:get()
+ end
+ 
+--- Drops the render step; writes the base back to the camera this play owned unless another holder owns the view.
+-local function release()
+-	local camera = owned
+-	owned = nil
+-	local write = not yielded and not viewHeld()
+-	yielded = false
+-	if write and camera and camera.Parent then
++-- Applies a Life action: unbind the render step, and write the exact base to `camera` (only ever the current one).
++local function apply(unbind: boolean, camera: Camera?)
++	if camera and camera.Parent and camera == workspace.CurrentCamera then
+ 		camera.FieldOfView = Config.Camera.BaseFov
+ 	end
+-	if bound then
+-		bound = false
++	if unbind then
+ 		RunService:UnbindFromRenderStep(STEP)
+ 	end
+ end
+ 
++-- Drops the render step; the base goes back to the owned camera only if it is still current and nobody holds it.
++local function release()
++	apply(Logic.lifeRelease(life, workspace.CurrentCamera, viewHeld()))
++end
++
++-- R232: unconditional on the binding, not on whether an envelope was still live.
+ function SurgeCamera.cancel()
+-	local surge = Logic.cancel(channel)
+-	local punch = Logic.clearPunches(punches)
+-	if surge or punch then
+-		release()
+-	end
++	Logic.cancel(channel)
++	Logic.clearPunches(punches)
++	apply(Logic.lifeCancel(life, workspace.CurrentCamera, viewHeld()))
++end
++
++-- R232: CurrentCamera replaced. Effects are dropped; the obsolete camera is never written.
++local function cameraChanged()
++	Logic.cancel(channel)
++	Logic.clearPunches(punches)
++	apply(Logic.lifeCameraChanged(life, workspace.CurrentCamera, viewHeld()))
+ end
+ 
+ -- Drops only the punches (Reduced Motion / Camera Motion 0 turned on mid-punch); a playing Surge keeps going.
+@@ -103,23 +112,21 @@ function SurgeCamera.active(): boolean
+ end
+ 
+ local function step()
+-	local camera = owned
+-	if not camera or workspace.CurrentCamera ~= camera then
+-		SurgeCamera.cancel()
++	local camera: Camera? = workspace.CurrentCamera
++	local own = Logic.lifeStep(life, camera, viewHeld())
++	if own == "changed" or not camera then
++		cameraChanged()
+ 		return
+-	end
+-	local own = Logic.ownership(viewHeld(), yielded)
+-	if own == "yield" then
++	elseif own == "yield" then
+ 		-- another holder took the view: drop the Surge and punches, write NOTHING into its view
+-		yielded = true
++		Logic.lifeYield(life)
+ 		Logic.cancel(channel)
+ 		Logic.clearPunches(punches)
+ 		return
+ 	elseif own == "wait" then
+ 		return
+ 	elseif own == "restore" then
+-		yielded = false
+-		release() -- ownership is back: the exact base, once
++		release() -- ownership is back: the exact base, once, on the camera that is current now
+ 		return
+ 	end
+ 	local now = os.clock()
+@@ -138,16 +145,14 @@ local function step()
+ end
+ 
+ local function bind(camera: Camera)
+-	owned = camera
+-	if not bound then
+-		bound = true
++	if Logic.lifeBind(life, camera) then
+ 		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 2, step)
+ 	end
+ end
+ 
+ function SurgeCamera.punch(kind: Logic.PunchKind)
+ 	local camera = workspace.CurrentCamera
+-	if not camera or (owned and owned ~= camera) or yielded then
++	if not camera or not Logic.lifeAdmit(life, camera) then
+ 		return
+ 	end
+ 	local amp = Logic.punchAmplitude(punchPrefs(), punchConfig)
+@@ -158,8 +163,8 @@ end
+ 
+ function SurgeCamera.play()
+ 	local camera = workspace.CurrentCamera
+-	if not camera or viewHeld() or yielded then
+-		return -- another holder owns the view
++	if not camera or viewHeld() or not Logic.lifeAdmit(life, camera) then
++		return -- another holder owns the view (or a stale camera)
+ 	end
+ 	local amp = Logic.amplitude(settings(), config)
+ 	if amp <= 0 then
+@@ -202,14 +207,14 @@ function SurgeCamera.start()
+ 	if player.Character then
+ 		task.spawn(hookCharacter, player.Character)
+ 	end
+-	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(SurgeCamera.cancel)
++	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(cameraChanged)
+ 	VfxBudget.onChanged(function(reducedEffects)
+ 		if reducedEffects then
+ 			SurgeCamera.cancel()
+ 		end
+ 	end)
+ 	VfxBudget.onMotionChanged(function()
+-		if yielded then
++		if life.yielded then
+ 			return
+ 		end
+ 		-- R-review: the Surge follows the global motion policy too (not only the punches).
+@@ -227,8 +232,8 @@ function SurgeCamera.start()
+ 	State.selectOpen:observe(function(open)
+ 		-- the picker owns the view now: no write here (it could land after the picker's own snap to 50); the step
+ 		-- yields and restores the base only once the picker has let go
+-		if open and bound then
+-			yielded = true
++		if open and life.bound then
++			Logic.lifeYield(life)
+ 			Logic.cancel(channel)
+ 			Logic.clearPunches(punches)
+ 		end
+diff --git a/src/shared/Logic/SurgeCameraLogic.luau b/src/shared/Logic/SurgeCameraLogic.luau
+index f3017a4..3a0cfb8 100644
+--- a/src/shared/Logic/SurgeCameraLogic.luau
++++ b/src/shared/Logic/SurgeCameraLogic.luau
+@@ -296,4 +296,106 @@ function SurgeCameraLogic.combine(surgeFov: number, punch: number, base: number,
+ 	return base + math.clamp(offset, config.Min, config.Max)
+ end
+ 
++-- ───────── R232 lifecycle (Codex R-review 2026-10-23, hit-vfx MUST FIX) ─────────
++-- Who owns what is tracked here, apart from the camera instance and from whether an envelope is still live: the
++-- old controller cleaned up only `if surge or punch`, so after a yield (both channels already empty) a replaced
++-- CurrentCamera was never released, `yielded` stayed true and every later punch()/play() was refused.
++--   owned    the camera the render step writes (nil = idle)
++--   bound    the render step is bound (the binding, not the envelopes, decides cleanup)
++--   yielded  another holder owns the view: write nothing until it lets go, then the exact base once
++-- Every action returns (unbind, write): unbind the render step, and the ONE camera to write BaseFov to (nil = no
++-- write). A write only ever targets the camera that is current right now and never while another holder holds it.
++export type Life = { owned: any?, bound: boolean, yielded: boolean }
++
++function SurgeCameraLogic.newLife(): Life
++	return { owned = nil, bound = false, yielded = false }
++end
++
++-- May a new Surge / punch start on `current`? Never while yielded, never on a camera other than the owned one.
++function SurgeCameraLogic.lifeAdmit(life: Life, current: any?): boolean
++	return current ~= nil and not life.yielded and (life.owned == nil or life.owned == current)
++end
++
++-- An admitted effect binds to `current`; true when the render step must be bound now.
++function SurgeCameraLogic.lifeBind(life: Life, current: any): boolean
++	life.owned = current
++	if life.bound then
++		return false
++	end
++	life.bound = true
++	return true
++end
++
++-- Envelopes are over (or were cancelled while we drive the view): go idle, base back on the owned camera only if
++-- it is still the current one and nobody else holds the view.
++function SurgeCameraLogic.lifeRelease(life: Life, current: any?, held: boolean): (boolean, any?)
++	local camera = life.owned
++	local write = if not life.yielded and not held and camera ~= nil and camera == current then camera else nil
++	life.owned = nil
++	life.yielded = false
++	local unbind = life.bound
++	life.bound = false
++	return unbind, write
++end
++
++-- Another holder took the view (the picker opening): drop to "yielded" if we are bound; no write.
++function SurgeCameraLogic.lifeYield(life: Life)
++	if life.bound then
++		life.yielded = true
++	end
++end
++
++-- cancel() (death, respawn, Reduced Effects): the caller has cleared the Surge and punches. Unconditional on the
++-- binding: while driving, release (base on the current camera); while yielded, keep waiting for the holder to let
++-- go so the exact base is restored once then (no write into its view now).
++function SurgeCameraLogic.lifeCancel(life: Life, current: any?, held: boolean): (boolean, any?)
++	if not life.bound then
++		life.owned = nil
++		life.yielded = false
++		return false, nil
++	end
++	if life.yielded and current ~= nil then
++		life.owned = current
++		return false, nil
++	end
++	return SurgeCameraLogic.lifeRelease(life, current, held)
++end
++
++-- CurrentCamera was replaced (the signal, or the step finding a mismatch). The caller has cleared the Surge and
++-- punches. The obsolete camera is never written. Under someone else's hold: follow the new camera, still yielded,
++-- and restore the base on IT once the hold ends. Otherwise: go idle and put the exact base on the new camera once.
++function SurgeCameraLogic.lifeCameraChanged(life: Life, current: any?, held: boolean): (boolean, any?)
++	if not life.bound then
++		life.owned = nil
++		life.yielded = false
++		return false, nil
++	end
++	if current ~= nil and (life.yielded or held) then
++		life.owned = current
++		life.yielded = true
++		return false, nil
++	end
++	life.owned = nil
++	life.yielded = false
++	life.bound = false
++	return true, current
++end
++
++-- One frame's decision: "changed" (CurrentCamera is not the owned camera: lifeCameraChanged), else ownership().
++-- On "restore" the hold is over, so the yield ends here and the caller's lifeRelease writes the exact base once.
++function SurgeCameraLogic.lifeStep(
++	life: Life,
++	current: any?,
++	held: boolean
++): "changed" | "write" | "yield" | "wait" | "restore"
++	if life.owned == nil or life.owned ~= current then
++		return "changed"
++	end
++	local own: "changed" | "write" | "yield" | "wait" | "restore" = SurgeCameraLogic.ownership(held, life.yielded)
++	if own == "restore" then
++		life.yielded = false
++	end
++	return own
++end
++
+ return SurgeCameraLogic
+diff --git a/tests/HitVfx.spec.luau b/tests/HitVfx.spec.luau
+index 3cd7551..e7c100c 100644
+--- a/tests/HitVfx.spec.luau
++++ b/tests/HitVfx.spec.luau
+@@ -336,14 +336,17 @@ cases["R-review 2: SurgeCamera yields before writing, release skips the write wh
+ 	local _, s = string.find(code, "local function step()", 1, true)
+ 	assert(s)
+ 	local stepBody = string.sub(code, s, string.find(code, "\nend\n", s, true) :: number)
+-	local ownAt = string.find(stepBody, "Logic.ownership(viewHeld(), yielded)", 1, true)
++	local ownAt = string.find(stepBody, "Logic.lifeStep(life, camera, viewHeld())", 1, true)
+ 	local writeAt = string.find(stepBody, "camera.FieldOfView =", 1, true)
+ 	assert(ownAt and writeAt)
+ 	expect.truthy(ownAt < writeAt, "ownership is decided before any FOV write")
+ 	local _, r = string.find(code, "local function release()", 1, true)
+ 	assert(r)
+ 	local releaseBody = string.sub(code, r, r + 300)
+-	expect.truthy(string.find(releaseBody, "local write = not yielded and not viewHeld()", 1, true), "release")
++	expect.truthy(
++		string.find(releaseBody, "apply(Logic.lifeRelease(life, workspace.CurrentCamera, viewHeld()))", 1, true),
++		"release"
++	)
+ 	local _, o = string.find(code, "State.selectOpen:observe(function(open)", 1, true)
+ 	assert(o)
+ 	expect.equal(string.find(string.sub(code, o, o + 300), "SurgeCamera.cancel()", 1, true), nil, "no write on open")
+@@ -385,4 +388,256 @@ cases["R-review 4: the delayed smear uses the same cancellation seam as the whoo
+ 	expect.equal(string.find(code, "moveStarts[model] == ref", 1, true), nil, "no bare token compare left")
+ end
+ 
++-- ── R232 MUST FIX (Codex R-review 2026-10-23, hit-vfx camera lifecycle) ──
++-- A frame loop that applies SurgeCameraLogic's Life exactly as Controllers/SurgeCamera does (the audit below pins
++-- the controller to these calls). Cameras are plain tables; every FOV write is recorded with camera and hold state.
++local function rig()
++	local nextId = 0
++	local function camera()
++		nextId += 1
++		return { id = nextId, FieldOfView = BASE, Parent = true }
++	end
++	local e = { current = camera() :: any, held = false, bound = false, writes = {} :: { any }, now = 0 }
++	local life = Surge.newLife()
++	local channel = Surge.newChannel()
++	local punches = Surge.newPunches()
++	local function write(cam: any, fov: number)
++		cam.FieldOfView = fov
++		table.insert(e.writes, { cam = cam.id, fov = fov, held = e.held, current = cam == e.current })
++	end
++	local function apply(unbind: boolean, cam: any?)
++		if cam and cam.Parent and cam == e.current then
++			write(cam, BASE)
++		end
++		if unbind then
++			e.bound = false
++		end
++	end
++	local h = { e = e, life = life, camera = camera }
++	function h.bind()
++		if Surge.lifeBind(life, e.current) then
++			e.bound = true
++		end
++	end
++	function h.punch(kind: Surge.PunchKind): boolean
++		if not e.current or not Surge.lifeAdmit(life, e.current) then
++			return false
++		end
++		local amp = if e.held then 0 else 1
++		if Surge.addPunch(punches, e.now, kind, amp, punch) then
++			h.bind()
++			return true
++		end
++		return false
++	end
++	function h.play(): boolean
++		if not e.current or e.held or not Surge.lifeAdmit(life, e.current) then
++			return false
++		end
++		if not Surge.start(channel, e.now) then
++			return false
++		end
++		h.bind()
++		return true
++	end
++	function h.cancel()
++		Surge.cancel(channel)
++		Surge.clearPunches(punches)
++		apply(Surge.lifeCancel(life, e.current, e.held))
++	end
++	function h.cameraChanged()
++		Surge.cancel(channel)
++		Surge.clearPunches(punches)
++		apply(Surge.lifeCameraChanged(life, e.current, e.held))
++	end
++	function h.replace()
++		e.current = camera()
++		h.cameraChanged() -- the CurrentCamera signal
++	end
++	function h.pickerOpen()
++		e.held = true
++		if life.bound then
++			Surge.lifeYield(life)
++			Surge.cancel(channel)
++			Surge.clearPunches(punches)
++		end
++	end
++	function h.step(dt: number)
++		e.now += dt
++		if not e.bound then
++			return
++		end
++		local own = Surge.lifeStep(life, e.current, e.held)
++		if own == "changed" or not e.current then
++			h.cameraChanged()
++		elseif own == "yield" then
++			Surge.lifeYield(life)
++			Surge.cancel(channel)
++			Surge.clearPunches(punches)
++		elseif own == "restore" then
++			apply(Surge.lifeRelease(life, e.current, e.held))
++		elseif own == "write" then
++			local fov, surgeDone = Surge.sample(channel, e.now, BASE, 1, surgeConfig)
++			local off, punchDone = Surge.punchOffset(punches, e.now, punch, 1)
++			write(e.current, Surge.combine(fov, off, BASE, punch))
++			if surgeDone and punchDone then
++				apply(Surge.lifeRelease(life, e.current, e.held))
++			end
++		end
++	end
++	return h
++end
++
++local function noBadWrites(h: any, label: string)
++	for i, w in h.e.writes do
++		expect.truthy(not w.held, `{label}: write {i} landed during another holder's hold`)
++		expect.truthy(w.current, `{label}: write {i} hit an obsolete camera ({w.cam})`)
++	end
++end
++
++cases["R232: the old conditional cleanup wedges (control): yield, replace, nothing releases"] = function()
++	-- the reviewed 6904843 rule, modelled: cleanup only `if surge or punch` were still live
++	local yielded, bound = true, true -- a punch yielded to a hold; both channels are now empty
++	local surgeLive, punchLive = false, false
++	if surgeLive or punchLive then
++		yielded, bound = false, false
++	end
++	expect.truthy(yielded and bound, "the old controller stays yielded: every later punch()/play() refused")
++end
++
++cases["R232: punch -> non-picker hold -> replace camera -> release -> a fresh punch is admitted"] = function()
++	local h = rig()
++	local first = h.e.current
++	expect.truthy(h.punch("Ender"), "first punch admitted")
++	h.step(1 / 60)
++	expect.truthy(first.FieldOfView > BASE, "punch is driving the first camera")
++	h.e.held = true -- a non-picker CameraFollow holder takes the view
++	h.step(1 / 60) -- yield: drops the punch, writes nothing
++	expect.equal(h.life.yielded, true)
++	local writesBefore = #h.e.writes
++	h.replace() -- CurrentCamera replaced during the hold
++	h.step(1 / 60)
++	h.step(1 / 60)
++	expect.equal(#h.e.writes, writesBefore, "nothing written while held, old or new camera")
++	expect.equal(h.punch("Ender"), false, "still refused during the hold")
++	h.e.held = false -- the holder lets go
++	h.step(1 / 60)
++	local last = h.e.writes[#h.e.writes]
++	expect.equal(last.cam, h.e.current.id, "the restore lands on the NEW camera")
++	expect.equal(last.fov, BASE, "exact base 70")
++	expect.equal(h.e.bound, false, "idle again")
++	expect.equal(h.life.yielded, false, "no stale yield")
++	expect.truthy(h.punch("Ender"), "a fresh punch is admitted after recovery")
++	h.step(0.05)
++	expect.truthy(h.e.current.FieldOfView > BASE, "and it drives the new camera")
++	for _ = 1, 60 do
++		h.step(1 / 60)
++	end
++	expect.equal(h.e.current.FieldOfView, BASE, "and ends on exactly 70")
++	noBadWrites(h, "non-picker hold")
++	local firstWrites = 0
++	for _, w in h.e.writes do
++		if w.cam == first.id then
++			firstWrites += 1
++		end
++	end
++	expect.equal(first.FieldOfView > BASE, true, "the obsolete camera is left alone (never reset after detach)")
++	expect.truthy(firstWrites >= 1, "control: the first camera was written while it was current")
++end
++
++cases["R232: Surge -> picker -> replace camera -> close -> a fresh Surge is admitted"] = function()
++	local h = rig()
++	expect.truthy(h.play(), "Surge admitted")
++	h.step(0.3)
++	expect.truthy(h.e.current.FieldOfView ~= BASE, "Surge deviates from 70 at 0.3 s (negative beat allowed)")
++	h.pickerOpen()
++	local writesBefore = #h.e.writes
++	h.replace()
++	h.step(1 / 60)
++	expect.equal(#h.e.writes, writesBefore, "no write into the picker's view")
++	expect.equal(h.play(), false, "no Surge while the picker holds")
++	h.e.held = false -- picker closes
++	h.step(1 / 60)
++	expect.equal(h.e.writes[#h.e.writes].fov, BASE, "exact base on the new camera once")
++	expect.equal(h.e.writes[#h.e.writes].cam, h.e.current.id)
++	expect.truthy(h.play(), "a fresh Surge is admitted")
++	noBadWrites(h, "picker hold")
++end
++
++cases["R232: replacement while driving: obsolete camera untouched, base 70 on the new camera, recovery"] = function()
++	local h = rig()
++	local first = h.e.current
++	expect.truthy(h.punch("Heavy"))
++	h.step(0.05)
++	local stale = first.FieldOfView
++	h.replace()
++	expect.equal(first.FieldOfView, stale, "the obsolete camera is never written")
++	expect.equal(h.e.current.FieldOfView, BASE, "the new camera is on exactly 70")
++	expect.equal(h.e.bound, false, "binding released")
++	expect.truthy(h.punch("Heavy"), "fresh punch admitted on the new camera")
++	noBadWrites(h, "driving")
++	-- the step finding a mismatch (signal missed) behaves the same
++	local g = rig()
++	expect.truthy(g.punch("Heavy"))
++	g.e.current = g.camera()
++	g.step(1 / 60)
++	expect.equal(g.e.bound, false, "mismatch releases the binding")
++	expect.equal(g.e.current.FieldOfView, BASE)
++	expect.truthy(g.punch("Heavy"), "and admits again")
++end
++
++cases["R232: cancel with empty channels after a yield still recovers (no wedge)"] = function()
++	local h = rig()
++	expect.truthy(h.punch("Ender"))
++	h.pickerOpen()
++	h.cancel() -- death / respawn during the hold: both channels already empty
++	expect.equal(h.e.bound, true, "keeps waiting to restore once the holder lets go")
++	h.e.held = false
++	h.step(1 / 60)
++	expect.equal(h.e.current.FieldOfView, BASE)
++	expect.equal(h.life.yielded, false)
++	expect.truthy(h.punch("Ender"), "fresh effect admitted")
++	noBadWrites(h, "cancel after yield")
++end
++
++cases["R232: SurgeCamera routes cancel, camera replacement, step and admission through the Life"] = function()
++	local code = source("src/client/Controllers/SurgeCamera.luau")
++	for _, call in
++		{
++			"apply(Logic.lifeCancel(life, workspace.CurrentCamera, viewHeld()))",
++			"apply(Logic.lifeCameraChanged(life, workspace.CurrentCamera, viewHeld()))",
++			'workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(cameraChanged)',
++			"Logic.lifeStep(life, camera, viewHeld())",
++			"Logic.lifeAdmit(life, camera)",
++			"Logic.lifeBind(life, camera)",
++		}
++	do
++		expect.truthy(string.find(code, call, 1, true), call)
++	end
++	expect.equal(string.find(code, "if surge or punch then", 1, true), nil, "no envelope-conditional cleanup")
++	local _, a = string.find(code, "local function apply(", 1, true)
++	assert(a)
++	expect.truthy(
++		string.find(string.sub(code, a, a + 200), "camera == workspace.CurrentCamera", 1, true),
++		"writes only ever hit the current camera"
++	)
++end
++
++-- "Never reach zero" (Codex 01:31 interpretation, confirmed in the R-review): no numerical decay from repeated
++-- rescaling, and a real Camera Motion 0 clears the punch.
++cases["R232: never-reach-zero = no rescale drift; Camera Motion 0 clears a playing punch"] = function()
++	local state = Surge.newPunches()
++	Surge.addPunch(state, 0, "Ender", 1, punch)
++	for _ = 1, 200 do
++		Surge.punchOffset(state, 0.05, punch, 0.3)
++		Surge.punchOffset(state, 0.05, punch, 1)
++	end
++	expect.truthy(math.abs(Surge.punchOffset(state, 0.05, punch, 1) - 4) < EPS, "no drift after 400 rescales")
++	local zero = Surge.punchAmplitude(prefs({ cameraMotion = 0 }), punch)
++	expect.equal(zero, 0, "Camera Motion 0 amplitude is exactly 0")
++	expect.equal(Surge.punchOffset(state, 0.05, punch, zero), 0, "and the live offset is exactly 0")
++	local code = source("src/client/Controllers/SurgeCamera.luau")
++	expect.truthy(string.find(code, "if punchAmp <= 0 then\n\t\tLogic.clearPunches(punches)", 1, true), "cleared")
++end
++
+ return cases

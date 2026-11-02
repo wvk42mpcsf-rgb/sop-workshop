@@ -1,0 +1,77 @@
+--!strict
+local Logic = require("../src/shared/Logic/PickerLogic")
+local cases = {}
+cases["fresh join remains unconfirmed until the matching success"] = function()
+	local state = Logic.new()
+	assert(not state.confirmed)
+	local p = assert(Logic.begin(state, "Shield"))
+	assert(not state.confirmed and state.pending == p)
+	assert(Logic.resolve(state, p.id, p.hero, true))
+	assert(state.confirmed and state.pending == nil)
+end
+cases["locked or combat-rejected picks remain unconfirmed and can retry"] = function()
+	local state = Logic.new()
+	local p = assert(Logic.begin(state, "Talonix"))
+	assert(Logic.resolve(state, p.id, p.hero, false))
+	assert(not state.confirmed and state.pending == nil)
+	assert(Logic.begin(state, "Shield"))
+end
+cases["double taps cannot create concurrent requests"] = function()
+	local state = Logic.new()
+	local p = assert(Logic.begin(state, "Shield"))
+	assert(Logic.begin(state, "Ember") == nil)
+	assert(state.pending == p)
+end
+cases["mismatched request ids and heroes cannot dismiss the picker"] = function()
+	local state = Logic.new()
+	local p = assert(Logic.begin(state, "Ember"))
+	assert(not Logic.resolve(state, p.id + 1, p.hero, true))
+	assert(not Logic.resolve(state, p.id, "Shield", true))
+	assert(state.pending == p and not state.confirmed)
+end
+cases["timeout permits retry without pretending the choice succeeded"] = function()
+	local state = Logic.new()
+	local p = assert(Logic.begin(state, "Ember"))
+	assert(Logic.expire(state, p.id))
+	assert(not state.confirmed and state.pending == nil)
+	assert(Logic.begin(state, "Ember"))
+end
+cases["late success for a timed-out request cannot accept the retry"] = function()
+	local state = Logic.new()
+	local old = assert(Logic.begin(state, "Ember"))
+	Logic.expire(state, old.id)
+	local current = assert(Logic.begin(state, "Ember"))
+	assert(old.id ~= current.id)
+	assert(not Logic.resolve(state, old.id, old.hero, true))
+	assert(state.pending == current and not state.confirmed)
+end
+cases["old timeout does not cancel a new request"] = function()
+	local state = Logic.new()
+	local old = assert(Logic.begin(state, "Shield"))
+	Logic.resolve(state, old.id, old.hero, true)
+	local current = assert(Logic.begin(state, "Ember"))
+	assert(not Logic.expire(state, old.id) and state.pending == current)
+end
+cases["failed later swaps preserve the already completed onboarding"] = function()
+	local state = Logic.new()
+	local first = assert(Logic.begin(state, "Shield"))
+	Logic.resolve(state, first.id, first.hero, true)
+	local nextPick = assert(Logic.begin(state, "Ember"))
+	Logic.resolve(state, nextPick.id, nextPick.hero, false)
+	assert(state.confirmed)
+end
+cases["duplicate replies and unsolicited replies have no effect"] = function()
+	local state = Logic.new()
+	assert(not Logic.resolve(state, 1, "Shield", true))
+	local p = assert(Logic.begin(state, "Shield"))
+	assert(Logic.resolve(state, p.id, p.hero, true))
+	assert(not Logic.resolve(state, p.id, p.hero, false))
+	assert(state.confirmed)
+end
+cases["request counter stays inside nonzero u32"] = function()
+	local state = Logic.new()
+	state.serial = 4294967295
+	local p = assert(Logic.begin(state, "Shield"))
+	assert(p.id == 1)
+end
+return cases

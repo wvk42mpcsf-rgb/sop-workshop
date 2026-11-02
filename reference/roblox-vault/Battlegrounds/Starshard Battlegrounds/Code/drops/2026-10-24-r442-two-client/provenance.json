@@ -1,0 +1,34 @@
+{
+  "base": "3fdc8a2f43e3d6b40a07c9bf96fe77b31ce82c4c",
+  "author": "Lead Dev's Codex",
+  "files": {
+    "src/client/Controllers/CombatFx.luau": {
+      "preimageSha256": "15ceeeff072bc3381f8be30a9031973459c6388493e70251056a39dfb8bf238c",
+      "preimageBlob": "41a9987d6a9521d4ea15bd561d63ffab97a31968",
+      "postimageSha256": "fe4f4f1c61e24b55e94bb319acea67a32f0f78f1aa801a53640ab60479001d44"
+    },
+    "src/server/Services/CombatService.luau": {
+      "preimageSha256": "f979cf75f370f0c18ad45cca0296462c9b3f5dafe5eac00c57731c969af6582f",
+      "preimageBlob": "45629441af45e2183e11579bb9118d76493b2938",
+      "postimageSha256": "cc118856b445bfafbaef03c4c4ed3e4c58ba15f5162e1124729e3b1a9bd7889e"
+    },
+    "src/client/Test/CallbackTransport.luau": {
+      "newFile": true,
+      "postimageSha256": "3b54b03d9bcb661494f192081daf69365998567f3ee7f9ae87a8d26fb5183435"
+    },
+    "src/client/Test/OwnerAckProbe.luau": {
+      "newFile": true,
+      "postimageSha256": "bce8a802e85fb3ab275d2a9acc0b1218ce1477ecb464ee152901fc9bae5595f6"
+    },
+    "src/server/Test/DecoderProbe.luau": {
+      "newFile": true,
+      "postimageSha256": "ed0bd1e274f5b207cdd3366467d27c6abf611d0ac4519d55c6759db4e574bda9"
+    }
+  },
+  "support": {
+    "src/shared/Logic/OwnerAck.luau": "a97faadd1c41e0f4237c63698dea8f41f5d4e2c53d8f8e030c0640f012445ed3",
+    "src/shared/Logic/PredictLogic.luau": "aeae3710001ee6869c9c0ce2523a26c5af3724d05c70ddfb4c2c0a9a50ac84f3",
+    "src/shared/Config.luau": "635bbb5ea61956fb695a614530cdd5d6ea0a8b5cdce0baa3ba6324210b9edadb",
+    "net/game.blink": "12e3e2dd5ec06687b3c4c1e90e26febdd0d3b0dffe72c8d063277c63cb57eb52"
+  }
+}

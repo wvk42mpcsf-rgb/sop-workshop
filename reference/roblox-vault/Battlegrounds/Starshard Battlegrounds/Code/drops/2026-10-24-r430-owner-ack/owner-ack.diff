@@ -1,0 +1,711 @@
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -33,6 +33,8 @@
+ }
+ 
+ local Config = {
++	-- R430: deploy schema and both endpoints together; enable only after private tests.
++	OwnerAck = { Enabled = false },
+ 	Fighter = {
+ 		MaxHealth = 100,
+ 		RespawnDelay = 3,
+diff --git a/net/game.blink b/net/game.blink
+--- a/net/game.blink
++++ b/net/game.blink
+@@ -16,6 +16,8 @@
+         Slot: u8,
+         Aim: vector,
+         Jump: boolean,
++        RequestId: u32, -- R430 correlation only (0 while flag is OFF)
++        Rig: Instance?, -- must equal the sender's current registered model
+     }
+ }
+ 
+@@ -152,6 +154,26 @@
+     }
+ }
+ 
++-- R430: reliable owner-only decision/presentation. Observers keep lossy MoveFx.
++-- Sequence orders server action starts per Rig; RequestId only correlates one client intent.
++-- BusyAt/M1EndAt use workspace:GetServerTimeNow(), never either endpoint's os.clock().
++event MoveResult {
++    From: Server,
++    Type: Reliable,
++    Call: SingleAsync,
++    Data: struct {
++        Rig: Instance?,
++        RequestId: u32,
++        Sequence: u32,
++        Ok: boolean,
++        Move: string(..48),
++        Aim: vector,
++        Chain: u8,
++        BusyAt: f64,
++        M1EndAt: f64, -- 0 = no prior M1
++    }
++}
++
+ -- Someone started a move: everyone plays the pose/VFX.
+ event MoveFx {
+     From: Server,
+diff --git a/src/client/State.luau b/src/client/State.luau
+--- a/src/client/State.luau
++++ b/src/client/State.luau
+@@ -93,7 +93,7 @@
+ 
+ export type ShopState = { passes: { string }, skins: { string }, aura: string, koEffect: string }
+ 
+-export type AttackIntent = { slot: number, aim: Vector3, jump: boolean }
++export type AttackIntent = { slot: number, aim: Vector3, jump: boolean, requestId: number? }
+ 
+ export type Banner = { title: string, subtitle: string, color: Color3 }
+ 
+diff --git a/src/client/Controllers/Input.luau b/src/client/Controllers/Input.luau
+--- a/src/client/Controllers/Input.luau
++++ b/src/client/Controllers/Input.luau
+@@ -16,6 +16,7 @@
+ local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
+ local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
+ 
++local CombatFx = require(script.Parent.CombatFx)
+ local Motion = require(script.Parent.Motion)
+ local Net = require(script.Parent.Parent.Net)
+ local State = require(script.Parent.Parent.State)
+@@ -179,8 +180,13 @@
+ 	State.pressed:fire(slot)
+ 	local jump = jumpHeld()
+ 	-- Gap 1: our own pose starts now (CombatFx predicts it; the server still decides, see PredictLogic).
+-	State.attackIntent:fire({ slot = slot, aim = direction, jump = jump })
+-	Net.UseMove.Fire({ Slot = slot, Aim = direction, Jump = jump })
++	local requestId = if Config.OwnerAck.Enabled then CombatFx.beginOwnerRequest() else 0
++	if requestId == nil then
++		return -- no rig / exhausted counter: no uncorrelated attack
++	end
++	State.attackIntent:fire({ slot = slot, aim = direction, jump = jump, requestId = requestId })
++	Net.UseMove.Fire({ Slot = slot, Aim = direction, Jump = jump,
++		RequestId = requestId, Rig = if Config.OwnerAck.Enabled then player.Character else nil })
+ end
+ 
+ local function dashDirection(): number
+diff --git a/src/shared/Logic/PredictLogic.luau b/src/shared/Logic/PredictLogic.luau
+--- a/src/shared/Logic/PredictLogic.luau
++++ b/src/shared/Logic/PredictLogic.luau
+@@ -225,6 +225,19 @@
+ 	return p
+ end
+ 
++-- R430: explicit refusal can cancel only the exact prediction it answers.
++function PredictLogic.reject(s: State, gen: number): Prediction?
++	local p = s.pending
++	if p == nil or p.gen ~= gen then
++		return nil
++	end
++	s.pending = nil
++	s.chainIndex = p.prevChain
++	s.lastM1End = p.prevLastM1End
++	s.busyUntil = p.prevBusyUntil
++	return p
++end
++
+ -- Respawn, death or a hero swap: forget everything (nothing predicted survives a new rig).
+ function PredictLogic.cancel(s: State): Prediction?
+ 	local p = s.pending
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+--- a/tests/HitAudio.spec.luau
++++ b/tests/HitAudio.spec.luau
+@@ -396,7 +396,7 @@
+ cases["R-review: CombatFx cancels before MoveFx early returns, on interrupting hits, and thuds per hit"] = function()
+ 	local fs = require("@lune/fs")
+ 	local code = string.gsub(fs.readFile("src/client/Controllers/CombatFx.luau"), "%-%-[^\n]*", "")
+-	local _, e = string.find(code, "Net.MoveFx.On(function(data)", 1, true)
++	local _, e = string.find(code, "local function presentMove(", 1, true)
+ 	assert(e, "MoveFx handler")
+ 	local cancelAt = string.find(code, "HitAudioLogic.swingCancel(moveStarts, model)", e, true)
+ 	local breakAt = string.find(code, 'data.Move == "BreakFree"', e, true)
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -122,7 +122,28 @@
+ 	return FxRelevance.recipients(origin, listeners, fxRelevance.ServerRadius, mine)
+ end
+ 
+-local function moveFx(fighter: Fighter, move: string, aim: Vector3)
++-- R430: lifetime bounded by register/unregister; client ids cannot select sequence or moves.
++local ownerSequence: { [Fighter]: number } = {}
++local ownerRequest: { [Fighter]: number } = {}
++local function ownerResult(fighter: Fighter, requestId: number, ok: boolean, move: string, aim: Vector3)
++	local owner = fighter.player
++	if not Config.OwnerAck.Enabled or not owner then
++		return
++	end
++	local t, shared = now(), workspace:GetServerTimeNow()
++	Net.MoveResult.Fire(owner, {
++		Rig = fighter.model, RequestId = requestId, Sequence = ownerSequence[fighter] or 0,
++		Ok = ok, Move = move, Aim = aim, Chain = fighter.state.chainIndex,
++		BusyAt = shared + math.max(0, fighter.state.busyUntil - t),
++		M1EndAt = if fighter.state.lastM1End == -math.huge then 0 else shared + fighter.state.lastM1End - t,
++	})
++end
++
++local function moveFx(fighter: Fighter, move: string, aim: Vector3, requestId: number?)
++	if Config.OwnerAck.Enabled and fighter.player then
++		ownerSequence[fighter] = (ownerSequence[fighter] or 0) + 1
++		ownerResult(fighter, requestId or 0, true, move, aim)
++	end
+ 	Net.MoveFx.FireList(
+ 		fxRecipients(fighter.root.Position, { fighter }),
+ 		{ Fighter = fighter.model, Move = move, Aim = aim }
+@@ -551,7 +572,7 @@
+ 	return CFrame.Angles(0, angle, 0):VectorToWorldSpace(aim)
+ end
+ 
+-local function startMove(fighter: Fighter, move: Types.Move, aim: Vector3)
++local function startMove(fighter: Fighter, move: Types.Move, aim: Vector3, requestId: number?)
+ 	local valid, reason = Validate.move(move)
+ 	if not valid then
+ 		warn(`[Combat] refusing move {move.id}: {reason}`)
+@@ -572,7 +593,7 @@
+ 	if move.selfStatus then
+ 		FighterState.addStatus(fighter.state, move.selfStatus, t)
+ 	end
+-	moveFx(fighter, move.id, flatAim)
++	moveFx(fighter, move.id, flatAim, requestId)
+ 	stepIn(fighter, move, flatAim, t)
+ 
+ 	local hooks = Behaviors.hooks(fighter.hero.id, move.id)
+@@ -753,7 +774,7 @@
+ 	return Validate.aim(aim.X, aim.Y, aim.Z)
+ end
+ 
+-function CombatService.requestMove(fighter: Fighter, slot: number, aim: Vector3, jumpHeld: boolean): boolean
++function CombatService.requestMove(fighter: Fighter, slot: number, aim: Vector3, jumpHeld: boolean, requestId: number?): boolean
+ 	local t = now()
+ 	local airborne = fighter.humanoid.FloorMaterial == Enum.Material.Air
+ 		or FighterState.statusValue(fighter.state, "Hover", t) ~= nil
+@@ -761,12 +782,15 @@
+ 	if not move then
+ 		return false
+ 	end
++	if Config.OwnerAck.Enabled and not Validate.move(move) then
++		return false
++	end
+ 	if step > 0 then
+ 		-- An extra press of a follow-up move (chained blink, chip detonation). Aim is re-validated by the caller.
+ 		fighter.aim = flat(aim)
+ 		fighter.moveToken += 1
+ 		fighter.dirty = true
+-		moveFx(fighter, move.id, fighter.aim)
++		moveFx(fighter, move.id, fighter.aim, requestId)
+ 		local hooks = Behaviors.hooks(fighter.hero.id, move.id)
+ 		if hooks and hooks.onFollowUp then
+ 			hooks.onFollowUp(ctx, fighter, move, step)
+@@ -776,7 +800,7 @@
+ 	if move.selfStatus == nil or move.selfStatus.kind ~= "Fade" then
+ 		FighterState.clearStatus(fighter.state, "Fade") -- attacking ends Fade
+ 	end
+-	startMove(fighter, move, aim)
++	startMove(fighter, move, aim, requestId)
+ 	return true
+ end
+ 
+@@ -888,6 +912,8 @@
+ end
+ 
+ function CombatService.unregister(fighter: Fighter)
++	ownerSequence[fighter] = nil
++	ownerRequest[fighter] = nil
+ 	Registry.remove(fighter)
+ 	Projectiles.clearOwner(fighter)
+ 	Behaviors.forget(fighter)
+@@ -1116,7 +1142,19 @@
+ 
+ 	Net.UseMove.On(function(player, data)
+ 		local fighter = intentFighter(player)
+-		if fighter and validAim(data.Aim) then
++		if Config.OwnerAck.Enabled then
++			-- intentFighter already consumed the action limiter. Floods get no reply.
++			if not fighter or data.Rig ~= fighter.model or data.RequestId == 0
++				or data.RequestId <= (ownerRequest[fighter] or 0) then
++				return
++			end
++			ownerRequest[fighter] = data.RequestId
++			local ok = validAim(data.Aim) and CombatService.requestMove(
++				fighter, data.Slot, data.Aim.Unit, data.Jump == true, data.RequestId)
++			if not ok then
++				ownerResult(fighter, data.RequestId, false, "", fighter.aim)
++			end
++		elseif fighter and validAim(data.Aim) then
+ 			CombatService.requestMove(fighter, data.Slot, data.Aim.Unit, data.Jump == true)
+ 		end
+ 	end)
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -35,6 +35,7 @@
+ local Net = require(script.Parent.Parent.Net)
+ local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+ local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
++local OwnerAck = require(ReplicatedStorage.Shared.Logic.OwnerAck)
+ local PredictLogic = require(ReplicatedStorage.Shared.Logic.PredictLogic)
+ local StanceLogic = require(ReplicatedStorage.Shared.Logic.StanceLogic)
+ local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
+@@ -454,14 +455,11 @@
+ -- flinches follow PoseCurveLogic. Hit-stop holds every kind where it is.
+ local predictConfig = Config.Feel.Predict :: PredictLogic.PredictConfig
+ local predictState = PredictLogic.new()
++local ownerLedger = OwnerAck.new()
+ local predictedSwing: Started? = nil -- the swing ref a pending prediction started (whoosh / smear seam)
+ 
+ -- Gap 1: a press whose MoveFx never came was refused by the server: blend its pose out, drop its whoosh / smear.
+-local function expirePrediction(t: number)
+-	local refused = PredictLogic.expire(predictState, t)
+-	if not refused then
+-		return
+-	end
++local function fadePrediction(refused: PredictLogic.Prediction, t: number)
+ 	local mine = player.Character
+ 	local active = if mine then posing[mine] else nil
+ 	if mine and active and active.predicted == refused.gen then
+@@ -473,6 +471,17 @@
+ 	predictedSwing = nil
+ end
+ 
++-- Timeout only expires visuals/speculation, never proves server refusal. Keep a bounded tombstone.
++local function expirePrediction(t: number)
++	local expired = PredictLogic.expire(predictState, t)
++	if expired then
++		if Config.OwnerAck.Enabled then
++			OwnerAck.expire(ownerLedger, expired.gen)
++		end
++		fadePrediction(expired, t)
++	end
++end
++
+ local function poseFade(active: Active, t: number): number
+ 	local from = active.fadeFrom
+ 	return if from then PredictLogic.fadeAlpha(t - from, predictConfig) else 1
+@@ -925,6 +934,9 @@
+ 		return
+ 	end
+ 	local prediction = PredictLogic.press(predictState, hero, move, now, networkPing(), predictConfig)
++	if Config.OwnerAck.Enabled and intent.requestId then
++		OwnerAck.predicted(ownerLedger, intent.requestId, prediction.gen)
++	end
+ 	HitAudioLogic.swingCancel(moveStarts, model)
+ 	startPose(model, hero, move, move.id)
+ 	local active = posing[model]
+@@ -1015,6 +1027,11 @@
+ local HIT_WORDS: { [number]: string } =
+ 	{ [1] = "BLOCK", [2] = "PERFECT!", [3] = "GUARD BREAK!", [4] = "COUNTER!", [5] = "SAFE" }
+ 
++-- Called for EVERY dispatched attack, even those not eligible for pose prediction.
++function CombatFx.beginOwnerRequest(): number?
++	return OwnerAck.issue(ownerLedger, player.Character, os.clock())
++end
++
+ function CombatFx.start()
+ 	ConfirmBeat.start() -- gap 8: cut hooks (death, respawn, swap, picker, Surge end)
+ 	RunService.Stepped:Connect(function(time: number, dt: number)
+@@ -1042,9 +1059,16 @@
+ 	player.CharacterAdded:Connect(function()
+ 		PredictLogic.cancel(predictState) -- a new rig (respawn, hero swap) never inherits a prediction
+ 		predictedSwing = nil
++		OwnerAck.bind(ownerLedger, player.Character)
+ 	end)
++	OwnerAck.bind(ownerLedger, player.Character)
++	player.CharacterRemoving:Connect(function()
++		OwnerAck.bind(ownerLedger, nil)
++		PredictLogic.cancel(predictState)
++		predictedSwing = nil
++	end)
+ 
+-	Net.MoveFx.On(function(data)
++	local function presentMove(data: { Fighter: Instance?, Move: string, Aim: Vector3 }, ownerVerdict: PredictLogic.Verdict?)
+ 		local model = data.Fighter
+ 		if not model or not model:IsA("Model") then
+ 			return
+@@ -1083,7 +1107,7 @@
+ 		-- (no second whoosh / smear); the swing's hit-matching clock moves to now, the server's timeline.
+ 		local verdict: PredictLogic.Verdict = "none"
+ 		if model == player.Character then
+-			verdict =
++			verdict = if Config.OwnerAck.Enabled then (ownerVerdict or "none") else
+ 				PredictLogic.serverMove(predictState, hero, move, data.Move, os.clock(), networkPing(), predictConfig)
+ 			if verdict == "adopt" then
+ 				local active = posing[model]
+@@ -1152,7 +1176,59 @@
+ 				end
+ 			end)
+ 		end
++	end
++
++	Net.MoveFx.On(function(data)
++		if Config.OwnerAck.Enabled and data.Fighter == player.Character then
++			return -- owner presentation exclusively uses reliable MoveResult, in either arrival order
++		end
++		presentMove(data, nil)
+ 	end)
++	Net.MoveResult.On(function(data)
++		if not Config.OwnerAck.Enabled then return end
++		OwnerAck.bind(ownerLedger, player.Character)
++		local decision = OwnerAck.receive(ownerLedger, data)
++		if decision.kind == "ignore" then return end
++		local model = player.Character
++		if not model then return end
++		local t, shared = os.clock(), workspace:GetServerTimeNow()
++		local busy = t + data.BusyAt - shared
++		local m1End = if data.M1EndAt == 0 then -math.huge else t + data.M1EndAt - shared
++		local ticket = decision.ticket
++		local pending = predictState.pending
++		local matches = ticket ~= nil and pending ~= nil and ticket.gen == pending.gen
++		if decision.kind == "refuse" then
++			if matches and ticket and ticket.gen then
++				local refused = PredictLogic.reject(predictState, ticket.gen)
++				if refused then fadePrediction(refused, t) end
++			end
++		elseif (decision.kind == "server" or (decision.kind == "present" and not matches)
++			or (decision.kind == "reconcile" and matches)) and pending then
++			OwnerAck.expire(ownerLedger, pending.gen)
++			PredictLogic.reject(predictState, pending.gen)
++			fadePrediction(pending, t)
++		end
++		local verdict: PredictLogic.Verdict = "none"
++		if decision.kind == "present" and matches then
++			local hero = heroOf(model)
++			local move = if hero then moveById(hero, data.Move) else nil
++			verdict = PredictLogic.serverMove(predictState, hero, move, data.Move, t, networkPing(), predictConfig)
++		end
++		-- A's late decision updates B's rollback baseline, never consumes B or restarts A over it.
++		local newerPending = predictState.pending
++		if newerPending and not matches then
++			newerPending.prevChain = data.Chain
++			newerPending.prevBusyUntil = busy
++			newerPending.prevLastM1End = m1End
++		else
++			predictState.chainIndex = data.Chain
++			predictState.busyUntil = busy
++			predictState.lastM1End = m1End
++		end
++		if decision.kind == "present" or decision.kind == "server" then
++			presentMove({ Fighter = model, Move = data.Move, Aim = data.Aim }, verdict)
++		end
++	end)
+ 
+ 	Net.HitFx.On(function(data)
+ 		local color = HIT_COLORS[data.Kind] or Color3.new(1, 1, 1)
+diff --git a/src/shared/Logic/OwnerAck.luau b/src/shared/Logic/OwnerAck.luau
+new file mode 100644
+--- /dev/null
++++ b/src/shared/Logic/OwnerAck.luau
+@@ -0,0 +1,106 @@
++--!strict
++-- Author: Lead Dev's Codex. Correlation/presentation ledger only; no combat authority.
++-- A rig is an opaque identity (Model in Roblox; a table in pure tests).
++local OwnerAck = {}
++export type Ticket = { gen: number?, at: number, expired: boolean }
++export type State = {
++	rig: any,
++	nextId: number,
++	latest: number,
++	sequence: number,
++	tickets: { [number]: Ticket },
++	order: { number },
++}
++export type Result = {
++	Rig: any, RequestId: number, Sequence: number, Ok: boolean, Move: string,
++	Chain: number, BusyAt: number, M1EndAt: number,
++}
++export type Decision = {
++	kind: string, ticket: Ticket?, newer: boolean,
++}
++local MAX = 4294967295
++local CAPACITY = 32
++
++function OwnerAck.new(): State
++	return { rig = nil, nextId = 0, latest = 0, sequence = 0, tickets = {}, order = {} }
++end
++
++function OwnerAck.bind(s: State, rig: any)
++	if s.rig == rig then
++		return
++	end
++	s.rig = rig
++	s.latest = 0
++	s.sequence = 0
++	s.tickets = {}
++	s.order = {}
++	-- IDs survive respawn. Exhaustion fails closed; wrapping could correlate old traffic.
++end
++
++function OwnerAck.issue(s: State, rig: any, at: number): number?
++	OwnerAck.bind(s, rig)
++	if rig == nil or s.nextId >= MAX then
++		return nil
++	end
++	s.nextId += 1
++	local id = s.nextId
++	s.latest = id
++	s.tickets[id] = { gen = nil, at = at, expired = false }
++	table.insert(s.order, id)
++	if #s.order > CAPACITY then
++		local old = table.remove(s.order, 1)
++		s.tickets[old] = nil
++	end
++	return id
++end
++
++function OwnerAck.predicted(s: State, id: number, gen: number)
++	local ticket = s.tickets[id]
++	if ticket then
++		ticket.gen = gen
++	end
++end
++
++function OwnerAck.expire(s: State, gen: number)
++	for _, ticket in s.tickets do
++		if ticket.gen == gen then
++			ticket.expired = true
++		end
++	end
++end
++
++-- No client-supplied id orders authoritative actions. Sequence is per-rig, server-owned.
++function OwnerAck.receive(s: State, r: Result): Decision
++	local ignored: Decision = { kind = "ignore", ticket = nil, newer = false }
++	if s.rig == nil or r.Rig ~= s.rig then
++		return ignored
++	end
++	local ticket = s.tickets[r.RequestId]
++	if r.RequestId ~= 0 and ticket == nil then
++		return ignored -- duplicate, evicted, or unsolicited id
++	end
++	if r.Ok and r.Sequence <= s.sequence then
++		return ignored
++	end
++	if not r.Ok and r.Sequence < s.sequence then
++		return ignored -- an old refusal cannot undo a newer accepted action
++	end
++	if r.RequestId ~= 0 then
++		s.tickets[r.RequestId] = nil
++	end
++	local newer = s.latest > r.RequestId
++	if not r.Ok then
++		return { kind = "refuse", ticket = ticket, newer = newer }
++	end
++	s.sequence = r.Sequence
++	-- Unsolicited server actions (dash, behavior, dummy-driven requests) are authoritative too.
++	if r.RequestId == 0 then
++		return { kind = "server", ticket = nil, newer = false }
++	end
++	if newer or (ticket and ticket.expired) then
++		return { kind = "reconcile", ticket = ticket, newer = newer }
++	end
++	return { kind = "present", ticket = ticket, newer = false }
++end
++
++return OwnerAck
+diff --git a/tests/OwnerAck.spec.luau b/tests/OwnerAck.spec.luau
+new file mode 100644
+--- /dev/null
++++ b/tests/OwnerAck.spec.luau
+@@ -0,0 +1,137 @@
++-- Author: Lead Dev's Codex. Actual pure modules, not a second protocol implementation.
++local Ack = require("../src/shared/Logic/OwnerAck")
++local Predict = require("../src/shared/Logic/PredictLogic")
++local Lookup = require("../src/shared/Logic/MoveLookup")
++local Heroes = require("../src/shared/Data/HeroRegistry")
++local Config = require("../src/shared/Config")
++local expect = require("./lib/expect")
++local hero = assert(Heroes.byId.Stone)
++local cfg = Config.Feel.Predict
++local cases = {}
++local function result(rig, id, seq, move, ok)
++	return { Rig = rig, RequestId = id, Sequence = seq, Ok = ok ~= false,
++		Move = move.id, Chain = 1, BusyAt = 100.5, M1EndAt = 100.5 }
++end
++
++cases["lost observer finisher still receives one reliable owner decision"] = function()
++	local rig, s = {}, Ack.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	local move = hero.m1.chain[#hero.m1.chain]
++	local p = Predict.new()
++	p.chainIndex = #hero.m1.chain
++	local predicted = Predict.press(p, hero, move, 100, 0, cfg)
++	Ack.predicted(s, id, predicted.gen)
++	-- Deliberately deliver NO MoveFx. The reliable result alone settles it.
++	local r = result(rig, id, 1, move)
++	local decision = Ack.receive(s, r)
++	expect.equal(decision.kind, "present")
++	expect.equal(assert(decision.ticket).gen, predicted.gen)
++	local verdict = Predict.serverMove(p, hero, move, move.id, 100.01, 0, cfg)
++	expect.equal(verdict, "adopt")
++	expect.equal(p.chainIndex, 1)
++	expect.equal(p.pending, nil)
++	expect.equal(Ack.receive(s, r).kind, "ignore", "duplicate must not restart presentation")
++end
++
++local function delayedCase(different)
++	local rig, s, p = {}, Ack.new(), Predict.new()
++	local oldMove = hero.m1.chain[1]
++	local a = assert(Ack.issue(s, rig, 100))
++	local pa = Predict.press(p, hero, oldMove, 100, 0, cfg)
++	Ack.predicted(s, a, pa.gen)
++	local expired = assert(Predict.expire(p, pa.deadline + 0.01))
++	Ack.expire(s, expired.gen)
++	local b = assert(Ack.issue(s, rig, pa.deadline + 0.02))
++	local bMove = if different then hero.skills[1] else oldMove
++	local pb = Predict.press(p, hero, bMove, pa.deadline + 0.02, 0, cfg)
++	Ack.predicted(s, b, pb.gen)
++	local decision = Ack.receive(s, result(rig, a, 1, oldMove))
++	expect.equal(decision.kind, "reconcile")
++	expect.equal(decision.newer, true)
++	expect.equal(assert(decision.ticket).gen, pa.gen)
++	expect.equal(assert(p.pending).gen, pb.gen, "ledger never consumes B")
++	expect.equal(Predict.reject(p, pa.gen), nil, "old refusal cannot cancel B either")
++	expect.equal(assert(p.pending).gen, pb.gen)
++	local bDecision = Ack.receive(s, result(rig, b, 2, bMove))
++	expect.equal(bDecision.kind, "present")
++	expect.equal(assert(bDecision.ticket).gen, pb.gen)
++end
++cases["delayed same-id A cannot adopt newer B"] = function() delayedCase(false) end
++cases["delayed different-id A cannot replace newer B"] = function() delayedCase(true) end
++
++cases["air-state disagreement corrects only its correlated request"] = function()
++	local air = assert(Lookup.resolve(hero, 0, { surge = false, chainIndex = #hero.m1.chain,
++		jumpHeld = true, airborne = true }))
++	local ground = assert(Lookup.resolve(hero, 0, { surge = false, chainIndex = #hero.m1.chain,
++		jumpHeld = true, airborne = false }))
++	expect.equal(air.id, hero.m1.slam.id)
++	expect.equal(ground.id, hero.m1.launcher.id)
++	local rig, s, p = {}, Ack.new(), Predict.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	local predicted = Predict.press(p, hero, air, 100, 0, cfg)
++	Ack.predicted(s, id, predicted.gen)
++	local r = result(rig, id, 1, ground)
++	expect.equal(Ack.receive(s, r).kind, "present")
++	expect.equal(Predict.serverMove(p, hero, ground, ground.id, 100.01, 0, cfg), "replace")
++	expect.equal(Ack.receive(s, r).kind, "ignore")
++end
++
++cases["late acceptance after visual timeout reconciles without replay"] = function()
++	local rig, s = {}, Ack.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	Ack.predicted(s, id, 7)
++	Ack.expire(s, 7)
++	expect.equal(Ack.receive(s, result(rig, id, 1, hero.m1.chain[1])).kind, "reconcile")
++end
++cases["old rig result cannot consume new rig ticket"] = function()
++	local old, new, s = {}, {}, Ack.new()
++	local a = assert(Ack.issue(s, old, 100))
++	local b = assert(Ack.issue(s, new, 101))
++	expect.truthy(b > a)
++	expect.equal(Ack.receive(s, result(old, a, 1, hero.m1.chain[1])).kind, "ignore")
++	expect.equal(Ack.receive(s, result(new, b, 1, hero.m1.chain[1])).kind, "present")
++end
++cases["server sequence prevents out-of-order authoritative regression"] = function()
++	local rig, s = {}, Ack.new()
++	local a = assert(Ack.issue(s, rig, 100))
++	local b = assert(Ack.issue(s, rig, 101))
++	expect.equal(Ack.receive(s, result(rig, b, 2, hero.m1.chain[2])).kind, "present")
++	expect.equal(Ack.receive(s, result(rig, a, 1, hero.m1.chain[1])).kind, "ignore")
++	expect.equal(s.sequence, 2)
++end
++cases["refusal settles once without incrementing accepted sequence"] = function()
++	local rig, s = {}, Ack.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	local r = result(rig, id, 0, hero.m1.chain[1], false)
++	expect.equal(Ack.receive(s, r).kind, "refuse")
++	expect.equal(Ack.receive(s, r).kind, "ignore")
++	expect.equal(s.sequence, 0)
++end
++cases["nonpredicted attacks still have correlated reliable presentation"] = function()
++	local rig, s = {}, Ack.new()
++	local id = assert(Ack.issue(s, rig, 100))
++	local d = Ack.receive(s, result(rig, id, 1, hero.skills[1]))
++	expect.equal(d.kind, "present")
++	expect.equal(assert(d.ticket).gen, nil)
++end
++cases["unsolicited server actions are ordered without client ids"] = function()
++	local rig, s = {}, Ack.new()
++	Ack.bind(s, rig)
++	local r = result(rig, 0, 1, hero.m1.chain[1])
++	expect.equal(Ack.receive(s, r).kind, "server")
++	expect.equal(Ack.receive(s, r).kind, "ignore")
++end
++cases["tombstones bounded and ids fail closed at exhaustion"] = function()
++	local rig, s = {}, Ack.new()
++	for n = 1, 100 do Ack.issue(s, rig, n) end
++	expect.equal(#s.order, 32)
++	local count = 0
++	for _ in s.tickets do count += 1 end
++	expect.equal(count, 32)
++	s.nextId = 4294967295
++	expect.equal(Ack.issue(s, rig, 101), nil)
++end
++cases["protocol feature is off by default"] = function()
++	expect.equal(Config.OwnerAck.Enabled, false)
++end
++return cases
+diff --git a/tests/runtime/owner-ack.scenario.luau b/tests/runtime/owner-ack.scenario.luau
+new file mode 100644
+--- /dev/null
++++ b/tests/runtime/owner-ack.scenario.luau
+@@ -0,0 +1,57 @@
++-- Author: Lead Dev's Codex. Real server path in the existing runtime harness; UNRUN on PC.
++local Boot = require("./harness/Boot")
++local forward = Boot.v(0, 0, -1)
++local cases = {}
++local function setup(world)
++	local s = Boot.server(world)
++	s.Config.OwnerAck.Enabled = true
++	local player, fighter = Boot.player(s, "ProtocolFixture", 1001, nil, Boot.v(0, 3, 0), forward)
++	return s, player, fighter
++end
++local function send(world, player, fighter, id, aim)
++	world.client("UseMove", player, { Slot = 0, Aim = aim or forward, Jump = false,
++		RequestId = id, Rig = fighter.model })
++end
++
++cases["R430 server: accept owner-only once; reject busy; discard duplicate request"] = function(world)
++	local s, player, fighter = setup(world)
++	send(world, player, fighter, 1)
++	local packets = world.sentOf("MoveResult", player)
++	assert(#packets == 1 and packets[1].Ok and packets[1].RequestId == 1)
++	assert(packets[1].Sequence == 1 and packets[1].Rig == fighter.model)
++	assert(packets[1].Move == fighter.hero.m1.chain[1].id and packets[1].Chain == 2)
++	assert(packets[1].BusyAt > world.workspace:GetServerTimeNow())
++	assert(#world.sentOf("MoveResult") == 1, "only the owner gets the reliable result")
++	send(world, player, fighter, 1)
++	assert(#world.sentOf("MoveResult", player) == 1, "duplicate request neither runs nor replies")
++	send(world, player, fighter, 2)
++	packets = world.sentOf("MoveResult", player)
++	assert(#packets == 2 and not packets[2].Ok and packets[2].RequestId == 2)
++	assert(packets[2].Sequence == 1, "refusal does not allocate an action sequence")
++end
++cases["R430 server: foreign rig never starts or acknowledges an attack"] = function(world)
++	local _, player, fighter = setup(world)
++	local foreign = world.makeRig()
++	world.client("UseMove", player, { Slot = 0, Aim = forward, Jump = false,
++		RequestId = 1, Rig = foreign })
++	assert(#world.sentOf("MoveResult", player) == 0)
++	assert(fighter.state.chainIndex == 1)
++end
++cases["R430 server: rejected flood consumes existing action bucket; replies stay bounded"] = function(world)
++	local _, player, fighter = setup(world)
++	for id = 1, 100 do send(world, player, fighter, id, Boot.v(0, 0, 0)) end
++	local replies = world.sentOf("MoveResult", player)
++	assert(#replies > 0 and #replies < 100, "no unlimited reflection of rejected traffic")
++	for _, r in replies do assert(not r.Ok and r.Sequence == 0) end
++	assert(fighter.state.chainIndex == 1)
++end
++cases["R430 server: AI request needs no client id and preserves observer MoveFx"] = function(world)
++	local s = setup(world)
++	local dummy = Boot.dummy(s, "Stone", Boot.v(0, 3, -4), forward)
++	assert(s.CombatService.requestMove(dummy, 0, forward, false))
++	assert(dummy.state.chainIndex == 2)
++	assert(#world.sentOf("MoveResult") == 0)
++	local fx = world.sentOf("MoveFx")
++	assert(#fx > 0 and fx[#fx].Fighter == dummy.model)
++end
++return cases

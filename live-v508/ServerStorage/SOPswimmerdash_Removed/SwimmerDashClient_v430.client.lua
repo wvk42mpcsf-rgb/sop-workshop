@@ -1,0 +1,130 @@
+-- SwimmerDashClient (Tab, SOP Test, Oct 23 2026): the Swimmer's own side of her "Water Dash" blessing (SwimmerDashServer).
+-- * Sends where her camera looks while she is in the water (the dash goes that way; the server only trusts it as a direction).
+-- * JUMP in the water (Space / the phone's jump button / controller A) = the dolphin hop out of the sea (WaterDeath holds a Swimmer
+--   in its band under the surface, so a normal jump never got her out).
+-- * Her own camera: an FOV kick + a small shake on the breach, a settle on landing, a short whoosh in the swirl.
+-- Looks/feel only; KitAbilityUI / SOPActionHUD (the button + cooldown) are untouched.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local player = Players.LocalPlayer
+local ev = RS:WaitForChild("SwimmerDashEvent", 30)
+if not ev then return end
+local cam = workspace.CurrentCamera
+
+local WATER_Y, WATER_MARGIN = -1, 2
+local kp, kpLook = nil, 0
+local function waterLine()
+	if (kp == nil or kp.Parent == nil) and os.clock() >= kpLook then
+		kpLook = os.clock() + 2
+		local arena = workspace:FindFirstChild("Arena")
+		local wc = arena and arena:FindFirstChild("WaterController")
+		kp = wc and wc:FindFirstChild("KillPlane")
+	end
+	local y = WATER_Y
+	if kp and kp.Parent and kp.Position.Y > 0 then y = math.max(y, kp.Position.Y - 1) end
+	return y, y > WATER_Y + 0.5
+end
+local function mine()
+	if player:GetAttribute("CurrentKit") ~= "Swimmer" or player:GetAttribute("InRound") ~= true then return nil end
+	if player:GetAttribute("Drowning") == true then return nil end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 then return nil end
+	return char, root, hum
+end
+local function inWater(root)
+	local y, risen = waterLine()
+	if risen then return root.Position.Y < y + 2.6 end
+	return root.Position.Y < WATER_Y + WATER_MARGIN
+end
+local function aimVec()
+	cam = workspace.CurrentCamera or cam
+	local lv = cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
+	return Vector3.new(lv.X, 0, lv.Z)
+end
+
+-- the aim: ~8 times a second while she is in the water (and only when it moved), so the press always has a fresh one
+local lastSent, lastAt = nil, 0
+task.spawn(function()
+	while true do
+		task.wait(0.12)
+		local char, root = mine()
+		if char and inWater(root) then
+			local a = aimVec()
+			if a.Magnitude > 0.05 then
+				a = a.Unit
+				if lastSent == nil or a:Dot(lastSent) < 0.995 or os.clock() - lastAt > 0.8 then
+					lastSent, lastAt = a, os.clock()
+					ev:FireServer("aim", a)
+				end
+			end
+		end
+	end
+end)
+
+-- jump in the water = the hop
+local lastHop = 0
+UIS.JumpRequest:Connect(function()
+	local char, root = mine()
+	if not char or char:GetAttribute("SwimmerDash") ~= nil then return end
+	if (tonumber(player:GetAttribute("WaterMeter")) or 0) <= 0 then return end
+	if not inWater(root) then return end
+	if os.clock() - lastHop < 0.35 then return end
+	lastHop = os.clock()
+	local a = aimVec()
+	ev:FireServer("hop", a.Magnitude > 0.05 and a.Unit or nil)
+end)
+
+-- the camera
+local baseFov = nil
+local fovTween = nil
+local function kick(add, tIn, tOut)
+	cam = workspace.CurrentCamera or cam
+	if not cam then return end
+	baseFov = baseFov or cam.FieldOfView
+	if fovTween then fovTween:Cancel() end
+	fovTween = TweenService:Create(cam, TweenInfo.new(tIn, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = math.clamp(baseFov + add, 40, 110) })
+	fovTween:Play()
+	local my = fovTween
+	task.delay(tIn, function()
+		if fovTween ~= my then return end
+		fovTween = TweenService:Create(cam, TweenInfo.new(tOut, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { FieldOfView = baseFov })
+		fovTween:Play()
+		local back = fovTween
+		task.delay(tOut + 0.05, function() if fovTween == back then baseFov = nil fovTween = nil end end)
+	end)
+end
+local function shake(amp, dur)
+	local t0 = os.clock()
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local e = os.clock() - t0
+		if e >= dur or not hum.Parent then hum.CameraOffset = Vector3.new() conn:Disconnect() return end
+		local k = amp * (1 - e / dur)
+		hum.CameraOffset = Vector3.new((math.random() - 0.5) * k, (math.random() - 0.5) * k, 0)
+	end)
+end
+ev.OnClientEvent:Connect(function(what, a)
+	if what == "swirl" then
+		kick(7, 0.12, math.max(0.2, (tonumber(a) or 0.5)))
+	elseif what == "launch" then
+		kick(18, 0.15, 1.1)
+		shake(0.6, 0.35)
+	elseif what == "land" then
+		kick(-4, 0.08, 0.35)
+		shake(0.35, 0.2)
+	elseif what == "hop" then
+		kick(5, 0.1, 0.4)
+	end
+end)
+player.CharacterAdded:Connect(function()
+	if fovTween then fovTween:Cancel() fovTween = nil end
+	if baseFov and cam then cam.FieldOfView = baseFov end
+	baseFov = nil
+end)

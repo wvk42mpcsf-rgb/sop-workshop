@@ -1,0 +1,16 @@
+{
+  "base": "e83b9f194839bbf8aad18b069afa420547d3dab4",
+  "author": "Lead Dev's Codex",
+  "files": {
+    "src/shared/Config.luau": {
+      "preimageSha256": "208c70d0ac6505592228d8ba6de3beea895013dd1438ba6894441f7fda28bbbd",
+      "postimageSha256": "019bb87269d858a7e914b385f24f957d8c0f811a9734623391ee1655adcdda7d",
+      "binding": "R442 exact-branch audit"
+    },
+    "src/client/Controllers/CombatFx.luau": {
+      "preimageSha256": "15ceeeff072bc3381f8be30a9031973459c6388493e70251056a39dfb8bf238c",
+      "postimageSha256": "f408baf6049deabe927581ebc4743ecdcc94bfded175c8103ffcac9ea38f3abd",
+      "binding": "R442 exact-branch audit"
+    }
+  }
+}

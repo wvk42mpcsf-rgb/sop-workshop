@@ -1,0 +1,235 @@
+{
+  "master": "5c8a07877468c53251211f2553d3f3a2988aa442",
+  "verifiedMasterFiles": 9,
+  "sources": [
+    {
+      "path": "net/game.blink",
+      "sha256": "fd6e78d70250e9798e58baa119b90a0e45ddbb1d360a1a0eaa1ce84dc48a6aa8",
+      "references": [
+        {
+          "line": 11,
+          "text": "event UseMove {"
+        },
+        {
+          "line": 13,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 26,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 41,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 51,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 61,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 68,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 78,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 87,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 101,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 114,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 125,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 138,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 156,
+          "text": "event MoveFx {"
+        },
+        {
+          "line": 158,
+          "text": "Type: Unreliable,"
+        },
+        {
+          "line": 178,
+          "text": "Type: Unreliable,"
+        },
+        {
+          "line": 200,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 213,
+          "text": "Type: Unreliable,"
+        },
+        {
+          "line": 225,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 235,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 251,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 261,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 274,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 284,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 295,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 305,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 319,
+          "text": "Type: Reliable,"
+        },
+        {
+          "line": 330,
+          "text": "Type: Reliable,"
+        }
+      ]
+    },
+    {
+      "path": "src/shared/Logic/PredictLogic.luau",
+      "sha256": "dd763d3025c551d95dfca6998f159ae31fb31455aa57916f01247778fad6fb2a",
+      "references": [
+        {
+          "line": 121,
+          "text": "-- min(round trip, cap) + base. GetNetworkPing is a round trip (see server Fighter.ping); bad values count as 0."
+        },
+        {
+          "line": 182,
+          "text": "function PredictLogic.serverMove("
+        },
+        {
+          "line": 192,
+          "text": "s.pending = nil"
+        },
+        {
+          "line": 195,
+          "text": "if p.moveId == moveId and now - p.at <= cfg.AdoptWindow then"
+        },
+        {
+          "line": 216,
+          "text": "function PredictLogic.expire(s: State, now: number): Prediction?"
+        },
+        {
+          "line": 221,
+          "text": "s.pending = nil"
+        },
+        {
+          "line": 231,
+          "text": "s.pending = nil"
+        }
+      ]
+    },
+    {
+      "path": "src/shared/Logic/MoveLookup.luau",
+      "sha256": "51c782b7bb46818671910283990d82d5ad20c1ed8fd3e8d15015d1dea9a28440",
+      "references": []
+    },
+    {
+      "path": "src/client/Controllers/CombatFx.luau",
+      "sha256": "a1bd47ddcd5b8076aecf945c6bffad34a5b3562e78d81a2828d68768bbea2d30",
+      "references": [
+        {
+          "line": 880,
+          "text": "return player:GetNetworkPing()"
+        },
+        {
+          "line": 912,
+          "text": "local airborne = (humanoid ~= nil and humanoid.FloorMaterial == Enum.Material.Air)"
+        },
+        {
+          "line": 913,
+          "text": "or table.find(fighter.Statuses, \"Hover\") ~= nil"
+        }
+      ]
+    },
+    {
+      "path": "src/client/Controllers/Input.luau",
+      "sha256": "2ef2059c6ef9723fda9c6c2e28fd2da722f4d816869c4a5f0af4103c4d4b50de",
+      "references": []
+    },
+    {
+      "path": "src/server/Services/CombatService.luau",
+      "sha256": "218a91bd2f9bf7bb042f59832a9ac00f0c7aaebd2afcac3ea2f7039c6bdd780f",
+      "references": [
+        {
+          "line": 758,
+          "text": "local airborne = fighter.humanoid.FloorMaterial == Enum.Material.Air"
+        }
+      ]
+    },
+    {
+      "path": "src/server/Combat/Fighter.luau",
+      "sha256": "93d88033ed38890346ffd066b504bbf40d5a5267d699281eba874dd5e11e3142",
+      "references": [
+        {
+          "line": 106,
+          "text": "return player:GetNetworkPing()"
+        },
+        {
+          "line": 158,
+          "text": "-- server sees is the motion ~RTT (GetNetworkPing, a round trip) behind. Reading the clocks at now - RTT"
+        }
+      ]
+    },
+    {
+      "path": "src/shared/Config.luau",
+      "sha256": "9b56e1ce457817df4bf62fe8e9578a96a130b4dfc747423986598d54d5930cfb",
+      "references": []
+    },
+    {
+      "path": "tests/Predict.spec.luau",
+      "sha256": "fa1fe74e9b553a58bc890aabcee059118ab51281d40b97901622128d9161413b",
+      "references": []
+    }
+  ],
+  "deliveredBranchHead": "b07dbde",
+  "branch": [
+    {
+      "path": "BRANCH.md",
+      "sha256": "f46f40fcb2eec7a2108ac48deb2fe6fccf2ce3ab84b2c099eab76f305776cb06"
+    },
+    {
+      "path": "v39-m1-anim.diff",
+      "sha256": "1d7f1abe2db678bca9ed40a67db4dbee8d21ede95f18b87024793fb6cbb024c3"
+    }
+  ],
+  "liveD225c06Verified": false,
+  "luauExecuted": false,
+  "studioExecuted": false,
+  "scope": "Raw-byte manifest binding and source line inventory only"
+}

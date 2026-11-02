@@ -1,0 +1,1652 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 3ca6687..70a8f27 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -1003,13 +1003,18 @@ function CombatFx.start()
+ 		if data.Kind == 0 then
+ 			if data.Damage > 0 then
+ 				local word = if big then WORDS[math.random(1, #WORDS)] .. " " else ""
+-				popText(data.Position, `{word}{math.floor(data.Damage * 10 + 0.5) / 10}`, color, big, priority)
++				popText(data.Position, `{word}{PopupPool.damageText(data.Damage)}`, color, big, priority)
+ 			end
+ 			if big then
+ 				shockRing(data.Position, color, 5)
+ 			end
+ 			-- Combo popup from the server's own combo count (TikTok triage); the client never counts hits.
+-			local combo = PopupPool.comboText(data.Combo, Config.Ui)
++			-- codex/ui-overhaul-r2: my own combos feed the HUD hit counter (UI/Hud) instead of a billboard.
++			local myCombo = mine ~= nil and attacker == mine
++			if myCombo and type(data.Combo) == "number" then
++				State.comboHit:fire(data.Combo)
++			end
++			local combo = if myCombo then nil else PopupPool.comboText(data.Combo, Config.Ui)
+ 			if combo then
+ 				local comboPriority = if involved then Priority.Combo else Priority.Other
+ 				popText(data.Position + Vector3.new(0, 1.5, 0), combo, COMBO_COLOR, false, comboPriority)
+diff --git a/src/client/State.luau b/src/client/State.luau
+index 0591e03..fd62234 100644
+--- a/src/client/State.luau
++++ b/src/client/State.luau
+@@ -112,6 +112,9 @@ local State = {
+ 	notice = signal() :: Signal<string>,
+ 	banner = signal() :: Signal<Banner>,
+ 	koFeed = signal() :: Signal<{ attacker: string, victim: string }>,
++	-- codex/ui-overhaul-r2: my own server-confirmed combo count (HitFx.Combo where I'm the attacker), for the HUD
++	-- hit counter. Fired by Controllers/CombatFx only.
++	comboHit = signal() :: Signal<number>,
+ 	-- Local "press" feedback so buttons flash even before the server answers.
+ 	pressed = signal() :: Signal<number>,
+ 	-- Gap 1 (codex/predicted-pose): an attack press about to go to the server, so CombatFx can start our own pose
+diff --git a/src/client/UI/CharacterSelect.luau b/src/client/UI/CharacterSelect.luau
+index 05c40b4..5b6d826 100644
+--- a/src/client/UI/CharacterSelect.luau
++++ b/src/client/UI/CharacterSelect.luau
+@@ -54,7 +54,7 @@ local function previewRig(hero: Types.Hero): Model?
+ 	return rig
+ end
+ 
+-type Card = { button: TextButton, lock: TextLabel, mark: Frame, name: TextLabel, blurb: TextLabel }
++type Card = { button: TextButton, lock: TextLabel, mark: GuiObject, name: TextLabel, blurb: TextLabel, glow: Color3 }
+ 
+ local SURGE_HEX = Palette.hex(Palette.surgeText)
+ local GOLD_HEX = Palette.hex(Palette.gold)
+@@ -327,13 +327,14 @@ function CharacterSelect.start()
+ 			local chosen = id == hero.id
+ 			local stroke = card.button:FindFirstChildOfClass("UIStroke")
+ 			if stroke then
+-				stroke.Thickness = if chosen then 2 else 1
+-				stroke.Color = if chosen then Theme.colors.gold else Theme.colors.line
++				-- r2: the chosen tile gets a thick gold frame (battlegrounds-style select), the rest a thin hero rim
++				stroke.Thickness = if chosen then 3 else 1
++				stroke.Color = if chosen then Theme.colors.gold else card.glow:Lerp(Theme.colors.line, 0.5)
+ 			end
+ 			local gradient = card.button:FindFirstChildOfClass("UIGradient")
+ 			if gradient then
+-				local fill = if chosen then Theme.colors.selected else Theme.colors.panelLight
+-				gradient.Color = ColorSequence.new(fill, fill:Lerp(Theme.colors.panel, 0.4))
++				local top = card.glow:Lerp(Theme.colors.panel, if chosen then 0.35 else 0.6)
++				gradient.Color = ColorSequence.new(top, Theme.colors.ink)
+ 			end
+ 			card.mark.Visible = chosen
+ 		end
+@@ -370,72 +371,77 @@ function CharacterSelect.start()
+ 			list,
+ 			"ghost"
+ 		)
+-		-- hero colour strip along the top, a gold bar down the left edge when chosen
+-		local strip = Theme.frame({
+-			Size = UDim2.new(1, -16, 0, 3),
+-			Position = UDim2.fromOffset(8, 0),
+-			BackgroundTransparency = 0,
+-			BackgroundColor3 = glow,
++		-- codex/ui-overhaul-r2: a portrait tile like a battlegrounds roster: the hero's initials big on its own
++		-- colour, the name on a band along the bottom, a gold SELECTED tab when chosen. Our art only (no images).
++		local mono = Theme.text({
++			Name = "Monogram",
++			Size = UDim2.new(1, 0, 1, -44),
++			Position = UDim2.fromOffset(0, 6),
++			Text = HeroCard.monogram(info.name),
++			TextSize = 54,
++			TextScaled = true,
++			Font = Theme.fonts.display,
++			TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.7),
+ 		}, button)
+-		Theme.corner(strip, 2)
+-		local mark = Theme.frame({
+-			Name = "Selected",
+-			Size = UDim2.new(0, 4, 1, -20),
+-			Position = UDim2.fromOffset(0, 10),
+-			BackgroundTransparency = 0,
+-			BackgroundColor3 = Theme.colors.gold,
+-			Visible = false,
+-			ZIndex = 3,
++		local monoSize = Instance.new("UITextSizeConstraint")
++		monoSize.MaxTextSize = 54
++		monoSize.Parent = mono
++		Theme.textStroke(mono, Theme.colors.ink, 2)
++		local band = Theme.frame({
++			Name = "NameBand",
++			Size = UDim2.new(1, 0, 0, 38),
++			AnchorPoint = Vector2.new(0, 1),
++			Position = UDim2.fromScale(0, 1),
++			BackgroundTransparency = 0.15,
++			BackgroundColor3 = Theme.colors.ink,
+ 		}, button)
+-		Theme.corner(mark, 2)
++		Theme.corner(band, Theme.radius.md)
+ 		local name = Theme.text({
+-			Size = UDim2.new(1, -48, 0, 22),
+-			Position = UDim2.fromOffset(10, 9),
++			Size = UDim2.new(1, -8, 0, 20),
++			Position = UDim2.fromOffset(4, 2),
+ 			Text = string.upper(info.name),
+-			TextSize = 17,
++			TextSize = 16,
+ 			TextScaled = true,
+-			TextXAlignment = Enum.TextXAlignment.Left,
+ 			Font = Theme.fonts.display,
+-		}, button)
++		}, band)
+ 		local nameSize = Instance.new("UITextSizeConstraint")
+-		nameSize.MaxTextSize = 17
++		nameSize.MaxTextSize = 16
++		nameSize.MinTextSize = 11
+ 		nameSize.Parent = name
+ 		name.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.55)
+-		Theme.chip({
+-			Size = UDim2.fromOffset(86, 18),
+-			Position = UDim2.fromOffset(10, 35),
+-			Text = info.rolePill,
+-			TextSize = 11,
+-		}, button, glow)
+-		Theme.text({
+-			Size = UDim2.new(1, -104, 0, 18),
+-			Position = UDim2.fromOffset(100, 35),
+-			Text = HeroCard.stars(info.difficulty),
+-			TextSize = 12,
+-			TextXAlignment = Enum.TextXAlignment.Right,
+-			TextColor3 = Theme.colors.gold,
+-		}, button)
+ 		local blurbText = Theme.text({
+-			Size = UDim2.new(1, -20, 0, 34),
+-			Position = UDim2.fromOffset(10, 58),
+-			Text = HeroCard.roleBlurb(info.role),
+-			TextSize = 13,
+-			TextWrapped = true,
+-			TextXAlignment = Enum.TextXAlignment.Left,
+-			TextYAlignment = Enum.TextYAlignment.Top,
++			Size = UDim2.new(1, -8, 0, 14),
++			Position = UDim2.fromOffset(4, 22),
++			Text = `{info.rolePill}  {HeroCard.stars(info.difficulty)}`,
++			TextSize = 11,
++			TextScaled = true,
+ 			TextColor3 = Theme.colors.textDim,
+ 			Font = Theme.fonts.body,
+-		}, button)
++		}, band)
++		local blurbSize = Instance.new("UITextSizeConstraint")
++		blurbSize.MaxTextSize = 12
++		blurbSize.MinTextSize = 9
++		blurbSize.Parent = blurbText
++		local mark = Theme.chip({
++			Name = "Selected",
++			Size = UDim2.fromOffset(66, 16),
++			AnchorPoint = Vector2.new(0.5, 0),
++			Position = UDim2.new(0.5, 0, 0, -2),
++			Text = "SELECTED",
++			TextSize = 10,
++			Visible = false,
++			ZIndex = 4,
++		}, button, Theme.colors.gold)
+ 		local lock = Theme.chip({
+ 			Size = UDim2.fromOffset(30, 22),
+ 			AnchorPoint = Vector2.new(1, 0),
+-			Position = UDim2.new(1, -8, 0, 8),
++			Position = UDim2.new(1, -6, 0, 6),
+ 			Text = "🔒",
+ 			TextSize = 12,
+ 			Visible = false,
+ 			ZIndex = 5,
+ 		}, button, Theme.colors.textDim)
+-		local card: Card = { button = button, lock = lock, mark = mark, name = name, blurb = blurbText }
++		local card: Card = { button = button, lock = lock, mark = mark, name = name, blurb = blurbText, glow = glow }
+ 		cards[hero.id] = card
+ 		button.Activated:Connect(function()
+ 			choose(hero)
+@@ -530,6 +536,10 @@ function CharacterSelect.start()
+ 			card.lock.Visible = not owned
+ 			card.name.TextTransparency = if owned then 0 else 0.35
+ 			card.blurb.TextTransparency = if owned then 0 else 0.35
++			local monogram = card.button:FindFirstChild("Monogram")
++			if monogram and monogram:IsA("TextLabel") then
++				monogram.TextTransparency = if owned then 0 else 0.5
++			end
+ 		end
+ 		if profile and not gui.Enabled and flow.pending == nil then
+ 			local equipped = HeroRegistry.get(profile.Equipped)
+diff --git a/src/client/UI/Hud.luau b/src/client/UI/Hud.luau
+index d0da257..c69b8d8 100644
+--- a/src/client/UI/Hud.luau
++++ b/src/client/UI/Hud.luau
+@@ -6,6 +6,11 @@
+ -- Shared/Logic/HudLayout inside the device safe area (ScreenInsets = CoreUISafeInsets): touch buttons never below
+ -- 44 px, bars / cluster / KO feed / top row never overlap on phones. Banners hold still under Reduced Motion or
+ -- Camera Motion 0 (MotionPolicy.caption; no slide, no streaks).
++-- codex/ui-overhaul-r2 (Lead Dev: "make it like the ones from battlegrounds and jjk shenanigans"): the TSB / JJS
++-- layout in our own art. Four numbered skill boxes along the bottom centre on every device (tap them on phones),
++-- the Surge (ult) bar right above them with its key prompt when full (on phones the bar itself is the button,
++-- like JJS's Awakening bar), the health bar above that, a big hit counter for my own combos, and the phone
++-- action buttons around Roblox's jump button with the thumbstick corner left empty (HudLayout).
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+@@ -110,68 +115,139 @@ local function sweepOverlay(parent: Instance, radius: UDim, z: number): Sweep
+ 	}
+ end
+ 
+--- A square hotbar slot (keyboard / gamepad): glyph, move name, keycap, radial sweep and the seconds left.
++-- r2: a numbered hotbar box (TSB / JJS style): big slot number top-left, the gamepad key top-right when it isn't
++-- the number, glyph in the middle, move name on a band along the bottom. Cooling down: the whole box darkens,
++-- the radial sweep runs and the seconds left sit on top. A TextButton, so on phones tapping it is the skill.
+ type Slot = {
+-	frame: Frame,
++	frame: TextButton,
+ 	stroke: UIStroke,
++	number: TextLabel,
+ 	glyph: TextLabel,
+ 	name: TextLabel,
++	band: Frame,
+ 	key: TextLabel,
++	dim: Frame,
+ 	sweep: Sweep,
+ 	timer: TextLabel,
+ 	cooling: boolean,
+ }
+ 
+-local function hotbarSlot(parent: Instance): Slot
+-	local frame = Theme.frame({
+-		BackgroundTransparency = Theme.alpha.hudPanel,
+-		BackgroundColor3 = Theme.colors.ink,
+-	}, parent)
+-	Theme.corner(frame, Theme.radius.md)
+-	local stroke = Theme.stroke(frame, Theme.colors.line, Theme.strokes.bold, 0)
++local function hotbarSlot(parent: Instance, index: number): Slot
++	local frame = Instance.new("TextButton")
++	frame.Name = `Hotbar_Skill{index}`
++	frame.Text = ""
++	frame.AutoButtonColor = false
++	frame.BorderSizePixel = 0
++	frame.BackgroundTransparency = Theme.alpha.hudPanel
++	frame.BackgroundColor3 = Theme.colors.ink
++	frame.Parent = parent
++	Theme.corner(frame, Theme.radius.sm)
++	local stroke = Theme.stroke(frame, Theme.colors.line, Theme.strokes.focus, 0)
+ 	local glyph = Theme.text({
+-		Size = UDim2.new(1, 0, 0, 36),
+-		Position = UDim2.fromOffset(0, 8),
+-		TextSize = 30,
++		Size = UDim2.fromScale(1, 0.5),
++		Position = UDim2.fromScale(0, 0.14),
++		TextScaled = true,
+ 		Font = Theme.fonts.display,
+ 		ZIndex = 2,
+ 	}, frame)
++	local glyphMax = Instance.new("UITextSizeConstraint")
++	glyphMax.MaxTextSize = 34
++	glyphMax.Parent = glyph
++	local band = Theme.frame({
++		Size = UDim2.fromScale(1, 0.3),
++		Position = UDim2.fromScale(0, 0.7),
++		BackgroundTransparency = 0.15,
++		BackgroundColor3 = Theme.colors.ink,
++		ZIndex = 2,
++	}, frame)
++	Theme.corner(band, Theme.radius.sm)
+ 	local name = Theme.text({
+-		Size = UDim2.new(1, -8, 0, 28),
+-		Position = UDim2.fromOffset(4, 47),
+-		TextSize = Theme.textSizes.caption,
++		Size = UDim2.new(1, -6, 1, 0),
++		Position = UDim2.fromOffset(3, 0),
++		TextScaled = true,
+ 		Font = Theme.fonts.ui,
+-		TextWrapped = true,
+-		TextYAlignment = Enum.TextYAlignment.Top,
+-		ZIndex = 2,
++		ZIndex = 3,
++	}, band)
++	local nameMax = Instance.new("UITextSizeConstraint")
++	nameMax.MaxTextSize = Theme.textSizes.caption
++	nameMax.MinTextSize = 11
++	nameMax.Parent = name
++	local number = Theme.text({
++		Size = UDim2.fromOffset(22, 24),
++		Position = UDim2.fromOffset(4, 1),
++		Text = tostring(index),
++		TextSize = Theme.textSizes.heading,
++		Font = Theme.fonts.display,
++		TextXAlignment = Enum.TextXAlignment.Left,
++		ZIndex = 8,
+ 	}, frame)
++	Theme.textStroke(number, nil, 2)
+ 	local key = Theme.chip({
+-		Size = UDim2.fromOffset(26, 20),
+-		Position = UDim2.fromOffset(-6, -8),
++		Size = UDim2.fromOffset(28, 20),
++		AnchorPoint = Vector2.new(1, 0),
++		Position = UDim2.new(1, -3, 0, 3),
+ 		TextSize = Theme.textSizes.caption,
++		Visible = false,
+ 		ZIndex = 8,
+ 	}, frame, Theme.colors.gold)
+-	local sweep = sweepOverlay(frame, UDim.new(0, Theme.radius.md), 5)
++	local dim = Theme.frame({
++		Size = UDim2.fromScale(1, 1),
++		BackgroundTransparency = 0.45,
++		BackgroundColor3 = Theme.colors.cooldown,
++		Visible = false,
++		ZIndex = 4,
++	}, frame)
++	Theme.corner(dim, Theme.radius.sm)
++	local sweep = sweepOverlay(frame, UDim.new(0, Theme.radius.sm), 5)
+ 	local timer = Theme.text({
+-		Size = UDim2.new(1, 0, 0, 36),
+-		Position = UDim2.fromOffset(0, 8),
+-		TextSize = Theme.textSizes.number + 4,
++		Size = UDim2.fromScale(1, 0.62),
++		Position = UDim2.fromScale(0, 0.08),
++		TextSize = Theme.textSizes.number + 6,
+ 		Font = Theme.fonts.number,
+ 		ZIndex = 7,
+ 	}, frame)
+-	Theme.textStroke(timer, nil, 2)
++	Theme.textStroke(timer, nil, 2.5)
+ 	return {
+ 		frame = frame,
+ 		stroke = stroke,
++		number = number,
+ 		glyph = glyph,
+ 		name = name,
++		band = band,
+ 		key = key,
++		dim = dim,
+ 		sweep = sweep,
+ 		timer = timer,
+ 		cooling = false,
+ 	}
+ end
+ 
++-- Press handling for a HUD tap target that stands for an Input action (touch / mouse); held actions release.
++local function pressable(button: GuiButton, action: Input.Action, hold: boolean, onDown: (() -> ())?, onUp: (() -> ())?)
++	local function isPress(inputObject: InputObject): boolean
++		return inputObject.UserInputType == Enum.UserInputType.Touch
++			or inputObject.UserInputType == Enum.UserInputType.MouseButton1
++	end
++	button.InputBegan:Connect(function(inputObject)
++		if isPress(inputObject) and button.Active then
++			if onDown then
++				onDown()
++			end
++			Input.press(action, true)
++		end
++	end)
++	button.InputEnded:Connect(function(inputObject)
++		if isPress(inputObject) then
++			if onUp then
++				onUp()
++			end
++			if hold then
++				Input.press(action, false)
++			end
++		end
++	end)
++end
++
+ -- A round thumb-cluster button (touch): big glyph or word, the move name under skill glyphs, and a sweep + number
+ -- while it cools down. Pressing darkens the fill (no motion). Never below Config.Ui.MinTouch (HudLayout).
+ type TouchButton = {
+@@ -229,25 +305,12 @@ local function touchButton(parent: Instance, text: string, action: Input.Action,
+ 		ZIndex = 7,
+ 	}, button)
+ 	Theme.textStroke(timer, nil, 2)
+-	local function isPress(inputObject: InputObject): boolean
+-		return inputObject.UserInputType == Enum.UserInputType.Touch
+-			or inputObject.UserInputType == Enum.UserInputType.MouseButton1
+-	end
+-	button.InputBegan:Connect(function(inputObject)
+-		if isPress(inputObject) then
+-			button.BackgroundTransparency = 0
+-			button.BackgroundColor3 = Theme.colors.ink:Lerp(tint, 0.35)
+-			Input.press(action, true)
+-		end
+-	end)
+-	button.InputEnded:Connect(function(inputObject)
+-		if isPress(inputObject) then
+-			button.BackgroundTransparency = Theme.alpha.hudPanel
+-			button.BackgroundColor3 = Theme.colors.ink
+-			if hold then
+-				Input.press(action, false)
+-			end
+-		end
++	pressable(button, action, hold, function()
++		button.BackgroundTransparency = 0
++		button.BackgroundColor3 = Theme.colors.ink:Lerp(tint, 0.35)
++	end, function()
++		button.BackgroundTransparency = Theme.alpha.hudPanel
++		button.BackgroundColor3 = Theme.colors.ink
+ 	end)
+ 	return { button = button, stroke = stroke, main = main, name = name, sweep = sweep, timer = timer, skill = skill }
+ end
+@@ -307,7 +370,7 @@ function Hud.start()
+ 	local setShards = Theme.shardCounter(shards)
+ 	setShards(0)
+ 
+-	-- ── bottom-centre: bars (+ hotbar off touch), one block laid out by HudLayout.barsBlock and UIScale'd ──
++	-- ── bottom-centre stack (r2): name + HP, guard | evasive, Surge bar, four numbered boxes (HudLayout.barsBlock) ──
+ 	local bottom = Theme.frame({
+ 		Size = UDim2.fromOffset(HudLayout.BARS_DESKTOP.x, HudLayout.BARS_DESKTOP.y),
+ 		AnchorPoint = Vector2.new(0.5, 0.5),
+@@ -329,11 +392,31 @@ function Hud.start()
+ 	local hp = Theme.bar({}, Theme.colors.health, bottom, { trail = true, ticks = 4, radius = Theme.radius.sm })
+ 	local guard = Theme.bar({}, Theme.colors.guard, bottom)
+ 	local evasive = Theme.bar({}, Theme.colors.evasive, bottom)
++	-- The Surge band: a clear button around the Surge bar. On phones tapping it is Surge (JJS: tap the Awakening
++	-- bar); off touch it is inert (Active false) and G / D-pad up stay the input.
++	local surgeBand = Instance.new("TextButton")
++	surgeBand.Name = "SurgeBar"
++	surgeBand.Text = ""
++	surgeBand.AutoButtonColor = false
++	surgeBand.BackgroundTransparency = 1
++	surgeBand.BorderSizePixel = 0
++	surgeBand.Parent = bottom
+ 	local surge = Theme.bar({}, Theme.colors.surge, bottom, { ticks = 4 })
+-	surge.label.TextSize = Theme.textSizes.caption
++	surge.label.TextSize = Theme.textSizes.small
++	surge.label.FontFace = Theme.fonts.display
++	surge.frame.ZIndex = 2
++	local surgeGlow = Theme.stroke(surge.frame, Theme.colors.gold, Theme.strokes.focus, 1)
++	pressable(surgeBand, "Surge", false)
+ 	local slots: { Slot } = {}
+-	for index = 1, 5 do
+-		slots[index] = hotbarSlot(bottom)
++	for index = 1, 4 do
++		local slot = hotbarSlot(bottom, index)
++		slots[index] = slot
++		local action: Input.Action = `Skill{index}` :: any
++		pressable(slot.frame, action, false, function()
++			slot.frame.BackgroundTransparency = 0
++		end, function()
++			slot.frame.BackgroundTransparency = Theme.alpha.hudPanel
++		end)
+ 	end
+ 	local trail = HudMeters.newTrail(1)
+ 	local barsLabels = true
+@@ -347,6 +430,45 @@ function Hud.start()
+ 		Visible = false,
+ 	}, bottom, Theme.colors.evasive)
+ 
++	-- ── hit counter (r2, battlegrounds style): my own server-confirmed combo, big number + HITS above the stack ──
++	local comboFrame = Theme.frame({ Name = "ComboCounter", Visible = false }, gui)
++	local comboScale = Instance.new("UIScale")
++	comboScale.Parent = comboFrame
++	local comboCount = Theme.text({
++		Size = UDim2.fromScale(0.5, 1),
++		TextScaled = true,
++		Font = Theme.fonts.display,
++		TextXAlignment = Enum.TextXAlignment.Right,
++	}, comboFrame)
++	local comboStroke = Theme.textStroke(comboCount, nil, 3)
++	local comboWord = Theme.text({
++		Size = UDim2.new(0.5, -6, 0.62, 0),
++		Position = UDim2.new(0.5, 6, 0.3, 0),
++		Text = "HITS",
++		TextScaled = true,
++		Font = Theme.fonts.display,
++		TextXAlignment = Enum.TextXAlignment.Left,
++	}, comboFrame)
++	Theme.textStroke(comboWord, nil, 2.5)
++	local combo = HudMeters.newCombo()
++	local comboTones = { base = Theme.colors.text, gold = Theme.colors.gold, hot = Theme.colors.healthLow }
++	State.comboHit:connect(function(count)
++		local previous = combo.count
++		HudMeters.comboHit(combo, count, os.clock())
++		local tone = comboTones[HudMeters.comboTone(combo.count)]
++		comboCount.Text = tostring(combo.count)
++		comboCount.TextColor3 = tone
++		comboWord.TextColor3 = tone:Lerp(Theme.colors.text, 0.4)
++		comboStroke.Color = Theme.colors.ink
++		-- Punch on each new hit only while UI motion is allowed (Roblox Reduced Motion); otherwise it just changes.
++		if combo.count ~= previous and not VfxBudget.reducedMotion() then
++			comboScale.Scale = 1.3
++			TweenService:Create(comboScale, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Scale = 1 }):Play()
++		else
++			comboScale.Scale = 1
++		end
++	end)
++
+ 	-- ── KO feed (top-right): newest on top, at most HudMeters.FEED_MAX rows, gold edge on my own KOs ──
+ 	local feed = Theme.frame({ Size = UDim2.fromOffset(300, 200), ClipsDescendants = true }, gui)
+ 	local feedLayout = Instance.new("UIListLayout")
+@@ -587,12 +709,17 @@ function Hud.start()
+ 		place(guard.frame, block.guard)
+ 		place(evasive.frame, block.evasive)
+ 		place(surge.frame, block.surge)
++		place(surgeBand, block.surgeHit)
++		surgeBand.Active = isTouch
++		surgeBand.Visible = isTouch
++		place(comboFrame, plan.combo)
+ 		barsLabels = block.labels
+ 		guard.label.Visible = block.labels
+ 		evasive.label.Visible = block.labels
+ 		for index, slot in slots do
+ 			local r = block.slots[index]
+ 			slot.frame.Visible = plan.skills and r ~= nil
++			slot.frame.Active = isTouch -- phones tap the box; keyboard / gamepad use the keys
+ 			if r then
+ 				place(slot.frame, r)
+ 			end
+@@ -615,10 +742,10 @@ function Hud.start()
+ 	State.device:observe(function(device)
+ 		applyLayout()
+ 		local hints: { [string]: string } = KEY_HINTS[device] or {}
+-		local keys = { "M1", "Skill1", "Skill2", "Skill3", "Skill4" }
+ 		for index, slot in slots do
+-			slot.key.Text = hints[keys[index]] or ""
+-			slot.key.Visible = slot.key.Text ~= ""
++			local key = HudMeters.slotKey(index, hints[`Skill{index}`])
++			slot.key.Text = key or ""
++			slot.key.Visible = key ~= nil
+ 		end
+ 		heroButton.Text = if hints.Select then `HEROES  {hints.Select}` else "HEROES"
+ 	end)
+@@ -634,30 +761,24 @@ function Hud.start()
+ 	local currentSurge = false
+ 	local function refreshCards(hero: Types.Hero, surgeActive: boolean)
+ 		local list = if surgeActive then hero.surge.skills else hero.skills
+-		slots[1].glyph.Text = "✊"
+-		slots[1].name.Text = "Combo"
+-		for slot = 1, 4 do
+-			local move = list[slot]
+-			slots[slot + 1].glyph.Text = move.glyph
+-			slots[slot + 1].name.Text = move.name
+-			local t = touchButtons[`Skill{slot}`]
+-			if t then
+-				t.main.Text = move.glyph
+-				t.name.Text = move.name
+-			end
++		for index, slot in slots do
++			local move = list[index]
++			slot.glyph.Text = move.glyph
++			slot.name.Text = string.upper(move.name)
+ 		end
+ 		local glow = HeroLook.paletteColor(hero, "glow")
+ 		for _, slot in slots do
+ 			slot.stroke.Color = if surgeActive then Theme.colors.surge else glow:Lerp(Theme.colors.line, 0.35)
++			slot.band.BackgroundColor3 = Theme.colors.ink:Lerp(glow, 0.22)
+ 		end
+ 		heroName.Text = string.upper(if surgeActive then `{hero.name} · {hero.surge.name}` else hero.name)
+ 		heroName.TextColor3 = glow:Lerp(Color3.new(1, 1, 1), 0.55)
+ 	end
+ 
+ 	local function cooldownLeft(fighter: any, hero: Types.Hero?, slot: number, elapsed: number): (number, number?)
+-		local key = if slot == 0 then "M1" else MoveLookup.cooldownKey(slot, fighter.SurgeActive)
++		local key = MoveLookup.cooldownKey(slot, fighter.SurgeActive)
+ 		local total: number? = nil
+-		if hero and slot > 0 then
++		if hero then
+ 			local list = if fighter.SurgeActive then hero.surge.skills else hero.skills
+ 			total = list[slot].cooldown
+ 		end
+@@ -698,41 +819,34 @@ function Hud.start()
+ 			fighter.Evasive / Config.Evasive.Max,
+ 			if not barsLabels then nil elseif freeReady then "BREAK FREE READY" else "EVASIVE"
+ 		)
+-		local hints: { [string]: string } = KEY_HINTS[State.device:get()] or {}
++		local device = State.device:get()
++		local hints: { [string]: string } = KEY_HINTS[device] or {}
++		local surgeReady = false
+ 		if fighter.SurgeActive then
+ 			surge.set(math.max(0, fighter.SurgeLeft - elapsed) / Config.Surge.Duration, "SURGE ACTIVE")
+ 			surge.setColor(Theme.colors.gold)
+ 		else
+-			local ready = fighter.Surge >= Config.Surge.Max
+-			surge.set(
+-				fighter.Surge / Config.Surge.Max,
+-				if ready then (if hints.Surge then `SURGE READY  ·  {hints.Surge}` else "SURGE READY") else "SURGE"
+-			)
+-			surge.setColor(if ready then Theme.colors.gold else Theme.colors.surge)
++			surgeReady = fighter.Surge >= Config.Surge.Max
++			-- Full: the key prompt on the bar itself (JJS / TSB), "TAP TO SURGE" on phones (the bar is the button).
++			local prompt = if device == "Touch"
++				then "TAP TO SURGE"
++				elseif hints.Surge then `SURGE READY  ·  {hints.Surge}`
++				else "SURGE READY"
++			surge.set(fighter.Surge / Config.Surge.Max, if surgeReady then prompt else "SURGE")
++			surge.setColor(if surgeReady then Theme.colors.gold else Theme.colors.surge)
+ 		end
++		-- A steady gold outline when ready (no blinking: Flashing Lights stays off by default).
++		surgeGlow.Transparency = if surgeReady then 0 else 1
+ 		for index, slot in slots do
+-			local left, total = cooldownLeft(fighter, hero, index - 1, elapsed)
++			local left, total = cooldownLeft(fighter, hero, index, elapsed)
+ 			slot.sweep.set(HudMeters.cooldownFraction(left, total))
+ 			slot.timer.Text = HudMeters.cooldownText(left)
+ 			local cooling = left > 0.05
++			slot.dim.Visible = cooling
+ 			slot.glyph.TextTransparency = if cooling then 0.6 else 0
+ 			slot.cooling = cooling
+ 		end
+-		for slot = 1, 4 do
+-			local t = touchButtons[`Skill{slot}`]
+-			if t then
+-				local left, total = cooldownLeft(fighter, hero, slot, elapsed)
+-				t.sweep.set(HudMeters.cooldownFraction(left, total))
+-				t.timer.Text = HudMeters.cooldownText(left)
+-				t.main.TextTransparency = if left > 0.05 then 0.6 else 0
+-			end
+-		end
+-		local surgeButton = touchButtons.Surge
+-		if surgeButton then
+-			surgeButton.stroke.Color = if fighter.Surge >= Config.Surge.Max or fighter.SurgeActive
+-				then Theme.colors.gold
+-				else Theme.colors.surge
+-		end
++		comboFrame.Visible = HudMeters.comboVisible(combo, os.clock(), Config.Ui.ComboMin)
+ 		local stunned = fighter.Phase == 3 or fighter.Phase == 4
+ 		stunHint.Visible = stunned and freeReady
+ 		stunHint.Text = if hints.BreakFree then `Press {hints.BreakFree} to BREAK FREE` else "Tap FREE to break free"
+diff --git a/src/client/UI/Settings.luau b/src/client/UI/Settings.luau
+index 3bcf68e..d92ac09 100644
+--- a/src/client/UI/Settings.luau
++++ b/src/client/UI/Settings.luau
+@@ -4,9 +4,14 @@
+ -- Set_CameraMotion; AudioBus: Set_SfxVolume / Set_MusicVolume). Flashing Lights starts OFF. Session only (no
+ -- DataStore). Every target is 46 px (Config.Ui.MenuTargetMin) so it stays >= 44 px mid-pop; the panel pops with
+ -- UI/Polish.menu (snaps under Reduced Motion). Never touches the camera or FOV itself.
++-- codex/ui-overhaul-r2 (R264 MUST FIX 1): no fixed 520 x 380 frame. HudLayout.settingsPanel sizes the panel to the
++-- actual safe area on every AbsoluteSize change (rotation included); rows scroll inside it, narrow panels put the
++-- controls on their own line (never shrinking a target), and the close button stays in the header. Tapping the
++-- dimmed backdrop also closes.
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
++local HudLayout = require(ReplicatedStorage.Shared.Logic.HudLayout)
+ local Polish = require(script.Parent.Polish)
+ local SettingsModel = require(ReplicatedStorage.Shared.Logic.SettingsModel)
+ local State = require(script.Parent.Parent.State)
+@@ -33,18 +38,23 @@ function Settings.start()
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 
+ 	local rows = SettingsModel.ROWS
+-	local height = 76 + #rows * (ROW_H + 8) + 16
++	local scrim = Instance.new("TextButton")
++	scrim.Name = "SettingsBackdrop"
++	scrim.Text = ""
++	scrim.AutoButtonColor = false
++	scrim.BorderSizePixel = 0
++	scrim.Size = UDim2.fromScale(1, 1)
++	scrim.BackgroundColor3 = Theme.colors.ink
++	scrim.BackgroundTransparency = Theme.alpha.scrim
++	scrim.Parent = gui
++	scrim.Activated:Connect(function()
++		State.settingsOpen:set(false)
++	end)
+ 	local panel = Theme.panel({
+-		Size = UDim2.fromOffset(520, height),
+-		AnchorPoint = Vector2.new(0.5, 0.5),
+-		Position = UDim2.fromScale(0.5, 0.5),
++		Name = "SettingsPanel",
++		Size = UDim2.fromOffset(520, 380),
++		Active = true, -- taps on the panel don't fall through to the backdrop
+ 	}, gui)
+-	local fit = Instance.new("UISizeConstraint")
+-	fit.MaxSize = Vector2.new(520, height)
+-	fit.Parent = panel
+-	local aspect = Instance.new("UIAspectRatioConstraint")
+-	aspect.AspectRatio = 520 / height
+-	aspect.Parent = panel
+ 	Theme.accentBar(panel, Theme.colors.accent)
+ 	Theme.text({
+ 		Size = UDim2.new(1, -90, 0, 40),
+@@ -55,25 +65,34 @@ function Settings.start()
+ 		TextXAlignment = Enum.TextXAlignment.Left,
+ 	}, panel)
+ 	local close = Theme.button({
++		Name = "SettingsClose",
+ 		Size = UDim2.fromOffset(TARGET, TARGET),
+-		AnchorPoint = Vector2.new(1, 0),
+-		Position = UDim2.new(1, -12, 0, 12),
+ 		Text = "X",
+ 	}, panel, "ghost")
+ 	close.Activated:Connect(function()
+ 		State.settingsOpen:set(false)
+ 	end)
++	local scroll = Instance.new("ScrollingFrame")
++	scroll.Name = "Rows"
++	scroll.BackgroundTransparency = 1
++	scroll.BorderSizePixel = 0
++	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
++	scroll.ScrollBarThickness = 6
++	scroll.ScrollBarImageColor3 = Theme.colors.textDim
++	scroll.Parent = panel
++	type RowParts = { frame: Frame, label: TextLabel, hint: TextLabel, controls: Frame }
++	local rowParts: { RowParts } = {}
+ 
+ 	local refreshers: { () -> () } = {}
+ 	for index, row in rows do
+ 		local frame = Theme.frame({
+-			Size = UDim2.new(1, -40, 0, ROW_H),
+-			Position = UDim2.fromOffset(20, 72 + (index - 1) * (ROW_H + 8)),
++			Size = UDim2.new(1, -8, 0, ROW_H),
++			Position = UDim2.fromOffset(0, 8 + (index - 1) * (ROW_H + 8)),
+ 			BackgroundTransparency = 0,
+ 			BackgroundColor3 = Theme.colors.panelLight,
+-		}, panel)
++		}, scroll)
+ 		Theme.corner(frame, Theme.radius.md)
+-		Theme.text({
++		local label = Theme.text({
+ 			Size = UDim2.new(1, -200, 0, 24),
+ 			Position = UDim2.fromOffset(14, 9),
+ 			Text = row.label,
+@@ -81,7 +100,7 @@ function Settings.start()
+ 			Font = Theme.fonts.heading,
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 		}, frame)
+-		Theme.text({
++		local hint = Theme.text({
+ 			Size = UDim2.new(1, -200, 0, 20),
+ 			Position = UDim2.fromOffset(14, 34),
+ 			Text = row.hint,
+@@ -91,6 +110,9 @@ function Settings.start()
+ 			TextXAlignment = Enum.TextXAlignment.Left,
+ 			TextTruncate = Enum.TextTruncate.AtEnd,
+ 		}, frame)
++		-- The controls sit in one group: beside the label on wide panels, on their own line on narrow ones.
++		local controls = Theme.frame({ Name = "Controls", Size = UDim2.fromOffset(0, TARGET) }, frame)
++		table.insert(rowParts, { frame = frame, label = label, hint = hint, controls = controls })
+ 		local function current(): number | boolean
+ 			return SettingsModel.read(row, player:GetAttribute(row.attribute))
+ 		end
+@@ -100,7 +122,7 @@ function Settings.start()
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -9, 0.5, 0),
+ 				Text = "OFF",
+-			}, frame, "ghost")
++			}, controls, "ghost")
+ 			local function refresh()
+ 				local on = current() == true
+ 				button.Text = SettingsModel.format(row, on)
+@@ -116,20 +138,20 @@ function Settings.start()
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -(9 + TARGET + 78), 0.5, 0),
+ 				Text = "–",
+-			}, frame, "ghost")
++			}, controls, "ghost")
+ 			local valueLabel = Theme.text({
+ 				Size = UDim2.fromOffset(74, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -(9 + TARGET + 2), 0.5, 0),
+ 				TextSize = Theme.textSizes.label,
+ 				Font = Theme.fonts.number,
+-			}, frame)
++			}, controls)
+ 			local plus = Theme.button({
+ 				Size = UDim2.fromOffset(TARGET, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -9, 0.5, 0),
+ 				Text = "+",
+-			}, frame, "ghost")
++			}, controls, "ghost")
+ 			local function nudge(direction: number)
+ 				local value = current()
+ 				local number = if type(value) == "number" then value else 0
+@@ -158,11 +180,41 @@ function Settings.start()
+ 	end
+ 	refreshAll()
+ 
++	-- Reflow to the real safe area (ScreenInsets) on open, resize and rotation.
++	local function applyLayout()
++		local size = gui.AbsoluteSize
++		if size.X <= 0 or size.Y <= 0 then
++			return
++		end
++		local plan = HudLayout.settingsPanel(size.X, size.Y, #rows)
++		panel.AnchorPoint = Vector2.new(0.5, 0.5) -- the pop (UIScale) grows from the centre
++		panel.Position = UDim2.fromOffset(plan.panel.x + plan.panel.w / 2, plan.panel.y + plan.panel.h / 2)
++		panel.Size = UDim2.fromOffset(plan.panel.w, plan.panel.h)
++		close.AnchorPoint = Vector2.zero
++		close.Position = UDim2.fromOffset(plan.close.x, plan.close.y)
++		scroll.Position = UDim2.fromOffset(plan.scroll.x, plan.scroll.y)
++		scroll.Size = UDim2.fromOffset(plan.scroll.w, plan.scroll.h)
++		scroll.CanvasSize = UDim2.fromOffset(0, plan.canvas)
++		local textRoom = if plan.stacked then 28 else plan.controlsW + 24
++		for index, parts in rowParts do
++			parts.frame.Position = UDim2.fromOffset(0, 8 + (index - 1) * (plan.rowH + 8))
++			parts.frame.Size = UDim2.new(1, -8, 0, plan.rowH)
++			parts.label.Size = UDim2.new(1, -textRoom, 0, 24)
++			parts.hint.Size = UDim2.new(1, -textRoom, 0, 20)
++			parts.controls.Size = UDim2.fromOffset(plan.controlsW, TARGET)
++			parts.controls.AnchorPoint = if plan.stacked then Vector2.new(1, 1) else Vector2.new(1, 0.5)
++			parts.controls.Position = if plan.stacked then UDim2.new(1, 0, 1, -6) else UDim2.fromScale(1, 0.5)
++		end
++	end
++	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
++	applyLayout()
++
+ 	local setPanelOpen = Polish.menu(panel)
+ 	State.settingsOpen:observe(function(open)
+ 		gui.Enabled = open
+ 		setPanelOpen(open)
+ 		if open then
++			applyLayout()
+ 			refreshAll()
+ 		end
+ 	end)
+diff --git a/src/client/Vfx/VfxBudget.luau b/src/client/Vfx/VfxBudget.luau
+index b029319..61f0dae 100644
+--- a/src/client/Vfx/VfxBudget.luau
++++ b/src/client/Vfx/VfxBudget.luau
+@@ -787,7 +787,8 @@ function VfxBudget.popup(position: Vector3, text: string, color: Color3, big: bo
+ 	stopTweens(entry)
+ 	local offset = Vector3.new(if style.jitter > 0 then (math.random() * 2 - 1) * style.jitter else 0, 2, 0)
+ 	entry.anchor.WorldPosition = position
+-	entry.gui.Size = UDim2.fromOffset(if big then 160 else 110, if big then 64 else 44)
++	-- codex/ui-overhaul-r2 (battlegrounds style): bigger numbers, a thick dark outline, a slam-in and a small tilt.
++	entry.gui.Size = UDim2.fromOffset(if big then 190 else 124, if big then 76 else 50)
+ 	entry.gui.StudsOffset = offset
+ 	entry.label.Text = text
+ 	entry.label.FontFace = Font.fromEnum(if style.plain then Enum.Font.GothamBlack else Enum.Font.LuckiestGuy)
+@@ -795,10 +796,16 @@ function VfxBudget.popup(position: Vector3, text: string, color: Color3, big: bo
+ 	entry.label.TextTransparency = 0
+ 	entry.stroke.Thickness = style.stroke
+ 	entry.stroke.Transparency = 0
++	entry.label.Rotation = if style.tilt > 0 then (math.random() * 2 - 1) * style.tilt else 0
+ 	entry.scale.Scale = style.startScale
+ 	entry.gui.Enabled = true
+ 	entry.bounce = if style.bounce
+-		then play(entry, entry.scale, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = 1 })
++		then play(
++			entry,
++			entry.scale,
++			TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
++			{ Scale = 1 }
++		)
+ 		else nil
+ 	entry.rise = if style.rise > 0
+ 		then play(entry, entry.gui, TweenInfo.new(0.8), { StudsOffset = offset + Vector3.new(0, style.rise, 0) })
+diff --git a/src/shared/Logic/HeroCard.luau b/src/shared/Logic/HeroCard.luau
+index d2bcb3e..a31f1ca 100644
+--- a/src/shared/Logic/HeroCard.luau
++++ b/src/shared/Logic/HeroCard.luau
+@@ -131,4 +131,17 @@ function HeroCard.stars(difficulty: number): string
+ 	return string.rep("★", count) .. string.rep("☆", 3 - count)
+ end
+ 
++-- codex/ui-overhaul-r2: the big letters on a portrait picker tile (our own art: the hero's initials on its
++-- colour, no images). Up to two initials ("Talonix" -> "T", "Iron Wake" -> "IW"); "?" when there are none.
++function HeroCard.monogram(name: string): string
++	local letters = {}
++	for word in string.gmatch(name, "%a+") do
++		table.insert(letters, string.upper(string.sub(word, 1, 1)))
++		if #letters == 2 then
++			break
++		end
++	end
++	return if #letters == 0 then "?" else table.concat(letters)
++end
++
+ return table.freeze(HeroCard)
+diff --git a/src/shared/Logic/HudLayout.luau b/src/shared/Logic/HudLayout.luau
+index c7b59dd..d410294 100644
+--- a/src/shared/Logic/HudLayout.luau
++++ b/src/shared/Logic/HudLayout.luau
+@@ -21,12 +21,15 @@ export type Hud = {
+ 	hint: Rect,
+ 	feed: Rect,
+ 	toast: Rect,
+-	bars: Rect,
++	bars: Rect, -- r2: the whole bottom-centre stack (name / HP / Surge / hotbar), UIScale'd by barsScale
+ 	barsScale: number,
+ 	barsDesign: Vector2Like,
+-	skills: boolean, -- the skill-card row shows under the bars (keyboard / gamepad)
++	skills: boolean, -- the numbered hotbar shows (r2: on every device; touch taps its boxes)
+ 	cluster: Rect, -- touch only (zero size otherwise)
+ 	buttons: { Button },
++	combo: Rect, -- r2: the screen-space combo counter (right of centre, above the stack)
++	thumb: Rect, -- r2 touch: kept clear for the Roblox thumbstick (zero size otherwise)
++	jump: Rect, -- r2 touch: where the Roblox jump button sits (TouchJump geometry; zero size otherwise)
+ }
+ 
+ export type Vector2Like = { x: number, y: number }
+@@ -54,34 +57,46 @@ export type BarsBlock = {
+ 	guard: Rect,
+ 	evasive: Rect,
+ 	surge: Rect,
+-	slots: { Rect }, -- desktop only: five square hotbar slots (M1 + four skills); empty on touch
++	surgeHit: Rect, -- r2: the Surge band (a tap target >= 64 design px tall on touch; tapping it is Surge)
++	slots: { Rect }, -- r2: four numbered square skill boxes along the bottom (every device)
+ 	labels: boolean, -- guard / evasive bars are tall enough to carry text
+ }
+ 
++export type SettingsPanel = {
++	panel: Rect, -- inside the safe area, centred
++	header: number, -- title band height (close button lives here)
++	close: Rect, -- relative to the panel
++	scroll: Rect, -- relative to the panel: rows scroll here when they don't fit
++	rowH: number,
++	stacked: boolean, -- narrow: label on top, controls on a second line
++	canvas: number, -- total row height (the scroll canvas)
++	controlsW: number, -- width the controls need (toggle 96 or - value +)
++}
++
+ local HudLayout = {}
+ 
+ HudLayout.MIN_TOUCH = 44
+ HudLayout.MENU_TARGET = 46
+ local GAP = 8
+ 
+--- The touch cluster as authored for a 330 x 300 frame (the R0xx layout), scaled per screen.
+-HudLayout.CLUSTER = table.freeze({ w = 330, h = 300 })
++-- codex/ui-overhaul-r2 (TSB / JJS layout): the four skills left the thumb cluster for the numbered hotbar along
++-- the bottom centre, and Surge is the ult bar itself (tap it, like JJS's Awakening bar). The cluster keeps the
++-- action buttons around the Roblox jump button (bottom-right), and the bottom-left stays clear for the thumbstick.
++-- Sizes are design pixels (scaled per screen, never below MinTouch).
+ HudLayout.TOUCH_BUTTONS = table.freeze({
+-	table.freeze({ action = "M1", text = "HIT", x = 250, y = 220, size = 104 }),
+-	-- codex/ui-overhaul-r1: skills 62 -> 68 so the move name and cooldown number fit under the glyph.
+-	table.freeze({ action = "Skill1", text = "1", x = 150, y = 250, size = 68 }),
+-	table.freeze({ action = "Skill2", text = "2", x = 160, y = 175, size = 68 }),
+-	table.freeze({ action = "Skill3", text = "3", x = 215, y = 115, size = 68 }),
+-	table.freeze({ action = "Skill4", text = "4", x = 290, y = 100, size = 68 }),
+-	table.freeze({ action = "Block", text = "BLOCK", x = 60, y = 250, size = 70 }),
+-	table.freeze({ action = "Dash", text = "DASH", x = 80, y = 170, size = 62 }),
+-	table.freeze({ action = "Surge", text = "SURGE", x = 110, y = 95, size = 62 }),
+-	table.freeze({ action = "BreakFree", text = "FREE", x = 190, y = 40, size = 56 }),
++	table.freeze({ action = "M1", text = "HIT", size = 96 }),
++	table.freeze({ action = "Block", text = "BLOCK", size = 70 }),
++	table.freeze({ action = "Dash", text = "DASH", size = 62 }),
++	table.freeze({ action = "BreakFree", text = "FREE", size = 56 }),
+ })
+ 
+--- Bars block design sizes (UIScale'd): touch = bars only, keyboard/gamepad = bars + skill cards.
+-HudLayout.BARS_TOUCH = table.freeze({ x = 420, y = 88 })
+-HudLayout.BARS_DESKTOP = table.freeze({ x = 520, y = 176 })
++-- Bars + hotbar stack design sizes (UIScale'd). Touch: 64 px boxes and a 64 px Surge tap band, so the smallest
++-- allowed stack scale (SLOT_MIN_SCALE) still leaves 44 px targets. Desktop: 80 px boxes.
++HudLayout.BARS_TOUCH = table.freeze({ x = 300, y = 184 })
++HudLayout.BARS_DESKTOP = table.freeze({ x = 440, y = 184 })
++HudLayout.TOUCH_SLOT = 64
++HudLayout.SLOT_MIN_SCALE = 44 / 64
++HudLayout.COMBO = table.freeze({ x = 160, y = 46 })
+ 
+ local function rect(x: number, y: number, w: number, h: number): Rect
+ 	return { x = x, y = y, w = w, h = h }
+@@ -107,6 +122,57 @@ local function horizontal(a: Rect, b: Rect): boolean
+ 	return a.x < b.x + b.w and b.x < a.x + a.w
+ end
+ 
++-- Where Roblox's own jump button sits inside the safe area (PlayerScripts TouchJump: 70 px when the short side is
++-- <= 500 px, else 120 px, inset from the bottom-right). Approximate: TouchGui measures the full screen.
++function HudLayout.jumpRect(width: number, height: number): Rect
++	local small = math.min(width, height) <= 500
++	local size = if small then 70 else 120
++	local y = if small then height - size - 20 else height - size * 1.75
++	return rect(width - (size * 1.5 - 10), y, size, size)
++end
++
++-- The resting thumb area for the Roblox thumbstick, bottom-left. Nothing interactive goes here.
++function HudLayout.thumbRect(width: number, height: number): Rect
++	local portrait = height > width
++	local w = math.min(width * 0.3, 260)
++	local h = math.min(height * 0.55, 220, if portrait then height * 0.3 else math.huge)
++	return rect(0, height - h, w, h)
++end
++
++local function bounds(buttons: { Button }): Rect
++	local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
++	for _, b in buttons do
++		x0 = math.min(x0, b.x - b.size / 2)
++		y0 = math.min(y0, b.y - b.size / 2)
++		x1 = math.max(x1, b.x + b.size / 2)
++		y1 = math.max(y1, b.y + b.size / 2)
++	end
++	return rect(x0, y0, x1 - x0, y1 - y0)
++end
++
++-- Top row: HEROES, Shards, SHOP, gear. R264 MUST FIX 2: on narrow phones the non-interactive Shards chip gives
++-- way first, then HEROES / SHOP narrow, so the row (with full-height 44 px buttons) fits a 320 px safe area.
++local function topRowWidths(width: number, margin: number, touch: boolean, rowH: number)
++	local rowGap = if touch then 8 else 10
++	local wideRow = 140 + 140 + 100 + 48 + 3 * rowGap
++	local wide = width >= 600 and (not touch or width - 2 * margin - 300 - GAP >= wideRow)
++	local heroesW, shardsW, shopW = if wide then 140 else 104, if wide then 140 else 92, if wide then 100 else 80
++	local gearW = if wide then math.max(48, rowH) else rowH
++	local available = width - 2 * margin
++	local function total(): number
++		return heroesW + shardsW + shopW + gearW + 3 * rowGap
++	end
++	if total() > available then
++		shardsW = math.max(56, available - (heroesW + shopW + gearW + 3 * rowGap))
++	end
++	if total() > available then
++		local spare = available - (shardsW + gearW + 3 * rowGap)
++		heroesW = math.max(rowH, math.floor(spare * 0.56))
++		shopW = math.max(rowH, spare - heroesW)
++	end
++	return rowGap, heroesW, shardsW, shopW, gearW
++end
++
+ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch: number?): Hud
+ 	local min = minTouch or HudLayout.MIN_TOUCH
+ 	local margin = if touch then 10 else 12
+@@ -114,14 +180,8 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 		then math.clamp(math.min(width / 900, height / 420), 0.7, 1)
+ 		else math.clamp(math.min(width / 1100, height / 640), 0.75, 1)
+ 
+-	-- Top row: HEROES, Shards, SHOP, Settings gear. Buttons keep full height on every screen.
+-	-- Phones keep the KO feed in the top-right corner beside the row, so the row goes compact when they'd meet.
+-	local rowGap = if touch then 8 else 10
+-	local wideRow = 140 + 140 + 100 + 48 + 3 * rowGap
+-	local wide = width >= 600 and (not touch or width - 2 * margin - 300 - GAP >= wideRow)
+-	local heroesW, shardsW, shopW = if wide then 140 else 104, if wide then 140 else 92, if wide then 100 else 80
+ 	local rowH = math.max(44, min)
+-	local gearW = if wide then math.max(48, rowH) else rowH
++	local rowGap, heroesW, shardsW, shopW, gearW = topRowWidths(width, margin, touch, rowH)
+ 	local heroes = rect(margin, margin, heroesW, rowH)
+ 	local shards = rect(heroes.x + heroesW + rowGap, margin + 2, shardsW, rowH - 4)
+ 	local shop = rect(shards.x + shardsW + rowGap, margin, shopW, rowH)
+@@ -130,41 +190,62 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 	local hint = rect(margin, topRow.y + rowH + 6, math.min(300, width - 2 * margin), 46)
+ 	local toast = rect((width - math.min(420, width - 2 * margin)) / 2, hint.y, math.min(420, width - 2 * margin), 40)
+ 
+-	-- Touch cluster, bottom-right.
+-	local cluster = rect(width, height, 0, 0)
++	-- Touch: action buttons hug the Roblox jump button; the thumbstick corner stays empty.
++	local none = rect(width, height, 0, 0)
++	local cluster, thumb, jump = none, none, none
+ 	local buttons: { Button } = {}
+ 	if touch then
+-		local cw, ch = HudLayout.CLUSTER.w * scale, HudLayout.CLUSTER.h * scale
+-		cluster = rect(width - margin - cw, height - margin - ch, cw, ch)
++		jump = HudLayout.jumpRect(width, height)
++		thumb = HudLayout.thumbRect(width, height)
++		local jx, jy, r = jump.x + jump.w / 2, jump.y + jump.h / 2, jump.w / 2
++		local g = 12 * scale
++		local size: { [string]: number } = {}
+ 		for _, b in HudLayout.TOUCH_BUTTONS do
+-			table.insert(buttons, {
+-				action = b.action,
+-				text = b.text,
+-				x = cluster.x + b.x * scale,
+-				y = cluster.y + b.y * scale,
+-				size = math.max(min, math.floor(b.size * scale + 0.5)),
+-			})
++			size[b.action] = math.max(min, math.floor(b.size * scale + 0.5))
+ 		end
++		local m1x, m1y = jx - (r + g + size.M1 / 2), jy - 10 * scale
++		m1y = math.min(m1y, height - size.M1 / 2)
++		local dashY = jy - (r + g + size.Dash / 2)
++		local centres: { [string]: { number } } = {
++			M1 = { m1x, m1y },
++			Block = { m1x, m1y - (size.M1 / 2 + g + size.Block / 2) },
++			Dash = { jx, dashY },
++			BreakFree = { jx, dashY - (size.Dash / 2 + g + size.BreakFree / 2) },
++		}
++		for _, b in HudLayout.TOUCH_BUTTONS do
++			local c = centres[b.action]
++			table.insert(buttons, { action = b.action, text = b.text, x = c[1], y = c[2], size = size[b.action] })
++		end
++		cluster = bounds(buttons)
+ 	end
+ 
+-	-- Bars: bottom-centre; beside the cluster when it fits, otherwise stacked above it (portrait).
++	-- The stack (name + HP, Surge, numbered hotbar): bottom-centre. Touch: between the thumbstick corner and the
++	-- cluster when it fits (shrinking no further than SLOT_MIN_SCALE), otherwise stacked above both (portrait).
+ 	local design = if touch then HudLayout.BARS_TOUCH else HudLayout.BARS_DESKTOP
+ 	local barsScale = math.min(scale, (width - 2 * margin) / design.x)
++	if touch then
++		barsScale = math.max(barsScale, HudLayout.SLOT_MIN_SCALE)
++	end
+ 	local bw, bh = design.x * barsScale, design.y * barsScale
+ 	local bars = rect((width - bw) / 2, height - margin - bh, bw, bh)
+-	if touch and bars.x + bars.w > cluster.x - GAP then
+-		local available = cluster.x - GAP - margin
++	if touch then
++		local left, right = thumb.x + thumb.w + GAP, cluster.x - GAP
++		local available = right - left
+ 		if available >= bw then
+-			bars.x = margin + (available - bw) / 2
+-		elseif available >= bw * 0.75 then
+-			barsScale *= available / bw
++			bars.x = math.clamp((width - bw) / 2, left, right - bw)
++		elseif available >= design.x * HudLayout.SLOT_MIN_SCALE then
++			barsScale = available / design.x
+ 			bw, bh = design.x * barsScale, design.y * barsScale
+-			bars = rect(margin, height - margin - bh, bw, bh)
++			bars = rect(left, height - margin - bh, bw, bh)
+ 		else
+-			bars.y = cluster.y - GAP - bh
++			bars.y = math.min(thumb.y, cluster.y) - GAP - bh
+ 		end
+ 	end
+ 
++	-- Combo counter: centred just above the stack (where the eye already is during a fight).
++	local combo =
++		rect((width - HudLayout.COMBO.x) / 2, bars.y - 6 - HudLayout.COMBO.y, HudLayout.COMBO.x, HudLayout.COMBO.y)
++
+ 	-- KO feed, top-right: below the top row and reminder when they share its columns; never into the bottom HUD.
+ 	local feedW = math.min(300, width - 2 * margin)
+ 	local beside = width - 2 * margin - topRow.w - GAP
+@@ -182,6 +263,9 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 	if horizontal(feed, bars) then
+ 		floor = math.min(floor, bars.y - GAP)
+ 	end
++	if horizontal(feed, combo) then
++		floor = math.min(floor, combo.y - GAP)
++	end
+ 	feed.h = math.max(0, math.min(200, floor - feed.y))
+ 
+ 	return {
+@@ -198,16 +282,46 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 		bars = bars,
+ 		barsScale = barsScale,
+ 		barsDesign = { x = design.x, y = design.y },
+-		skills = not touch,
++		skills = true,
+ 		cluster = cluster,
+ 		buttons = buttons,
++		combo = combo,
++		thumb = thumb,
++		jump = jump,
++	}
++end
++
++-- R264 MUST FIX 1: the Settings panel reflows to the actual safe area. Width min(520, safe - 20); narrow panels
++-- stack each row (label, then controls) instead of shrinking targets; rows scroll when the panel is short; the
++-- close button stays in the header, inside the panel, in both orientations.
++function HudLayout.settingsPanel(width: number, height: number, rows: number): SettingsPanel
++	local margin = 10
++	local target = HudLayout.MENU_TARGET
++	local controlsW = 9 + target + 78 + target
++	local pw = math.max(0, math.min(520, width - 2 * margin))
++	local stacked = pw < 440
++	local rowH = if stacked then 64 + target + 4 else 64
++	local header = 64
++	local canvas = rows * (rowH + 8) + 8
++	local ph = math.max(0, math.min(header + canvas + 12, height - 2 * margin))
++	return {
++		panel = rect((width - pw) / 2, (height - ph) / 2, pw, ph),
++		header = header,
++		close = rect(pw - 12 - target, 9, target, target),
++		scroll = rect(12, header, math.max(0, pw - 24), math.max(0, ph - header - 12)),
++		rowH = rowH,
++		stacked = stacked,
++		canvas = canvas,
++		controlsW = controlsW,
+ 	}
+ end
+ 
+ -- Character select. Landscape: scrolling flat cards on the left, details on the right, the world showcase stage
+ -- in between (the one preview). Portrait: cards above, details along the bottom.
+ -- codex/ui-overhaul-r1: 160 x 112 so a card carries name, role, a two-line tagline and difficulty.
+-HudLayout.CARD = table.freeze({ x = 160, y = 112 })
++-- r2 (TSB / JJS picker): compact portrait tiles (big monogram + name band) in a grid on the left, the hero's
++-- 3D preview fills the open middle of the screen, name / role / SELECT on the right.
++HudLayout.CARD = table.freeze({ x = 104, y = 120 })
+ 
+ function HudLayout.picker(width: number, height: number): Picker
+ 	local margin = 10
+@@ -234,7 +348,7 @@ function HudLayout.picker(width: number, height: number): Picker
+ 		local dw = math.min(330, math.floor(width * 0.42))
+ 		details = rect(width - margin - dw, top, dw, math.min(420, height - top - margin))
+ 		local room = details.x - GAP - margin - 8 -- 8 = scroll bar
+-		columns = math.clamp(math.floor((room + 10) / (cardW + 10)), 1, 2)
++		columns = math.clamp(math.floor((room + 10) / (cardW + 10)), 1, 3)
+ 		list = rect(margin, top, columns * cardW + (columns - 1) * 10 + 8, height - top - margin)
+ 	end
+ 	local playH = 52
+@@ -255,38 +369,45 @@ function HudLayout.picker(width: number, height: number): Picker
+ 	}
+ end
+ 
+--- The bars block inside its design frame. Desktop: name + HP number, a tall HP bar, guard | evasive, Surge, then
+--- five square 80 px hotbar slots (square so the radial cooldown sweep is round). Touch: bars only (the skill
+--- buttons live in the thumb cluster).
++-- r2 (TSB / JJS): the stack inside its design frame, top to bottom: name + HP number, the HP bar, guard | evasive,
++-- the Surge (ult) bar right above the hotbar, then four numbered square skill boxes along the bottom (square so
++-- the radial sweep is round). Touch: the Surge bar sits in a 64 px tap band and the boxes are 64 px buttons.
+ function HudLayout.barsBlock(touch: boolean): BarsBlock
+ 	if touch then
+ 		local d = HudLayout.BARS_TOUCH
++		local slot = HudLayout.TOUCH_SLOT
++		local gap = (d.x - 4 * slot) / 3
++		local slots = {}
++		for i = 1, 4 do
++			table.insert(slots, rect((i - 1) * (slot + gap), d.y - slot, slot, slot))
++		end
+ 		return {
+-			name = rect(0, 0, 250, 20),
+-			hpText = rect(256, 0, d.x - 256, 20),
+-			hp = rect(0, 22, d.x, 24),
+-			guard = rect(0, 50, (d.x - 8) / 2, 8),
+-			evasive = rect((d.x + 8) / 2, 50, (d.x - 8) / 2, 8),
+-			surge = rect(0, 62, d.x, 20),
+-			slots = {},
++			name = rect(0, 0, 190, 18),
++			hpText = rect(196, 0, d.x - 196, 18),
++			hp = rect(0, 20, d.x, 20),
++			guard = rect(0, 43, (d.x - 8) / 2, 6),
++			evasive = rect((d.x + 8) / 2, 43, (d.x - 8) / 2, 6),
++			surge = rect(0, 74, d.x, 20),
++			surgeHit = rect(0, 52, d.x, 64),
++			slots = slots,
+ 			labels = false,
+ 		}
+ 	end
+ 	local d = HudLayout.BARS_DESKTOP
+-	local slot, gap = 80, 10
+-	local count = 5
+-	local x0 = (d.x - (count * slot + (count - 1) * gap)) / 2
++	local slot, gap = 80, 12
++	local x0 = (d.x - (4 * slot + 3 * gap)) / 2
+ 	local slots = {}
+-	for i = 1, count do
++	for i = 1, 4 do
+ 		table.insert(slots, rect(x0 + (i - 1) * (slot + gap), d.y - slot, slot, slot))
+ 	end
+ 	return {
+-		name = rect(0, 0, 300, 22),
+-		hpText = rect(310, 0, d.x - 310, 22),
++		name = rect(0, 0, 280, 22),
++		hpText = rect(290, 0, d.x - 290, 22),
+ 		hp = rect(0, 24, d.x, 28),
+ 		guard = rect(0, 56, (d.x - 8) / 2, 14),
+ 		evasive = rect((d.x + 8) / 2, 56, (d.x - 8) / 2, 14),
+-		surge = rect(0, 74, d.x, 18),
++		surge = rect(0, 76, d.x, 18),
++		surgeHit = rect(0, 74, d.x, 22),
+ 		slots = slots,
+ 		labels = true,
+ 	}
+diff --git a/src/shared/Logic/HudMeters.luau b/src/shared/Logic/HudMeters.luau
+index 7f55f41..bf2ecd9 100644
+--- a/src/shared/Logic/HudMeters.luau
++++ b/src/shared/Logic/HudMeters.luau
+@@ -137,4 +137,42 @@ function HudMeters.koLine(attacker: string, victim: string, me: string?): FeedLi
+ 	}
+ end
+ 
++-- codex/ui-overhaul-r2 (battlegrounds-style hit counter): the screen-space combo counter for the local player's
++-- own server-confirmed combo (HitFx.Combo, never counted on the client). Shows from `min` hits, holds HOLD
++-- seconds after the last hit, and steps colour white -> gold -> hot at 5 / 10 hits (a colour step, not a flash).
++export type ComboTone = "base" | "gold" | "hot"
++export type Combo = { count: number, lastAt: number }
++
++HudMeters.COMBO_HOLD = 1.6
++
++function HudMeters.newCombo(): Combo
++	return { count = 0, lastAt = -math.huge }
++end
++
++-- A confirmed hit with the server's combo count. A smaller count means a new combo started.
++function HudMeters.comboHit(combo: Combo, count: number?, now: number): Combo
++	if type(count) ~= "number" or count ~= count or count < 1 then
++		return combo
++	end
++	combo.count = math.floor(count)
++	combo.lastAt = now
++	return combo
++end
++
++function HudMeters.comboVisible(combo: Combo, now: number, min: number): boolean
++	return combo.count >= min and now - combo.lastAt <= HudMeters.COMBO_HOLD
++end
++
++function HudMeters.comboTone(count: number): ComboTone
++	return if count >= 10 then "hot" elseif count >= 5 then "gold" else "base"
++end
++
++-- Hotbar box key chip: hidden when the key is the box's own number (keyboard 1-4), shown for gamepad / others.
++function HudMeters.slotKey(index: number, key: string?): string?
++	if key == nil or key == "" or key == tostring(index) then
++		return nil
++	end
++	return key
++end
++
+ return table.freeze(HudMeters)
+diff --git a/src/shared/Logic/PopupPool.luau b/src/shared/Logic/PopupPool.luau
+index fac4e1b..18dbe44 100644
+--- a/src/shared/Logic/PopupPool.luau
++++ b/src/shared/Logic/PopupPool.luau
+@@ -25,6 +25,7 @@ export type Style = {
+ 	jitter: number, -- studs of random sideways offset
+ 	plain: boolean, -- plain body font and a thin outline (Low)
+ 	stroke: number,
++	tilt: number, -- r2: max degrees of random tilt (battlegrounds-style damage numbers); 0 = level
+ }
+ 
+ export type UiConfig = { PopupCap: { [string]: number }, ComboMin: number }
+@@ -122,29 +123,46 @@ function PopupPool.live(pool: Pool, now: number): number
+ 	return count
+ end
+ 
+--- How a popup moves. ReducedMotion: static (no bounce, no rise, no jitter, never a shake). Low: plain text, no
+--- bounce. Nothing here ever shakes; the camera's shake belongs to Controllers/SurgeCamera alone.
++-- How a popup moves. codex/ui-overhaul-r2 (battlegrounds style): numbers SLAM in (start big, snap down to size),
++-- with a thick dark outline and a small random tilt, then drift up and fade. ReducedMotion: static (no slam, no
++-- rise, no jitter, no tilt, never a shake). Low: plain text, no slam, no tilt. Nothing here ever shakes or
++-- flashes; the camera's shake belongs to Controllers/SurgeCamera alone.
+ function PopupPool.style(tier: string, reducedMotion: boolean): Style
+ 	local low = tier == "Low"
++	local stroke = if low then 2 else 3.5
+ 	if reducedMotion then
+-		return { bounce = false, startScale = 1, rise = 0, jitter = 0, plain = low, stroke = if low then 2 else 3 }
++		return { bounce = false, startScale = 1, rise = 0, jitter = 0, plain = low, stroke = stroke, tilt = 0 }
+ 	end
+ 	return {
+ 		bounce = not low,
+-		startScale = if low then 1 else 0.3,
+-		rise = if low then 1.5 else 2.5,
++		startScale = if low then 1 else 1.6,
++		rise = if low then 1.5 else 2.2,
+ 		jitter = if low then 0 else 1,
+ 		plain = low,
+-		stroke = if low then 2 else 3,
++		stroke = stroke,
++		tilt = if low then 0 else 8,
+ 	}
+ end
+ 
+--- The combo popup text for a server-confirmed combo count, or nil below the threshold.
++-- Damage as shown: whole numbers stay whole ("12"), fractional hits keep one decimal ("7.5").
++function PopupPool.damageText(damage: number): string
++	if damage ~= damage or damage <= 0 then
++		return ""
++	end
++	local tenths = math.floor(damage * 10 + 0.5)
++	if tenths % 10 == 0 then
++		return tostring(tenths // 10)
++	end
++	return string.format("%.1f", tenths / 10)
++end
++
++-- The combo popup text for a server-confirmed combo count, or nil below the threshold. r2: "N HITS" (the HUD
++-- hit counter shows my own combos; this billboard is for combos I'm not landing).
+ function PopupPool.comboText(combo: number?, config: UiConfig): string?
+ 	if type(combo) ~= "number" or combo < config.ComboMin then
+ 		return nil
+ 	end
+-	return `x{math.floor(combo)} COMBO!`
++	return `{math.floor(combo)} HITS`
+ end
+ 
+ return table.freeze(PopupPool)
+diff --git a/tests/HeroCard.spec.luau b/tests/HeroCard.spec.luau
+index ff7b41d..9d8f307 100644
+--- a/tests/HeroCard.spec.luau
++++ b/tests/HeroCard.spec.luau
+@@ -87,4 +87,15 @@ cases["codex/ui-overhaul-r1: every roster role has a short plain blurb for the p
+ 	expect.equal(HeroCard.roleBlurb("Nope"), "A Starshard hero.")
+ end
+ 
++cases["r2: portrait tiles show the hero's initials (one or two letters), never empty"] = function()
++	expect.equal(HeroCard.monogram("Talonix"), "T")
++	expect.equal(HeroCard.monogram("iron wake"), "IW")
++	expect.equal(HeroCard.monogram("Sun Tide Rider"), "ST")
++	expect.equal(HeroCard.monogram(""), "?")
++	for _, hero in HeroRegistry.order do
++		local mono = HeroCard.monogram(hero.name)
++		expect.truthy(#mono >= 1 and #mono <= 2, hero.name)
++	end
++end
++
+ return cases
+diff --git a/tests/HudLayout.spec.luau b/tests/HudLayout.spec.luau
+index f4a6793..56d3f32 100644
+--- a/tests/HudLayout.spec.luau
++++ b/tests/HudLayout.spec.luau
+@@ -16,6 +16,9 @@ local PHONES = {
+ 	{ 1024, 600 },
+ 	{ 390, 844 },
+ 	{ 360, 800 },
++	-- R264 (Codex review of r1): the narrowest phone portrait and a short landscape safe area.
++	{ 320, 568 },
++	{ 844, 320 },
+ }
+ local DESKTOPS = { { 1280, 720 }, { 1920, 1080 }, { 1024, 600 }, { 800, 600 } }
+ 
+@@ -47,12 +50,25 @@ cases["touch HUD: buttons >= 44 px, inside the safe area, no overlaps"] = functi
+ 		for _, r in { hud.heroes, hud.shop } do
+ 			expect.truthy(r.h >= Config.Ui.MinTouch and r.w >= Config.Ui.MinTouch, `{label}: top button`)
+ 		end
+-		solid(
+-			{ topRow = hud.topRow, hint = hud.hint, cluster = hud.cluster, bars = hud.bars, feed = hud.feed },
+-			w,
+-			h,
+-			label
+-		)
++		solid({
++			topRow = hud.topRow,
++			hint = hud.hint,
++			cluster = hud.cluster,
++			bars = hud.bars,
++			feed = hud.feed,
++			combo = hud.combo,
++			thumb = hud.thumb,
++		}, w, h, label)
++		expect.truthy(HudLayout.inside(hud.jump, w, h), `{label}: jump inside`)
++		for name, r in { bars = hud.bars, combo = hud.combo, feed = hud.feed, hint = hud.hint } do
++			expect.truthy(not HudLayout.overlaps(r, hud.jump), `{label}: {name} clear of jump`)
++		end
++		-- r2: no action button sits on Roblox's jump button or in the thumbstick corner.
++		for _, b in hud.buttons do
++			local r = HudLayout.buttonRect(b)
++			expect.truthy(not HudLayout.overlaps(r, hud.jump), `{label}: {b.action} clear of jump`)
++			expect.truthy(not HudLayout.overlaps(r, hud.thumb), `{label}: {b.action} clear of the thumbstick`)
++		end
+ 		expect.truthy(hud.feed.h >= 60, `{label}: KO feed keeps at least two lines ({hud.feed.h})`)
+ 	end
+ end
+@@ -78,7 +94,12 @@ cases["desktop HUD sits bottom-centre with skill cards and no touch cluster"] =
+ 		expect.equal(#hud.buttons, 0)
+ 		expect.truthy(hud.skills, "skill cards on desktop")
+ 		expect.truthy(math.abs(hud.bars.x + hud.bars.w / 2 - w / 2) < 1, `{w}x{h}: centred`)
+-		solid({ topRow = hud.topRow, hint = hud.hint, bars = hud.bars, feed = hud.feed }, w, h, `{w}x{h}`)
++		solid(
++			{ topRow = hud.topRow, hint = hud.hint, bars = hud.bars, feed = hud.feed, combo = hud.combo },
++			w,
++			h,
++			`{w}x{h}`
++		)
+ 	end
+ end
+ 
+@@ -130,38 +151,125 @@ cases["the settings gear joins the top row at touch size on every screen"] = fun
+ 	end
+ end
+ 
+-cases["the bars block keeps its parts apart and inside the design frame"] = function()
++cases["r2 stack: HP over Surge over four numbered boxes, inside the design frame"] = function()
+ 	for _, touch in { true, false } do
+ 		local b = HudLayout.barsBlock(touch)
+ 		local d = if touch then HudLayout.BARS_TOUCH else HudLayout.BARS_DESKTOP
++		local label = if touch then "touch stack" else "desktop stack"
+ 		local parts: { [string]: HudLayout.Rect } =
+ 			{ name = b.name, hpText = b.hpText, hp = b.hp, guard = b.guard, evasive = b.evasive, surge = b.surge }
+ 		for i, slot in b.slots do
+ 			parts[`slot{i}`] = slot
+ 		end
+-		solid(parts, d.x, d.y, if touch then "touch bars" else "desktop bars")
++		solid(parts, d.x, d.y, label)
+ 		expect.truthy(b.hp.h >= b.surge.h and b.hp.h >= b.guard.h, "health is the boldest bar")
+ 		expect.truthy(b.hp.w == d.x and b.surge.w == d.x, "health and Surge span the block")
++		expect.equal(#b.slots, 4)
++		for i, slot in b.slots do
++			expect.equal(slot.w, slot.h, `{label}: box {i} is square (round sweep)`)
++			expect.truthy(b.surge.y + b.surge.h <= slot.y, `{label}: Surge sits above box {i}`)
++			expect.truthy(b.hp.y + b.hp.h <= b.surge.y, `{label}: HP sits above Surge`)
++			if i > 1 then
++				expect.truthy(slot.x > b.slots[i - 1].x, `{label}: boxes run 1 to 4 left to right`)
++			end
++		end
++		-- The Surge tap band holds the whole Surge bar and stays clear of the boxes and the HP bar.
++		local hit = b.surgeHit
++		expect.truthy(hit.y <= b.surge.y and hit.y + hit.h >= b.surge.y + b.surge.h, `{label}: band holds Surge`)
++		expect.truthy(hit.y >= b.hp.y + b.hp.h and hit.y + hit.h <= b.slots[1].y, `{label}: band clear`)
+ 	end
+-	local desk = HudLayout.barsBlock(false)
+-	expect.equal(#desk.slots, 5)
+-	for i, slot in desk.slots do
+-		expect.equal(slot.w, slot.h, `slot {i} is square (round sweep)`)
+-		expect.truthy(slot.w >= 72, `slot {i} big enough for glyph, name and number`)
+-	end
+-	expect.equal(#HudLayout.barsBlock(true).slots, 0)
++	expect.truthy(HudLayout.barsBlock(false).slots[1].w >= 72, "desktop boxes fit glyph, name and number")
++	expect.equal(HudLayout.barsBlock(true).slots[1].w, HudLayout.TOUCH_SLOT)
+ end
+ 
+-cases["phone skill buttons are 68 px design so name and number fit"] = function()
++cases["r2 phone: hotbar boxes and the Surge band stay >= 44 px at every phone's stack scale"] = function()
++	for _, size in PHONES do
++		local w, h = size[1], size[2]
++		local hud = HudLayout.hud(w, h, true, Config.Ui.MinTouch)
++		local b = HudLayout.barsBlock(true)
++		expect.truthy(hud.barsScale >= HudLayout.SLOT_MIN_SCALE - 1e-9, `{w}x{h}: scale {hud.barsScale}`)
++		expect.truthy(b.slots[1].w * hud.barsScale >= Config.Ui.MinTouch - 1e-6, `{w}x{h}: box size`)
++		expect.truthy(b.surgeHit.h * hud.barsScale >= Config.Ui.MinTouch - 1e-6, `{w}x{h}: Surge band height`)
++		expect.truthy(hud.bars.w <= w and hud.bars.x >= 0, `{w}x{h}: stack inside`)
++	end
++	-- The four skills and Surge left the cluster (they are the hotbar and the ult bar now).
+ 	for _, b in HudLayout.TOUCH_BUTTONS do
+-		if string.sub(b.action, 1, 5) == "Skill" then
+-			expect.equal(b.size, 68, b.action)
+-		end
++		expect.truthy(string.sub(b.action, 1, 5) ~= "Skill" and b.action ~= "Surge", b.action)
+ 	end
+-	local hud = HudLayout.hud(667, 375, true)
++end
++
++cases["r2 phone: the cluster hugs the Roblox jump button (TouchJump geometry)"] = function()
++	local small = HudLayout.jumpRect(844, 390)
++	expect.equal(small.w, 70)
++	expect.equal(small.x, 844 - (70 * 1.5 - 10))
++	expect.equal(small.y, 390 - 70 - 20)
++	local big = HudLayout.jumpRect(1024, 600)
++	expect.equal(big.w, 120)
++	expect.equal(big.y, 600 - 120 * 1.75)
++	local hud = HudLayout.hud(844, 390, true)
++	local m1: HudLayout.Button? = nil
+ 	for _, b in hud.buttons do
+-		expect.truthy(b.size >= Config.Ui.MinTouch, `{b.action} >= 44 on a small phone`)
++		if b.action == "M1" then
++			m1 = b
++		end
++	end
++	assert(m1, "M1 button")
++	expect.truthy(m1.x < hud.jump.x and m1.size >= 80, "a big HIT button just left of jump")
++end
++
++cases["R264 MUST FIX 2: the top row fits 320 px wide with the gear fully on screen"] = function()
++	for _, size in { { 320, 640 }, { 320, 700 }, { 340, 640 }, { 360, 640 }, { 390, 700 } } do
++		local w = size[1]
++		local hud = HudLayout.hud(w, size[2], true, Config.Ui.MinTouch)
++		expect.truthy(hud.settings.x + hud.settings.w <= w - 10 + 1e-6, `{w}: gear inside the margin`)
++		for name, r in { heroes = hud.heroes, shop = hud.shop, settings = hud.settings } do
++			expect.truthy(r.w >= Config.Ui.MinTouch and r.h >= Config.Ui.MinTouch, `{w}: {name} >= 44`)
++		end
++		expect.truthy(hud.shards.w >= 56, `{w}: Shards still readable`)
++		expect.truthy(not HudLayout.overlaps(hud.heroes, hud.shards), `{w}: heroes/shards`)
++		expect.truthy(not HudLayout.overlaps(hud.shards, hud.shop), `{w}: shards/shop`)
++	end
++end
++
++local SETTINGS_SCREENS = {
++	{ 390, 700 },
++	{ 844, 320 },
++	{ 320, 568 },
++	{ 568, 320 },
++	{ 1280, 720 },
++	{ 360, 640 },
++	{ 640, 360 },
++}
++
++cases["R264 MUST FIX 1: Settings reflows to the safe area in both orientations"] = function()
++	for _, size in SETTINGS_SCREENS do
++		local w, h = size[1], size[2]
++		local label = `settings {w}x{h}`
++		local s = HudLayout.settingsPanel(w, h, 4)
++		expect.truthy(HudLayout.inside(s.panel, w, h), `{label}: panel inside the safe area`)
++		local close = { x = s.panel.x + s.close.x, y = s.panel.y + s.close.y, w = s.close.w, h = s.close.h }
++		expect.truthy(HudLayout.inside(close, w, h), `{label}: close reachable`)
++		expect.truthy(close.w >= Config.Ui.MenuTargetMin and close.h >= Config.Ui.MenuTargetMin, `{label}: close`)
++		expect.truthy(s.close.y + s.close.h <= s.header, `{label}: close in the header`)
++		expect.truthy(s.scroll.h > 0 and s.scroll.y >= s.header, `{label}: rows below the header`)
++		expect.truthy(s.scroll.y + s.scroll.h <= s.panel.h, `{label}: scroll inside`)
++		-- Controls keep full size: stacked rows put them on their own line instead of squeezing the label.
++		expect.truthy(s.controlsW + 14 <= s.scroll.w, `{label}: controls fit the row`)
++		if not s.stacked then
++			expect.truthy(s.scroll.w - s.controlsW >= 180, `{label}: label room beside controls`)
++		end
++		if s.scroll.h < s.canvas then
++			expect.truthy(s.scroll.h >= s.rowH, `{label}: at least one whole row visible while scrolling`)
++		end
+ 	end
++	-- Entry / press states: Polish.menu pops the panel from 0.96 around its centre, so the 46 px targets are still
++	-- >= 44 px mid-pop, and a centred scale-down only moves children inward (never off the safe area).
++	expect.truthy(Config.Ui.MenuTargetMin * 0.96 >= Config.Ui.MinTouch, "46 px targets stay >= 44 at 0.96")
++	-- Rotation: the same panel recomputed for the rotated size stays valid (no stale 520 px frame).
++	local portrait = HudLayout.settingsPanel(390, 700, 4)
++	local landscape = HudLayout.settingsPanel(700, 390, 4)
++	expect.truthy(portrait.panel.w <= 370 and portrait.stacked, "portrait narrows and stacks")
++	expect.truthy(landscape.panel.w == 520 and not landscape.stacked, "landscape uses the full panel")
+ end
+ 
+ cases["picker confirm line sits right above PLAY inside the details panel"] = function()
+diff --git a/tests/PopupPool.spec.luau b/tests/PopupPool.spec.luau
+index 41c03e5..3543c36 100644
+--- a/tests/PopupPool.spec.luau
++++ b/tests/PopupPool.spec.luau
+@@ -84,6 +84,7 @@ cases["ReducedMotion popups never bounce, rise or jitter"] = function()
+ 		expect.equal(style.startScale, 1, tier)
+ 		expect.equal(style.rise, 0, tier)
+ 		expect.equal(style.jitter, 0, tier)
++		expect.equal(style.tilt, 0, `{tier}: no tilt under Reduced Motion`)
+ 	end
+ 	expect.equal(PopupPool.style("High", false).bounce, true)
+ 	expect.equal(PopupPool.style("Low", false).bounce, false, "Low never bounces")
+@@ -93,11 +94,31 @@ end
+ cases["combo text only from three hits and kid-safe words only"] = function()
+ 	expect.equal(PopupPool.comboText(nil, Ui), nil)
+ 	expect.equal(PopupPool.comboText(2, Ui), nil)
+-	expect.equal(PopupPool.comboText(3, Ui), "x3 COMBO!")
+-	expect.equal(PopupPool.comboText(12, Ui), "x12 COMBO!")
++	expect.equal(PopupPool.comboText(3, Ui), "3 HITS")
++	expect.equal(PopupPool.comboText(12, Ui), "12 HITS")
+ 	for _, word in PopupPool.WORDS do
+ 		expect.truthy(string.match(word, "^[A-Z]+!$"), `comic word {word}`)
+ 	end
+ end
+ 
++-- codex/ui-overhaul-r2: battlegrounds-style damage numbers.
++cases["r2: numbers slam in big with a thick outline and a small tilt; Low stays plain and level"] = function()
++	local high = PopupPool.style("High", false)
++	expect.truthy(high.startScale > 1, "slam starts bigger than rest size")
++	expect.truthy(high.stroke >= 3, "thick outline")
++	expect.truthy(high.tilt > 0 and high.tilt <= 10, "a small tilt")
++	local low = PopupPool.style("Low", false)
++	expect.equal(low.startScale, 1)
++	expect.equal(low.tilt, 0)
++	expect.equal(low.bounce, false)
++end
++
++cases["r2: damage text keeps whole numbers whole and one decimal otherwise"] = function()
++	expect.equal(PopupPool.damageText(12), "12")
++	expect.equal(PopupPool.damageText(7.5), "7.5")
++	expect.equal(PopupPool.damageText(7.04), "7")
++	expect.equal(PopupPool.damageText(0), "")
++	expect.equal(PopupPool.damageText(0 / 0), "")
++end
++
+ return cases
+diff --git a/tests/runtime/ui-polish.scenario.luau b/tests/runtime/ui-polish.scenario.luau
+index 2597c37..26b618f 100644
+--- a/tests/runtime/ui-polish.scenario.luau
++++ b/tests/runtime/ui-polish.scenario.luau
+@@ -1,5 +1,5 @@
+ -- codex/ui-polish: the client-side polish logic fed by the real server. HitFx Combo values from a real M1 chain
+--- become "x3 COMBO!" text through PopupPool (Low cap 4, the KO / combo priorities win a full pool), hero cards are
++-- become "3 HITS" text (r2) through PopupPool (Low cap 4, the KO / combo priorities win a full pool), hero cards are
+ -- built from the real HeroRegistry with no rarity anywhere, and Reduced Motion turns every motion choice off.
+ local Boot = require("./harness/Boot")
+ 
+@@ -28,7 +28,7 @@ cases["Popups: a real M1 chain's HitFx combos map to combo text; the Low pool ne
+ 		assert(type(packet.Combo) == "number", `M1 {index}: HitFx has a Combo count`)
+ 		local text = PopupPool.comboText(packet.Combo, Config.Ui)
+ 		if packet.Combo >= Config.Ui.ComboMin then
+-			assert(text == `x{packet.Combo} COMBO!`, `M1 {index}: combo text {text}`)
++			assert(text == `{packet.Combo} HITS`, `M1 {index}: combo text {text}`)
+ 			combos += 1
+ 		else
+ 			assert(text == nil, `M1 {index}: no combo text under ComboMin`)

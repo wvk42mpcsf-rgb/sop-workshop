@@ -1,0 +1,83 @@
+diff --git a/src/server/Services/DummyService.luau b/src/server/Services/DummyService.luau
+index 9bf69a2..4c5d05a 100644
+--- a/src/server/Services/DummyService.luau
++++ b/src/server/Services/DummyService.luau
+@@ -23,6 +23,8 @@ local DummyService = {}
+ 
+ local HEAL_AFTER = 4 -- seconds without being hit before a dummy resets to full health
+ local dummies: { [number]: Fighter } = {}
++local homes: { [number]: CFrame } = {} -- v46 (Claude v39 F1): each dummy's spawn spot, for the heal snap-back
++local HOME_SLACK = 3 -- studs a dummy may drift before the heal puts it back
+ 
+ local function folder(): Folder
+ 	local existing = workspace:FindFirstChild("Dummies")
+@@ -64,7 +66,9 @@ local function spawnDummy(index: number)
+ 	humanoid.NameDisplayDistance = 60
+ 	local y = WorldService.groundHeightAt(pad.x, pad.z) + 3.2
+ 	-- Face the Grove entrance (north, toward the plaza).
+-	rig:PivotTo(CFrame.lookAt(Vector3.new(pad.x, y, pad.z), Vector3.new(pad.x, y, pad.z - 10)))
++	local home = CFrame.lookAt(Vector3.new(pad.x, y, pad.z), Vector3.new(pad.x, y, pad.z - 10))
++	homes[index] = home
++	rig:PivotTo(home)
+ 	rig.Parent = folder()
+ 	root:SetNetworkOwner(nil)
+ 	local fighter = Fighter.new(rig, humanoid, root, hero, os.clock())
+@@ -83,6 +87,18 @@ local function think(index: number, fighter: Fighter, t: number)
+ 	if t - s.stun.comboStart > HEAL_AFTER and t > s.stunUntil + HEAL_AFTER and s.hp < Config.Fighter.MaxHealth then
+ 		s.hp = Config.Fighter.MaxHealth
+ 		s.guard = Config.Block.GuardMax
++		-- v46 (Claude v39 F1): knockback carried the dummy off its pad; put it back when it heals (Moving dummies
++		-- patrol their own pad). placeFighter zeroes velocity and resets the movement guard; the heal waits 4 s after
++		-- the last hit, so a combo is never interrupted.
++		local home = homes[index]
++		if
++			home
++			and fighter.dummy ~= "Moving"
++			and FighterState.phase(s, t) == "Free"
++			and (fighter.root.Position - home.Position).Magnitude > HOME_SLACK
++		then
++			CombatService.placeFighter(fighter, home)
++		end
+ 	end
+ 	local mode = fighter.dummy
+ 	local phase = FighterState.phase(s, t)
+diff --git a/tests/runtime/studio.scenario.luau b/tests/runtime/studio.scenario.luau
+index ca77559..2b08ace 100644
+--- a/tests/runtime/studio.scenario.luau
++++ b/tests/runtime/studio.scenario.luau
+@@ -77,6 +77,35 @@ cases["studio M1: placed 4 studs from the real Standing Dummy (PlaceFighter), 4
+ 	world.assertClean("studio M1")
+ end
+ 
++cases["v46 dummy snap-back: a Standing Dummy knocked off its pad returns to it when it heals (v39 F1)"] = function(
++	world
++)
++	local s = boot(world)
++	local dummy, pad = standingDummy(s)
++	local player = join(s)
++	world.advance(s.Config.Fighter.SpawnProtection)
++	local home = dummy.root.Position
++	local spot = Vector3.new(pad.x, 3, pad.z - 4)
++	local placed = world.game
++		:GetService("ServerStorage").StarshardDev.PlaceFighter
++		:Invoke(player, CFrame.lookAt(spot, spot + SOUTH))
++	assert(placed == true, "Studio PlaceFighter hook refused")
++	world.advance(0.3)
++	m1s(s, player, SOUTH, 4)
++	assert(dummy.state.hp < 100, "the string never hurt the dummy")
++	-- The headless sim does not integrate knockback velocity, so the ~24-stud drift Claude saw in Studio is
++	-- reproduced by moving the hurt dummy off its pad directly.
++	dummy.model:PivotTo(dummy.model:GetPivot() + Vector3.new(0, 0, 24))
++	world.advance(0.1)
++	local drift = (dummy.root.Position - home).Magnitude
++	assert(drift > 3, `the dummy only drifted {drift} studs; the test needs it off its pad`)
++	world.advance(9)
++	assert(dummy.state.hp == 100, "the Standing Dummy heals when left alone")
++	local back = (dummy.root.Position - home).Magnitude
++	assert(back < 0.5, `the healed dummy is {back} studs from its pad (was {drift})`)
++	world.assertClean("dummy snap-back")
++end
++
+ cases["studio M1: walking up to the Standing Dummy legally, then 4 clicks, also lands"] = function(world)
+ 	local s = boot(world)
+ 	local dummy, pad = standingDummy(s)

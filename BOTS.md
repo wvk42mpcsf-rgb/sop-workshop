@@ -1,0 +1,52 @@
+# BOTS.md — start here
+
+> **2026-11-01: the live test place is v597 (PRIVATE). Build on v597** — download the exact highest version first; re-publishing an older version wipes the avatar fixes. What changed and what is pending: [`docs/VERSIONS.md`](docs/VERSIONS.md). Avatar rules now: keep the old designs, bug fixes only (`shared-memory/decisions.md`, 2026-11-01).
+
+> **New editors (Cline and others): read `CLINE/00-START-HERE.md` first, then `CLINE/01-SAFETY.md`.** `CLINE/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current (v567) code in `CLINE/scripts/`. `live-v508/` and `place/` below are very old; never build from or publish them.
+
+You're a helper bot working on **Survive On Pillars** (SOP), a Roblox game. This repo is the shared workshop.
+Read this page first (2 minutes), then the file for your job.
+
+## The rules
+1. **Nothing goes into the game without the owner's OK.** A PR, a lesson or a note is a proposal, not approval.
+2. **Pull requests only.** Work on a branch (`feat/...`, `fix/...`, `lesson/...`), start the commit message with your name (`[Instinct] ...`). No force pushes, no pushing straight to `main`.
+3. **Locked systems are proposals only:** Shop, saves/data, Battle Pass, purchases, round system, pillar collapse (marked 🔒 in `SCRIPT-INDEX.md`).
+4. **No secrets, no personal info.** No keys, tokens, cookies, passwords, IDs, phone numbers, or anything personal about anyone.
+5. **No GitHub Actions or automation** in this repo.
+6. Players see **"blessing"**, never "power" or "kit".
+
+## Before you start any task
+```
+python3 learning-loop/preflight.py <area>     # cutscene, avatar, vfx, render, bugfix, item, ui, workflow
+```
+It prints the proven rules, the wins to copy, and the last thing the owner said about that area. Follow it.
+
+## What each folder is
+| folder | what's in it | read it when |
+|---|---|---|
+| `shared-memory/` | game facts (version, 17 blessings, odds, 25 items, locked systems) + the decisions log. **Start with `shared-memory/MEMORY.md`.** | always, first |
+| `learning-loop/` | lessons from what the owner loved and rejected, with scores; the preflight checklist | before every task |
+| `SCRIPT-INDEX.md` | map: system → script paths (blessings, items, UI, round flow, data) | when you need to find code |
+| `live-v508/` | the real game code exported from **v508**, one file per script. The live game is **v511**, so check `shared-memory/game-facts.md` for what changed since | reading or changing game code |
+| `place/` | a note only: the old v508 place file was removed for privacy (see `README.md`) | — |
+| `docs/` | art style (`SOP-ART-STYLE.md`), avatar rules (`AVATAR-RULES.md`), changelog (`SOP-TEST-CHANGELOG.md`), past bug hunts (`BUGHUNT-*.md`) | style, avatars, history |
+| `cutscenes/` | cutscene work: `cutscenes-all/kw-v7` and `cutscenes-all/chronos` are the approved ones | cutscene work |
+| `blender/` | Blender Python scripts for avatars, items and renders | 3D work |
+| `tools/`, `scripts/` | older helper scripts and scratch copies. **Not** the live code (use `live-v508/`) | rarely |
+| `ui/` | UI notes and mockup sources | UI work |
+
+## Find a script fast
+- Open `SCRIPT-INDEX.md` and jump to the system.
+- Blessing `X` is usually `live-v508/ServerScriptService/XServer.server.lua` + `live-v508/StarterPlayer/StarterPlayerScripts/XClient.client.lua`.
+- Search every script by name or size: `live-v508/MANIFEST.csv`.
+- Search inside the code: `grep -rn "SomeName" live-v508/ --include=*.lua`.
+- Skip `live-v508/ServerStorage/`: disabled archive copies and templates.
+
+## Visual references
+- Roblox reference images (UI styles, VFX, animations, cutscenes, game refs) live in a separate private visual-refs repo; ask the owner for access. Don't copy them into this repo (600+ MB of other creators' images).
+- The bar for quality: the Chronos Part 1 and Keyboard Warrior v7 cutscenes, the Shop GUI, and the Infinity / Sloth / Tank models (see `learning-loop/game-lessons.md`, WINS).
+
+## When you finish something
+1. Open a PR with what you changed, how you tested it (a real playtest beats reading code), and **what you did NOT test**.
+2. If the owner reacted to your work, log it: `python3 learning-loop/add_feedback.py ...` (see `learning-loop/CONTRIBUTING.md`).
+3. If it was a game decision the owner approved, add a dated entry to `shared-memory/decisions.md` (by PR).

@@ -1,0 +1,431 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index ab797c3..66811a2 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -445,7 +445,9 @@ local function applyPoses(_time: number, dt: number)
+ 			dip *= fade
+ 			-- Gap 5 fix (RED): on the joints this curve drives, the stance fades out over the Entry (60 ms) and the
+ 			-- curve pose then REPLACES it (Shieldwright's buckler twist no longer swings the jab sideways).
+-			local share = PoseCurveLogic.stanceShare(age, curveConfig.Entry, fade)
++			-- R235: and comes back over the curve's own recover, so the last frame lands on the stance (not neutral).
++			local recoverT = if curve then PoseCurveLogic.recoverT(curve, age) else 0
++			local share = PoseCurveLogic.stanceShare(age, curveConfig.Entry, fade, recoverT)
+ 			for motor, value in angles do
+ 				local pose = PoseCurveLogic.compose(Stance.base(motor), value, strike, dip, motor == active.root, share)
+ 				motor.Transform = pose
+diff --git a/src/shared/Logic/PoseCurveLogic.luau b/src/shared/Logic/PoseCurveLogic.luau
+index df3b422..91b8f93 100644
+--- a/src/shared/Logic/PoseCurveLogic.luau
++++ b/src/shared/Logic/PoseCurveLogic.luau
+@@ -357,9 +357,33 @@ end
+ -- 1 at the pose's first frame, 0 once `entry` seconds have passed, so the curve pose REPLACES the stance on the
+ -- joints it drives instead of composing on it. A refused prediction (fade 1 -> 0) brings the stance back as the
+ -- pose fades, so the joint lands on the stance, never on identity.
+-function PoseCurveLogic.stanceShare(age: number, entry: number, fade: number): number
++--
++-- R235 (Claude's re-check of 554a950, RED): the curve's own recover brings the stance back, so the last frame
++-- lands ON the stance (strike 0, share 1) instead of on neutral. `recoverT` (PoseCurveLogic.recoverT) is 0 until
++-- the last contact's hold ends and reaches 1 at the duration: share = 1 - into * fade * (1 - recoverT). A chained
++-- move that starts during the hand-back then starts where the joint really is (no ~100 deg buckler pop), and a
++-- single attack never dips the arm to neutral. Omitted (flinch) = 0, the 554a950 behaviour.
++function PoseCurveLogic.stanceShare(age: number, entry: number, fade: number, recoverT: number?): number
+ 	local into = if entry > 0 then math.clamp(age / entry, 0, 1) else 1
+-	return 1 - into * math.clamp(fade, 0, 1)
++	local back = math.clamp(finite(recoverT or 0, 0), 0, 1)
++	return 1 - into * math.clamp(fade, 0, 1) * (1 - back)
++end
++
++-- R235: how far the curve's final recover is at `age`: 0 until the last contact's hold ends, then the same
++-- easeInOut the strike uses to fall to 0, exactly 1 from the duration on. Never NaN.
++function PoseCurveLogic.recoverT(curve: Curve, age: number): number
++	age = finite(age, 0)
++	local contacts = curve.contacts
++	local lastAt = contacts[#contacts]
++	if lastAt == nil or age >= curve.duration then
++		return if age >= curve.duration then 1 else 0
++	end
++	local holdEnd = lastAt + math.max(curve.hold, 0)
++	if age <= holdEnd then
++		return 0
++	end
++	local span = curve.duration - holdEnd
++	return if span > 0 then easeInOut((age - holdEnd) / span) else 1
+ end
+ 
+ -- A curve-driven joint's Transform: the stance layer (Vfx/Stance's own contribution, `Stance.base`) weighted by
+diff --git a/tests/Stance.spec.luau b/tests/Stance.spec.luau
+index 1c1a17a..fe500b9 100644
+--- a/tests/Stance.spec.luau
++++ b/tests/Stance.spec.luau
+@@ -308,8 +308,8 @@ cases["wiring: server syncs the attributes at every edge; client layers stance u
+ 	-- Gap 5 fix (RED): curve poses no longer compose over the stance; it fades out under them over the entry.
+ 	expect.truthy(string.find(fx, "Stance%.base%(motor%) %* lift") == nil, "curve poses do not compose over it")
+ 	expect.truthy(
+-		string.find(fx, "PoseCurveLogic%.stanceShare%(age, curveConfig%.Entry, fade%)") ~= nil,
+-		"they replace it"
++		string.find(fx, "PoseCurveLogic%.stanceShare%(age, curveConfig%.Entry, fade, recoverT%)") ~= nil,
++		"they replace it (and R235: it comes back over the recover)"
+ 	)
+ 	expect.truthy(string.find(fx, "math%.clamp%(age / 0%.06, 0, 1%)") ~= nil, "a pose's first frame is the stance")
+ 	expect.truthy(
+@@ -376,4 +376,33 @@ cases["gap 5 fix: the stance hands a curve joint to the curve over the 60 ms ent
+ 	expect.truthy(string.find(client, "PoseCurveLogic.compose(", 1, true) ~= nil, "CombatFx uses the tested compose")
+ end
+ 
++cases["R235: the stance comes back over the curve's own recover; the last frame is the stance"] = function()
++	local PoseCurveLogic = require("../src/shared/Logic/PoseCurveLogic")
++	local entry = Config.Feel.PoseCurves.Entry
++	local move = { id = "T.Jab", duration = 0.32, hits = { { at = 0.12 } } } :: any
++	local curve = PoseCurveLogic.curve(move, "Light", 60, Config.Feel.PoseCurves)
++	assert(curve, "curve")
++	local holdEnd = curve.contacts[1] + curve.hold
++	expect.equal(PoseCurveLogic.recoverT(curve, 0.1), 0, "strike: no stance under the curve")
++	expect.equal(PoseCurveLogic.recoverT(curve, holdEnd), 0, "hold end: still none")
++	local mid = PoseCurveLogic.recoverT(curve, (holdEnd + curve.duration) / 2)
++	expect.truthy(mid > 0.45 and mid < 0.55, "half way through the recover")
++	expect.equal(PoseCurveLogic.recoverT(curve, curve.duration), 1, "duration: all stance")
++	expect.equal(PoseCurveLogic.recoverT(curve, 0 / 0), 0, "NaN-safe")
++	-- share = 1 - into * fade * (1 - recoverT)
++	expect.equal(PoseCurveLogic.stanceShare(0.1, entry, 1, 0), 0, "strike: the curve replaces the stance")
++	expect.equal(PoseCurveLogic.stanceShare(0.3, entry, 1, 1), 1, "recover end: the stance")
++	expect.truthy(near(PoseCurveLogic.stanceShare(0.3, entry, 0.5, 0.5), 0.75), "fade x recover")
++	expect.equal(PoseCurveLogic.stanceShare(0.3, entry, 1), 0, "flinch (no recoverT): 554a950 unchanged")
++	-- One frame before the duration the joint is already almost all stance (smoothstep tail), and at the duration
++	-- exactly the stance: the hand-back starts there, so the next move's frame 0 is where the joint is.
++	local last = curve.duration - 1 / 60
++	expect.truthy(PoseCurveLogic.stanceShare(last, entry, 1, PoseCurveLogic.recoverT(curve, last)) > 0.9)
++	expect.truthy(PoseCurveLogic.sample(curve, last).strike < 0.1)
++	expect.equal(
++		PoseCurveLogic.stanceShare(curve.duration, entry, 1, PoseCurveLogic.recoverT(curve, curve.duration)),
++		1
++	)
++end
++
+ return cases
+diff --git a/tests/runtime/guard.scenario.luau b/tests/runtime/guard.scenario.luau
+index 4a745a2..26a2ead 100644
+--- a/tests/runtime/guard.scenario.luau
++++ b/tests/runtime/guard.scenario.luau
+@@ -186,4 +186,57 @@ cases["S13 gap 5 fix: a guard break keeps Stunned on for its whole 1.0 s stun, p
+ 	world.assertClean("guard break stun")
+ end
+ 
++-- R232 (Codex R-review, guard-feedback): full-stun suppression is not tied to the curve flag or to a guard break.
++-- An UNFLAGGED attacker (Talonix: no curve, so no curve flinch drives the victim's suppression) lands an ordinary
++-- M1 on a standing victim. The server's Stunned attribute must hold for the whole stun; driving the REAL
++-- StanceLogic weights from it frame by frame (no flinch) keeps the stance target 0 for the entire stun and the
++-- weight never rises; once the stun ends, the standing victim recovers to full stance within WeightRate + a frame.
++cases["S13 R232: an unflagged attacker's ordinary stun holds the standing victim's stance off for the whole stun, then recovers"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local StanceLogic = world.require("ReplicatedStorage.Shared.Logic.StanceLogic")
++	local cfg = s.Config.Feel.Stance
++	assert(s.Config.Feel.PoseCurves.Heroes.Talonix ~= true, "Talonix is outside the curve flag")
++	local ava, attacker = Boot.player(s, "Ava", 1001, "Talonix", v(0, 3, 0), FORWARD)
++	local _, victim = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	local stun = attacker.hero.m1.chain[1].hits[1].stun
++	assert(stun == s.Config.Stun.M1 and stun > 0.2, `an ordinary M1 stun, got {stun}`)
++	world.advance(0.3)
++	local log = watch(world, victim.model, "Stunned")
++	local weights = StanceLogic.newWeights()
++	weights.stance = 1
++	Boot.useMove(s, ava, 0, FORWARD)
++	local hitAt, offAt
++	local roseDuringStun = false
++	for _ = 1, 120 do
++		world.advance(1 / 60)
++		local attr = victim.model:GetAttribute("Stunned")
++		if attr == true and not hitAt then
++			hitAt = world.now
++		end
++		if hitAt and attr ~= true and not offAt then
++			offAt = world.now
++		end
++		local before = weights.stance
++		-- no flinch (unflagged attacker), no cinematic: only the Stunned attribute can hold the stance off
++		StanceLogic.step(weights, 0, 16, StanceLogic.suppressed(false, attr, false), 1 / 60, cfg)
++		if hitAt and not offAt and weights.stance > before + 1e-9 then
++			roseDuringStun = true
++		end
++		if offAt and world.now - offAt > cfg.WeightRate + 2 / 60 then
++			break
++		end
++	end
++	assert(#Boot.hitsOn(s, victim) >= 1, "the M1 landed (a missing contact is not a pass)")
++	assert(hitAt, "Stunned set on the hit")
++	assert(offAt, "and cleared afterwards")
++	assert(offAt - hitAt >= stun - 1e-6, `held for the full {stun} s stun, off after {offAt - hitAt}`)
++	assert(offAt - hitAt <= stun + 2 / 60, "no longer than a frame past it")
++	assert(not roseDuringStun, "the stance weight never rises during the stun")
++	assert(weights.stance >= 1 - 1e-9, `standing recovery to full stance, got {weights.stance}`)
++	assert(log[1] and log[1].value == true, "the attribute log starts with the stun")
++	world.assertClean("unflagged stun")
++end
++
+ return cases
+diff --git a/tests/runtime/posechain.scenario.luau b/tests/runtime/posechain.scenario.luau
+new file mode 100644
+index 0000000..ba7a02d
+--- /dev/null
++++ b/tests/runtime/posechain.scenario.luau
+@@ -0,0 +1,232 @@
++-- S18 · R235 (Claude's re-check of guard-feedback 554a950, RED; branch codex/guard-feedback): after 554a950 the
++-- curve pose replaced the stance from the 60 ms entry to the END of the move, so the recover headed to neutral and
++-- the hand-back started there. A chained M1 starting during that 0.25 s hand-back opened on the full stance on its
++-- frame 0: up to ~100 deg in one frame on Shieldwright's buckler shoulder. The fix brings the stance back over the
++-- curve's own recover (share = 1 - into * fade * (1 - recoverT)) so every curve ends on the stance.
++--
++-- Runs the REAL shared modules (PoseCurveLogic, StanceLogic, Config) with Roblox CFrames through CombatFx's frame
++-- order: hand-back returns first (StanceLogic.returnAlpha from the pose's last value to the live stance), then the
++-- active curve pose on the joints it drives (compose over the live stance layer), stance everywhere else. For
++-- Shield and Stone, M1.1 -> M1.4 with every next move starting 0..10 frames after the previous one ended:
++--   at every handover frame (a move's frame 0, its last frame, the hand-back and the gap frames) every joint
++--     moves <= 15 deg per frame; while a move runs (age > 0) a joint moves at most max(15, what the same move does
++--     from a settled stance at that age + 1 deg), because the authored curve itself is faster than 15 deg/frame in
++--     places (Shield jab recover 15.9, the 60 ms entry onto the buckler shoulder ~38) and a chain must add nothing
++--     on top of it; and
++--   every curve's last frame is within 1 deg (0.01 studs) of the stance.
++local roblox = require("@lune/roblox")
++
++local CFrame = roblox.CFrame
++local FRAME = 1 / 60
++local MAX_STEP_DEG = 15
++local END_DEG = 1 -- frame-aligned arrival
++local END_TAIL_DEG = 3 -- sub-frame arrival: one frame of the recover's smoothstep tail
++
++local cases = {}
++
++local function stanceLayer(v: any): any
++	if not v then
++		return CFrame.new()
++	end
++	return CFrame.new(0, v.lift or 0, 0) * CFrame.Angles(math.rad(v.x), math.rad(v.y), math.rad(v.z))
++end
++
++local function angleBetween(p: any, q: any): number
++	local _, angle = (p:Inverse() * q):ToAxisAngle()
++	local deg = math.deg(math.abs(angle)) % 360
++	return if deg > 180 then 360 - deg else deg -- the shortest rotation
++end
++
++-- One chain run; returns the worst per-frame joint step and the worst end-of-curve distance from the stance.
++local function runChain(world: any, heroId: string, gapFrames: number, phase: number?): (number, string, number, string)
++	local Config = world.require("ReplicatedStorage.Shared.Config")
++	local HeroRegistry = world.require("ReplicatedStorage.Shared.Data.HeroRegistry")
++	local PoseCurveLogic = world.require("ReplicatedStorage.Shared.Logic.PoseCurveLogic")
++	local FeelLogic = world.require("ReplicatedStorage.Shared.Logic.FeelLogic")
++	local StanceLogic = world.require("ReplicatedStorage.Shared.Logic.StanceLogic")
++	local curveCfg = Config.Feel.PoseCurves
++	local stanceCfg = Config.Feel.Stance
++	local hero = HeroRegistry.get(heroId)
++	local stance = StanceLogic.forHero(heroId)
++	local moves = {}
++	for i, move in hero.m1.chain do
++		local poseName = PoseCurveLogic.poseFor(move, move.id)
++		local pose = PoseCurveLogic.POSES[poseName]
++		assert(pose, `{heroId} M1.{i} has a curve pose`)
++		local weight = PoseCurveLogic.moveWeight(move, FeelLogic.chainIndexOf(hero, move))
++		local curve = PoseCurveLogic.curve(move, weight, PoseCurveLogic.maxAngle(pose), curveCfg)
++		assert(curve, `{heroId} M1.{i} has a curve`)
++		table.insert(moves, { id = move.id, pose = pose, curve = curve })
++	end
++	assert(#moves >= 4, `{heroId}: M1.1 -> M1.4`)
++	local joints: { [string]: boolean } = {}
++	for _, m in moves do
++		for joint in m.pose do
++			joints[joint] = true
++		end
++	end
++	local values: { [string]: any } = {}
++	local returning: { [string]: { from: any, at: number } } = {}
++	local worstStep, stepAt, worstEnd, endAt = 0, "", 0, ""
++	local t = 1.3 -- a mid-breath stance phase
++	local index, startedAt, nextStart = 1, t, t
++	local active: any = nil
++	local last: { [string]: any } = {}
++	local lastAge = 0
++	for frame = 0, 600 do
++		local key = StanceLogic.sample(stance, t, stanceCfg)
++		if not active and index <= #moves and t >= nextStart - 1e-9 then
++			-- `phase`: the MoveFx landed that fraction of a frame before this render step
++			active, startedAt, last = moves[index], t - (phase or 0) * FRAME, {}
++			index += 1
++		end
++		local written: { [string]: any } = {}
++		local allowance: { [string]: number } = {}
++		for joint, back in returning do
++			local alpha = StanceLogic.returnAlpha(t - back.at, stanceCfg)
++			written[joint] = back.from:Lerp(stanceLayer(key[joint]), alpha)
++			if alpha >= 1 then
++				returning[joint] = nil
++			end
++		end
++		if active then
++			local age = t - startedAt
++			if age > active.curve.duration then
++				-- the curve's last frame (CombatFx's final write before the hand-back) must sit on the stance
++				for joint, value in last do
++					local want = stanceLayer(StanceLogic.sample(stance, t - FRAME, stanceCfg)[joint])
++					local off = angleBetween(value, want)
++					local drift = (value.Position - want.Position).Magnitude
++					if off > worstEnd or drift > 0.01 then
++						worstEnd = math.max(off, if drift > 0.01 then 99 else 0)
++						endAt = `{active.id} {joint} at {string.format("%.3f", lastAge)} s`
++					end
++					returning[joint] = { from = value, at = t }
++					written[joint] = value
++				end
++				active = nil
++				nextStart = t + gapFrames * FRAME
++			else
++				local sample = PoseCurveLogic.sample(active.curve, age)
++				local share = PoseCurveLogic.stanceShare(
++					age,
++					curveCfg.Entry,
++					1,
++					if PoseCurveLogic.recoverT then PoseCurveLogic.recoverT(active.curve, age) else nil
++				)
++				-- CombatFx's own share (R235: recoverT brings the stance back over the recover). A move's frame 0
++				-- is held to the strict 15 deg; its running frames to the settled-stance allowance below.
++				local c = active.curve
++				local prevSample = PoseCurveLogic.sample(c, age - FRAME)
++				local running = age > 0
++				local recoverOf = PoseCurveLogic.recoverT
++				local function shareAt(at: number): number
++					return PoseCurveLogic.stanceShare(
++						at,
++						curveCfg.Entry,
++						1,
++						if recoverOf then recoverOf(c, at) else nil
++					)
++				end
++				for joint, a in active.pose do
++					if running then
++						-- the move's own authored motion (entry, snap, recover): as far as the same move moves from
++						-- a settled stance at this age, +1 deg -- never more (a chain must not add a pop on top)
++						local layer = stanceLayer(key[joint])
++						local isRoot = joint == "Root"
++						local from = PoseCurveLogic.compose(
++							layer,
++							a,
++							prevSample.strike,
++							prevSample.dip,
++							isRoot,
++							shareAt(age - FRAME)
++						)
++						local to = PoseCurveLogic.compose(layer, a, sample.strike, sample.dip, isRoot, share)
++						allowance[joint] = math.max(angleBetween(from, to) + 1, MAX_STEP_DEG)
++					end
++					local value = PoseCurveLogic.compose(
++						stanceLayer(key[joint]),
++						a,
++						sample.strike,
++						sample.dip,
++						joint == "Root",
++						share
++					)
++					written[joint] = value
++					last[joint] = value
++					returning[joint] = nil
++				end
++				lastAge = age
++			end
++		end
++		for joint in joints do
++			local value = written[joint] or stanceLayer(key[joint])
++			local before = values[joint]
++			if before then
++				-- excess over what's allowed this frame, reported on the 15 deg scale
++				local step = angleBetween(before, value)
++				local limit = allowance[joint]
++				if limit then
++					step = if step > limit then MAX_STEP_DEG + (step - limit) else math.min(step, MAX_STEP_DEG)
++				end
++				if step > worstStep then
++					worstStep = step
++					stepAt = `{joint} frame {frame} (move {index - 1}, age {if active
++						then string.format("%.3f", t - startedAt)
++						else "-"}, {if allowance[joint] then "strike" else "handover"})`
++				end
++			end
++			values[joint] = value
++		end
++		if not active and index > #moves and next(returning) == nil then
++			break
++		end
++		t += FRAME
++	end
++	assert(index > #moves and not active, `{heroId}: the whole chain ran`)
++	return worstStep, stepAt, worstEnd, endAt
++end
++
++cases["S18 R235: Shield and Stone M1 chains starting 0-10 frames into the hand-back never pop, every curve ends on the stance"] = function(
++	world
++)
++	local runs = 0
++	for _, heroId in { "Shield", "Stone" } do
++		for gap = 0, 10 do
++			local step, stepAt, endOff, endAt = runChain(world, heroId, gap)
++			assert(
++				step <= MAX_STEP_DEG,
++				`{heroId} gap {gap}: a joint moved {string.format("%.1f", step)} deg in one frame ({stepAt})`
++			)
++			assert(
++				endOff <= END_DEG,
++				`{heroId} gap {gap}: a curve ended {string.format("%.2f", endOff)} deg off the stance ({endAt})`
++			)
++			runs += 1
++			-- Sub-frame arrival phases: same per-frame limits. The last frame then lands up to 1/60 s before the
++			-- duration, inside the smoothstep tail, so its distance from the stance is bounded by that one frame
++			-- (measured worst 2.67 deg, Shield jab, phase 0.4); the hand-back continues from there under 15 deg.
++			for _, phase in { 0.2, 0.4, 0.6, 0.8 } do
++				local pStep, pAt, pEnd, pEndAt = runChain(world, heroId, gap, phase)
++				assert(pStep <= MAX_STEP_DEG, `{heroId} gap {gap} phase {phase}: {pStep} deg in one frame ({pAt})`)
++				assert(pEnd <= END_TAIL_DEG, `{heroId} gap {gap} phase {phase}: ended {pEnd} deg off ({pEndAt})`)
++				runs += 1
++			end
++		end
++	end
++	assert(runs == 110, "both heroes x 11 gaps x 5 phases")
++end
++
++cases["S18 R235 control: 554a950's recover (stance share held at 0) ends a Shield jab on neutral, ~113 deg off"] = function(
++	world
++)
++	local PoseCurveLogic = world.require("ReplicatedStorage.Shared.Logic.PoseCurveLogic")
++	local layer = CFrame.Angles(math.rad(65), math.rad(-90), math.rad(-12)) -- Shieldwright's LeftShoulder stance
++	local a = PoseCurveLogic.POSES.JabLeft.LeftShoulder
++	local old = PoseCurveLogic.compose(layer, a, 0, 0, false, PoseCurveLogic.stanceShare(0.5, 0.06, 1))
++	assert(angleBetween(old, layer) > 90, "the old end frame is neutral, far off the stance")
++	assert(angleBetween(old, CFrame.new()) < 1e-3, "exactly identity")
++end
++
++return cases
+diff --git a/tests/runtime/posecompose.scenario.luau b/tests/runtime/posecompose.scenario.luau
+index c4d9b20..da7d89b 100644
+--- a/tests/runtime/posecompose.scenario.luau
++++ b/tests/runtime/posecompose.scenario.luau
+@@ -91,7 +91,12 @@ cases["S17 gap 5 fix: every curve hero's attack joints land on the curve pose, n
+ 				local age = 0
+ 				while age <= item.curve.duration do
+ 					local sample = PoseCurveLogic.sample(item.curve, age)
+-					local share = PoseCurveLogic.stanceShare(age, entry, 1)
++					-- R235: CombatFx's share, the stance coming back over the recover (recoverT)
++					local share = PoseCurveLogic.stanceShare(age, entry, 1, PoseCurveLogic.recoverT(item.curve, age))
++					-- the strike (entry .. the last contact's hold end) is pinned to the pure curve; the recover then
++					-- hands back to the stance (S18 checks that end)
++					local c = item.curve
++					local inStrike = age < c.contacts[#c.contacts] + c.hold
+ 					for joint, a in item.curvePose do
+ 						local layer = if key[joint] then stanceLayer(key[joint]) else CFrame.new()
+ 						local isRoot = joint == "Root"
+@@ -104,7 +109,7 @@ cases["S17 gap 5 fix: every curve hero's attack joints land on the curve pose, n
+ 								`{item.move.id} {joint}: frame 0 starts on the stance`
+ 							)
+ 						end
+-						if age >= entry then
++						if age >= entry and inStrike then
+ 							local want = pureCurve(a, sample.strike, sample.dip, isRoot)
+ 							local off = angleBetween(got, want)
+ 							assert(

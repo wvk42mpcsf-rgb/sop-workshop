@@ -1,0 +1,465 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 3ede41a..5cdebdc 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
+ local Auras = require(script.Parent.Parent.Vfx.Auras)
+ local Feel = require(script.Parent.Parent.Vfx.Feel)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
++local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+@@ -515,6 +516,13 @@ function CombatFx.start()
+ 		if ref and ref.move.kind ~= "Projectile" and not big then
+ 			MoveFeel.impact(ref, data.Position, data.Kind)
+ 		end
++		-- R137: three-layer hit audio for every hit in earshot (positional, voice-capped per quality tier), at the
++		-- weight the server sent, presented the same way as hit-stop (blocked / parried / immune stay light).
++		HitAudio.play(
++			data.Position,
++			FeelLogic.hitWeight(data.Damage, data.Kind, big, data.Weight, Config.Feel :: FeelLogic.FeelConfig),
++			data.Kind
++		)
+ 		Feel.onHit({
+ 			position = data.Position,
+ 			damage = data.Damage,
+diff --git a/src/client/Vfx/Feel.luau b/src/client/Vfx/Feel.luau
+index ffbc68a..cc74984 100644
+--- a/src/client/Vfx/Feel.luau
++++ b/src/client/Vfx/Feel.luau
+@@ -21,6 +21,7 @@ local DebrisService = game:GetService("Debris")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
++local HitAudio = require(script.Parent.HitAudio)
+ local Quality = require(script.Parent.Parent.Controllers.Quality)
+ 
+ export type HitInfo = {
+@@ -330,6 +331,7 @@ end
+ 
+ function Feel.setReducedEffects(on: boolean)
+ 	reducedEffects = on
++	HitAudio.setReducedEffects(on) -- R137: one Reduced Effects toggle also mutes hit audio
+ end
+ 
+ -- Not wired: the drop's Feel.surgeCinematic is kept out of this branch (re-reviewed R135). Its beats are
+diff --git a/src/client/Vfx/HitAudio.luau b/src/client/Vfx/HitAudio.luau
+new file mode 100644
+index 0000000..0766d39
+--- /dev/null
++++ b/src/client/Vfx/HitAudio.luau
+@@ -0,0 +1,115 @@
++--!strict
++-- Hit audio, client-only (Lead Dev's Codex hit-audio drop, R137; integrated on branch feel-integration, not main).
++-- A snap, body thump and tail/debris layer at the impact, scaled by the server's HitFx.Weight (Light / Heavy /
++-- Ender, R136); the tail waits for the hit-stop tier (40 / 90 / 140 ms). Cosmetic only: never touches combat
++-- state, physics or remotes. Every SoundId in Config.Feel.Audio is a 0 placeholder, and a 0 layer is skipped
++-- silently (no Part, no Sound, no voice), so this is a no-op until real ids are chosen.
++--
++--   HitAudio.play(position, weight, kind)  CombatFx calls it from Net.HitFx with data.Weight / data.Kind
++--   HitAudio.setReducedEffects(on)         mutes the group and stops new sounds (Feel.setReducedEffects forwards)
++local DebrisService = game:GetService("Debris")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local SoundService = game:GetService("SoundService")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
++local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
++local Quality = require(script.Parent.Parent.Controllers.Quality)
++
++local HitAudio = {}
++local feel = Config.Feel :: FeelLogic.FeelConfig
++local audio = Config.Feel.Audio :: HitAudioLogic.AudioConfig
++
++local activeVoices = 0
++local reducedEffects = false
++local random = Random.new()
++local group: SoundGroup? = nil
++
++local function roll(): number
++	return random:NextNumber()
++end
++
++local function soundGroup(): SoundGroup
++	local existing = group
++	if existing and existing.Parent then
++		return existing
++	end
++	local made = Instance.new("SoundGroup")
++	made.Name = "StarshardHitSfx"
++	made.Volume = if reducedEffects then 0 else 1
++	made.Parent = SoundService
++	group = made
++	return made
++end
++
++-- A voice is held for its planned life and then released exactly once, whether the Sound ended, was destroyed
++-- early or never played (the drop released on Ended only, which never fires for a Sound Debris removes first).
++local function holdVoice(life: number)
++	activeVoices += 1
++	task.delay(life, function()
++		activeVoices = math.max(0, activeVoices - 1)
++	end)
++end
++
++function HitAudio.setReducedEffects(enabled: boolean)
++	reducedEffects = enabled
++	local existing = group
++	if existing and existing.Parent then
++		existing.Volume = if enabled then 0 else 1
++	end
++end
++
++function HitAudio.activeVoices(): number
++	return activeVoices
++end
++
++function HitAudio.play(position: Vector3, weight: FeelLogic.Weight, kind: number)
++	if reducedEffects then
++		return
++	end
++	local voices = HitAudioLogic.plan(weight, kind, activeVoices, Quality.tier(), roll, audio, feel)
++	if #voices == 0 then
++		return -- placeholders (id 0) or the voice cap: silently nothing
++	end
++	local longest = 0
++	for _, voice in voices do
++		longest = math.max(longest, voice.life)
++	end
++	local emitter = Instance.new("Part")
++	emitter.Name = "LocalHitAudio"
++	emitter.Anchored = true
++	emitter.CanCollide = false
++	emitter.CanTouch = false
++	emitter.CanQuery = false
++	emitter.CastShadow = false
++	emitter.Transparency = 1
++	emitter.Size = Vector3.new(0.1, 0.1, 0.1)
++	emitter.CFrame = CFrame.new(position)
++	emitter.Parent = workspace
++	DebrisService:AddItem(emitter, longest + 0.1)
++	local targetGroup = soundGroup()
++	for _, voice in voices do
++		local sound = Instance.new("Sound")
++		sound.Name = voice.name
++		sound.SoundId = `rbxassetid://{voice.id}`
++		sound.Volume = voice.volume
++		sound.PlaybackSpeed = voice.pitch
++		sound.RollOffMinDistance = audio.RollOffMin
++		sound.RollOffMaxDistance = audio.RollOffMax
++		sound.SoundGroup = targetGroup
++		sound.Parent = emitter
++		holdVoice(voice.life)
++		DebrisService:AddItem(sound, voice.life)
++		if voice.delay > 0 then
++			task.delay(voice.delay, function()
++				if sound.Parent and not reducedEffects then
++					sound:Play()
++				end
++			end)
++		else
++			sound:Play()
++		end
++	end
++end
++
++return HitAudio
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index c6cd335..6d2b2f2 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -177,6 +177,48 @@ local Config = {
+ 		DebrisLife = 2.5,
+ 		DebrisCount = { Low = 0, Medium = 6, High = 12 },
+ 		-- R136: no attacker-guess keys any more; HitFx carries Attacker and Weight from the server.
++		-- R137 hit audio (Lead Dev's Codex drop): snap, body, tail. Every id is a 0 placeholder and is skipped
++		-- silently; real ids must be Lead Dev's own uploads or free Creator Store sounds, chosen after a Studio listen.
++		Audio = {
++			Layers = {
++				{
++					name = "Snap",
++					id = 0,
++					volume = 0.48,
++					pitch = 1.12,
++					volumeJitter = 0.06,
++					pitchJitter = 0.08,
++					life = 0.45,
++				},
++				{
++					name = "Body",
++					id = 0,
++					volume = 0.62,
++					pitch = 0.92,
++					volumeJitter = 0.07,
++					pitchJitter = 0.06,
++					life = 0.8,
++				},
++				{
++					name = "Tail",
++					id = 0,
++					volume = 0.38,
++					pitch = 0.78,
++					volumeJitter = 0.06,
++					pitchJitter = 0.1,
++					life = 1.1,
++				},
++			},
++			Scales = {
++				Light = { 0.8, 0.72, 0.45 },
++				Heavy = { 1, 1, 0.85 },
++				Ender = { 1.15, 1.25, 1.2 },
++			},
++			-- Voices at once, per quality tier: the drop's 12 (four full hit stacks) on High, fewer on phones.
++			MaxVoices = { Low = 6, Medium = 9, High = 12 },
++			RollOffMin = 5,
++			RollOffMax = 70,
++		},
+ 	},
+ }
+ 
+diff --git a/src/shared/Logic/HitAudioLogic.luau b/src/shared/Logic/HitAudioLogic.luau
+new file mode 100644
+index 0000000..c64807e
+--- /dev/null
++++ b/src/shared/Logic/HitAudioLogic.luau
+@@ -0,0 +1,113 @@
++--!strict
++-- Hit-audio math (Lead Dev's Codex hit-audio drop, R137, integrated on branch feel-integration, not main).
++-- Pure so the Lune specs run it without Roblox services; Vfx/HitAudio.luau only turns a plan into Sounds.
++-- Port changes from the drop: tunables live in Config.Feel.Audio, the tail delay reuses the Feel hit-stop tiers
++-- (FeelLogic.hitStopForWeight, so blocked/parried/immune hits get the short tick), the voice cap follows the
++-- quality tier, and a layer whose SoundId is 0 (placeholder) is skipped before it can cost a voice or a Sound.
++local FeelLogic = require("./FeelLogic")
++
++local HitAudioLogic = {}
++
++export type Layer = {
++	name: string,
++	id: number, -- Roblox audio asset id; 0 = placeholder, never played
++	volume: number,
++	pitch: number,
++	volumeJitter: number,
++	pitchJitter: number,
++	life: number, -- s the Sound lives (and holds its voice) after it is created
++}
++
++export type AudioConfig = {
++	Layers: { Layer }, -- snap, body, tail (the last layer waits for the hit-stop)
++	Scales: { Light: { number }, Heavy: { number }, Ender: { number } },
++	MaxVoices: { Low: number, Medium: number, High: number },
++	RollOffMin: number,
++	RollOffMax: number,
++}
++
++export type Voice = {
++	name: string,
++	id: number,
++	volume: number,
++	pitch: number,
++	delay: number,
++	life: number,
++}
++
++-- The drop's tier helper, now read from Config.Feel (40 / 90 / 140 ms) instead of hard-coded numbers.
++function HitAudioLogic.tailDelay(weight: FeelLogic.Weight, kind: number, feel: FeelLogic.FeelConfig): number
++	return FeelLogic.hitStopForWeight(weight, kind, feel)
++end
++
++function HitAudioLogic.layerScales(weight: FeelLogic.Weight, audio: AudioConfig): { number }
++	return audio.Scales[weight] or audio.Scales.Light
++end
++
++function HitAudioLogic.voiceCount(activeVoices: number, requested: number, cap: number): number
++	return math.max(0, math.min(requested, cap - activeVoices))
++end
++
++function HitAudioLogic.voiceCap(tier: string, audio: AudioConfig): number
++	local caps = audio.MaxVoices :: { [string]: number }
++	return caps[tier] or audio.MaxVoices.Low
++end
++
++function HitAudioLogic.variation(
++	baseVolume: number,
++	basePitch: number,
++	volumeJitter: number,
++	pitchJitter: number,
++	roll: number
++): (number, number)
++	local centered = math.clamp(roll, 0, 1) * 2 - 1
++	return math.clamp(baseVolume + centered * volumeJitter, 0, 1),
++		math.clamp(basePitch + centered * pitchJitter, 0.5, 2)
++end
++
++-- Everything one hit should play, given the voices already sounding. Placeholder layers (id 0 or not a positive
++-- number) are dropped first, so an all-placeholder config returns {} and the client creates nothing at all.
++-- `roll` supplies 0..1 randoms (injected so specs are deterministic).
++function HitAudioLogic.plan(
++	weight: FeelLogic.Weight,
++	kind: number,
++	activeVoices: number,
++	tier: string,
++	roll: () -> number,
++	audio: AudioConfig,
++	feel: FeelLogic.FeelConfig
++): { Voice }
++	local scales = HitAudioLogic.layerScales(weight, audio)
++	local playable: { number } = {}
++	for index, layer in audio.Layers do
++		if type(layer.id) == "number" and layer.id > 0 and layer.id == math.floor(layer.id) then
++			table.insert(playable, index)
++		end
++	end
++	local count = HitAudioLogic.voiceCount(activeVoices, #playable, HitAudioLogic.voiceCap(tier, audio))
++	local tail = HitAudioLogic.tailDelay(weight, kind, feel)
++	local voices: { Voice } = {}
++	for i = 1, count do
++		local index = playable[i]
++		local layer = audio.Layers[index]
++		local volume, pitch = HitAudioLogic.variation(
++			layer.volume * (scales[index] or 1),
++			layer.pitch,
++			layer.volumeJitter,
++			layer.pitchJitter,
++			roll()
++		)
++		local delay = if index == #audio.Layers then tail else 0
++		table.insert(voices, {
++			name = layer.name,
++			id = layer.id,
++			volume = volume,
++			pitch = pitch,
++			delay = delay,
++			life = layer.life + delay,
++		})
++	end
++	return voices
++end
++
++return HitAudioLogic
+diff --git a/tests/HitAudio.spec.luau b/tests/HitAudio.spec.luau
+new file mode 100644
+index 0000000..9b520f8
+--- /dev/null
++++ b/tests/HitAudio.spec.luau
+@@ -0,0 +1,120 @@
++-- Hit audio (Lead Dev's Codex hit-audio drop, R137): its four specs ported to this runner and pointed at the
++-- integrated HitAudioLogic + Config.Feel.Audio, plus review cases (voice cap, zero-id no-op, quality tiers).
++local Config = require("../src/shared/Config")
++local FeelLogic = require("../src/shared/Logic/FeelLogic")
++local HitAudioLogic = require("../src/shared/Logic/HitAudioLogic")
++local expect = require("./lib/expect")
++
++local feel = Config.Feel :: FeelLogic.FeelConfig
++local audio = Config.Feel.Audio :: HitAudioLogic.AudioConfig
++local cases = {}
++
++local function half(): number
++	return 0.5
++end
++
++-- Config.Feel.Audio with real-looking ids swapped in (test-only numbers; never shipped, never requested).
++local function withIds(ids: { number }): HitAudioLogic.AudioConfig
++	local layers = {}
++	for index, layer in audio.Layers do
++		local copy = table.clone(layer)
++		copy.id = ids[index]
++		layers[index] = copy
++	end
++	local clone = table.clone(audio)
++	clone.Layers = layers
++	return clone
++end
++
++cases["drop: hit weights map to the 40/90/140 ms feel tiers"] = function()
++	expect.equal(HitAudioLogic.tailDelay("Light", 0, feel), 0.04)
++	expect.equal(HitAudioLogic.tailDelay("Heavy", 0, feel), 0.09)
++	expect.equal(HitAudioLogic.tailDelay("Ender", 0, feel), 0.14)
++end
++
++cases["drop: three layer balance grows with hit weight"] = function()
++	local light = HitAudioLogic.layerScales("Light", audio)
++	local heavy = HitAudioLogic.layerScales("Heavy", audio)
++	local ender = HitAudioLogic.layerScales("Ender", audio)
++	expect.equal(#light, 3)
++	expect.truthy(heavy[2] > light[2])
++	expect.truthy(ender[3] > heavy[3])
++end
++
++cases["drop: voice cap admits only available voices"] = function()
++	expect.equal(HitAudioLogic.voiceCount(0, 3, 12), 3)
++	expect.equal(HitAudioLogic.voiceCount(10, 3, 12), 2)
++	expect.equal(HitAudioLogic.voiceCount(12, 3, 12), 0)
++	expect.equal(HitAudioLogic.voiceCount(15, 3, 12), 0)
++end
++
++cases["drop: pitch and volume variation stay in safe ranges"] = function()
++	local quiet, lowPitch = HitAudioLogic.variation(0.5, 1, 0.1, 0.2, 0)
++	local loud, highPitch = HitAudioLogic.variation(0.5, 1, 0.1, 0.2, 1)
++	expect.truthy(quiet >= 0 and loud <= 1)
++	expect.truthy(lowPitch >= 0.5 and highPitch <= 2)
++	expect.truthy(quiet < loud and lowPitch < highPitch)
++end
++
++cases["review: shipped config has only 0 placeholder ids, so every hit plans nothing (silent no-op)"] = function()
++	for _, layer in audio.Layers do
++		expect.equal(layer.id, 0, `{layer.name} must stay a placeholder until real sounds are chosen`)
++	end
++	for _, weight in { "Light", "Heavy", "Ender" } do
++		for _, tier in { "Low", "Medium", "High" } do
++			local plan = HitAudioLogic.plan(weight :: FeelLogic.Weight, 0, 0, tier, half, audio, feel)
++			expect.equal(#plan, 0)
++		end
++	end
++end
++
++cases["review: a 0 layer is skipped without costing a voice; the rest still play"] = function()
++	local plan = HitAudioLogic.plan("Heavy", 0, 0, "High", half, withIds({ 0, 222, 333 }), feel)
++	expect.equal(#plan, 2)
++	expect.equal(plan[1].name, "Body")
++	expect.equal(plan[1].delay, 0)
++	expect.equal(plan[2].name, "Tail")
++	expect.equal(plan[2].delay, 0.09)
++	expect.equal(plan[2].life, audio.Layers[3].life + 0.09)
++	-- one free voice: the placeholder snap doesn't take it, the body does
++	local tight = HitAudioLogic.plan("Light", 0, 11, "High", half, withIds({ 0, 222, 333 }), feel)
++	expect.equal(#tight, 1)
++	expect.equal(tight[1].name, "Body")
++	-- non-integer / negative ids are treated as placeholders too
++	expect.equal(#HitAudioLogic.plan("Light", 0, 0, "High", half, withIds({ -1, 0.5, 0 }), feel), 0)
++end
++
++cases["review: the voice cap follows the quality tier (Low 6, Medium 9, High 12)"] = function()
++	local full = withIds({ 111, 222, 333 })
++	expect.equal(HitAudioLogic.voiceCap("Low", audio), 6)
++	expect.equal(HitAudioLogic.voiceCap("Medium", audio), 9)
++	expect.equal(HitAudioLogic.voiceCap("High", audio), 12)
++	expect.equal(HitAudioLogic.voiceCap("Bogus", audio), 6)
++	expect.equal(#HitAudioLogic.plan("Ender", 0, 0, "Low", half, full, feel), 3)
++	expect.equal(#HitAudioLogic.plan("Ender", 0, 4, "Low", half, full, feel), 2)
++	expect.equal(#HitAudioLogic.plan("Ender", 0, 6, "Low", half, full, feel), 0)
++	expect.equal(#HitAudioLogic.plan("Ender", 0, 6, "Medium", half, full, feel), 3)
++	expect.equal(#HitAudioLogic.plan("Ender", 0, 12, "High", half, full, feel), 0)
++	-- four simultaneous full stacks fill High exactly
++	local active = 0
++	for _ = 1, 5 do
++		active += #HitAudioLogic.plan("Heavy", 0, active, "High", half, full, feel)
++	end
++	expect.equal(active, 12)
++end
++
++cases["review: blocked / parried / immune tails use the short tick; volumes scale with weight"] = function()
++	local full = withIds({ 111, 222, 333 })
++	for _, kind in { 1, 2, 5 } do
++		local plan = HitAudioLogic.plan("Ender", kind, 0, "High", half, full, feel)
++		expect.equal(plan[3].delay, feel.HitStopLight)
++	end
++	local light = HitAudioLogic.plan("Light", 0, 0, "High", half, full, feel)
++	local ender = HitAudioLogic.plan("Ender", 0, 0, "High", half, full, feel)
++	for index = 1, 3 do
++		expect.truthy(ender[index].volume > light[index].volume)
++		expect.truthy(ender[index].volume <= 1 and light[index].volume >= 0)
++	end
++end
++
++return cases

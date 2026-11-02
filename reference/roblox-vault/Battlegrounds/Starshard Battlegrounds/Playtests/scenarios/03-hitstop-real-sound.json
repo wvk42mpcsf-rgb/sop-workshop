@@ -1,0 +1,113 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "evidence": [],
+  "id": "S3",
+  "file": "03-hitstop-real-sound.json",
+  "category": "combat-feel",
+  "title": "An M1 chain on the Standing Dummy: hit-stop frames, and every hit sound is a real, loaded id (no id 0)",
+  "covers": [
+    "Lead Dev Oct 23: 'placeholder sound id 0 doesn't count'",
+    "codex/hit-audio 9d454fc (needs a build that contains it)",
+    "R136 hit-stop",
+    "v14 smoke (40/90 ms measured)"
+  ],
+  "build_requires": "A place built from a branch that contains codex/hit-audio (9d454fc or later). On a build without it, A2 fails by design.",
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the player is in the world; run once as Rubblefist (Stone) and once as Shieldwright (Shield). The optional extended pass runs all 9 heroes for the R213 tones"
+  ],
+  "tools": [
+    "execute_luau",
+    "user_mouse_input",
+    "get_console_output",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Server: ServerStorage.StarshardDev.PlaceFighter:Invoke(player, dummyCFrame * CFrame.new(0, 0, -4.5) facing the dummy). The Standing Dummy is at Map (-48, 180)"
+    },
+    {
+      "n": 2,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('mark','S3') (clears the sound/hit-stop logs)"
+    },
+    {
+      "n": 3,
+      "tool": "user_mouse_input",
+      "do": "4 left clicks at the viewport centre, 0.45 s apart (real input)"
+    },
+    {
+      "n": 4,
+      "tool": "get_console_output",
+      "do": "read HIT / HITSTOP / SOUND lines. If 0 HIT lines (synthetic clicks didn't reach ContextActionService, the R133 note), repeat step 3 with execute_luau Client: PlayerScripts.StarshardDevInput:Fire('M1') x4, 0.45 s apart, and record input_path='dev-hook'"
+    },
+    {
+      "n": 5,
+      "tool": "screen_capture",
+      "do": "S3-01-hit3 (at the third HIT line; use the probe's SHOT cue)"
+    },
+    {
+      "n": 6,
+      "tool": "screen_capture",
+      "do": "S3-02-finisher"
+    },
+    {
+      "n": 7,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\") -> sounds[] {id, role, isLoaded, timeLength}"
+    },
+    {
+      "n": 8,
+      "tool": "execute_luau",
+      "do": "swap to Shieldwright (the S2 flow), wait 4 s for the dummy to heal, repeat steps 1-7 -> S3-03-shield-hit3, S3-04-shield-finisher"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "console",
+      "rule": "4 HIT lines; dummy HP drops match that hero's m1 damage list (Stone.luau / Shield.luau; the Common.m1 default is 3,3,3,4); every hit has HITSTOP lines for the attacker and the dummy: hits 1-3 = 40 ms +-15, finisher = 90 ms +-15 (Config.Feel HitStopLight 0.04 / HitStopHeavy 0.09)"
+    },
+    {
+      "id": "A2",
+      "source": "status",
+      "rule": "sounds[] has >= 3 entries per landed hit (Snap/Body/Tail), and none has id 0 or SoundId 'rbxassetid://0'"
+    },
+    {
+      "id": "A3",
+      "source": "status",
+      "rule": "every played sound has isLoaded=true within 2 s and timeLength > 0 (the id is real and playable here)"
+    },
+    {
+      "id": "A4",
+      "source": "status",
+      "rule": "HeroTone id = Config HeroTone.ids[hero] (Stone 9118598279, Shield 9119072660); a whoosh (9126013477) comes before each contact"
+    },
+    {
+      "id": "A5",
+      "source": "console",
+      "rule": "no 'Failed to load sound', 'Asset is not approved', 'not authorized' or 'sound failed' line"
+    },
+    {
+      "id": "A6",
+      "source": "console",
+      "rule": "no ERRLINE"
+    }
+  ],
+  "screenshots": [
+    "S3-01-hit3",
+    "S3-02-finisher",
+    "S3-03-shield-hit3",
+    "S3-04-shield-finisher"
+  ],
+  "pass_rule": "A1-A6 all true for both heroes. The input path (real clicks or the dev hook) is recorded; the dev hook still counts as a pass, but it's noted. Audio QUALITY is not judged here; Lead Dev still does the Studio listen."
+}

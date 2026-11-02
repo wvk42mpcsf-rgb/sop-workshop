@@ -1,0 +1,166 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "evidence": [],
+  "id": "S1",
+  "file": "01-camera-respawn.json",
+  "category": "camera",
+  "title": "The camera follows the new Humanoid after picking a hero and after each respawn",
+  "covers": [
+    "R205",
+    "R206",
+    "Feedback rule: re-target CameraSubject on every new character",
+    "codex/camera-follow e24c0d5 via codex/ui-camera-integration 4d7b2e0"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start"
+  ],
+  "tools": [
+    "start_stop_play",
+    "get_console_output",
+    "execute_luau (Client/Server, allow-listed snippets only)",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "screen_capture"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "start_stop_play",
+      "do": "start Play (F5 equivalent)"
+    },
+    {
+      "n": 2,
+      "tool": "get_console_output",
+      "do": "poll every 0.5 s, up to 60 s, for '[SMOKE][client] READY' and '[SMOKE][server] BootOk=true'"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\")",
+      "expect": "selectOpen=true, camera.held=true (the picker greets the session)"
+    },
+    {
+      "n": 4,
+      "tool": "screen_capture",
+      "do": "S1-01-picker-on-join"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "return game.ReplicatedStorage.SmokeProbe:Invoke(\"locate\", \"HeroCard_Stone\")",
+      "expect": "screen-pixel centre {x,y} of the Rubblefist (Stone) card"
+    },
+    {
+      "n": 6,
+      "tool": "user_mouse_input",
+      "do": "click the card centre from step 5; then locate('PickerPlay') and click it"
+    },
+    {
+      "n": 7,
+      "tool": "get_console_output",
+      "do": "wait for '[SMOKE][client] CHARACTER n=2 hero=Stone' (a respawn after the pick)"
+    },
+    {
+      "n": 8,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\") at t+0.25 s, t+0.5 s and t+1.0 s after the CHARACTER line"
+    },
+    {
+      "n": 9,
+      "tool": "screen_capture",
+      "do": "S1-02-after-pick"
+    },
+    {
+      "n": 10,
+      "tool": "user_keyboard_input",
+      "do": "key down W, wait 1.5 s, key up W (real input; the avatar walks away from spawn)"
+    },
+    {
+      "n": 11,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\")",
+      "expect": "camToRoot < 20 studs and root moved > 8 studs"
+    },
+    {
+      "n": 12,
+      "tool": "screen_capture",
+      "do": "S1-03-walked"
+    },
+    {
+      "n": 13,
+      "tool": "execute_luau",
+      "do": "Server: game.Players:GetPlayers()[1]:LoadCharacterAsync() -- the respawn path from the Oct 23 bug"
+    },
+    {
+      "n": 14,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\") at t+0.25/0.5/1.0 s after CHARACTER n=3"
+    },
+    {
+      "n": 15,
+      "tool": "execute_luau",
+      "do": "Server: humanoid.Health = 0 (death respawn); wait for CHARACTER n=4, then the status reads as in step 14"
+    },
+    {
+      "n": 16,
+      "tool": "user_keyboard_input",
+      "do": "W for 1.5 s again, then the status read"
+    },
+    {
+      "n": 17,
+      "tool": "screen_capture",
+      "do": "S1-04-after-death-respawn-walk"
+    },
+    {
+      "n": 18,
+      "tool": "get_console_output",
+      "do": "full dump into evidence"
+    },
+    {
+      "n": 19,
+      "tool": "start_stop_play",
+      "do": "stop"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "status",
+      "rule": "within 1.0 s of every CHARACTER line (n=2,3,4): camera.following=true, camera.held=false, camera.cameraType='Custom', subjectIsCurrentHumanoid=true"
+    },
+    {
+      "id": "A2",
+      "source": "status",
+      "rule": "after each W walk: camToRoot < 20 studs (the camera went with the avatar, not left at spawn)"
+    },
+    {
+      "id": "A3",
+      "source": "console",
+      "rule": "no line containing 'CameraFollow: camera not following'"
+    },
+    {
+      "id": "A4",
+      "source": "console",
+      "rule": "no '[Boot] client' FAILED or BootError lines; probe ERRLINE count = 0"
+    },
+    {
+      "id": "A5",
+      "source": "status",
+      "rule": "fov = 70 (+-0.01) once the picker has closed"
+    }
+  ],
+  "screenshots": [
+    "S1-01-picker-on-join",
+    "S1-02-after-pick",
+    "S1-03-walked",
+    "S1-04-after-death-respawn-walk"
+  ],
+  "pass_rule": "A1-A5 all true on all three respawns. Any one false = FAIL. Screenshots are evidence only; they never decide the pass on their own."
+}

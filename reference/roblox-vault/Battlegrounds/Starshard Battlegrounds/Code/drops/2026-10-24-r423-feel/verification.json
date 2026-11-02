@@ -1,0 +1,63 @@
+{
+  "master": "5c8a07877468c53251211f2553d3f3a2988aa442",
+  "v39": "b07dbde",
+  "files": [
+    {
+      "path": "src/client/Controllers/Input.luau",
+      "sha256": "2ef2059c6ef9723fda9c6c2e28fd2da722f4d816869c4a5f0af4103c4d4b50de"
+    },
+    {
+      "path": "src/client/Controllers/CombatFx.luau",
+      "sha256": "a1bd47ddcd5b8076aecf945c6bffad34a5b3562e78d81a2828d68768bbea2d30"
+    },
+    {
+      "path": "src/client/Vfx/Feel.luau",
+      "sha256": "531cf36797b6282ea2fbfbf9719124659ed53da1889f1273f774f9e9ee067999"
+    }
+  ],
+  "patches": [
+    {
+      "name": "01-recovery-buffer",
+      "sha256": "7154c2057a196440e43a9cea9a1c65e64a595b144319c743d27ad86db3401533",
+      "files": [
+        {
+          "path": "src/client/Controllers/Input.luau",
+          "normalizedBase": "2ef2059c6ef9723fda9c6c2e28fd2da722f4d816869c4a5f0af4103c4d4b50de",
+          "normalizedAfter": "321d665417c62b71750fa4fde6b4cb27e8b4eddba83fd243db22e93d984a31b0"
+        },
+        {
+          "path": "src/client/Controllers/CombatFx.luau",
+          "normalizedBase": "a1bd47ddcd5b8076aecf945c6bffad34a5b3562e78d81a2828d68768bbea2d30",
+          "normalizedAfter": "730f7a92014ea5e4738ee6483e38341fbdcaabf44c7f7a16a3dfff0aa40a2b0d"
+        }
+      ]
+    },
+    {
+      "name": "02-hitstop-tracks",
+      "sha256": "b278f94d40e17a28a4239a2f0fd15d02876267bf98b9fd25186cb3ad14893ead",
+      "files": [
+        {
+          "path": "src/client/Vfx/Feel.luau",
+          "normalizedBase": "531cf36797b6282ea2fbfbf9719124659ed53da1889f1273f774f9e9ee067999",
+          "normalizedAfter": "a933b05ce1f92290e31f2a1ce196e56926d7f11fae1d8410023c37f7b95a96cc"
+        }
+      ]
+    },
+    {
+      "name": "03-m1-interruption",
+      "sha256": "6d9bdbdaaae63657371690aeaae8a690ca7f7ec3f19c27d6f807edfb08a947b6",
+      "files": [
+        {
+          "path": "src/client/Controllers/CombatFx.luau",
+          "normalizedBase": "6eda181621437213fb7a1b893ef424af03d9f4f74bde4326a021c813f1fc344f",
+          "normalizedAfter": "b201c6d9be61573d1f1bfe1dd6d9e210a6f0bcdab71b1d2050f32bb2b64c0da4"
+        },
+        {
+          "path": "src/client/Vfx/M1Anim.luau",
+          "normalizedBase": "7390feb378c93c31b6ce20df5ae695718062c7de38b0ab7a08eeaa0c80df1c8f",
+          "normalizedAfter": "4001272addaed9f28d160d8a75453aca62af16c7bf7841380142b80b96fd7641"
+        }
+      ]
+    }
+  ]
+}

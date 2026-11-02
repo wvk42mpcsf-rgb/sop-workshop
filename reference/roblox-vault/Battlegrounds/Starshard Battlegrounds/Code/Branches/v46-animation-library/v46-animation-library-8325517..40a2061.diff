@@ -1,0 +1,370 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 0da581f..72132a0 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -24,6 +24,8 @@ local MoveAudio = require(script.Parent.Parent.Vfx.MoveAudio)
+ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+ local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
+ local M1Anim = require(script.Parent.Parent.Vfx.M1Anim)
++local AnimPlayer = require(script.Parent.Parent.Vfx.AnimPlayer)
++local AnimationLibrary = require(ReplicatedStorage.Shared.Data.AnimationLibrary)
+ local ReactAnim = require(script.Parent.Parent.Vfx.ReactAnim)
+ local NeonImpact = require(script.Parent.Parent.Vfx.NeonImpact)
+ local NeonImpactLogic = require(ReplicatedStorage.Shared.Logic.NeonImpactLogic)
+@@ -436,6 +438,20 @@ local function playPose(model: Model, poseName: string, duration: number, exact:
+ 	}
+ end
+ 
++-- v46 (R472 react v2): the AnimationLibrary flinch for a hit; Light from the front (look . toAttacker > 0.5) uses
++-- ReactLightFront, else the side clip; Heavy uses ReactHeavy.
++local function libraryReact(victim: Model, attacker: Model, weight: string, side: number): string
++	if weight ~= "Light" then
++		return "ReactHeavy"
++	end
++	local pivot = victim:GetPivot()
++	local toAttacker = (attacker:GetPivot().Position - pivot.Position) * Vector3.new(1, 0, 1)
++	if toAttacker.Magnitude > 1e-3 and pivot.LookVector:Dot(toAttacker.Unit) > 0.5 then
++		return "ReactLightFront"
++	end
++	return if side < 0 then "ReactLightFromLeft" else "ReactLightFromRight"
++end
++
+ -- The attack pose for a move start: the R213 curve for the A/B heroes (when the move has a contact inside its
+ -- duration and the pose has a curve version), else today's blend.
+ local function startPose(model: Model, hero: Types.Hero?, move: Types.Move?, id: string)
+@@ -455,6 +471,24 @@ local function startPose(model: Model, hero: Types.Hero?, move: Types.Move?, id:
+ 		end
+ 		return
+ 	end
++	-- v46 (Claude's R472 animation-library drop, AnimationLibrary.Enabled, off; ids 0): the library's M1 clip, Hit
++	-- marker on the move's first contact. Only after M1Anim declined, so today's clips and poses win.
++	if hero and move then
++		local m1 = hero.m1
++		local clipName = AnimationLibrary.m1(
++			AnimationLibrary.chainStep(FeelLogic.chainIndexOf(hero, move), #m1.chain),
++			move.id == m1.launcher.id,
++			move.id == m1.slam.id
++		)
++		local first = move.hits and move.hits[1]
++		if
++			clipName
++			and AnimPlayer.play(model, clipName, AnimationLibrary.speedFor(clipName, if first then first.at else nil))
++		then
++			posing[model] = nil
++			return
++		end
++	end
+ 	M1Anim.stop(model)
+ 	local dashPose = DASH_POSES[id]
+ 	if dashPose and Config.Feel.Movement.Dash.Enabled then
+@@ -1199,6 +1233,7 @@ function CombatFx.start()
+ 		end
+ 		if data.Move == "BreakFree" then
+ 			HitAudio.event(model:GetPivot().Position, "BreakFree") -- R345: pending slot, silent at 0
++			AnimPlayer.play(model, "BreakFree") -- v46 (AnimationLibrary, off; ids 0)
+ 			if visible then
+ 				shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(80, 235, 255), 9)
+ 				flash(model:GetPivot().Position, Color3.fromRGB(80, 235, 255), 7, 0.3)
+@@ -1372,6 +1407,10 @@ function CombatFx.start()
+ 		-- R213: the victim flinches on landed hits and guard breaks when the attacker is an A/B curve hero (two light
+ 		-- sides away from the attacker, one heavy stagger). Ragdolling hits go limp instead.
+ 		local attackerHero = heroOf(attacker)
++		-- v46 (AnimationLibrary, off): the guard-break stagger clip (HitFx Kind 3), cosmetic only.
++		if visible and victim and data.Kind == 3 and not isLimp(victim) then
++			AnimPlayer.play(victim, "ReactGuardBreak")
++		end
+ 		if
+ 			visible
+ 			and victim
+@@ -1387,7 +1426,15 @@ function CombatFx.start()
+ 			local shape = if hitWeight == "Light" then curveConfig.Flinch.Light else curveConfig.Flinch.Heavy
+ 			-- v43 (Config.Feel.ReactAnim): an authored react clip replaces the code flinch; the victim's own swing
+ 			-- (a pose or an M1 clip) still wins, as in playFlinch.
+-			if not (midSwing(victim) or M1Anim.isPlaying(victim)) and ReactAnim.playHit(victim, hitWeight, side) then
++			local free = not (midSwing(victim) or M1Anim.isPlaying(victim))
++			-- v46: the AnimationLibrary react clip (flag off, ids 0) only after ReactAnim declined.
++			if
++				free
++				and (
++					ReactAnim.playHit(victim, hitWeight, side)
++					or AnimPlayer.play(victim, libraryReact(victim, attacker, hitWeight, side))
++				)
++			then
+ 				clearPose(victim)
+ 			else
+ 				playFlinch(victim, PoseCurveLogic.flinchPose(hitWeight, side), shape)
+diff --git a/src/client/Vfx/AnimPlayer.luau b/src/client/Vfx/AnimPlayer.luau
+new file mode 100644
+index 0000000..de09af8
+--- /dev/null
++++ b/src/client/Vfx/AnimPlayer.luau
+@@ -0,0 +1,101 @@
++--!strict
++-- R472 (Claude, 2026-10-24): plays AnimationLibrary clips on a character's Animator. Client-only and cosmetic (the
++-- server's hit timing never depends on it). Tracks are loaded once per Animator and cached; the cache clears when
++-- the model leaves the DataModel. Returns false when a clip isn't available (flag off or id 0) so the caller keeps
++-- its procedural pose.
++--
++--   AnimPlayer.play(model, name, speed?) -> boolean
++--   AnimPlayer.stop(model, name, fade?)
++--   AnimPlayer.freeze(model, frozen)        hit-stop: AdjustSpeed(0) on every playing clip, then back
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Library = require(ReplicatedStorage.Shared.Data.AnimationLibrary)
++
++local AnimPlayer = {}
++
++type Entry = { tracks: { [string]: AnimationTrack }, speeds: { [AnimationTrack]: number } }
++local cache: { [Animator]: Entry } = {}
++
++local function animatorOf(model: Model): Animator?
++	local humanoid = model:FindFirstChildOfClass("Humanoid")
++	local controller = humanoid or model:FindFirstChildOfClass("AnimationController")
++	return if controller then controller:FindFirstChildOfClass("Animator") else nil
++end
++
++local function entryFor(animator: Animator): Entry
++	local entry = cache[animator]
++	if not entry then
++		local made: Entry = { tracks = {}, speeds = {} }
++		entry = made
++		cache[animator] = made
++		animator.AncestryChanged:Connect(function(_, parent)
++			if parent == nil then
++				cache[animator] = nil
++			end
++		end)
++	end
++	return entry :: Entry
++end
++
++local function track(animator: Animator, name: string): AnimationTrack?
++	local entry = entryFor(animator)
++	local existing = entry.tracks[name]
++	if existing then
++		return existing
++	end
++	local clip = Library.Clips[name]
++	if not clip or clip.id <= 0 then
++		return nil
++	end
++	local animation = Instance.new("Animation")
++	animation.AnimationId = `rbxassetid://{clip.id}`
++	local ok, loaded = pcall(function()
++		return animator:LoadAnimation(animation)
++	end)
++	if not ok or not loaded then
++		return nil
++	end
++	loaded.Priority = (Enum.AnimationPriority :: any)[clip.priority]
++	loaded.Looped = clip.looped
++	entry.tracks[name] = loaded
++	return loaded
++end
++
++function AnimPlayer.play(model: Model, name: string, speed: number?): boolean
++	if not Library.available(name) then
++		return false
++	end
++	local animator = animatorOf(model)
++	local t = if animator then track(animator, name) else nil
++	if not t or not animator then
++		return false
++	end
++	local s = speed or 1
++	entryFor(animator).speeds[t] = s
++	t:Play(0.05, 1, s)
++	return true
++end
++
++function AnimPlayer.stop(model: Model, name: string, fade: number?)
++	local animator = animatorOf(model)
++	local entry = if animator then cache[animator] else nil
++	local t = if entry then entry.tracks[name] else nil
++	if t and t.IsPlaying then
++		t:Stop(fade or 0.1)
++	end
++end
++
++function AnimPlayer.freeze(model: Model, frozen: boolean)
++	local animator = animatorOf(model)
++	local entry = if animator then cache[animator] else nil
++	if not entry then
++		return
++	end
++	for _, t in entry.tracks do
++		if t.IsPlaying then
++			t:AdjustSpeed(if frozen then 0 else (entry.speeds[t] or 1))
++		end
++	end
++end
++
++return AnimPlayer
+diff --git a/src/shared/Data/AnimationLibrary.luau b/src/shared/Data/AnimationLibrary.luau
+new file mode 100644
+index 0000000..52b17e6
+--- /dev/null
++++ b/src/shared/Data/AnimationLibrary.luau
+@@ -0,0 +1,86 @@
++--!strict
++-- R472 (Claude, 2026-10-24): every keyframed Starshard clip, by name. Ids stay 0 until Lead Dev/Owner's upload yes in
++-- CRD's chat; a clip with id 0 is "not available" and callers keep their procedural pose (PoseCurve / Motion).
++-- Lengths and Hit times match the .rbxmx files in the vault (Animations/claude-m1-v3, -v3.1, claude-react-v1,
++-- claude-move-v1) and the move data they were timed to (Common.m1, Config.Dash, Feel flinch shapes, WakeImmunity).
++local AnimationLibrary = {}
++
++export type Clip = {
++	id: number,
++	length: number,
++	hit: number?, -- seconds from start to the "Hit" keyframe marker
++	priority: "Action" | "Action2" | "Action3",
++	looped: boolean,
++}
++
++local function clip(length: number, priority: "Action" | "Action2" | "Action3", hit: number?, looped: boolean?): Clip
++	return { id = 0, length = length, hit = hit, priority = priority, looped = looped == true }
++end
++
++-- v46 (CRD): wired in CombatFx as the LAST fallback (after Config.Feel.M1Anim / Config.Feel.ReactAnim clips), so
++-- nothing changes while this is false or the ids are 0.
++AnimationLibrary.Enabled = false -- flag: Lead Dev A/Bs the clips against the procedural poses before it goes on
++
++AnimationLibrary.Clips = {
++	M1_1 = clip(0.32, "Action", 0.12),
++	M1_2 = clip(0.32, "Action", 0.12),
++	M1_3 = clip(0.32, "Action", 0.12),
++	M1_4 = clip(0.50, "Action", 0.16), -- v3.2 Finisher (toe fix, second pass); v3.1 119088272875640 is the fallback
++	Launcher = clip(0.45, "Action", 0.15),
++	Downslam = clip(0.45, "Action", 0.15),
++	ReactLightFromLeft = clip(0.27, "Action2"),
++	ReactLightFromRight = clip(0.27, "Action2"),
++	ReactHeavy = clip(0.41, "Action2"),
++	-- claude-react-v2 (2026-10-25)
++	ReactLightFront = clip(0.27, "Action2"),
++	ReactGuardBreak = clip(1.00, "Action2"), -- Config GuardBreakStun 1.0; markers Impact 0, Recover 0.85
++	ReactKnockbackAir = clip(0.50, "Action2", nil, true),
++	Getup = clip(0.50, "Action3"),
++	DashSideLeft = clip(0.30, "Action2"),
++	DashSideRight = clip(0.30, "Action2"),
++	DashBack = clip(0.30, "Action2"),
++	DashFrontStrike = clip(0.30, "Action2", 0.20),
++	BlockHold = clip(0.60, "Action", nil, true),
++	BlockPerfectCounter = clip(0.25, "Action2", 0.10),
++	BreakFree = clip(0.35, "Action3"),
++} :: { [string]: Clip }
++
++-- The clip for an M1 chain step (1..4) or its extenders; nil when that step has no clip.
++function AnimationLibrary.m1(chainIndex: number?, launcher: boolean?, downslam: boolean?): string?
++	if downslam then
++		return "Downslam"
++	elseif launcher then
++		return "Launcher"
++	elseif chainIndex and chainIndex >= 1 and chainIndex <= 4 then
++		return `M1_{chainIndex}`
++	end
++	return nil
++end
++
++-- v46 (CRD): the M1 clip step for chain entry `index` of `count`, the same rule as M1AnimLogic.clipFor (the last
++-- entry is the Finisher M1_4, the rest cycle 1..3); nil off the chain.
++function AnimationLibrary.chainStep(index: number?, count: number): number?
++	if not index or index < 1 or index > count then
++		return nil
++	elseif index == count then
++		return 4
++	end
++	return (index - 1) % 3 + 1
++end
++
++-- True when the flag is on and this clip has an uploaded id.
++function AnimationLibrary.available(name: string): boolean
++	local c = AnimationLibrary.Clips[name]
++	return AnimationLibrary.Enabled and c ~= nil and c.id > 0
++end
++
++-- Playback speed so the Hit marker lands on the move's own (pace-scaled) contact time.
++function AnimationLibrary.speedFor(name: string, contactAt: number?): number
++	local c = AnimationLibrary.Clips[name]
++	if not c or not c.hit or not contactAt or contactAt <= 0 then
++		return 1
++	end
++	return math.clamp(c.hit / contactAt, 0.5, 2)
++end
++
++return AnimationLibrary
+diff --git a/tests/AnimationLibrary.spec.luau b/tests/AnimationLibrary.spec.luau
+new file mode 100644
+index 0000000..ee6b3da
+--- /dev/null
++++ b/tests/AnimationLibrary.spec.luau
+@@ -0,0 +1,70 @@
++--!strict
++-- v46 (CRD): Claude's R472 animation-library drop (Shared/Data/AnimationLibrary), flag OFF and ids 0.
++local AnimationLibrary = require("../src/shared/Data/AnimationLibrary")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cases = {}
++
++local function near(actual: number, expected: number, msg: string?)
++	expect.truthy(math.abs(actual - expected) < 1e-9, `{msg or "near"}: {actual} vs {expected}`)
++end
++
++local function code(path: string): string
++	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++end
++
++cases["animation library: flag OFF and every id 0 (nothing available)"] = function()
++	expect.equal(AnimationLibrary.Enabled, false)
++	local n = 0
++	for name, clip in AnimationLibrary.Clips do
++		n += 1
++		expect.equal(clip.id, 0, `{name} id`)
++		expect.equal(AnimationLibrary.available(name), false, `{name} available`)
++		expect.truthy(clip.length > 0, `{name} length`)
++		if clip.hit then
++			expect.truthy(clip.hit > 0 and clip.hit < clip.length, `{name} Hit inside the clip`)
++		end
++	end
++	expect.equal(n, 20, "20 clips (17 + react v2)")
++end
++
++cases["animation library: m1 picks Downslam > Launcher > chain step"] = function()
++	expect.equal(AnimationLibrary.m1(2, true, true), "Downslam")
++	expect.equal(AnimationLibrary.m1(2, true, false), "Launcher")
++	expect.equal(AnimationLibrary.m1(3, false, false), "M1_3")
++	expect.equal(AnimationLibrary.m1(5, false, false), nil)
++	expect.equal(AnimationLibrary.m1(nil, false, false), nil)
++end
++
++cases["animation library: chainStep matches M1AnimLogic (last = Finisher, rest cycle 1..3)"] = function()
++	expect.equal(AnimationLibrary.chainStep(4, 4), 4)
++	expect.equal(AnimationLibrary.chainStep(5, 5), 4)
++	expect.equal(AnimationLibrary.chainStep(4, 5), 1)
++	expect.equal(AnimationLibrary.chainStep(1, 4), 1)
++	expect.equal(AnimationLibrary.chainStep(nil, 4), nil)
++	expect.equal(AnimationLibrary.chainStep(6, 4), nil)
++end
++
++cases["animation library: speedFor lands the Hit marker on contact, clamped 0.5..2"] = function()
++	near(AnimationLibrary.speedFor("M1_1", 0.12), 1)
++	near(AnimationLibrary.speedFor("M1_1", 0.24), 0.5)
++	near(AnimationLibrary.speedFor("M1_1", 0.01), 2)
++	expect.equal(AnimationLibrary.speedFor("Getup", 0.2), 1, "no Hit marker")
++	expect.equal(AnimationLibrary.speedFor("Nope", 0.2), 1)
++	expect.equal(AnimationLibrary.speedFor("M1_1", nil), 1)
++end
++
++cases["animation library: CombatFx tries it only after M1Anim / ReactAnim declined"] = function()
++	local fx = code("src/client/Controllers/CombatFx.luau")
++	local m1Anim = string.find(fx, "M1Anim.play(model, hero, move)", 1, true)
++	local lib = string.find(fx, "AnimPlayer.play(model, clipName", 1, true)
++	expect.truthy(m1Anim ~= nil and lib ~= nil and m1Anim < lib, "M1 library clip after M1Anim")
++	local react = string.find(fx, "ReactAnim.playHit(victim, hitWeight, side)", 1, true)
++	local libReact = string.find(fx, "AnimPlayer.play(victim, libraryReact(", 1, true)
++	expect.truthy(react ~= nil and libReact ~= nil and react < libReact, "react library clip after ReactAnim")
++	expect.truthy(string.find(fx, 'AnimPlayer.play(victim, "ReactGuardBreak")', 1, true) ~= nil)
++	expect.truthy(string.find(fx, 'AnimPlayer.play(model, "BreakFree")', 1, true) ~= nil)
++end
++
++return cases

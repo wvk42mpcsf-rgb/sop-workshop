@@ -1,0 +1,37 @@
+diff --git a/src/client/Vfx/Feel.luau b/src/client/Vfx/Feel.luau
+--- a/src/client/Vfx/Feel.luau
++++ b/src/client/Vfx/Feel.luau
+@@ -147,16 +147,30 @@
+ 	if animator and not tracks[animator] then
+ 		local saved: { [AnimationTrack]: number } = {}
+ 		tracks[animator] = saved
++		local function pause(track: AnimationTrack)
++			if saved[track] == nil then
++				saved[track] = track.Speed
++				track:AdjustSpeed(0)
++			end
++		end
++		-- Subscribe before enumeration so a new track cannot slip between the two.
++		local played = animator.AnimationPlayed:Connect(function(track: AnimationTrack)
++			if Feel.frozen(model) then
++				-- A cached track may have been stopped then replayed at a new move speed.
++				saved[track] = nil
++				pause(track)
++			end
++		end)
+ 		for _, track in animator:GetPlayingAnimationTracks() do
+-			saved[track] = track.Speed
+-			track:AdjustSpeed(0)
++			pause(track)
+ 		end
+ 		task.spawn(function()
+ 			while os.clock() < (frozenUntil[model] or 0) and model.Parent do
+ 				task.wait()
+ 			end
++			played:Disconnect()
+ 			for track, speed in saved do
+-				if track.IsPlaying then
++				if track.IsPlaying and track.Speed == 0 then
+ 					track:AdjustSpeed(speed)
+ 				end
+ 			end

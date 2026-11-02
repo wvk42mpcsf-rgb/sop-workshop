@@ -1,0 +1,1692 @@
+diff --git a/default.project.json b/default.project.json
+index 57c6538..1a1c21f 100644
+--- a/default.project.json
++++ b/default.project.json
+@@ -28,7 +28,8 @@
+         "CharacterUseJumpPower": true
+       },
+       "StarterPlayerScripts": {
+-        "Client": { "$path": "src/client" }
++        "Client": { "$path": "src/client" },
++        "RbxCharacterSounds": { "$path": "src/playerscripts/RbxCharacterSounds.client.luau" }
+       },
+       "StarterCharacterScripts": {
+         "$className": "StarterCharacterScripts",
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 7612e98..2114844 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -19,6 +19,7 @@ local Auras = require(script.Parent.Parent.Vfx.Auras)
+ local Feel = require(script.Parent.Parent.Vfx.Feel)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
++local MoveAudio = require(script.Parent.Parent.Vfx.MoveAudio)
+ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+ local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+@@ -876,6 +877,7 @@ function CombatFx.start()
+ 		local hero = heroOf(model)
+ 		local move = if hero then moveById(hero, data.Move) else nil
+ 		local glow = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
++		MoveAudio.dash(model, data.Move) -- gap 10: "Dash.<direction>" zips; anything else is ignored
+ 		-- Gap 1: our own MoveFx settles a predicted press. "adopt" keeps the running pose (same age) and its swing
+ 		-- (no second whoosh / smear); the swing's hit-matching clock moves to now, the server's timeline.
+ 		local verdict: PredictLogic.Verdict = "none"
+@@ -1040,13 +1042,11 @@ function CombatFx.start()
+ 			SurgeCamera.punch(hitPunch)
+ 		end
+ 		-- R212 §2f: the attacker hero's tone and, for slams / ragdolling hits, a ground thud (voice-capped too).
+-		HitAudio.cues(
+-			data.Position,
+-			if attackerHero then attackerHero.id else nil,
+-			hitWeight,
+-			data.Kind,
+-			HitAudioLogic.thudsHit(if ref then ref.move else nil, landed) -- per landed hit (R-review)
+-		)
++		local thud = HitAudioLogic.thudsHit(if ref then ref.move else nil, landed) -- per landed hit (R-review)
++		HitAudio.cues(data.Position, if attackerHero then attackerHero.id else nil, hitWeight, data.Kind, thud)
++		if thud and victim then
++			MoveAudio.noteThud(victim) -- gap 10: no land sound on top of the thud
++		end
+ 		Feel.onHit({
+ 			position = data.Position,
+ 			damage = data.Damage,
+@@ -1101,6 +1101,7 @@ function CombatFx.start()
+ 		cinematicUntil[model] = os.clock() + Config.Surge.CinematicTime -- gap 5: no stance during the template
+ 		startAura(model, hero)
+ 		surgeCue(model, hero)
++		MoveAudio.surge(model, hero.id) -- gap 10: the shared Surge music cue after the cinematic (pending: silent)
+ 		-- R178 review: the big world flash respects Reduced Effects (none) and Flashing Lights OFF (steady glow).
+ 		local mode = VfxBudget.worldFlashMode()
+ 		if mode == "flash" then
+diff --git a/src/client/Main.client.luau b/src/client/Main.client.luau
+index 260e13c..8154dd1 100644
+--- a/src/client/Main.client.luau
++++ b/src/client/Main.client.luau
+@@ -13,6 +13,7 @@ local CombatFx = require(script.Parent.Controllers.CombatFx)
+ local Hud = require(script.Parent.UI.Hud)
+ local Input = require(script.Parent.Controllers.Input)
+ local Motion = require(script.Parent.Controllers.Motion)
++local MoveAudio = require(script.Parent.Vfx.MoveAudio)
+ local Net = require(script.Parent.Net)
+ local Quality = require(script.Parent.Controllers.Quality)
+ local Shop = require(script.Parent.UI.Shop)
+@@ -95,6 +96,7 @@ start("Quality", Quality)
+ start("Motion", Motion)
+ start("Input", Input)
+ start("CombatFx", CombatFx)
++start("MoveAudio", MoveAudio) -- gap 10: movement audio, ambience, Surge music, the SFX / Music buses
+ start("Hud", Hud)
+ start("CharacterSelect", CharacterSelect)
+ start("Shop", Shop)
+diff --git a/src/client/Vfx/AudioBus.luau b/src/client/Vfx/AudioBus.luau
+new file mode 100644
+index 0000000..9241bff
+--- /dev/null
++++ b/src/client/Vfx/AudioBus.luau
+@@ -0,0 +1,90 @@
++--!strict
++-- Gap 10 (codex/move-audio; Claude's Starshard Movement Audio Spec 2026-10-23, "Mix and bus layout"): the client's
++-- SoundGroups under SoundService. AudioBus is their only owner.
++--
++--   StarshardSfx (Settings "SFX Volume": LocalPlayer attribute Set_SfxVolume)
++--     StarshardHitSfx    created by Vfx/HitAudio, stays Volume 1 (R142)
++--     StarshardMoveSfx   dash, jump, land, footsteps (not ducked)
++--     StarshardAmbience  wind bed, thunder, debris (ducked ~3 dB by hits)
++--   StarshardMusic (Settings "Music Volume": Set_MusicVolume): Surge music (ducked ~6 dB by hits)
++--
++-- Ducking is a CompressorSoundEffect on the ducked bus with SideChain = StarshardHitSfx. Reduced Effects never
++-- touches any bus (audio is not an effect); only the two sliders do.
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local SoundService = game:GetService("SoundService")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local MoveAudioLogic = require(ReplicatedStorage.Shared.Logic.MoveAudioLogic)
++
++local AudioBus = {}
++local audio = (Config.Feel.Audio :: any) :: MoveAudioLogic.AudioConfig
++
++local groups: { [string]: SoundGroup } = {}
++
++local function group(name: string, parent: Instance): SoundGroup
++	local existing = groups[name]
++	if existing and existing.Parent then
++		return existing
++	end
++	local found = parent:FindFirstChild(name)
++	if found and found:IsA("SoundGroup") then
++		groups[name] = found
++		return found
++	end
++	local made = Instance.new("SoundGroup")
++	made.Name = name
++	made.Volume = 1
++	made.Parent = parent
++	groups[name] = made
++	return made
++end
++
++function AudioBus.sfx(): SoundGroup
++	return group("StarshardSfx", SoundService)
++end
++
++function AudioBus.move(): SoundGroup
++	return group("StarshardMoveSfx", AudioBus.sfx())
++end
++
++function AudioBus.ambience(): SoundGroup
++	return group("StarshardAmbience", AudioBus.sfx())
++end
++
++function AudioBus.music(): SoundGroup
++	return group("StarshardMusic", SoundService)
++end
++
++local function duck(bus: SoundGroup, hit: SoundGroup, settings: MoveAudioLogic.Duck)
++	local compressor = bus:FindFirstChild("HitDuck")
++	if not compressor or not compressor:IsA("CompressorSoundEffect") then
++		local made = Instance.new("CompressorSoundEffect")
++		made.Name = "HitDuck"
++		made.Parent = bus
++		compressor = made
++	end
++	local c = compressor :: CompressorSoundEffect
++	c.Threshold = settings.Threshold
++	c.Ratio = settings.Ratio
++	c.Attack = settings.Attack
++	c.Release = settings.Release
++	c.SideChain = hit
++end
++
++-- `hit` is HitAudio's StarshardHitSfx (already parented under AudioBus.sfx()).
++function AudioBus.start(hit: SoundGroup)
++	duck(AudioBus.music(), hit, audio.Music.Duck)
++	duck(AudioBus.ambience(), hit, audio.Ambience.Duck)
++	local player = Players.LocalPlayer
++	local function apply()
++		AudioBus.sfx().Volume = MoveAudioLogic.busVolume(player:GetAttribute("Set_SfxVolume"), audio.Buses.SfxDefault)
++		AudioBus.music().Volume =
++			MoveAudioLogic.busVolume(player:GetAttribute("Set_MusicVolume"), audio.Buses.MusicDefault)
++	end
++	player:GetAttributeChangedSignal("Set_SfxVolume"):Connect(apply)
++	player:GetAttributeChangedSignal("Set_MusicVolume"):Connect(apply)
++	apply()
++end
++
++return AudioBus
+diff --git a/src/client/Vfx/HitAudio.luau b/src/client/Vfx/HitAudio.luau
+index 6fcc62f..5aeb0dd 100644
+--- a/src/client/Vfx/HitAudio.luau
++++ b/src/client/Vfx/HitAudio.luau
+@@ -9,15 +9,16 @@
+ --   HitAudio.play(position, weight, kind)  CombatFx calls it from Net.HitFx with data.Weight / data.Kind
+ --   HitAudio.cues(position, heroId, weight, kind, thud)  the attacker's hero tone + ground thud, after play()
+ --   HitAudio.whoosh(position, weight)      the swing whoosh at SmearOn (CombatFx times it from the move data)
++--   HitAudio.holdVoice(life) / activeVoices()  gap 10: Vfx/MoveAudio's short sounds share this MaxVoices pool
+ --   Reduced Effects                        R142 (R171 follow-up): visual only, so it never mutes hit audio. The
+ --                                          voice cap still follows the quality tier (VfxBudget.tier()).
+ local DebrisService = game:GetService("Debris")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-local SoundService = game:GetService("SoundService")
+ 
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
++local AudioBus = require(script.Parent.AudioBus)
+ local VfxBudget = require(script.Parent.VfxBudget)
+ 
+ local HitAudio = {}
+@@ -40,7 +41,7 @@ local function soundGroup(): SoundGroup
+ 	local made = Instance.new("SoundGroup")
+ 	made.Name = "StarshardHitSfx"
+ 	made.Volume = 1
+-	made.Parent = SoundService
++	made.Parent = AudioBus.sfx() -- gap 10: under the SFX slider's parent bus (this group stays 1)
+ 	group = made
+ 	return made
+ end
+@@ -53,6 +54,8 @@ local function holdVoice(life: number)
+ 		activeVoices = math.max(0, activeVoices - 1)
+ 	end)
+ end
++HitAudio.holdVoice = holdVoice -- gap 10: movement sounds share this one MaxVoices pool
++HitAudio.group = soundGroup -- gap 10: the ducking side-chain source
+ 
+ function HitAudio.activeVoices(): number
+ 	return activeVoices
+diff --git a/src/client/Vfx/MoveAudio.luau b/src/client/Vfx/MoveAudio.luau
+new file mode 100644
+index 0000000..f40c395
+--- /dev/null
++++ b/src/client/Vfx/MoveAudio.luau
+@@ -0,0 +1,384 @@
++--!strict
++-- Gap 10 (codex/move-audio; Claude's Starshard Feel Gap Review + Movement Audio Spec 2026-10-23): movement audio,
++-- map ambience and the shared Surge music cue, client-only and cosmetic (never touches combat state, physics,
++-- WalkSpeed or remotes). The decisions live in Shared/Logic/MoveAudioLogic; this module only makes Sounds.
++--
++--   MoveAudio.start()                  AudioBus + Heartbeat (steps, ambience, music gain) + character hooks
++--   MoveAudio.dash(model, move)        CombatFx's MoveFx "Dash.<direction>": side / back / forward zip
++--   MoveAudio.noteThud(model)          CombatFx's HitFx when a GroundThud plays: no land sound on that body for
++--                                      Land.ThudWindow s (never double)
++--   MoveAudio.surge(model, heroId)     CombatFx's SurgeCinematic: the music starts after CinematicTime
++--
++-- Short sounds share HitAudio's MaxVoices pool with per-row headroom (footsteps drop first); ambience and music
++-- are long streams on their own buses outside the pool. Every id is pending (0): a pending row with a builtin
++-- plays the Roblox default sound (RbxCharacterSounds is turned off by an empty StarterPlayerScripts override so
++-- steps never play twice); one without is silent. Reduced Effects mutes nothing here.
++local DebrisService = game:GetService("Debris")
++local Players = game:GetService("Players")
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++local RunService = game:GetService("RunService")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local MoveAudioLogic = require(ReplicatedStorage.Shared.Logic.MoveAudioLogic)
++local State = require(script.Parent.Parent.State)
++local AudioBus = require(script.Parent.AudioBus)
++local HitAudio = require(script.Parent.HitAudio)
++local VfxBudget = require(script.Parent.VfxBudget)
++
++local MoveAudio = {}
++local audio = (Config.Feel.Audio :: any) :: MoveAudioLogic.AudioConfig
++local move = audio.Move
++local music = audio.Music
++local hitRollOff = Config.Feel.Audio
++local random = Random.new()
++local player = Players.LocalPlayer
++
++type Body = {
++	stepper: MoveAudioLogic.Stepper,
++	airSince: number?,
++	fallSpeed: number,
++	lastThud: number?,
++	connections: { RBXScriptConnection },
++}
++local bodies: { [Model]: Body } = {}
++
++type Track = { sound: Sound, model: Model, startedAt: number, stoppedAt: number?, hard: boolean, endsAt: number }
++local tracks: { [Model]: Track } = {}
++local pendingStarts: { [Model]: thread } = {}
++
++local function rootOf(model: Model): BasePart?
++	local root = model:FindFirstChild("HumanoidRootPart")
++	return if root and root:IsA("BasePart") then root else nil
++end
++
++local function heroIdOf(model: Model): string?
++	local id = model:GetAttribute("HeroId")
++	return if type(id) == "string" then id else nil
++end
++
++local function listener(): Vector3?
++	local camera = workspace.CurrentCamera
++	return if camera then camera.CFrame.Position else nil
++end
++
++-- One short movement sound on a body, if the shared voice pool has its headroom.
++local function play(model: Model, voice: MoveAudioLogic.Voice?)
++	if not voice then
++		return
++	end
++	if not MoveAudioLogic.admit(voice.headroom, HitAudio.activeVoices(), VfxBudget.tier(), audio) then
++		return -- footsteps (headroom 5) drop first, then jump / light land, dash, heavy land
++	end
++	local root = rootOf(model)
++	if not root then
++		return
++	end
++	local sound = Instance.new("Sound")
++	sound.Name = `Move.{voice.name}`
++	sound.SoundId = voice.sound
++	sound.Volume = voice.volume
++	sound.PlaybackSpeed = voice.pitch
++	local own = model == player.Character
++	sound.RollOffMinDistance = if own then move.OwnRollOffMin else hitRollOff.RollOffMin
++	sound.RollOffMaxDistance = hitRollOff.RollOffMax
++	sound.SoundGroup = AudioBus.move()
++	sound.Parent = root
++	HitAudio.holdVoice(voice.life)
++	DebrisService:AddItem(sound, voice.life)
++	sound:Play()
++end
++
++function MoveAudio.dash(model: Model, moveName: string?)
++	local kind = MoveAudioLogic.dashKind(moveName)
++	if kind then
++		play(model, MoveAudioLogic.dashVoice(kind, random:NextNumber(), move))
++	end
++end
++
++function MoveAudio.noteThud(model: Model)
++	local body = bodies[model]
++	if body then
++		body.lastThud = os.clock()
++	end
++end
++
++local function forget(model: Model)
++	local body = bodies[model]
++	if body then
++		for _, connection in body.connections do
++			connection:Disconnect()
++		end
++		bodies[model] = nil
++	end
++end
++
++local function stopMusic(model: Model, hard: boolean)
++	local pending = pendingStarts[model]
++	if pending then
++		pcall(task.cancel, pending)
++		pendingStarts[model] = nil
++	end
++	local track = tracks[model]
++	if track and not track.stoppedAt then
++		track.stoppedAt = os.clock()
++		track.hard = hard
++	end
++end
++
++local function track(model: Model)
++	if bodies[model] then
++		return
++	end
++	local humanoid = model:FindFirstChildOfClass("Humanoid")
++	if not humanoid then
++		return
++	end
++	local body: Body = { stepper = MoveAudioLogic.newStepper(), fallSpeed = 0, connections = {} }
++	bodies[model] = body
++	table.insert(
++		body.connections,
++		humanoid.StateChanged:Connect(function(_old, new)
++			local weight = MoveAudioLogic.weightClass(heroIdOf(model), move)
++			if new == Enum.HumanoidStateType.Jumping then
++				play(model, MoveAudioLogic.jumpVoice(weight, random:NextNumber(), move))
++			elseif new == Enum.HumanoidStateType.Freefall then
++				body.airSince = body.airSince or os.clock()
++			elseif new == Enum.HumanoidStateType.Landed then
++				local now = os.clock()
++				local airtime = if body.airSince then now - body.airSince else 0
++				body.airSince = nil
++				if MoveAudioLogic.skipLand(body.lastThud, now, move) then
++					return -- the GroundThud already said it
++				end
++				local kind = MoveAudioLogic.landKind(body.fallSpeed, airtime, move)
++				play(model, MoveAudioLogic.landVoice(kind, weight, random:NextNumber(), move))
++			end
++		end)
++	)
++	table.insert(
++		body.connections,
++		humanoid.Died:Connect(function()
++			stopMusic(model, true)
++		end)
++	)
++	table.insert(
++		body.connections,
++		model:GetAttributeChangedSignal("HeroId"):Connect(function()
++			stopMusic(model, true) -- hero swap
++		end)
++	)
++	table.insert(
++		body.connections,
++		model.AncestryChanged:Connect(function(_, parent)
++			if parent == nil then
++				stopMusic(model, true)
++				forget(model)
++			end
++		end)
++	)
++end
++
++function MoveAudio.surge(model: Model, heroId: string?)
++	stopMusic(model, true)
++	local sound = MoveAudioLogic.musicTrack(heroId, music)
++	if not sound then
++		return -- pending: silent
++	end
++	pendingStarts[model] = task.delay(Config.Surge.CinematicTime, function()
++		pendingStarts[model] = nil
++		local root = rootOf(model)
++		if not root or model.Parent == nil then
++			return
++		end
++		local old = tracks[model]
++		if old then
++			old.sound:Destroy()
++		end
++		local made = Instance.new("Sound")
++		made.Name = "SurgeMusic"
++		made.SoundId = sound
++		made.Looped = music.Surge.looped
++		made.Volume = 0
++		made.RollOffMinDistance = hitRollOff.RollOffMin
++		made.RollOffMaxDistance = music.Surge.othersRange
++		made.SoundGroup = AudioBus.music()
++		made.Parent = root
++		made:Play()
++		local now = os.clock()
++		tracks[model] = {
++			sound = made,
++			model = model,
++			startedAt = now,
++			hard = false,
++			endsAt = now + Config.Surge.Duration, -- others: no SurgeActive on their model, so the timer ends it
++		}
++	end)
++end
++
++local function updateMusic(now: number)
++	local mine = player.Character
++	local fighter = State.fighter:get()
++	local selfInSurge = fighter ~= nil and fighter.SurgeActive == true
++	local ear = listener()
++	for model, t in tracks do
++		if not t.stoppedAt and model ~= mine and now >= t.endsAt then
++			t.stoppedAt, t.hard = now, false
++		end
++		local gain = MoveAudioLogic.musicGain(now, t.startedAt, t.stoppedAt, t.hard, music)
++		if t.stoppedAt and gain <= 0 or t.sound.Parent == nil then
++			t.sound:Destroy()
++			tracks[model] = nil
++			continue
++		end
++		local root = rootOf(model)
++		local distance = if ear and root then (root.Position - ear).Magnitude else math.huge
++		local volume = MoveAudioLogic.musicVolume(model == mine, distance, selfInSurge, music) or 0
++		t.sound.Volume = volume * gain
++	end
++end
++
++-- Ambience: wind bed while in the arena, thunder / debris one-shots on their timers; all stop in the picker.
++local wind: Sound? = nil
++local nextThunder, nextDebris = 0, 0
++
++local function oneShot(cue: MoveAudioLogic.RandomCue, position: Vector3?, pitch: number)
++	if not MoveAudioLogic.isPlayable(cue.id) then
++		return
++	end
++	local sound = Instance.new("Sound")
++	sound.Name = "Ambience"
++	sound.SoundId = `rbxassetid://{cue.id}`
++	sound.Volume = cue.volume
++	sound.PlaybackSpeed = pitch
++	sound.SoundGroup = AudioBus.ambience()
++	if position then
++		local emitter = Instance.new("Part")
++		emitter.Name = "LocalAmbience"
++		emitter.Anchored, emitter.CanCollide, emitter.CanTouch, emitter.CanQuery = true, false, false, false
++		emitter.Transparency = 1
++		emitter.Size = Vector3.new(0.1, 0.1, 0.1)
++		emitter.CFrame = CFrame.new(position)
++		emitter.Parent = workspace
++		sound.Parent = emitter
++		DebrisService:AddItem(emitter, cue.life)
++	else
++		sound.Parent = AudioBus.ambience()
++		DebrisService:AddItem(sound, cue.life)
++	end
++	sound:Play()
++end
++
++local function updateAmbience(now: number)
++	local inPicker = State.selectOpen:get()
++	local bed = audio.Ambience.Wind
++	if inPicker or not MoveAudioLogic.isPlayable(bed.id) then
++		if wind then
++			wind:Destroy()
++			wind = nil
++		end
++		nextThunder, nextDebris = 0, 0
++		return
++	end
++	if not wind then
++		local made = Instance.new("Sound")
++		made.Name = "AmbienceWind"
++		made.SoundId = `rbxassetid://{bed.id}`
++		made.Volume = bed.volume
++		made.PlaybackSpeed = bed.pitch
++		made.Looped = true
++		made.SoundGroup = AudioBus.ambience()
++		made.Parent = AudioBus.ambience()
++		made:Play()
++		wind = made
++	end
++	local tier = VfxBudget.tier()
++	local thunder, debris = audio.Ambience.Thunder, audio.Ambience.Debris
++	if nextThunder == 0 then
++		nextThunder = MoveAudioLogic.nextAt(now, thunder, tier, random:NextNumber())
++		nextDebris = MoveAudioLogic.nextAt(now, debris, tier, random:NextNumber())
++	end
++	if now >= nextThunder then
++		nextThunder = MoveAudioLogic.nextAt(now, thunder, tier, random:NextNumber())
++		local low, high = thunder.pitchMin or 1, thunder.pitchMax or 1
++		oneShot(thunder, nil, low + (high - low) * random:NextNumber())
++	end
++	if now >= nextDebris then
++		nextDebris = MoveAudioLogic.nextAt(now, debris, tier, random:NextNumber())
++		local ear = listener()
++		if ear then
++			local dx, dz = MoveAudioLogic.debrisOffset(debris, random:NextNumber(), random:NextNumber())
++			oneShot(debris, ear + Vector3.new(dx, 0, dz), debris.pitch or 1)
++		end
++	end
++end
++
++local function updateSteps(dt: number)
++	local mine = player.Character
++	local ear = listener()
++	local others: { MoveAudioLogic.Source } = {}
++	for _, other in Players:GetPlayers() do
++		local model = other.Character
++		if model then
++			track(model)
++			local root = rootOf(model)
++			if model ~= mine and root and ear then
++				table.insert(others, { id = model, distance = (root.Position - ear).Magnitude })
++			end
++		end
++	end
++	local audible: { [Model]: boolean } = {}
++	for _, model in MoveAudioLogic.pickStepSources(others, VfxBudget.tier(), move) do
++		audible[model :: Model] = true
++	end
++	if mine then
++		audible[mine] = true
++	end
++	for model, body in bodies do
++		local root = rootOf(model)
++		local humanoid = model:FindFirstChildOfClass("Humanoid")
++		if not root or not humanoid then
++			continue
++		end
++		local v = root.AssemblyLinearVelocity
++		if v.Y < 0 then
++			body.fallSpeed = -v.Y -- the last downward speed before touchdown
++		elseif humanoid.FloorMaterial ~= Enum.Material.Air then
++			body.fallSpeed = 0
++		end
++		local surface = MoveAudioLogic.surface(humanoid.FloorMaterial.Name, move)
++		local speed = if surface then Vector3.new(v.X, 0, v.Z).Magnitude else 0
++		local due, left = MoveAudioLogic.stepDue(body.stepper, speed, dt, move)
++		if due and audible[model] then
++			local weight = MoveAudioLogic.weightClass(heroIdOf(model), move)
++			play(model, MoveAudioLogic.stepVoice(surface, weight, left, random:NextNumber(), move))
++		end
++	end
++end
++
++function MoveAudio.start()
++	AudioBus.start(HitAudio.group())
++	State.selectOpen:observe(function(open)
++		if open then
++			for model in tracks do
++				stopMusic(model, true) -- leaving the arena
++			end
++			for model in pendingStarts do
++				stopMusic(model, true)
++			end
++		end
++	end)
++	State.fighter:observe(function(fighter)
++		local mine = player.Character
++		if mine and fighter and not fighter.SurgeActive and fighter.Phase ~= 5 and tracks[mine] then
++			stopMusic(mine, false) -- Surge over: 0.8 s fade
++		end
++	end)
++	RunService.Heartbeat:Connect(function(dt)
++		local now = os.clock()
++		updateSteps(dt)
++		updateAmbience(now)
++		updateMusic(now)
++	end)
++end
++
++return MoveAudio
+diff --git a/src/playerscripts/RbxCharacterSounds.client.luau b/src/playerscripts/RbxCharacterSounds.client.luau
+new file mode 100644
+index 0000000..db108ef
+--- /dev/null
++++ b/src/playerscripts/RbxCharacterSounds.client.luau
+@@ -0,0 +1,4 @@
++--!strict
++-- Gap 10 (codex/move-audio): an empty LocalScript named RbxCharacterSounds in StarterPlayerScripts replaces
++-- Roblox's default character sounds (plastic footstep loop, jump, land), so Vfx/MoveAudio's steps / jump / land
++-- never play twice. Intentionally empty. Studio check: walk 5 s -> only Starshard steps (smoke f).
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index d307d32..587ce77 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -304,6 +304,266 @@ local Config = {
+ 			-- Slots deliberately left 0 for a human to fill in Studio (free Creator Store / own upload only).
+ 			-- Empty since R213 (all ten hero tones filled); the gate still applies to any future 0.
+ 			PendingIds = { "BlockThud", "Parry" }, -- gap 4: Lead Dev's Studio pick
++
++			-- Gap 10 (codex/move-audio): movement, ambience and Surge music, from Claude's Starshard Movement Audio Spec
++			-- 2026-10-23. Every volume / pitch / timing is a PROPOSAL for Lead Dev to tune in Studio. Every active `id` is
++			-- PENDING (0, listed in MovePendingIds) until Lead Dev listens: `candidates` are UNAUDITIONED free catalog ids
++			-- Claude found by title (none chosen, bought or uploaded). A pending role with a `builtin` plays that Roblox
++			-- client sound (what the default RbxCharacterSounds played, which this branch turns off), so steps / jump /
++			-- land never go silent; a pending role without one is silent (no Sound, no voice).
++			Move = {
++				-- Voice ranks share Audio.MaxVoices with the hit mix: a sound plays only if `headroom` voices stay free
++				-- after it. Hit layers / thud / tone 0, heavy land + forward dash 1, side/back dash 2, whoosh 3, jump +
++				-- light land 4, footsteps 5 (always the first to drop).
++				Dash = {
++					Side = {
++						id = 0,
++						volume = 0.35,
++						pitch = 1,
++						pitchJitter = 0.05,
++						life = 0.25,
++						headroom = 2,
++						candidates = {
++							9114373663, -- "Fast Pass By Airy Whooshes Windy 2 (SFX)", ProSoundEffects (A, side/back base)
++							9120704940, -- "Whooshes Fast Wipes Quick Airy Slices 1 (SFX)", ProSoundEffects (B)
++						},
++					},
++					Back = {
++						id = 0,
++						volume = 0.35,
++						pitch = 0.9,
++						pitchJitter = 0.05,
++						life = 0.25,
++						headroom = 2,
++						candidates = {
++							9114373663, -- "Fast Pass By Airy Whooshes Windy 2 (SFX)", ProSoundEffects (A, same id as side)
++						},
++					},
++					Forward = {
++						id = 0,
++						volume = 0.4,
++						pitch = 0.85,
++						pitchJitter = 0.05,
++						life = 0.4,
++						headroom = 1,
++						candidates = {
++							9126229255, -- "Whoosh By Fast Airy Swooshing Whipping Thuds (SFX)", ProSoundEffects (C)
++							9120709477, -- "Whoosh Fast Short Dull Several Versions 2 (SFX)", ProSoundEffects (D)
++						},
++					},
++					FadeOut = 0.05, -- tail fade so a long candidate trims cleanly to `life`
++				},
++				Jump = {
++					id = 0,
++					builtin = "rbxasset://sounds/action_jump.mp3", -- Roblox default jump (ships with the client)
++					volume = 0.2,
++					pitch = 1,
++					pitchJitter = 0.03,
++					life = 0.3,
++					headroom = 4,
++					candidates = {
++						9120704978, -- "Whooshes Fast Wipes Quick Airy Slices 3 (SFX)", ProSoundEffects (B)
++						9113531981, -- "Body Pat Muted 5 (SFX)", ProSoundEffects (C)
++					},
++				},
++				JumpVolume = { Light = 0.18, Medium = 0.2, Heavy = 0.24 },
++				HeavyPitch = 0.9, -- jump / land pitch for Heavy-class heroes
++				Land = {
++					Light = {
++						id = 0,
++						builtin = "rbxasset://sounds/action_jump_land.mp3", -- Roblox default land
++						volume = 0.25,
++						pitch = 1,
++						pitchJitter = 0.03,
++						life = 0.3,
++						headroom = 4,
++						candidates = {
++							9114523629, -- "Foot Stomp 7 (SFX)", ProSoundEffects (B)
++							9118688006, -- "Rocks Dirt Impacts In Ground 47 (SFX)", ProSoundEffects (C)
++						},
++					},
++					Heavy = {
++						id = 0,
++						builtin = "rbxasset://sounds/action_jump_land.mp3", -- default land, louder, until picked
++						volume = 0.45, -- under the GroundThud's 0.5 on purpose
++						pitch = 1,
++						pitchJitter = 0.03,
++						life = 0.6,
++						headroom = 1,
++						candidates = {
++							9113470180, -- "Body Fall Heavy 2 (SFX)", ProSoundEffects (A, trim)
++							9114112264, -- "Dirt Impacts 6 (SFX)", ProSoundEffects (B, trim)
++							9118688017, -- "Rocks Dirt Impacts In Ground 46 (SFX)", ProSoundEffects (C)
++						},
++					},
++					HeavyFallSpeed = 50, -- studs/s down at touchdown
++					HeavyAirtime = 0.6, -- s airborne
++					ThudWindow = 0.3, -- a GroundThud on this body within this many s: no land sound (never double)
++				},
++				Steps = {
++					Hard = {
++						id = 0,
++						builtin = "rbxasset://sounds/action_footsteps_plastic.mp3", -- Roblox default step
++						volume = 1, -- x ByWeight volume
++						pitch = 1, -- x ByWeight pitch
++						pitchJitter = 0.04,
++						life = 0.25,
++						headroom = 5,
++						candidates = {
++							9114523161, -- "Foot Stomp 1 (SFX)", ProSoundEffects (B, pitched up ~1.2, quiet)
++							9114523345, -- "Foot Stomp 3 (SFX)", ProSoundEffects (C, variant 1)
++							9114523358, -- "Foot Stomp 4 (SFX)", ProSoundEffects (C, variant 2)
++						},
++					},
++					Rubble = {
++						id = 0, -- pending with no builtin: rubble steps use the Hard sound until picked
++						volume = 1,
++						pitch = 1,
++						pitchJitter = 0.04,
++						life = 0.25,
++						headroom = 5,
++						candidates = {
++							9118686201, -- "Rocks Dirt Impacts In Ground 23 (SFX)", ProSoundEffects (A)
++							9118687051, -- "Rocks Dirt Impacts In Ground 34 (SFX)", ProSoundEffects (B)
++							9118685799, -- "Rocks Dirt Impacts In Ground 16 (SFX)", ProSoundEffects (C)
++						},
++					},
++					Metal = {
++						id = 0, -- pending: falls back to Hard (Claude's pick C) until picked
++						volume = 1,
++						pitch = 1,
++						pitchJitter = 0.04,
++						life = 0.25,
++						headroom = 5,
++						candidates = {
++							9118244792, -- "Robot Footsteps Metal 3 (SFX)", ProSoundEffects (A, quiet, trim)
++							9118240078, -- "Robot Footsteps Large Metal Clunks Heavy 1 (SFX)", ProSoundEffects (B, heavy)
++						},
++					},
++					Stride = 5.4, -- studs per step (a step every ~0.34 s at walk speed 16)
++					MinSpeed = 2, -- studs/s on the ground before steps start
++					Alternate = 0.04, -- left / right pitch offset
++					OthersRange = 30, -- other players' steps only this close
++					OthersMax = 2, -- and at most this many other players stepping at once (off on Low)
++				},
++				-- Footstep volume / pitch by the hero's weight class (Data/Heroes `weight`, read only; audio only).
++				ByWeight = {
++					Heavy = { volume = 0.25, pitch = 0.85 },
++					Medium = { volume = 0.18, pitch = 1 },
++					Light = { volume = 0.12, pitch = 1.12 },
++				},
++				-- Optional audio-only class override per hero id ("Light" | "Medium" | "Heavy"); never read by combat.
++				WeightOverride = {},
++				Surfaces = {
++					Hard = {
++						"Concrete",
++						"Asphalt",
++						"Pavement",
++						"Brick",
++						"Slate",
++						"Plastic",
++						"SmoothPlastic",
++						"Marble",
++						"Granite",
++						"Wood",
++						"WoodPlanks",
++					},
++					Rubble = {
++						"Ground",
++						"Sand",
++						"Pebble",
++						"Cobblestone",
++						"Rock",
++						"Basalt",
++						"Mud",
++						"Grass",
++						"LeafyGrass",
++					},
++					Metal = { "Metal", "DiamondPlate", "CorrodedMetal" },
++				},
++				OwnRollOffMin = 10, -- your own movement is near 2D (parented to your root)
++			},
++			-- Map ambience on StarshardAmbience: local to each client, outside MaxVoices, stopped in the picker.
++			Ambience = {
++				Wind = {
++					id = 0,
++					volume = 0.15,
++					pitch = 1,
++					candidates = {
++						9113286969, -- "Barstow Wind Light Blustery Low Howl 2 (SFX)", ProSoundEffects (A, 37 s)
++						9114057128, -- "Desert Wind Whistley Light Gusts 2 (SFX)", ProSoundEffects (B, 92 s)
++						9113203961, -- "Attic Wind Whistley Cold Hollow 2 (SFX)", ProSoundEffects (C, 172 s)
++					},
++				},
++				Thunder = {
++					id = 0,
++					volume = 0.2,
++					pitchMin = 0.9,
++					pitchMax = 1.05,
++					every = { 25, 45 }, -- s between one-shots (random)
++					life = 10,
++					candidates = {
++						9120021237, -- "Thunder Rumbling 1 (SFX)", ProSoundEffects (A, 24 s)
++						9120018421, -- "Thunder Distant Rumble 2 (SFX)", ProSoundEffects (B, 96 s, a slice)
++					},
++				},
++				Debris = {
++					id = 0,
++					volume = 0.12,
++					pitch = 1,
++					every = { 12, 25 },
++					distance = { 40, 90 }, -- studs from the listener, 3D
++					life = 3,
++					LowRate = 0.5, -- Low tier: half as often
++					candidates = {
++						9118693444, -- "Rocks Tumble 1 (SFX)", ProSoundEffects (A, 3 s)
++						9125884777, -- "Rocks Tumble Falling Down Cliff Grit Scatter (SFX)", ProSoundEffects (B)
++						9113805612, -- "Cinder Block Impact Falling To Dirt 6 (SFX)", ProSoundEffects (C)
++					},
++				},
++				Duck = { Threshold = -24, Ratio = 2, Attack = 0.01, Release = 0.25 }, -- ~3 dB under hits
++			},
++			-- Surge music on StarshardMusic (outside MaxVoices): ONE shared cue; PerHero is an optional override map.
++			Music = {
++				Surge = {
++					id = 0,
++					volume = 0.3, -- the Surge owner
++					othersVolume = 0.1, -- other players within othersRange, 3D (not while you are in Surge yourself)
++					othersRange = 40,
++					fadeIn = 0.4,
++					fadeOut = 0.8, -- Surge end
++					hardStop = 0.1, -- death, hero swap, leaving the arena, removal
++					looped = true,
++					candidates = {
++						9043368681, -- "PERC LOOP 01 135BPM", APMOfficial (A, designed 19 s loop; safest first pick)
++						9043170060, -- "Defy the Impossible 30 B", APMOfficial (B)
++						1837922171, -- "Chain Reaction OL", APMOfficial (C)
++						9042357727, -- "The Last Sentinel (30 Sec No Vocal)", APMOfficial (D)
++						9038163879, -- "The Yard", APMOfficial (E)
++					},
++				},
++				PerHero = {}, -- optional: hero id -> asset id (0 / missing = the shared cue)
++				Duck = { Threshold = -24, Ratio = 4, Attack = 0.01, Release = 0.25 }, -- ~6 dB under a full hit stack
++			},
++			-- SoundGroups under SoundService. StarshardSfx is the Settings "SFX Volume" (Set_SfxVolume) parent of the
++			-- hit, movement and ambience buses (StarshardHitSfx stays at Volume 1, R142); StarshardMusic is "Music
++			-- Volume" (Set_MusicVolume). Reduced Effects never touches any of them.
++			Buses = { SfxDefault = 1, MusicDefault = 0.7 },
++			MovePendingIds = {
++				"Ambience.Debris",
++				"Ambience.Thunder",
++				"Ambience.Wind",
++				"Move.Dash.Back",
++				"Move.Dash.Forward",
++				"Move.Dash.Side",
++				"Move.Jump",
++				"Move.Land.Heavy",
++				"Move.Land.Light",
++				"Move.Steps.Hard",
++				"Move.Steps.Metal",
++				"Move.Steps.Rubble",
++				"Music.Surge",
++			},
+ 		},
+ 		-- R213 pose-curves branch (Combat Feel Plan step 3, spec A2-A4): attack poses as anticipation -> snap ->
+ 		-- contact hold -> recover, plus hips / root / neck and a victim flinch. Client-side only; every phase comes from
+diff --git a/src/shared/Logic/MoveAudioLogic.luau b/src/shared/Logic/MoveAudioLogic.luau
+new file mode 100644
+index 0000000..554bbb7
+--- /dev/null
++++ b/src/shared/Logic/MoveAudioLogic.luau
+@@ -0,0 +1,407 @@
++--!strict
++-- Gap 10 (Claude's Starshard Feel Gap Review + Movement Audio Spec 2026-10-23, branch codex/move-audio): the pure
++-- part of movement audio (dash by direction, jump, land, footsteps by surface and weight class), map ambience and
++-- the shared Surge music cue. Vfx/MoveAudio turns these answers into Sounds; Vfx/AudioBus owns the SoundGroups.
++-- Cosmetic only: reads hero data (walkSpeed / weight) and never writes it; never touches combat state or remotes.
++-- Every asset id is PENDING (0, Config.Feel.Audio.MovePendingIds) until Lead Dev's Studio listen; a pending role with
++-- a `builtin` plays that Roblox client sound, one without is silent (no Sound, no voice).
++local HeroRegistry = require("../Data/HeroRegistry")
++local Types = require("../Data/Types")
++
++local MoveAudioLogic = {}
++
++export type Weight = Types.Weight
++
++export type Cue = {
++	id: number,
++	builtin: string?,
++	volume: number,
++	pitch: number,
++	pitchJitter: number,
++	life: number,
++	headroom: number,
++	candidates: { number }?,
++}
++
++export type MoveConfig = {
++	Dash: { Side: Cue, Back: Cue, Forward: Cue, FadeOut: number },
++	Jump: Cue,
++	JumpVolume: { Light: number, Medium: number, Heavy: number },
++	HeavyPitch: number,
++	Land: { Light: Cue, Heavy: Cue, HeavyFallSpeed: number, HeavyAirtime: number, ThudWindow: number },
++	Steps: {
++		Hard: Cue,
++		Rubble: Cue,
++		Metal: Cue,
++		Stride: number,
++		MinSpeed: number,
++		Alternate: number,
++		OthersRange: number,
++		OthersMax: number,
++	},
++	ByWeight: { [string]: { volume: number, pitch: number } },
++	WeightOverride: { [string]: string },
++	Surfaces: { [string]: { string } },
++	OwnRollOffMin: number,
++}
++
++export type LoopCue = { id: number, volume: number, pitch: number, candidates: { number }? }
++export type RandomCue = {
++	id: number,
++	volume: number,
++	pitch: number?,
++	pitchMin: number?,
++	pitchMax: number?,
++	every: { number },
++	distance: { number }?,
++	life: number,
++	LowRate: number?,
++	candidates: { number }?,
++}
++export type Duck = { Threshold: number, Ratio: number, Attack: number, Release: number }
++
++export type AmbienceConfig = { Wind: LoopCue, Thunder: RandomCue, Debris: RandomCue, Duck: Duck }
++
++export type MusicCue = {
++	id: number,
++	volume: number,
++	othersVolume: number,
++	othersRange: number,
++	fadeIn: number,
++	fadeOut: number,
++	hardStop: number,
++	looped: boolean,
++	candidates: { number }?,
++}
++export type MusicConfig = { Surge: MusicCue, PerHero: { [string]: number }, Duck: Duck }
++
++export type AudioConfig = {
++	MaxVoices: { Low: number, Medium: number, High: number },
++	Move: MoveConfig,
++	Ambience: AmbienceConfig,
++	Music: MusicConfig,
++	Buses: { SfxDefault: number, MusicDefault: number },
++	MovePendingIds: { string },
++}
++
++export type Voice = {
++	name: string,
++	sound: string, -- "rbxassetid://<id>" or a builtin rbxasset:// path
++	volume: number,
++	pitch: number,
++	life: number,
++	headroom: number,
++}
++
++local function isPlayable(id: any): boolean
++	return type(id) == "number" and id > 0 and id == math.floor(id)
++end
++MoveAudioLogic.isPlayable = isPlayable
++
++-- What a cue plays: its picked id, else its Roblox builtin, else nothing (silent-safe).
++function MoveAudioLogic.sound(cue: { id: number, builtin: string? }?): string?
++	if not cue then
++		return nil
++	end
++	if isPlayable(cue.id) then
++		return `rbxassetid://{cue.id}`
++	end
++	if type(cue.builtin) == "string" and string.sub(cue.builtin, 1, 11) == "rbxasset://" then
++		return cue.builtin
++	end
++	return nil
++end
++
++-- The server's MoveFx "Dash.<direction>" (CombatService.dash: 0 forward, 1 back, 2 / 3 sides) -> the cue row.
++function MoveAudioLogic.dashKind(move: string?): ("Forward" | "Back" | "Side")?
++	if type(move) ~= "string" then
++		return nil
++	end
++	local direction = string.match(move, "^Dash%.(%d)$")
++	if direction == "0" then
++		return "Forward"
++	elseif direction == "1" then
++		return "Back"
++	elseif direction == "2" or direction == "3" then
++		return "Side"
++	end
++	return nil
++end
++
++-- Cosmetic, audio-only weight class: Config override, else the Hero Stance Spec's class (identical to the hero
++-- data's `weight`, which is read here and never written; combat's knockback table is not involved).
++function MoveAudioLogic.weightClass(heroId: string?, move: MoveConfig): Weight
++	if heroId then
++		local override = move.WeightOverride[heroId]
++		if override == "Light" or override == "Medium" or override == "Heavy" then
++			return override
++		end
++		local hero = HeroRegistry.get(heroId)
++		if hero then
++			return hero.weight
++		end
++	end
++	return "Medium"
++end
++
++-- Material name -> "Hard" | "Rubble" | "Metal" | nil (air / water / unlisted: no step).
++function MoveAudioLogic.surface(material: string?, move: MoveConfig): string?
++	if not material then
++		return nil
++	end
++	for surface, names in move.Surfaces do
++		if table.find(names, material) then
++			return surface
++		end
++	end
++	return nil
++end
++
++-- The step cue for a surface; Rubble / Metal fall back to Hard while their own id is pending.
++function MoveAudioLogic.stepCue(surface: string?, move: MoveConfig): (Cue?, string?)
++	if not surface then
++		return nil, nil
++	end
++	local cue = (move.Steps :: any)[surface] :: Cue?
++	if cue and MoveAudioLogic.sound(cue) then
++		return cue, surface
++	end
++	return move.Steps.Hard, "Hard"
++end
++
++-- "Heavy" on a hard landing (fast fall or long airtime), "Light" otherwise.
++function MoveAudioLogic.landKind(fallSpeed: number, airtime: number, move: MoveConfig): "Light" | "Heavy"
++	if fallSpeed ~= fallSpeed or airtime ~= airtime then
++		return "Light"
++	end
++	if fallSpeed >= move.Land.HeavyFallSpeed or airtime >= move.Land.HeavyAirtime then
++		return "Heavy"
++	end
++	return "Light"
++end
++
++-- Never double: no land sound within ThudWindow s of a GroundThud on the same body (smoke h).
++function MoveAudioLogic.skipLand(lastThud: number?, now: number, move: MoveConfig): boolean
++	return lastThud ~= nil and now - lastThud >= 0 and now - lastThud <= move.Land.ThudWindow
++end
++
++-- Seconds between steps at `speed` (nil = no steps: standing, NaN).
++function MoveAudioLogic.stepInterval(speed: number, move: MoveConfig): number?
++	if speed ~= speed or speed < move.Steps.MinSpeed then
++		return nil
++	end
++	return move.Steps.Stride / speed
++end
++
++export type Stepper = { left: boolean, distance: number }
++
++function MoveAudioLogic.newStepper(): Stepper
++	return { left = false, distance = 0 }
++end
++
++-- Advances by the ground distance covered this frame; true (and the foot) when a step falls due.
++function MoveAudioLogic.stepDue(stepper: Stepper, speed: number, dt: number, move: MoveConfig): (boolean, boolean)
++	if not MoveAudioLogic.stepInterval(speed, move) then
++		stepper.distance = 0
++		return false, stepper.left
++	end
++	stepper.distance += speed * dt
++	if stepper.distance >= move.Steps.Stride then
++		stepper.distance -= move.Steps.Stride
++		stepper.left = not stepper.left
++		return true, stepper.left
++	end
++	return false, stepper.left
++end
++
++-- The voice gate shared with the hit mix: plays only if `headroom` voices remain free after it.
++function MoveAudioLogic.admit(headroom: number, activeVoices: number, tier: string, audio: AudioConfig): boolean
++	local caps = audio.MaxVoices :: { [string]: number }
++	local cap = caps[tier] or audio.MaxVoices.Low
++	return cap - activeVoices - 1 >= headroom
++end
++
++local function jitter(base: number, amount: number, roll: number): number
++	return math.clamp(base + (math.clamp(roll, 0, 1) * 2 - 1) * amount, 0.5, 2)
++end
++
++local function voice(name: string, cue: Cue, volume: number, pitch: number, roll: number): Voice?
++	local sound = MoveAudioLogic.sound(cue)
++	if not sound then
++		return nil
++	end
++	return {
++		name = name,
++		sound = sound,
++		volume = math.clamp(volume, 0, 1),
++		pitch = jitter(pitch, cue.pitchJitter, roll),
++		life = cue.life,
++		headroom = cue.headroom,
++	}
++end
++
++function MoveAudioLogic.dashVoice(kind: string?, roll: number, move: MoveConfig): Voice?
++	local cue = if kind then (move.Dash :: any)[kind] :: Cue? else nil
++	if not cue then
++		return nil
++	end
++	return voice(`Dash.{kind}`, cue, cue.volume, cue.pitch, roll)
++end
++
++function MoveAudioLogic.jumpVoice(weight: string, roll: number, move: MoveConfig): Voice?
++	local cue = move.Jump
++	local volumes = move.JumpVolume :: { [string]: number }
++	local pitch = if weight == "Heavy" then cue.pitch * move.HeavyPitch else cue.pitch
++	return voice("Jump", cue, volumes[weight] or cue.volume, pitch, roll)
++end
++
++function MoveAudioLogic.landVoice(kind: string, weight: string, roll: number, move: MoveConfig): Voice?
++	local cue = if kind == "Heavy" then move.Land.Heavy else move.Land.Light
++	local pitch = if weight == "Heavy" then cue.pitch * move.HeavyPitch else cue.pitch
++	return voice(if kind == "Heavy" then "Land.Heavy" else "Land.Light", cue, cue.volume, pitch, roll)
++end
++
++function MoveAudioLogic.stepVoice(
++	surface: string?,
++	weight: string, -- a Weight; string so callers need no cast
++	left: boolean,
++	roll: number,
++	move: MoveConfig
++): Voice?
++	local cue, used = MoveAudioLogic.stepCue(surface, move)
++	if not cue then
++		return nil
++	end
++	local by = move.ByWeight[weight] or move.ByWeight.Medium
++	local pitch = cue.pitch * by.pitch + (if left then -move.Steps.Alternate else move.Steps.Alternate)
++	return voice(`Steps.{used}`, cue, cue.volume * by.volume, pitch, roll)
++end
++
++export type Source = { id: any, distance: number }
++
++-- Other players' footsteps: the closest OthersMax within OthersRange; none on Low.
++function MoveAudioLogic.pickStepSources(sources: { Source }, tier: string, move: MoveConfig): { any }
++	if tier == "Low" then
++		return {}
++	end
++	local near: { Source } = {}
++	for _, source in sources do
++		if source.distance == source.distance and source.distance <= move.Steps.OthersRange then
++			table.insert(near, source)
++		end
++	end
++	table.sort(near, function(a, b)
++		return a.distance < b.distance
++	end)
++	local out = {}
++	for i = 1, math.min(#near, move.Steps.OthersMax) do
++		table.insert(out, near[i].id)
++	end
++	return out
++end
++
++-- Surge music: the owner hears their own at `volume`; others within othersRange at othersVolume (3D); nothing
++-- for others' music while you are in Surge yourself.
++function MoveAudioLogic.musicVolume(
++	isOwner: boolean,
++	distance: number,
++	selfInSurge: boolean,
++	music: MusicConfig
++): number?
++	local cue = music.Surge
++	if isOwner then
++		return cue.volume
++	end
++	if selfInSurge or distance ~= distance or distance > cue.othersRange then
++		return nil
++	end
++	return cue.othersVolume
++end
++
++-- One shared cue; PerHero overrides it when filled. nil while pending (silent).
++function MoveAudioLogic.musicTrack(heroId: string?, music: MusicConfig): string?
++	local own = if heroId then music.PerHero[heroId] else nil
++	if isPlayable(own) then
++		return `rbxassetid://{own}`
++	end
++	if isPlayable(music.Surge.id) then
++		return `rbxassetid://{music.Surge.id}`
++	end
++	return nil
++end
++
++-- Envelope 0..1: fade in from `startedAt` over fadeIn; after `stoppedAt` fade out over fadeOut (Surge end) or
++-- hardStop (death / swap / leaving / removal).
++function MoveAudioLogic.musicGain(
++	now: number,
++	startedAt: number,
++	stoppedAt: number?,
++	hard: boolean,
++	music: MusicConfig
++): number
++	local cue = music.Surge
++	local gain = if cue.fadeIn > 0 then math.clamp((now - startedAt) / cue.fadeIn, 0, 1) else 1
++	if stoppedAt then
++		local length = if hard then cue.hardStop else cue.fadeOut
++		local out = if length > 0 then 1 - math.clamp((now - stoppedAt) / length, 0, 1) else 0
++		gain = math.min(gain, out)
++	end
++	return gain
++end
++
++-- Next one-shot time for a random ambience cue (Low tier: Debris LowRate as often).
++function MoveAudioLogic.nextAt(now: number, cue: RandomCue, tier: string, roll: number): number
++	local low, high = cue.every[1], cue.every[2]
++	local gap = low + (high - low) * math.clamp(roll, 0, 1)
++	if tier == "Low" and cue.LowRate and cue.LowRate > 0 then
++		gap /= cue.LowRate
++	end
++	return now + gap
++end
++
++-- Debris position offset from the listener: a random bearing at a distance inside `distance`.
++function MoveAudioLogic.debrisOffset(cue: RandomCue, rollAngle: number, rollDistance: number): (number, number)
++	local range = cue.distance or { 40, 90 }
++	local d = range[1] + (range[2] - range[1]) * math.clamp(rollDistance, 0, 1)
++	local angle = 2 * math.pi * math.clamp(rollAngle, 0, 1)
++	return math.cos(angle) * d, math.sin(angle) * d
++end
++
++-- A Settings slider attribute -> bus volume (missing / NaN / out of range -> default, clamped 0..1).
++function MoveAudioLogic.busVolume(value: any, default: number): number
++	if type(value) ~= "number" or value ~= value then
++		return default
++	end
++	return math.clamp(value, 0, 1)
++end
++
++-- Every movement / ambience / music role whose id is not playable, by the names MovePendingIds uses. Sorted.
++function MoveAudioLogic.zeroRoles(audio: AudioConfig): { string }
++	local zeros: { string } = {}
++	local function check(name: string, id: any)
++		if not isPlayable(id) then
++			table.insert(zeros, name)
++		end
++	end
++	local move = audio.Move
++	for _, kind in { "Side", "Back", "Forward" } do
++		check(`Move.Dash.{kind}`, ((move.Dash :: any)[kind] :: Cue).id)
++	end
++	check("Move.Jump", move.Jump.id)
++	check("Move.Land.Light", move.Land.Light.id)
++	check("Move.Land.Heavy", move.Land.Heavy.id)
++	for _, surface in { "Hard", "Rubble", "Metal" } do
++		check(`Move.Steps.{surface}`, ((move.Steps :: any)[surface] :: Cue).id)
++	end
++	check("Ambience.Wind", audio.Ambience.Wind.id)
++	check("Ambience.Thunder", audio.Ambience.Thunder.id)
++	check("Ambience.Debris", audio.Ambience.Debris.id)
++	check("Music.Surge", audio.Music.Surge.id)
++	for hero, id in audio.Music.PerHero do
++		check(`Music.PerHero.{hero}`, id)
++	end
++	table.sort(zeros)
++	return zeros
++end
++
++return MoveAudioLogic
+diff --git a/tests/MoveAudio.spec.luau b/tests/MoveAudio.spec.luau
+new file mode 100644
+index 0000000..1810249
+--- /dev/null
++++ b/tests/MoveAudio.spec.luau
+@@ -0,0 +1,232 @@
++-- Gap 10 (Claude's Starshard Movement Audio Spec 2026-10-23, codex/move-audio): movement audio, ambience and the
++-- Surge music cue. Pure logic (Shared/Logic/MoveAudioLogic) plus wiring greps for Vfx/MoveAudio, Vfx/AudioBus and
++-- the HitAudio bus parent. Fake values only; no real clock.
++local fs = require("@lune/fs")
++local Config = require("../src/shared/Config")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local MoveAudioLogic = require("../src/shared/Logic/MoveAudioLogic")
++local expect = require("./lib/expect")
++
++local audio = Config.Feel.Audio :: MoveAudioLogic.AudioConfig
++local move = audio.Move
++local music = audio.Music
++local cases = {}
++
++local function near(a: number, b: number): boolean
++	return math.abs(a - b) < 1e-6
++end
++
++-- A config copy with every pending id filled (so voice shapes can be checked as they will play).
++local function filled(): MoveAudioLogic.MoveConfig
++	local copy = table.clone(move) :: any
++	copy.Dash = table.clone(move.Dash)
++	for _, kind in { "Side", "Back", "Forward" } do
++		copy.Dash[kind] = table.clone((move.Dash :: any)[kind])
++		copy.Dash[kind].id = 111
++	end
++	return copy
++end
++
++cases["dash: the server's Dash.0 / 1 / 2 / 3 map to forward / back / side; anything else is ignored"] = function()
++	expect.equal(MoveAudioLogic.dashKind("Dash.0"), "Forward")
++	expect.equal(MoveAudioLogic.dashKind("Dash.1"), "Back")
++	expect.equal(MoveAudioLogic.dashKind("Dash.2"), "Side")
++	expect.equal(MoveAudioLogic.dashKind("Dash.3"), "Side")
++	expect.equal(MoveAudioLogic.dashKind("Dash.4"), nil)
++	expect.equal(MoveAudioLogic.dashKind("Stone.Boulder"), nil)
++	expect.equal(MoveAudioLogic.dashKind(nil), nil)
++	expect.equal(MoveAudioLogic.dashVoice("Side", 0.5, move), nil, "pending dash ids are silent")
++	local v = MoveAudioLogic.dashVoice("Forward", 0.5, filled()) :: MoveAudioLogic.Voice
++	expect.truthy(v.sound == "rbxassetid://111" and v.headroom == 1 and near(v.pitch, 0.85) and v.volume == 0.4)
++	local b = MoveAudioLogic.dashVoice("Back", 0.5, filled()) :: MoveAudioLogic.Voice
++	expect.truthy(near(b.pitch, 0.9) and b.headroom == 2)
++end
++
++cases["weight class: audio-only, the Stance Spec's class (= hero data weight, read only), override wins"] = function()
++	local expected = {
++		Stone = "Heavy",
++		Ferrovane = "Heavy",
++		Ember = "Light",
++		Talonix = "Light",
++		Hopscotch = "Light",
++		Shield = "Medium",
++		Prism = "Medium",
++		Tenfold = "Medium",
++		Hexcharge = "Medium",
++	}
++	for _, hero in HeroRegistry.order do
++		expect.equal(MoveAudioLogic.weightClass(hero.id, move), expected[hero.id], hero.id)
++	end
++	expect.equal(MoveAudioLogic.weightClass(nil, move), "Medium")
++	local custom = table.clone(move) :: any
++	custom.WeightOverride = { Shield = "Heavy", Prism = "Nope" }
++	expect.equal(MoveAudioLogic.weightClass("Shield", custom), "Heavy")
++	expect.equal(MoveAudioLogic.weightClass("Prism", custom), "Medium", "a bad override is ignored")
++	local source = fs.readFile("src/shared/Logic/MoveAudioLogic.luau")
++	expect.truthy(string.find(source, "knockbackTaken") == nil, "never reads the combat knockback table")
++	expect.truthy(string.find(source, "%.weight%s*=") == nil, "never writes hero weight")
++end
++
++cases["steps: surface by material, Rubble / Metal fall back to Hard while pending, weight shapes volume / pitch"] = function()
++	expect.equal(MoveAudioLogic.surface("Concrete", move), "Hard")
++	expect.equal(MoveAudioLogic.surface("Cobblestone", move), "Rubble")
++	expect.equal(MoveAudioLogic.surface("DiamondPlate", move), "Metal")
++	expect.equal(MoveAudioLogic.surface("Air", move), nil)
++	expect.equal(MoveAudioLogic.surface("Water", move), nil)
++	local _, used = MoveAudioLogic.stepCue("Metal", move)
++	expect.equal(used, "Hard")
++	local heavy = MoveAudioLogic.stepVoice("Rubble", "Heavy", false, 0.5, move) :: MoveAudioLogic.Voice
++	local light = MoveAudioLogic.stepVoice("Rubble", "Light", true, 0.5, move) :: MoveAudioLogic.Voice
++	expect.equal(heavy.name, "Steps.Hard")
++	expect.equal(heavy.sound, move.Steps.Hard.builtin)
++	expect.truthy(near(heavy.volume, 0.25) and near(light.volume, 0.12))
++	expect.truthy(near(heavy.pitch, 0.85 + 0.04) and near(light.pitch, 1.12 - 0.04), "weight pitch, L / R alternate")
++	expect.equal(heavy.headroom, 5, "footsteps are always the first to drop")
++	expect.equal(MoveAudioLogic.stepVoice(nil, "Heavy", false, 0.5, move), nil, "no step in the air")
++end
++
++cases["steps: one per Stride of ground covered, alternating feet; none below MinSpeed or on NaN"] = function()
++	expect.truthy(near(MoveAudioLogic.stepInterval(16, move) :: number, 5.4 / 16))
++	expect.equal(MoveAudioLogic.stepInterval(1, move), nil)
++	expect.equal(MoveAudioLogic.stepInterval(0 / 0, move), nil)
++	local stepper = MoveAudioLogic.newStepper()
++	local steps, feet = 0, {}
++	for _ = 1, 60 do -- 1 s at 16 studs/s: 16 / 5.4 -> 2 steps
++		local due, left = MoveAudioLogic.stepDue(stepper, 16, 1 / 60, move)
++		if due then
++			steps += 1
++			table.insert(feet, left)
++		end
++	end
++	expect.equal(steps, 2)
++	expect.truthy(feet[1] ~= feet[2], "alternating")
++	MoveAudioLogic.stepDue(stepper, 0, 1 / 60, move)
++	expect.equal(stepper.distance, 0, "standing resets the stride")
++end
++
++cases["land: heavy on a fast fall or long airtime; none within 0.3 s of a GroundThud on that body"] = function()
++	expect.equal(MoveAudioLogic.landKind(20, 0.3, move), "Light")
++	expect.equal(MoveAudioLogic.landKind(50, 0.1, move), "Heavy")
++	expect.equal(MoveAudioLogic.landKind(10, 0.6, move), "Heavy")
++	expect.equal(MoveAudioLogic.landKind(0 / 0, 1, move), "Light")
++	expect.truthy(MoveAudioLogic.skipLand(100, 100.25, move), "within the thud window: thud only (smoke h)")
++	expect.truthy(not MoveAudioLogic.skipLand(100, 100.31, move))
++	expect.truthy(not MoveAudioLogic.skipLand(nil, 100, move))
++	local heavy = MoveAudioLogic.landVoice("Heavy", "Heavy", 0.5, move) :: MoveAudioLogic.Voice
++	expect.truthy(heavy.volume < 0.5, "under the GroundThud's 0.5")
++	expect.truthy(near(heavy.pitch, 0.9), "Heavy class lands lower")
++	expect.equal(heavy.headroom, 1)
++	local jump = MoveAudioLogic.jumpVoice("Light", 0.5, move) :: MoveAudioLogic.Voice
++	expect.truthy(near(jump.volume, 0.18) and jump.headroom == 4)
++end
++
++cases["voices: one MaxVoices pool with the hit mix; footsteps and jump drop first, forward dash and hits still play"] = function()
++	local cap = audio.MaxVoices.High
++	-- Smoke (b): the pool at MaxVoices - 2.
++	local active = cap - 2
++	expect.truthy(not MoveAudioLogic.admit(move.Steps.Hard.headroom, active, "High", audio), "footstep skipped")
++	expect.truthy(not MoveAudioLogic.admit(move.Jump.headroom, active, "High", audio), "jump skipped")
++	expect.truthy(MoveAudioLogic.admit(move.Dash.Forward.headroom, active, "High", audio), "forward dash plays")
++	expect.truthy(MoveAudioLogic.admit(0, cap - 1, "High", audio), "a hit layer (headroom 0) plays")
++	-- Ranks: steps 5 > jump / light land 4 > side / back dash 2 > heavy land / forward dash 1 > hits 0.
++	expect.truthy(move.Steps.Hard.headroom > move.Jump.headroom)
++	expect.equal(move.Land.Light.headroom, move.Jump.headroom)
++	expect.truthy(move.Jump.headroom > move.Dash.Side.headroom and move.Dash.Side.headroom == move.Dash.Back.headroom)
++	expect.truthy(move.Dash.Side.headroom > move.Dash.Forward.headroom)
++	expect.equal(move.Land.Heavy.headroom, move.Dash.Forward.headroom)
++	-- Movement sounds alone never take the voices a full hit stack needs: steps stop with 5 left.
++	local filledPool = 0
++	while MoveAudioLogic.admit(move.Steps.Hard.headroom, filledPool, "Low", audio) do
++		filledPool += 1
++	end
++	expect.equal(audio.MaxVoices.Low - filledPool, 5)
++end
++
++cases["others' footsteps: the closest 2 within 30 studs; none on Low"] = function()
++	local sources = {
++		{ id = "a", distance = 25 },
++		{ id = "b", distance = 5 },
++		{ id = "c", distance = 31 },
++		{ id = "d", distance = 12 },
++		{ id = "e", distance = 0 / 0 },
++	}
++	local picked = MoveAudioLogic.pickStepSources(sources, "High", move)
++	expect.equal(table.concat(picked :: { string }, ","), "b,d")
++	expect.equal(#MoveAudioLogic.pickStepSources(sources, "Low", move), 0)
++end
++
++cases["Surge music: one shared cue, PerHero override; owner 0.3, others 0.1 within 40, none if you're in Surge"] = function()
++	expect.equal(MoveAudioLogic.musicTrack("Ember", music), nil, "pending: silent")
++	local m = table.clone(music) :: any
++	m.Surge = table.clone(music.Surge)
++	m.Surge.id = 9043368681
++	m.PerHero = { Stone = 9038163879, Ember = 0 }
++	expect.equal(MoveAudioLogic.musicTrack("Ember", m), "rbxassetid://9043368681", "shared cue")
++	expect.equal(MoveAudioLogic.musicTrack("Stone", m), "rbxassetid://9038163879", "optional override")
++	expect.equal(MoveAudioLogic.musicVolume(true, 0, true, music), 0.3)
++	expect.equal(MoveAudioLogic.musicVolume(false, 39, false, music), 0.1)
++	expect.equal(MoveAudioLogic.musicVolume(false, 41, false, music), nil)
++	expect.equal(MoveAudioLogic.musicVolume(false, 10, true, music), nil, "only your own while in Surge")
++	-- Envelope: 0.4 s in, 0.8 s out on Surge end, 0.1 s hard stop.
++	expect.equal(MoveAudioLogic.musicGain(100, 100, nil, false, music), 0)
++	expect.truthy(near(MoveAudioLogic.musicGain(100.2, 100, nil, false, music), 0.5))
++	expect.equal(MoveAudioLogic.musicGain(110, 100, nil, false, music), 1)
++	expect.truthy(near(MoveAudioLogic.musicGain(110.4, 100, 110, false, music), 0.5))
++	expect.truthy(near(MoveAudioLogic.musicGain(110.8, 100, 110, false, music), 0), "gone within 1 s of Surge end")
++	expect.truthy(near(MoveAudioLogic.musicGain(110.1, 100, 110, true, music), 0), "hard stop within 0.2 s")
++	expect.equal(music.Surge.looped, true)
++end
++
++cases["ambience: thunder 25-45 s, debris 12-25 s (half as often on Low) at 40-90 studs; buses NaN-safe"] = function()
++	local thunder, debris = audio.Ambience.Thunder, audio.Ambience.Debris
++	expect.equal(MoveAudioLogic.nextAt(100, thunder, "High", 0), 125)
++	expect.equal(MoveAudioLogic.nextAt(100, thunder, "High", 1), 145)
++	expect.equal(MoveAudioLogic.nextAt(100, debris, "High", 0), 112)
++	expect.equal(MoveAudioLogic.nextAt(100, debris, "Low", 0), 124)
++	local dx, dz = MoveAudioLogic.debrisOffset(debris, 0.3, 0)
++	expect.truthy(near(math.sqrt(dx * dx + dz * dz), 40))
++	dx, dz = MoveAudioLogic.debrisOffset(debris, 0.7, 1)
++	expect.truthy(near(math.sqrt(dx * dx + dz * dz), 90))
++	expect.equal(MoveAudioLogic.busVolume(nil, 0.7), 0.7)
++	expect.equal(MoveAudioLogic.busVolume(0 / 0, 1), 1)
++	expect.equal(MoveAudioLogic.busVolume(2, 1), 1)
++	expect.equal(MoveAudioLogic.busVolume(0, 1), 0)
++	expect.equal(audio.Buses.SfxDefault, 1)
++	expect.equal(audio.Buses.MusicDefault, 0.7)
++	expect.equal(audio.Music.Duck.Ratio, 4)
++	expect.equal(audio.Ambience.Duck.Ratio, 2)
++end
++
++cases["wiring: buses, side-chain ducks, shared voice pool, hooks from CombatFx, Reduced Effects mutes nothing"] = function()
++	local strip = function(path: string): string
++		return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++	end
++	local bus = strip("src/client/Vfx/AudioBus.luau")
++	for _, name in { "StarshardSfx", "StarshardMoveSfx", "StarshardAmbience", "StarshardMusic" } do
++		expect.truthy(string.find(bus, `"{name}"`) ~= nil, `AudioBus makes {name}`)
++	end
++	expect.truthy(string.find(bus, 'group%("StarshardMoveSfx", AudioBus%.sfx%(%)%)') ~= nil, "move under SFX")
++	expect.truthy(string.find(bus, 'group%("StarshardAmbience", AudioBus%.sfx%(%)%)') ~= nil, "ambience under SFX")
++	expect.truthy(string.find(bus, 'group%("StarshardMusic", SoundService%)') ~= nil, "music its own bus")
++	expect.truthy(string.find(bus, "c%.SideChain = hit") ~= nil, "ducked by the hit bus")
++	expect.truthy(string.find(bus, '"Set_SfxVolume"') and string.find(bus, '"Set_MusicVolume"'), "the two sliders")
++	local hit = strip("src/client/Vfx/HitAudio.luau")
++	expect.truthy(string.find(hit, "made%.Volume = 1") ~= nil, "StarshardHitSfx stays 1 (R142)")
++	expect.truthy(string.find(hit, "made%.Parent = AudioBus%.sfx%(%)") ~= nil, "under the SFX slider")
++	local client = strip("src/client/Vfx/MoveAudio.luau")
++	expect.truthy(string.find(client, "MoveAudioLogic%.admit%(voice%.headroom, HitAudio%.activeVoices%(%)") ~= nil)
++	expect.truthy(string.find(client, "HitAudio%.holdVoice%(voice%.life%)") ~= nil, "short sounds hold a voice")
++	expect.truthy(string.find(client, "SurgeMusic") and string.find(client, "AudioBus%.music%(%)"), "music bus")
++	expect.truthy(string.find(client, "reducedEffects") == nil, "Reduced Effects never mutes audio")
++	for _, banned in { "WalkSpeed", "JumpPower", "FireServer", "FieldOfView", "AssemblyLinearVelocity =" } do
++		expect.truthy(string.find(client, banned) == nil, `MoveAudio never touches {banned}`)
++	end
++	local fx = strip("src/client/Controllers/CombatFx.luau")
++	expect.truthy(string.find(fx, "MoveAudio%.dash%(model, data%.Move%)") ~= nil, "dash from MoveFx")
++	expect.truthy(string.find(fx, "MoveAudio%.noteThud%(victim%)") ~= nil, "thud from HitFx")
++	expect.truthy(string.find(fx, "MoveAudio%.surge%(model, hero%.id%)") ~= nil, "music from SurgeCinematic")
++	local main = strip("src/client/Main.client.luau")
++	expect.truthy(string.find(main, 'start%("MoveAudio", MoveAudio%)') ~= nil)
++end
++
++return cases
+diff --git a/tests/MoveAudioIds.spec.luau b/tests/MoveAudioIds.spec.luau
+new file mode 100644
+index 0000000..e5769a8
+--- /dev/null
++++ b/tests/MoveAudioIds.spec.luau
+@@ -0,0 +1,76 @@
++-- Gap 10 (codex/move-audio): the HitAudioIds gate for movement, ambience and Surge music. Every role is either a
++-- playable id or listed in Config.Feel.Audio.MovePendingIds; every candidate is an UNAUDITIONED catalog id with a
++-- `-- "Title", Creator` comment; nothing pending ever builds a Sound unless it has a Roblox builtin.
++local fs = require("@lune/fs")
++local Config = require("../src/shared/Config")
++local MoveAudioLogic = require("../src/shared/Logic/MoveAudioLogic")
++local expect = require("./lib/expect")
++
++local audio = Config.Feel.Audio :: MoveAudioLogic.AudioConfig
++local cases = {}
++
++local function allCues(): { [string]: any }
++	local m = audio.Move
++	return {
++		["Move.Dash.Side"] = m.Dash.Side,
++		["Move.Dash.Back"] = m.Dash.Back,
++		["Move.Dash.Forward"] = m.Dash.Forward,
++		["Move.Jump"] = m.Jump,
++		["Move.Land.Light"] = m.Land.Light,
++		["Move.Land.Heavy"] = m.Land.Heavy,
++		["Move.Steps.Hard"] = m.Steps.Hard,
++		["Move.Steps.Rubble"] = m.Steps.Rubble,
++		["Move.Steps.Metal"] = m.Steps.Metal,
++		["Ambience.Wind"] = audio.Ambience.Wind,
++		["Ambience.Thunder"] = audio.Ambience.Thunder,
++		["Ambience.Debris"] = audio.Ambience.Debris,
++		["Music.Surge"] = audio.Music.Surge,
++	}
++end
++
++cases["every zero move / ambience / music id is listed in MovePendingIds, and every entry is still zero"] = function()
++	local pending = table.clone(audio.MovePendingIds)
++	table.sort(pending)
++	expect.equal(table.concat(MoveAudioLogic.zeroRoles(audio), ","), table.concat(pending, ","))
++	expect.equal(#pending, 13, "nothing picked yet: Lead Dev's Studio listen chooses")
++end
++
++cases["ids are 0 or positive integers; candidates are unauditioned integers with a title + creator comment"] = function()
++	local source = fs.readFile("src/shared/Config.luau")
++	for role, cue in allCues() do
++		expect.truthy(type(cue.id) == "number" and cue.id == math.floor(cue.id) and cue.id >= 0, `{role} id`)
++		for _, id in cue.candidates or {} do
++			expect.truthy(type(id) == "number" and id >= 1 and id == math.floor(id), `{role} candidate {id}`)
++			local line = string.match(source, `[^\n]*{id},[^\n]*`)
++			expect.truthy(line ~= nil and string.find(line, '%-%- "[^"]+", %w+') ~= nil, `{role} {id} comment`)
++		end
++	end
++end
++
++cases["pending roles are silent unless they carry a Roblox builtin (steps / jump / land never go quiet)"] = function()
++	for role, cue in allCues() do
++		local sound = MoveAudioLogic.sound(cue)
++		if cue.builtin then
++			expect.equal(sound, cue.builtin, `{role} plays its builtin while pending`)
++			expect.truthy(string.sub(cue.builtin, 1, 11) == "rbxasset://", `{role} builtin is a client file`)
++		else
++			expect.equal(sound, nil, `{role} is silent while pending`)
++		end
++	end
++	expect.equal(MoveAudioLogic.musicTrack("Stone", audio.Music), nil, "no music while pending")
++	expect.equal(MoveAudioLogic.sound({ id = 123, builtin = nil }), "rbxassetid://123")
++	expect.equal(MoveAudioLogic.sound({ id = 0, builtin = "http://x" }), nil, "only rbxasset:// builtins")
++end
++
++cases["RbxCharacterSounds is overridden by an empty StarterPlayerScripts LocalScript (steps never play twice)"] = function()
++	local serde = require("@lune/serde")
++	local project = serde.decode("json", fs.readFile("default.project.json"))
++	local entry = project.tree.StarterPlayer.StarterPlayerScripts.RbxCharacterSounds
++	expect.truthy(entry ~= nil, "StarterPlayerScripts.RbxCharacterSounds exists")
++	local path = entry["$path"]
++	expect.truthy(string.match(path, "RbxCharacterSounds%.client%.luau$") ~= nil, "a LocalScript named exactly so")
++	local body = string.gsub(fs.readFile(path), "%-%-[^\n]*", "")
++	expect.truthy(string.match(body, "^%s*$") ~= nil, "empty: no code, so Roblox's default sounds never start")
++end
++
++return cases
+diff --git a/tests/runtime/moveaudio.scenario.luau b/tests/runtime/moveaudio.scenario.luau
+new file mode 100644
+index 0000000..b48d2f1
+--- /dev/null
++++ b/tests/runtime/moveaudio.scenario.luau
+@@ -0,0 +1,65 @@
++-- Gap 10 (Claude's Starshard Movement Audio Spec 2026-10-23; branch codex/move-audio). Movement audio is client-only
++-- (Vfx/MoveAudio over Shared/Logic/MoveAudioLogic, specced in tests/MoveAudio.spec); what the REAL server must send
++-- it is pinned here: every dash direction reaches the client as a MoveFx "Dash.<n>" the logic maps to its zip, and
++-- a real Surge activation sends SurgeCinematic with the hero (music start) and ends inside Surge.Duration (the
++-- spectators' music timer). Nothing here changes a dash, a cooldown or Surge.
++local Boot = require("./harness/Boot")
++
++local v = Boot.v
++local FORWARD = v(0, 0, -1)
++
++local cases = {}
++
++local function sentFor(world, event: string, model): { any }
++	local out = {}
++	for _, entry in world.sent do
++		if entry.event == event and entry.data and entry.data.Fighter == model then
++			table.insert(out, entry.data)
++		end
++	end
++	return out
++end
++
++cases["gap 10: real dashes in all four directions reach MoveFx as Dash.<n> with the right zip"] = function(world)
++	local s = Boot.server(world)
++	local MoveAudioLogic = world.require("ReplicatedStorage.Shared.Logic.MoveAudioLogic")
++	local expected = { [0] = "Forward", [1] = "Back", [2] = "Side", [3] = "Side" }
++	for direction = 0, 3 do
++		local player, fighter = Boot.player(s, `D{direction}`, 3000 + direction, nil, v(direction * 12, 3, 0), FORWARD)
++		world.client("Dash", player, { Direction = direction, Aim = FORWARD })
++		world.advance(0.05)
++		local fx = sentFor(world, "MoveFx", fighter.model)
++		assert(#fx >= 1, `direction {direction}: no MoveFx`)
++		local kind = MoveAudioLogic.dashKind(fx[1].Move)
++		assert(kind == expected[direction], `direction {direction}: {fx[1].Move} -> {kind}`)
++	end
++	world.assertClean("dash audio")
++end
++
++cases["gap 10: Surge activation sends SurgeCinematic with the hero, and ends when the spectator music timer does"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local MoveAudioLogic = world.require("ReplicatedStorage.Shared.Logic.MoveAudioLogic")
++	local ava, attacker = Boot.player(s, "Ava", 1001, "Ember", v(0, 3, 0), FORWARD)
++	attacker.state.surge = s.Config.Surge.Max
++	world.client("ActivateSurge", ava, nil)
++	assert(attacker.state.surgeActive, "Surge activated")
++	local cine = sentFor(world, "SurgeCinematic", attacker.model)
++	assert(#cine == 1, `one SurgeCinematic, got {#cine}`)
++	assert(cine[1].Hero == "Ember", `the hero rides along ({cine[1].Hero}): music picks its track`)
++	-- Spectators' music ends on a Duration timer (no replicated SurgeActive); the server must not run longer.
++	-- The client starts that music CinematicTime after the cinematic and stops it Duration later: the same instant
++	-- the server ends Surge (FighterState: surgeEndsAt = now + CinematicTime + Duration).
++	local musicEnd = s.Config.Surge.CinematicTime + s.Config.Surge.Duration
++	world.advance(musicEnd - 0.5)
++	assert(attacker.state.surgeActive, "still in Surge just before the spectator timer ends")
++	world.advance(1)
++	assert(not attacker.state.surgeActive, "Surge over by the time the spectator music timer ends")
++	-- The owner's fade-out lands inside the spec's 1 s.
++	local gain = MoveAudioLogic.musicGain(10.9, 0, 10, false, s.Config.Feel.Audio.Music)
++	assert(gain < 1e-6, `owner music gone within 1 s ({gain})`)
++	world.assertClean("surge music")
++end
++
++return cases

@@ -1,0 +1,698 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 01061aa..0b4f1ad 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -223,88 +223,19 @@ local POSES: { [string]: Pose } = {
+ 	},
+ }
+ 
+--- R213 pose curves (Combat Feel Plan step 3): the A/B heroes' attack poses, in degrees so the curve can scale
+--- them past 1 (the 110% snap) and below 0 (the wind-up counter-pull) exactly. Adds hips, Root yaw and Neck (the neck
+--- turns against the waist and root so the head stays on the target). R15 joint names, as POSES above.
+-type CurvePose = { [string]: Vector3 }
+-local CURVE_POSES: { [string]: CurvePose } = {
+-	JabRight = {
+-		RightShoulder = Vector3.new(90, 0, 0),
+-		LeftShoulder = Vector3.new(20, 0, 0),
+-		Waist = Vector3.new(0, -25, 0),
+-		Root = Vector3.new(0, -12, 0),
+-		Neck = Vector3.new(0, 25, 0),
+-		LeftHip = Vector3.new(-15, 0, 0),
+-		RightHip = Vector3.new(10, 0, 0),
+-	},
+-	JabLeft = {
+-		LeftShoulder = Vector3.new(90, 0, 0),
+-		RightShoulder = Vector3.new(20, 0, 0),
+-		Waist = Vector3.new(0, 25, 0),
+-		Root = Vector3.new(0, 12, 0),
+-		Neck = Vector3.new(0, -25, 0),
+-		RightHip = Vector3.new(-15, 0, 0),
+-		LeftHip = Vector3.new(10, 0, 0),
+-	},
+-	Heavy = {
+-		RightShoulder = Vector3.new(120, 0, -20),
+-		LeftShoulder = Vector3.new(120, 0, 20),
+-		Waist = Vector3.new(-15, 0, 0),
+-		Root = Vector3.new(-6, 0, 0),
+-		Neck = Vector3.new(12, 0, 0),
+-		LeftHip = Vector3.new(-20, 0, 0),
+-		RightHip = Vector3.new(15, 0, 0),
+-	},
+-	Rush = {
+-		RightShoulder = Vector3.new(60, 0, 0),
+-		LeftShoulder = Vector3.new(60, 0, 0),
+-		Waist = Vector3.new(-25, 0, 0),
+-		Root = Vector3.new(-8, 0, 0),
+-		Neck = Vector3.new(20, 0, 0),
+-		LeftHip = Vector3.new(-20, 0, 0),
+-		RightHip = Vector3.new(20, 0, 0),
+-	},
+-	-- Victim flinch: two light sides (away from the attacker) and one heavy stagger back.
+-	FlinchLeft = {
+-		Waist = Vector3.new(0, 0, 12),
+-		Neck = Vector3.new(0, 0, 10),
+-		Root = Vector3.new(0, 10, 0),
+-	},
+-	FlinchRight = {
+-		Waist = Vector3.new(0, 0, -12),
+-		Neck = Vector3.new(0, 0, -10),
+-		Root = Vector3.new(0, -10, 0),
+-	},
+-	Stagger = {
+-		Waist = Vector3.new(14, 0, 0),
+-		Neck = Vector3.new(12, 0, 0),
+-		Root = Vector3.new(6, 0, 0),
+-		LeftShoulder = Vector3.new(-15, 0, 0),
+-		RightShoulder = Vector3.new(-15, 0, 0),
+-	},
+-}
++-- R213 pose curves: the data (degrees) lives in Shared/Logic/PoseCurveLogic.POSES, moved there unchanged for the
++-- gap 5 composition test.
++local CURVE_POSES = PoseCurveLogic.POSES
+ 
+ local curveConfig = Config.Feel.PoseCurves :: PoseCurveLogic.CurveConfig
+ 
+-local function maxAngle(pose: CurvePose): number
+-	local most = 0
+-	for _, a in pose do
+-		most = math.max(most, math.abs(a.X), math.abs(a.Y), math.abs(a.Z))
+-	end
+-	return most
+-end
+-
+-local function scaled(angles: Vector3, s: number): CFrame
+-	return CFrame.Angles(math.rad(angles.X * s), math.rad(angles.Y * s), math.rad(angles.Z * s))
+-end
+-
+ type Active = {
+ 	motors: { [Motor6D]: CFrame },
+ 	startedAt: number,
+ 	duration: number,
+ 	curve: PoseCurveLogic.Curve?, -- R213: an attack pose on the curve
+ 	flinch: PoseCurveLogic.FlinchShape?, -- R213: a victim flinch
+-	angles: { [Motor6D]: Vector3 }?,
++	angles: { [Motor6D]: PoseCurveLogic.Deg }?,
+ 	root: Motor6D?,
+ 	predicted: number?, -- gap 1: the PredictLogic generation of a pose started on our own press (nil once adopted)
+ 	fadeFrom: number?, -- gap 1: os.clock() the server refused that press; the pose blends out from here
+@@ -334,9 +265,12 @@ local function clearPose(model: Model)
+ 	end
+ end
+ 
+-local function findMotors(model: Model, pose: CurvePose): ({ [Motor6D]: CFrame }, { [Motor6D]: Vector3 }, Motor6D?)
++local function findMotors(
++	model: Model,
++	pose: PoseCurveLogic.CurvePose
++): ({ [Motor6D]: CFrame }, { [Motor6D]: PoseCurveLogic.Deg }, Motor6D?)
+ 	local motors: { [Motor6D]: CFrame } = {}
+-	local angles: { [Motor6D]: Vector3 } = {}
++	local angles: { [Motor6D]: PoseCurveLogic.Deg } = {}
+ 	local root: Motor6D? = nil
+ 	for name, value in pose do
+ 		local motor = model:FindFirstChild(name, true)
+@@ -390,28 +324,6 @@ local function playFlinch(model: Model, poseName: string, shape: PoseCurveLogic.
+ 	}
+ end
+ 
+-local function poseFor(move: Types.Move?, id: string): string
+-	if not move then
+-		return if string.find(id, "Dash", 1, true) then "Rush" else "Power"
+-	end
+-	if move.kind == "Projectile" then
+-		return "Cast"
+-	elseif move.kind == "Rush" then
+-		return "Rush"
+-	elseif move.kind == "Self" then
+-		return "Power"
+-	elseif move.kind == "Grab" then
+-		return "Heavy"
+-	elseif string.find(id, ".M1.", 1, true) then
+-		local index = tonumber(string.match(id, "%.M1%.(%d)$") or "")
+-		if index == 4 or index == nil then
+-			return "Heavy"
+-		end
+-		return if index % 2 == 1 then "JabRight" else "JabLeft"
+-	end
+-	return "Heavy"
+-end
+-
+ local function playPose(model: Model, poseName: string, duration: number)
+ 	local pose = POSES[poseName]
+ 	if not pose then
+@@ -435,11 +347,11 @@ local function startPose(model: Model, hero: Types.Hero?, move: Types.Move?, id:
+ 		clearPose(model)
+ 		return
+ 	end
+-	local poseName = poseFor(move, id)
++	local poseName = PoseCurveLogic.poseFor(move, id)
+ 	local curvePose = CURVE_POSES[poseName]
+ 	if hero and move and curvePose and PoseCurveLogic.enabled(hero.id, curveConfig) then
+ 		local weight: PoseCurveLogic.Weight = PoseCurveLogic.moveWeight(move, FeelLogic.chainIndexOf(hero, move))
+-		local curve = PoseCurveLogic.curve(move, weight, maxAngle(curvePose), curveConfig)
++		local curve = PoseCurveLogic.curve(move, weight, PoseCurveLogic.maxAngle(curvePose), curveConfig)
+ 		if curve then
+ 			playCurvePose(model, poseName, curve)
+ 			return
+@@ -531,9 +443,11 @@ local function applyPoses(_time: number, dt: number)
+ 			end
+ 			strike *= fade
+ 			dip *= fade
++			-- Gap 5 fix (RED): on the joints this curve drives, the stance fades out over the Entry (60 ms) and the
++			-- curve pose then REPLACES it (Shieldwright's buckler twist no longer swings the jab sideways).
++			local share = PoseCurveLogic.stanceShare(age, curveConfig.Entry, fade)
+ 			for motor, value in angles do
+-				local lift = if motor == active.root and dip ~= 0 then CFrame.new(0, -dip, 0) else CFrame.new()
+-				local pose = Stance.base(motor) * lift * scaled(value, strike) -- gap 5: over the stance
++				local pose = PoseCurveLogic.compose(Stance.base(motor), value, strike, dip, motor == active.root, share)
+ 				motor.Transform = pose
+ 				last[motor] = pose
+ 			end
+@@ -552,22 +466,22 @@ local function applyPoses(_time: number, dt: number)
+ 	end
+ end
+ 
+--- Gap 5 (Stance Spec rule 4): the stance and run weights go to 0 while stunned (a flinch is playing) or in the
+--- Surge activation cinematic. Attack poses do NOT suppress it: they blend from it and hand back to it.
++-- Gap 5 (Stance Spec rule 4): the stance and run weights go to 0 while stunned (a flinch playing or the server's
++-- Stunned attribute) or in the Surge activation cinematic. Attack poses do NOT suppress it: they blend from it and hand back to it.
+ local cinematicUntil: { [Model]: number } = {}
++-- Gap 5 fix (YELLOW): also for the whole server stun (the replicated Stunned attribute), not just the flinch.
+ local function isSuppressed(model: Model): boolean
+ 	local active = posing[model]
+-	if active and active.flinch ~= nil then
+-		return true
+-	end
++	local cinematic = false
+ 	local untilAt = cinematicUntil[model]
+ 	if untilAt then
+ 		if os.clock() < untilAt then
+-			return true
++			cinematic = true
++		else
++			cinematicUntil[model] = nil
+ 		end
+-		cinematicUntil[model] = nil
+ 	end
+-	return false
++	return StanceLogic.suppressed(active ~= nil and active.flinch ~= nil, model:GetAttribute("Stunned"), cinematic)
+ end
+ 
+ local function swingArc(model: Model, aim: Vector3, color: Color3, wide: boolean)
+diff --git a/src/server/Services/CombatService.luau b/src/server/Services/CombatService.luau
+index 81ead19..b30d95a 100644
+--- a/src/server/Services/CombatService.luau
++++ b/src/server/Services/CombatService.luau
+@@ -194,14 +194,16 @@ end
+ 
+ -- Gap 3 (codex/guard-feedback): mirrors "is blocking" onto the model so every client can show it (Guarding) and
+ -- the low-guard crack (GuardLow). Written only on change; presentation only, no rule reads these attributes back.
++-- Gap 5 fix: also mirrors the existing stun phase as Stunned, so every client keeps the stance off for the whole stun.
+ local function syncGuard(fighter: Fighter)
+ 	local s = fighter.state
+-	local guarding, low = StanceLogic.guardAttributes(
+-		FighterState.phase(s, now()),
+-		s.guard,
+-		Config.Block.GuardMax,
+-		Config.Feel.Guard :: StanceLogic.GuardConfig
+-	)
++	local phase = FighterState.phase(s, now())
++	local stunned = StanceLogic.stunnedAttribute(phase)
++	if fighter.model:GetAttribute("Stunned") ~= stunned then
++		fighter.model:SetAttribute("Stunned", stunned)
++	end
++	local guarding, low =
++		StanceLogic.guardAttributes(phase, s.guard, Config.Block.GuardMax, Config.Feel.Guard :: StanceLogic.GuardConfig)
+ 	local model = fighter.model
+ 	if model:GetAttribute("Guarding") ~= guarding then
+ 		model:SetAttribute("Guarding", guarding)
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index f029d10..6e674a6 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -315,6 +315,7 @@ local Config = {
+ 				Light = { snap = 0.04, hold = 0.05, recover = 0.18 },
+ 				Heavy = { snap = 0.05, hold = 0.08, recover = 0.28 },
+ 			},
++			Entry = 0.06, -- gap 5 fix: the stance hands a curve-driven joint to the curve over this (the legacy blend-in)
+ 		},
+ 		-- Combat Feel Plan step 4 (codex/hit-vfx), PROPOSALS for Lead Dev; client-only (Shared/Logic/HitVfxLogic,
+ 		-- Vfx/HitVfx). Every cosmetic here goes through Vfx/VfxBudget.
+diff --git a/src/shared/Logic/PoseCurveLogic.luau b/src/shared/Logic/PoseCurveLogic.luau
+index de9a3ff..df3b422 100644
+--- a/src/shared/Logic/PoseCurveLogic.luau
++++ b/src/shared/Logic/PoseCurveLogic.luau
+@@ -38,7 +38,10 @@ export type CurveConfig = {
+ 	HoldShare: number,
+ 	BetweenHits: number,
+ 	Flinch: { Light: FlinchShape, Heavy: FlinchShape },
++	Entry: number, -- gap 5 fix: seconds the stance hands a curve-driven joint over to the curve pose
+ }
++export type Deg = { x: number, y: number, z: number }
++export type CurvePose = { [string]: Deg }
+ export type Curve = {
+ 	contacts: { number }, -- seconds from the move start, one per hit (sorted)
+ 	duration: number,
+@@ -253,4 +256,128 @@ function PoseCurveLogic.flinches(kind: number): boolean
+ 	return kind == 0 or kind == 3
+ end
+ 
++-- R213 pose curves (Combat Feel Plan step 3): the A/B heroes' attack poses, in degrees so the curve can scale
++-- them past 1 (the 110% snap) and below 0 (the wind-up counter-pull) exactly. Adds hips, Root yaw and Neck (the neck
++-- turns against the waist and root so the head stays on the target). R15 joint names. Moved here unchanged from
++-- Controllers/CombatFx (gap 5 fix) so the composition test can walk every pose.
++local function deg(x: number, y: number, z: number): Deg
++	return table.freeze({ x = x, y = y, z = z })
++end
++PoseCurveLogic.POSES = table.freeze({
++	JabRight = table.freeze({
++		RightShoulder = deg(90, 0, 0),
++		LeftShoulder = deg(20, 0, 0),
++		Waist = deg(0, -25, 0),
++		Root = deg(0, -12, 0),
++		Neck = deg(0, 25, 0),
++		LeftHip = deg(-15, 0, 0),
++		RightHip = deg(10, 0, 0),
++	}),
++	JabLeft = table.freeze({
++		LeftShoulder = deg(90, 0, 0),
++		RightShoulder = deg(20, 0, 0),
++		Waist = deg(0, 25, 0),
++		Root = deg(0, 12, 0),
++		Neck = deg(0, -25, 0),
++		RightHip = deg(-15, 0, 0),
++		LeftHip = deg(10, 0, 0),
++	}),
++	Heavy = table.freeze({
++		RightShoulder = deg(120, 0, -20),
++		LeftShoulder = deg(120, 0, 20),
++		Waist = deg(-15, 0, 0),
++		Root = deg(-6, 0, 0),
++		Neck = deg(12, 0, 0),
++		LeftHip = deg(-20, 0, 0),
++		RightHip = deg(15, 0, 0),
++	}),
++	Rush = table.freeze({
++		RightShoulder = deg(60, 0, 0),
++		LeftShoulder = deg(60, 0, 0),
++		Waist = deg(-25, 0, 0),
++		Root = deg(-8, 0, 0),
++		Neck = deg(20, 0, 0),
++		LeftHip = deg(-20, 0, 0),
++		RightHip = deg(20, 0, 0),
++	}),
++	-- Victim flinch: two light sides (away from the attacker) and one heavy stagger back.
++	FlinchLeft = table.freeze({
++		Waist = deg(0, 0, 12),
++		Neck = deg(0, 0, 10),
++		Root = deg(0, 10, 0),
++	}),
++	FlinchRight = table.freeze({
++		Waist = deg(0, 0, -12),
++		Neck = deg(0, 0, -10),
++		Root = deg(0, -10, 0),
++	}),
++	Stagger = table.freeze({
++		Waist = deg(14, 0, 0),
++		Neck = deg(12, 0, 0),
++		Root = deg(6, 0, 0),
++		LeftShoulder = deg(-15, 0, 0),
++		RightShoulder = deg(-15, 0, 0),
++	}),
++}) :: { [string]: CurvePose }
++
++-- Which pose a move start plays (moved unchanged from Controllers/CombatFx). Names without a curve pose
++-- ("Cast", "Power", "Guard") use CombatFx's legacy blend.
++function PoseCurveLogic.poseFor(move: Types.Move?, id: string): string
++	if not move then
++		return if string.find(id, "Dash", 1, true) then "Rush" else "Power"
++	end
++	if move.kind == "Projectile" then
++		return "Cast"
++	elseif move.kind == "Rush" then
++		return "Rush"
++	elseif move.kind == "Self" then
++		return "Power"
++	elseif move.kind == "Grab" then
++		return "Heavy"
++	elseif string.find(id, ".M1.", 1, true) then
++		local index = tonumber(string.match(id, "%.M1%.(%d)$") or "")
++		if index == 4 or index == nil then
++			return "Heavy"
++		end
++		return if index % 2 == 1 then "JabRight" else "JabLeft"
++	end
++	return "Heavy"
++end
++
++-- Largest joint angle of a pose, degrees.
++function PoseCurveLogic.maxAngle(pose: CurvePose): number
++	local most = 0
++	for _, a in pose do
++		most = math.max(most, math.abs(a.x), math.abs(a.y), math.abs(a.z))
++	end
++	return most
++end
++
++-- Gap 5 fix (Claude's Gap Branch Spec Check, RED): how much of the stance is still under a curve-driven joint.
++-- 1 at the pose's first frame, 0 once `entry` seconds have passed, so the curve pose REPLACES the stance on the
++-- joints it drives instead of composing on it. A refused prediction (fade 1 -> 0) brings the stance back as the
++-- pose fades, so the joint lands on the stance, never on identity.
++function PoseCurveLogic.stanceShare(age: number, entry: number, fade: number): number
++	local into = if entry > 0 then math.clamp(age / entry, 0, 1) else 1
++	return 1 - into * math.clamp(fade, 0, 1)
++end
++
++-- A curve-driven joint's Transform: the stance layer (Vfx/Stance's own contribution, `Stance.base`) weighted by
++-- `share`, then the root dip (Root only), then the curve angles at `strike`. With share 0 this is exactly the
++-- pre-stance curve pose; Root keeps only the curve's dip (the stance's lift fades out with the rest of it).
++function PoseCurveLogic.compose(
++	stance: CFrame,
++	angles: Deg,
++	strike: number,
++	dip: number,
++	isRoot: boolean,
++	share: number
++): CFrame
++	local base = CFrame.new():Lerp(stance, math.clamp(share, 0, 1))
++	local lift = if isRoot and dip ~= 0 then CFrame.new(0, -dip, 0) else CFrame.new()
++	return base
++		* lift
++		* CFrame.Angles(math.rad(angles.x * strike), math.rad(angles.y * strike), math.rad(angles.z * strike))
++end
++
+ return table.freeze(PoseCurveLogic)
+diff --git a/src/shared/Logic/StanceLogic.luau b/src/shared/Logic/StanceLogic.luau
+index 8b59899..5272407 100644
+--- a/src/shared/Logic/StanceLogic.luau
++++ b/src/shared/Logic/StanceLogic.luau
+@@ -827,4 +827,18 @@ function StanceLogic.guardAttributes(
+ 	return guarding, low
+ end
+ 
++-- Gap 5 fix (Claude's Gap Branch Spec Check, YELLOW): the server mirrors the fighter's existing stun phase onto the
++-- model as `Stunned` (written by CombatService.syncGuard next to Guarding), so every client holds the stance off for
++-- the WHOLE stun (a guard break's 1.0 s, a parry's 0.6 s), not just the ~0.3 s flinch. Reads the phase only; no
++-- stun duration changes. Ragdolled / KO rigs are limp and handled by PoseCurveLogic.limp.
++function StanceLogic.stunnedAttribute(phase: string): boolean
++	return phase == "Stunned"
++end
++
++-- Whether a rig's stance and run weights are held at 0 this frame (Stance Spec rule 4): a flinch is playing, the
++-- replicated `Stunned` attribute is on, or the Surge activation cinematic is running.
++function StanceLogic.suppressed(flinching: boolean, stunned: any, cinematic: boolean): boolean
++	return flinching or stunned == true or cinematic
++end
++
+ return StanceLogic
+diff --git a/tests/PoseCurve.spec.luau b/tests/PoseCurve.spec.luau
+index c37ed33..9100cfd 100644
+--- a/tests/PoseCurve.spec.luau
++++ b/tests/PoseCurve.spec.luau
+@@ -224,18 +224,21 @@ cases["R213 audit: CombatFx applies the curve behind the flag, keeps hit-stop, a
+ 		LeftHip = true,
+ 		RightHip = true,
+ 	}
+-	local first = string.find(src, "local CURVE_POSES", 1, true) :: number
+-	local last = string.find(src, "local curveConfig", first, true) :: number
+-	local block = string.sub(src, first, last)
++	-- Gap 5 fix: the pose data moved (unchanged) to Shared/Logic/PoseCurveLogic.POSES; CombatFx reads it there.
++	expect.truthy(string.find(src, "local CURVE_POSES = PoseCurveLogic.POSES", 1, true) ~= nil, "CombatFx reads POSES")
++	local logic = fs.readFile("src/shared/Logic/PoseCurveLogic.luau")
++	local first = string.find(logic, "PoseCurveLogic.POSES = table.freeze({", 1, true) :: number
++	local last = string.find(logic, "}) :: { [string]: CurvePose }", first, true) :: number
++	local block = string.sub(logic, first, last)
+ 	local count = 0
+-	for name in string.gmatch(block, "\n\t\t(%u%a+) = Vector3%.new") do
++	for name in string.gmatch(block, "\n\t\t(%u%a+) = deg%(") do
+ 		count += 1
+ 		expect.truthy(joints[name], `unknown joint {name}`)
+ 	end
+ 	expect.truthy(count >= 30, "the curve poses were found")
+ 	for _, pose in { "JabRight", "JabLeft", "Heavy", "Rush" } do
+-		local at = string.find(block, "\n\t" .. pose .. " = {", 1, true) :: number
+-		local body = string.sub(block, at, string.find(block, "\n\t},", at, true) :: number)
++		local at = string.find(block, "\n\t" .. pose .. " = table.freeze({", 1, true) :: number
++		local body = string.sub(block, at, string.find(block, "\n\t}),", at, true) :: number)
+ 		for _, joint in { "Root", "Neck", "LeftHip", "RightHip" } do
+ 			expect.truthy(string.find(body, `\t{joint} = `, 1, true) ~= nil, `{pose} has {joint}`)
+ 		end
+diff --git a/tests/Stance.spec.luau b/tests/Stance.spec.luau
+index ce636aa..1c1a17a 100644
+--- a/tests/Stance.spec.luau
++++ b/tests/Stance.spec.luau
+@@ -305,7 +305,12 @@ cases["wiring: server syncs the attributes at every edge; client layers stance u
+ 	local posesAt = string.find(fx, "applyPoses%(time, dt%)")
+ 	expect.truthy(stanceAt and posesAt and stanceAt < posesAt, "the stance is drawn before (under) the poses")
+ 	expect.truthy(string.find(fx, "Stance%.base%(motor%):Lerp%(offset, alpha%)") ~= nil, "legacy poses blend from it")
+-	expect.truthy(string.find(fx, "Stance%.base%(motor%) %* lift") ~= nil, "curve poses compose over it")
++	-- Gap 5 fix (RED): curve poses no longer compose over the stance; it fades out under them over the entry.
++	expect.truthy(string.find(fx, "Stance%.base%(motor%) %* lift") == nil, "curve poses do not compose over it")
++	expect.truthy(
++		string.find(fx, "PoseCurveLogic%.stanceShare%(age, curveConfig%.Entry, fade%)") ~= nil,
++		"they replace it"
++	)
+ 	expect.truthy(string.find(fx, "math%.clamp%(age / 0%.06, 0, 1%)") ~= nil, "a pose's first frame is the stance")
+ 	expect.truthy(
+ 		string.find(fx, "back%.from:Lerp%(Stance%.target%(motor%), alpha%)") ~= nil,
+@@ -340,4 +345,35 @@ cases["wiring: server syncs the attributes at every edge; client layers stance u
+ 	end
+ end
+ 
++cases["gap 5 fix: stance held off for the whole server stun (Stunned attribute), not just the flinch"] = function()
++	expect.equal(StanceLogic.stunnedAttribute("Stunned"), true, "the Stunned phase mirrors as Stunned")
++	for _, phase in { "Free", "Blocking", "Attacking", "Ragdolled", "KO", "SurgeCinematic" } do
++		expect.equal(StanceLogic.stunnedAttribute(phase), false, `{phase} is not Stunned`)
++	end
++	expect.equal(StanceLogic.suppressed(false, true, false), true, "flinch over, still stunned: held")
++	expect.equal(StanceLogic.suppressed(true, nil, false), true, "flinch playing: held")
++	expect.equal(StanceLogic.suppressed(false, nil, true), true, "Surge cinematic: held")
++	expect.equal(StanceLogic.suppressed(false, false, false), false, "free: the stance plays")
++	expect.equal(StanceLogic.suppressed(false, "yes", false), false, "only a real true counts")
++	local client = fs.readFile("src/client/Controllers/CombatFx.luau")
++	expect.truthy(string.find(client, 'model:GetAttribute("Stunned")', 1, true) ~= nil, "CombatFx reads Stunned")
++	local server = fs.readFile("src/server/Services/CombatService.luau")
++	expect.truthy(string.find(server, 'SetAttribute("Stunned", stunned)', 1, true) ~= nil, "the server mirrors it")
++	expect.equal(Config.Block.GuardBreakStun, 1.0, "no stun duration changed")
++end
++
++cases["gap 5 fix: the stance hands a curve joint to the curve over the 60 ms entry"] = function()
++	local PoseCurveLogic = require("../src/shared/Logic/PoseCurveLogic")
++	local entry = Config.Feel.PoseCurves.Entry
++	expect.equal(entry, 0.06, "the legacy 60 ms blend-in")
++	expect.equal(PoseCurveLogic.stanceShare(0, entry, 1), 1, "first frame: all stance")
++	expect.truthy(near(PoseCurveLogic.stanceShare(0.03, entry, 1), 0.5), "half way")
++	expect.equal(PoseCurveLogic.stanceShare(entry, entry, 1), 0, "entry done: no stance under the curve")
++	expect.equal(PoseCurveLogic.stanceShare(0.5, entry, 1), 0, "and none after")
++	expect.equal(PoseCurveLogic.stanceShare(0.5, entry, 0), 1, "a fully faded refusal is back on the stance")
++	local client = fs.readFile("src/client/Controllers/CombatFx.luau")
++	expect.truthy(string.find(client, "Stance.base(motor) * lift", 1, true) == nil, "no stance x curve composition")
++	expect.truthy(string.find(client, "PoseCurveLogic.compose(", 1, true) ~= nil, "CombatFx uses the tested compose")
++end
++
+ return cases
+diff --git a/tests/runtime/guard.scenario.luau b/tests/runtime/guard.scenario.luau
+index 2649028..4a745a2 100644
+--- a/tests/runtime/guard.scenario.luau
++++ b/tests/runtime/guard.scenario.luau
+@@ -143,4 +143,47 @@ cases["S13 gap 3: a Blocking-mode dummy stays guarded through blocked hits"] = f
+ 	assert(dummy.model:GetAttribute("Guarding") == true, "still guarded")
+ end
+ 
++cases["S13 gap 5 fix: a guard break keeps Stunned on for its whole 1.0 s stun, past the ~0.3 s flinch"] = function(
++	world
++)
++	local s = Boot.server(world)
++	local ava = Boot.player(s, "Ava", 1001, nil, v(0, 3, 0), FORWARD)
++	local ben, defender = Boot.player(s, "Ben", 1002, nil, v(0, 3, -4), BACK)
++	world.client("SetBlock", ben, { Down = true })
++	world.advance(0.5)
++	assert(defender.model:GetAttribute("Stunned") == false, "not stunned while guarding")
++	defender.state.guard = 10 -- one M1 (12) breaks it
++	local log = watch(world, defender.model, "Stunned")
++	Boot.useMove(s, ava, 0, FORWARD)
++	world.advance(0.36)
++	local breakFx
++	for _, entry in world.sent do
++		if entry.event == "HitFx" and entry.data.Victim == defender.model and entry.data.Kind == 3 then
++			breakFx = entry
++		end
++	end
++	assert(breakFx, "the GuardBroken HitFx went out")
++	assert(#log >= 1 and log[1].value == true and log[1].at == breakFx.at, "Stunned set in the break's own step")
++	local stun = s.Config.Block.GuardBreakStun
++	assert(stun == 1.0, `GuardBreakStun unchanged at 1.0 s, got {stun}`)
++	local flinch = s.Config.Feel.PoseCurves.Flinch.Heavy
++	local flinchEnd = flinch.snap + flinch.hold + flinch.recover
++	assert(flinchEnd < 0.5, "the heavy flinch is over well before the stun")
++	-- Past the flinch and up to the last frame of the stun: still Stunned (the client keeps the stance off).
++	world.advance(breakFx.at + 0.5 - world.now)
++	assert(defender.model:GetAttribute("Stunned") == true, "still Stunned 0.5 s in (flinch over)")
++	world.advance(breakFx.at + stun - 0.03 - world.now)
++	assert(defender.model:GetAttribute("Stunned") == true, "still Stunned just before the 1.0 s stun ends")
++	assert(s.FighterState.phase(defender.state, world.now) == "Stunned", "the server phase agrees")
++	world.advance(0.1)
++	assert(defender.model:GetAttribute("Stunned") == false, "cleared within a frame of the stun ending")
++	local off = log[#log]
++	assert(
++		off.value == false and off.at - breakFx.at >= stun - 1e-6,
++		`held for the full stun, off at {off.at - breakFx.at}`
++	)
++	assert(off.at - breakFx.at <= stun + 2 / 60, "and no longer than a frame after it")
++	world.assertClean("guard break stun")
++end
++
+ return cases
+diff --git a/tests/runtime/posecompose.scenario.luau b/tests/runtime/posecompose.scenario.luau
+new file mode 100644
+index 0000000..c4d9b20
+--- /dev/null
++++ b/tests/runtime/posecompose.scenario.luau
+@@ -0,0 +1,148 @@
++-- S17 · gap 5 fix (Claude's Starshard Gap Branch Spec Check 2026-10-23, RED; branch codex/guard-feedback): on the
++-- joints an attack curve drives, the curve pose REPLACES the hero's stance after the 60 ms entry instead of being
++-- composed on top of it (24ac1ac wrote Stance.base * lift * curve, so Shieldwright's -90 deg buckler twist swung
++-- JabLeft / Heavy sideways and Rubblefist's Heavy went past vertical). Runs the REAL shared modules with Roblox
++-- CFrames: for every curve hero, every move with a curve, every joint and every frame after the entry, the final
++-- Transform CombatFx writes (PoseCurveLogic.compose over Vfx/Stance's stance layer) must sit within 1 deg (and
++-- 0.01 studs) of the pure curve pose at that frame's strike.
++local roblox = require("@lune/roblox")
++
++local CFrame = roblox.CFrame
++local FRAME = 1 / 60
++local TOLERANCE_DEG = 1
++
++local cases = {}
++
++-- Vfx/Stance's `angles`: the stance layer for one joint at full stance weight.
++local function stanceLayer(v: any): any
++	return CFrame.new(0, v.lift or 0, 0) * CFrame.Angles(math.rad(v.x), math.rad(v.y), math.rad(v.z))
++end
++
++-- The pure curve pose (no stance), as pose-curves wrote it before the stance existed.
++local function pureCurve(a: any, strike: number, dip: number, isRoot: boolean): any
++	local lift = if isRoot and dip ~= 0 then CFrame.new(0, -dip, 0) else CFrame.new()
++	return lift * CFrame.Angles(math.rad(a.x * strike), math.rad(a.y * strike), math.rad(a.z * strike))
++end
++
++local function angleBetween(p: any, q: any): number
++	local _, angle = (p:Inverse() * q):ToAxisAngle()
++	return math.deg(math.abs(angle))
++end
++
++local function curveMoves(world: any, heroId: string): { { move: any, pose: string, curve: any, curvePose: any } }
++	local HeroRegistry = world.require("ReplicatedStorage.Shared.Data.HeroRegistry")
++	local PoseCurveLogic = world.require("ReplicatedStorage.Shared.Logic.PoseCurveLogic")
++	local FeelLogic = world.require("ReplicatedStorage.Shared.Logic.FeelLogic")
++	local Config = world.require("ReplicatedStorage.Shared.Config")
++	local hero = HeroRegistry.get(heroId)
++	local moves = {}
++	for _, m in hero.m1.chain do
++		table.insert(moves, m)
++	end
++	table.insert(moves, hero.m1.launcher)
++	table.insert(moves, hero.m1.slam)
++	for _, m in hero.skills do
++		table.insert(moves, m)
++	end
++	for _, m in hero.surge.skills do
++		table.insert(moves, m)
++	end
++	local list = {}
++	for _, move in moves do
++		local poseName = PoseCurveLogic.poseFor(move, move.id)
++		local curvePose = PoseCurveLogic.POSES[poseName]
++		if curvePose then
++			local weight = PoseCurveLogic.moveWeight(move, FeelLogic.chainIndexOf(hero, move))
++			local curve = PoseCurveLogic.curve(move, weight, PoseCurveLogic.maxAngle(curvePose), Config.Feel.PoseCurves)
++			if curve then
++				table.insert(list, { move = move, pose = poseName, curve = curve, curvePose = curvePose })
++			end
++		end
++	end
++	return list
++end
++
++cases["S17 gap 5 fix: every curve hero's attack joints land on the curve pose, not stance x curve"] = function(world)
++	local Config = world.require("ReplicatedStorage.Shared.Config")
++	local PoseCurveLogic = world.require("ReplicatedStorage.Shared.Logic.PoseCurveLogic")
++	local StanceLogic = world.require("ReplicatedStorage.Shared.Logic.StanceLogic")
++	local curveCfg = Config.Feel.PoseCurves
++	local entry = curveCfg.Entry
++	assert(entry == 0.06, `the entry is the legacy 60 ms blend-in, got {entry}`)
++	local heroes = {}
++	for id, on in curveCfg.Heroes do
++		if on then
++			table.insert(heroes, id)
++		end
++	end
++	table.sort(heroes)
++	assert(#heroes == 2 and heroes[1] == "Shield" and heroes[2] == "Stone", "curves are on Stone and Shield only")
++	local checked, worstOld = 0, 0
++	local posesSeen: { [string]: boolean } = {}
++	for _, heroId in heroes do
++		local stance = StanceLogic.forHero(heroId)
++		local list = curveMoves(world, heroId)
++		assert(#list >= 5, `{heroId}: at least the M1 chain has curves, got {#list}`)
++		for _, item in list do
++			posesSeen[item.pose] = true
++			-- Three stance phases (the idle breathes / accents), so the result never depends on where it was.
++			for _, stanceT in { 0, 0.7, 1.9 } do
++				local key = StanceLogic.sample(stance, stanceT, Config.Feel.Stance)
++				local age = 0
++				while age <= item.curve.duration do
++					local sample = PoseCurveLogic.sample(item.curve, age)
++					local share = PoseCurveLogic.stanceShare(age, entry, 1)
++					for joint, a in item.curvePose do
++						local layer = if key[joint] then stanceLayer(key[joint]) else CFrame.new()
++						local isRoot = joint == "Root"
++						local got = PoseCurveLogic.compose(layer, a, sample.strike, sample.dip, isRoot, share)
++						if age == 0 then
++							-- First frame: the joint starts exactly on the stance (blend FROM it: no pop).
++							local first = layer * pureCurve(a, sample.strike, sample.dip, isRoot)
++							assert(
++								angleBetween(got, first) < 1e-3,
++								`{item.move.id} {joint}: frame 0 starts on the stance`
++							)
++						end
++						if age >= entry then
++							local want = pureCurve(a, sample.strike, sample.dip, isRoot)
++							local off = angleBetween(got, want)
++							assert(
++								off <= TOLERANCE_DEG,
++								`{heroId} {item.move.id} ({item.pose}) {joint} at {string.format("%.3f", age)} s: {string.format(
++									"%.2f",
++									off
++								)} deg off the curve pose (stance composed on top?)`
++							)
++							local drift = (got.Position - want.Position).Magnitude
++							assert(
++								drift <= 0.01,
++								`{heroId} {item.move.id} {joint}: {drift} studs off (Root keeps only the dip)`
++							)
++							-- What 24ac1ac wrote, for the control below.
++							local old = layer * want
++							worstOld = math.max(worstOld, angleBetween(old, want))
++							checked += 1
++						end
++					end
++					age += FRAME
++				end
++			end
++		end
++	end
++	assert(posesSeen.JabRight and posesSeen.JabLeft and posesSeen.Heavy, "the jabs and the heavy are all covered")
++	assert(checked > 500, `enough joint-frames checked, got {checked}`)
++	-- Control: the old stance x curve composition is far outside the tolerance (Shield's buckler twist is 90 deg),
++	-- so this case fails on 24ac1ac's formula.
++	assert(worstOld > 45, `the old composition would be off by {worstOld} deg`)
++end
++
++cases["S17 gap 5 fix: a refused prediction fades the joint back onto the stance, not identity"] = function(world)
++	local PoseCurveLogic = world.require("ReplicatedStorage.Shared.Logic.PoseCurveLogic")
++	local layer = CFrame.Angles(math.rad(65), math.rad(-90), math.rad(-12)) -- Shieldwright's LeftShoulder stance
++	local a = PoseCurveLogic.POSES.JabLeft.LeftShoulder
++	local got = PoseCurveLogic.compose(layer, a, 0, 0, false, PoseCurveLogic.stanceShare(0.3, 0.06, 0))
++	assert(angleBetween(got, layer) < 1e-3, "fade 0: exactly the stance (Stance.target takes over without a jump)")
++end
++
++return cases

@@ -1,0 +1,233 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "build": "codex/hit-vfx 6904843 (contains pose-curves e3d7156, hit-audio 3878f8b, ui-camera-integration-r1 6d2371c)",
+  "place_sha256": null,
+  "evidence": [],
+  "id": "S9",
+  "file": "09-camera-takeover-outside-picker.json",
+  "category": "camera",
+  "title": "A non-picker camera holder taken during a punch and during a Surge: zero SurgeCamera FOV writes during the hold, exact 70 once after",
+  "covers": [
+    "Codex Smoke Plan Review 2026-10-23 required addition 1",
+    "hit-vfx 6904843 ownership(held, yielded) write/yield/wait/restore",
+    "Codex Hit VFX Review 2026-10-23 generic-holder bug"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "the build is codex/hit-vfx 6904843 (contains pose-curves e3d7156, hit-audio 3878f8b, ui-camera-integration-r1 6d2371c); status.build matches it and the place sha256 is written into evidence before step 1 (unknown until someone allowed to build makes the copy)",
+    "the SmokeProbe harness was compiled with chk.luau and validated against the live client modules (plan section 3, 'R214 probe additions')",
+    "the picker is closed; Stone next to the Dummy; FlashingLights default"
+  ],
+  "tools": [
+    "execute_luau",
+    "user_mouse_input",
+    "user_keyboard_input",
+    "get_console_output",
+    "screen_capture",
+    "start_stop_play"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('mark','S9-punch') (starts fovWrites: one row per render frame {t, fov, changed, held, holder} where 'holder' comes from CameraFollow.status() and the smoke holder's name; FieldOfView changes are counted through GetPropertyChangedSignal)"
+    },
+    {
+      "n": 2,
+      "tool": "user_mouse_input",
+      "do": "Ender hit (4th chain) so a +4 punch is playing"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Client, at 0.03 s after the HIT line: SmokeProbe:Invoke('takeover','smoke') -- NEW allow-listed action: CameraFollow.hold('smoke', frame) with a frame callback that writes only CFrame, never FieldOfView"
+    },
+    {
+      "n": 4,
+      "tool": "execute_luau",
+      "do": "Client: wait 1.0 s, then SmokeProbe:Invoke('untakeover','smoke') -- CameraFollow.release('smoke')"
+    },
+    {
+      "n": 5,
+      "tool": "execute_luau",
+      "do": "Client: report('S9-punch')"
+    },
+    {
+      "n": 6,
+      "tool": "execute_luau",
+      "do": "Client: mark('S9-surge'); trigger the player's Surge (key per hero) and take over at 0.2 s into it with takeover('smoke'); release after 1.5 s"
+    },
+    {
+      "n": 7,
+      "tool": "execute_luau",
+      "do": "Client: report('S9-surge')"
+    },
+    {
+      "n": 8,
+      "tool": "screen_capture",
+      "do": "S9-01-after-release"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "fovWrites",
+      "rule": "from the takeover frame to the release frame: changed=false on every frame (no FieldOfView write by anyone; the smoke holder never writes FOV, so any change is SurgeCamera)",
+      "superseded_by": "r232",
+      "replaced_by": "R1",
+      "r240_note": "replaced, NOT evaluated: property-change inference cannot attribute a writer; R1 counts actual SurgeCamera write attempts at the instrumented write sites"
+    },
+    {
+      "id": "A2",
+      "source": "fovWrites",
+      "rule": "during the hold the camera follows the smoke holder's CFrame (holder='smoke', held=true)",
+      "kept_by": "r232",
+      "r240_note": "still decides: the camera follows the smoke holder's CFrame during the hold"
+    },
+    {
+      "id": "A3",
+      "source": "fovWrites",
+      "rule": "after the release: exactly one write, to 70 (+-0.01), within 2 frames; no punch or Surge resumes",
+      "superseded_by": "r232",
+      "replaced_by": "R2, R3"
+    },
+    {
+      "id": "A4",
+      "source": "fovWrites",
+      "rule": "control: before the takeover, fov rose above 70 (the punch / Surge was visible)",
+      "superseded_by": "r232",
+      "replaced_by": "K1, K2",
+      "r240_note": "replaced, NOT evaluated: the Surge Gather beat is negative, so the control is a deviation (K2), not a rise"
+    }
+  ],
+  "screenshots": [
+    "S9-01-after-release"
+  ],
+  "pass_rule": "A1-A4 for both the punch and the Surge runs.",
+  "drafted_by": "Codex Roblox Developer, 2026-10-23 ~1:30 AM MST, from Codex's R214 smoke review (the Codex drafts note did not exist yet)",
+  "r232": {
+    "updated_by": "Codex Roblox Developer",
+    "updated_local": "2026-10-23 ~5:08 AM MST",
+    "build": "codex/morning-playtest-r1 5c825e1 = move-audio 5c825e1 on block-vfx-fix 15cbf64 on guard-feedback 02fe41c on predicted-pose 885cc37 on hit-vfx e8a1d03 on pose-curves b80186d on hit-audio 4b56233 on ui-camera-integration-r1 d1a4358",
+    "source_place": {
+      "file": "/workspace/roblox/starshard-morning/build/starshard-v22.rbxlx",
+      "sha256": "18bf9d1a0a87d5ccafca99e0d3c6593875b8eb643eb07e196e2e35dca2deaa99",
+      "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+    },
+    "harness": "blocked: needs the SmokeProbe / setter-instrumentation harness pieces, which wait on Lead Dev (not built in R232) | R240: there is NO SurgeCamera.write wrapper; instrument the real FieldOfView write sites: SurgeCamera.luau line 78 (base reset to Config.Camera.BaseFov) and line 150 (Logic.combine), and CharacterSelect.luau lines 452/455 (picker hold 50 + tween), 467 (release to BaseFov), 489 (held 50). Attribute each write to its site.",
+    "addresses": "R-review S9: instrument the actual FOV setter (writer + camera + holder + attempted value + time), not property-changed signals; Surge control asserts deviation from 70 (the Surge starts negative: 0 -> -8 by 0.3 s); add CurrentCamera replacement during an active hold then a fresh effect",
+    "steps_added": [
+      "the disposable harness wraps every FieldOfView write site (SurgeCamera.write, CameraFollow, picker, smoke holder) and logs {t, writer, cameraId, holder, value} including same-value writes",
+      "hold trial 3: take a non-picker hold during a punch, replace workspace.CurrentCamera while held, release, then land one fresh Heavy (punch +2)"
+    ],
+    "control": {
+      "trial": "punch and Surge before takeover",
+      "expect": [
+        {
+          "id": "K1",
+          "source": "fovWrites[SurgeCamera] before takeover (punch)",
+          "metric": "max(value)-70",
+          "op": ">=",
+          "value": 1.5
+        },
+        {
+          "id": "K2",
+          "source": "fovWrites[SurgeCamera] in first 0.2 s of Surge",
+          "metric": "max(|value-70|)",
+          "op": ">",
+          "value": 0.5,
+          "note": "deviation, not rise: the Gather beat is negative"
+        }
+      ]
+    },
+    "checks": [
+      {
+        "id": "R1",
+        "source": "fovWrites during hold",
+        "metric": "count where writer=='SurgeCamera'",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R2",
+        "source": "fovWrites after release",
+        "metric": "SurgeCamera writes within 2 frames",
+        "op": "==",
+        "value": 1
+      },
+      {
+        "id": "R3",
+        "source": "that write",
+        "metric": "value",
+        "op": "==",
+        "value": 70
+      },
+      {
+        "id": "R4",
+        "source": "fovWrites after camera replacement",
+        "metric": "writes to the old cameraId",
+        "op": "==",
+        "value": 0
+      },
+      {
+        "id": "R5",
+        "source": "fresh Heavy after replacement",
+        "metric": "max(value on new camera)-70",
+        "op": ">=",
+        "value": 1.5,
+        "note": "recovery: the controller is not wedged"
+      },
+      {
+        "id": "R6",
+        "source": "fresh Heavy end",
+        "metric": "last value",
+        "op": "==",
+        "value": 70
+      },
+      {
+        "id": "R7",
+        "source": "console",
+        "metric": "game-script error lines",
+        "op": "==",
+        "value": 0
+      }
+    ],
+    "pass_rule": "K1-K2 first, then R1-R7 plus original A2. Original A1, A3, A4 are superseded (not evaluated). Telemetry equality is exact; no tolerance on R3/R6.",
+    "passes": false,
+    "superseded": {
+      "build": "codex/morning-playtest-r1 39d536e = move-audio 39d536e on block-vfx-fix dd00d42 on guard-feedback dd370f3 on predicted-pose c6c4576 on hit-vfx e8bcb8f on pose-curves fd0d833 on hit-audio b33bc3c on ui-camera-integration-r1 3a71537",
+      "source_place": {
+        "file": "/workspace/roblox/starshard-morning/build/starshard-v21.rbxlx",
+        "sha256": "2f5b87d6da795931fa30651444bd4a93812dacaf9939320da921a70337266b1c",
+        "note": "source build only; the smoke copy is a throwaway copy of it and its own sha256 goes in place_sha256 at run time"
+      },
+      "pass_rule": "K1-K2 first, then R1-R7. Telemetry equality is exact; no tolerance on R3/R6.",
+      "updated_local": "2026-10-23 ~5:08 AM MST"
+    },
+    "r240_updated_by": "Codex Roblox Developer",
+    "r240_updated_local": "2026-10-23 ~5:35 AM MST",
+    "r240_source": "[[Codex/Starshard R238 Fix Review 2026-10-23]]",
+    "effective": "r232 is the effective definition: the r232 control/checks/pass_rule decide; each original assertion says kept_by / superseded_by (replaced_by or blocked_as). The top-level build/place_sha256/pass_rule are history.",
+    "r247_updated_by": "Codex Roblox Developer",
+    "r247_updated_local": "2026-10-23 ~6:08 AM MST",
+    "r247_source": "[[Codex/Starshard R246 Test Coverage Review 2026-10-23]]",
+    "steps_added_r247": [
+      "the disposable harness instruments every actual FieldOfView assignment site (there is NO SurgeCamera.write wrapper) and logs {t, writer, site, cameraId, holder, value} for each write INCLUDING same-value writes: SurgeCamera.luau line 78 (`camera.FieldOfView = Config.Camera.BaseFov`, base reset) and line 150 (`camera.FieldOfView = Logic.combine(surgeFov, punch, base, punchConfig)`); CharacterSelect.luau (picker) line 452 (`held.FieldOfView = 50`), line 455 (TweenService tween to FieldOfView 50: log the tween's start and its per-frame values as writer 'picker-tween'), line 467 (`camera.FieldOfView = Config.Camera.BaseFov`, release) and line 489 (`held.FieldOfView = 50`); CameraFollow.luau has no FieldOfView write (it owns CameraType/CameraSubject only; log 0 writes from it, any write from it is a failure); and the smoke harness's own disposable holder's writes, tagged writer 'smoke-holder'. Line numbers are for codex/morning-playtest-r1 dc581d8 (src identical to v22 5c825e1).",
+      "hold trial 3: take a non-picker hold during a punch, replace workspace.CurrentCamera while held, release, then land one fresh Heavy (punch +2)"
+    ],
+    "superseded_r247": {
+      "steps_added[0]": "replaced by steps_added_r247[0]: its 'SurgeCamera.write' wording names a wrapper that does not exist; the real assignment sites are listed instead (kept unchanged as history)",
+      "steps_added[1]": "carried forward verbatim as steps_added_r247[1]"
+    },
+    "effective_r247": "From R247: steps_added_r247 replaces steps_added for the harness wording; control/checks/pass_rule unchanged (r232)."
+  },
+  "build_superseded_by": "r232",
+  "pass_rule_superseded_by": "r232"
+}

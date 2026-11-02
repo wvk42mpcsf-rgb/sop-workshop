@@ -1,0 +1,98 @@
+diff --git a/src/shared/Data/Heroes/Claw.luau b/src/shared/Data/Heroes/Claw.luau
+index 82db9e5..531f560 100644
+--- a/src/shared/Data/Heroes/Claw.luau
++++ b/src/shared/Data/Heroes/Claw.luau
+@@ -176,16 +176,16 @@ local hero: Types.Hero = {
+ 				id = "Claw.FrenzyRake",
+ 				name = "Frenzy Rake",
+ 				kind = "Melee",
+-				hint = "Five fast rakes; the last one launches.",
++				hint = "Lunge in with three rakes, then rake upward to launch.",
+ 				duration = 0.85,
+ 				cooldown = 10,
+ 				box = { x = 6, y = 6, z = 7, forward = 3.5 },
++				rush = 8,
+ 				hits = {
+-					{ at = 0.15, damage = 3.5, stun = 0.4 },
+-					{ at = 0.25, damage = 3.5, stun = 0.4 },
+-					{ at = 0.35, damage = 3.5, stun = 0.4 },
+-					{ at = 0.45, damage = 3.5, stun = 0.4 },
+-					{ at = 0.6, damage = 5, stun = 0, knockback = 45, lift = 30, ragdoll = 1.0 },
++					{ at = 0.14, damage = 4, stun = 0.4 },
++					{ at = 0.28, damage = 4, stun = 0.4 },
++					{ at = 0.42, damage = 4, stun = 0.4 },
++					{ at = 0.62, damage = 7, stun = 0, knockback = 12, lift = 50, ragdoll = 1.0 },
+ 				},
+ 				glyph = "✺",
+ 			},
+diff --git a/src/shared/Data/Heroes/Shield.luau b/src/shared/Data/Heroes/Shield.luau
+index e6db51c..f56e669 100644
+--- a/src/shared/Data/Heroes/Shield.luau
++++ b/src/shared/Data/Heroes/Shield.luau
+@@ -190,17 +190,24 @@ local hero: Types.Hero = {
+ 				id = "Shield.SunriseBarrage",
+ 				name = "Sunrise Barrage",
+ 				kind = "Melee",
+-				hint = "Five fast buckler strikes; the last one launches.",
++				hint = "Two buckler bashes, then a rising buckler that launches.",
+ 				duration = 0.85,
+ 				cooldown = 10,
+ 				box = { x = 6, y = 6, z = 7, forward = 3.5 },
++				rush = 3,
+ 				hits = {
+-					{ at = 0.15, damage = 3.5, stun = 0.4 },
+-					{ at = 0.25, damage = 3.5, stun = 0.4 },
+-					{ at = 0.35, damage = 3.5, stun = 0.4 },
+-					{ at = 0.45, damage = 3.5, stun = 0.4 },
+-					{ at = 0.6, damage = 5, stun = 0, knockback = 45, lift = 30, ragdoll = 1.0 },
+-				},
++					{ at = 0.18, damage = 5, stun = 0.45, knockback = 6 },
++					{ at = 0.38, damage = 5, stun = 0.45, knockback = 6 },
++					{
++						at = 0.62,
++						damage = 9,
++						stun = 0,
++						knockback = 18,
++						lift = 55,
++						ragdoll = 1.0,
++						box = { x = 6, y = 9, z = 7, forward = 3 },
++					},
++				} :: { Types.Hit },
+ 				glyph = "☀",
+ 			},
+ 			{
+diff --git a/src/shared/Data/Heroes/Storm.luau b/src/shared/Data/Heroes/Storm.luau
+index 399a5c7..96eae79 100644
+--- a/src/shared/Data/Heroes/Storm.luau
++++ b/src/shared/Data/Heroes/Storm.luau
+@@ -181,16 +181,23 @@ local hero: Types.Hero = {
+ 				id = "Storm.ThunderVolley",
+ 				name = "Thunder Volley",
+ 				kind = "Melee",
+-				hint = "Four crackling maul blows; the last one launches.",
++				hint = "Spin the maul to drag foes in, then call a bolt down on them.",
+ 				duration = 0.85,
+ 				cooldown = 10,
+-				box = { x = 6, y = 6, z = 7, forward = 3.5 },
++				box = { x = 12, y = 6, z = 12, forward = 0 },
+ 				hits = {
+-					{ at = 0.15, damage = 4, stun = 0.45 },
+-					{ at = 0.3, damage = 4, stun = 0.45 },
+-					{ at = 0.45, damage = 4, stun = 0.45 },
+-					{ at = 0.62, damage = 5, stun = 0, knockback = 45, lift = 30, ragdoll = 1.0 },
+-				},
++					{ at = 0.2, damage = 4, stun = 0.5, pull = 25 },
++					{ at = 0.4, damage = 4, stun = 0.5, pull = 18 },
++					{
++						at = 0.68,
++						damage = 9,
++						stun = 0,
++						knockback = 10,
++						lift = 45,
++						ragdoll = 1.0,
++						box = { x = 7, y = 14, z = 7, forward = 0 },
++					},
++				} :: { Types.Hit },
+ 				glyph = "ϟ",
+ 			},
+ 			{

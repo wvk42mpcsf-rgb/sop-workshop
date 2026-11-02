@@ -1,0 +1,323 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index 5cdebdc..3569a6a 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -17,7 +17,6 @@ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+-local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local Net = require(script.Parent.Parent.Net)
+ local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+ local Quality = require(script.Parent.Quality)
+@@ -467,12 +466,9 @@ function CombatFx.start()
+ 			then { hero = hero, move = move, chainIndex = FeelLogic.chainIndexOf(hero, move), at = os.clock() }
+ 			else nil
+ 		moveStarts[model] = ref
+-		local impact = MoveLookup.firstImpact(move)
+-		if impact and impact >= 0.25 and move.kind ~= "Projectile" then
+-			Feel.windup(model, impact, glow) -- anticipation on slow startups only
+-		elseif impact and ref then
+-			MoveFeel.windup(model, ref, impact) -- per-hero heavy M1 wind-ups (Rubblefist, R135)
+-		end
++		-- One wind-up per move start, timed from the move data: the hero's own (Rubblefist heavy M1s, Cinderstreak's
++		-- Comet Dive) or the generic glow cue on slow startups (R138).
++		MoveFeel.windup(model, hero, move, if ref then ref.chainIndex else nil, glow)
+ 		if move.kind == "Melee" or move.kind == "Grab" then
+ 			swingArc(model, data.Aim, glow, (move.box and move.box.x or 5) > 7)
+ 		elseif move.kind == "Self" then
+diff --git a/src/client/Vfx/MoveFeel.luau b/src/client/Vfx/MoveFeel.luau
+index 8a5f53f..94c9ca2 100644
+--- a/src/client/Vfx/MoveFeel.luau
++++ b/src/client/Vfx/MoveFeel.luau
+@@ -1,56 +1,50 @@
+ --!strict
+--- Per-hero move feel (R135): ported from Lead Dev's Codex drop `client/Vfx/MoveFx.luau` (Rubblefist M1 wind-up,
+--- jade debris and a shockwave on the chain finisher), adapted to this build:
+---   * keyed on the hero's motif ("Stone" = Rubblefist), and timed from the move data (`MoveLookup.firstImpact`)
+---     instead of hard-coded 0.16 / 0.28 s startups (Rubblefist's real impacts are 0.138 s and 0.184 s);
+---   * hit-stop and shake come from Feel.onHit with the server's HitFx.Weight (§7 tiers, R136), not a call here;
+---   * debris is the hero's mossy trim stone (dust, not glow), the ring keeps the jade glow; no Neon, no asset ids.
+--- Client-only presentation; never touches physics, input, damage or the server.
++-- Per-hero move feel. One entry per hero id lives in FeelLogic.HeroFeel (pure, covered by tests/Feel.spec.luau);
++-- this module only presents it.
++--   * Rubblefist (R135, Lead Dev's Codex `client/Vfx/MoveFx.luau`): heavy-M1 wind-up, mossy debris and a jade ring.
++--   * Cinderstreak (R138, Lead Dev's Codex `client/Vfx/CinderstreakFeel.luau`): Comet Dive anticipation in ember
++--     orange, replacing (not stacking on) the generic slow-startup cue.
++-- Wind-up timing comes from the move data (`MoveLookup.firstImpact`), never hard-coded startups; hit-stop and
++-- shake come from Feel.onHit with the server's HitFx.Weight (§7 tiers, R136), never a call here. Debris is dust,
++-- the cues are lights and particles on the hero; no Neon parts in the world, no asset ids. Feel budgets every
++-- effect by quality tier and Reduced Effects. Client-only: never touches physics, input, damage or the server.
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ 
++local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+ local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
++local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local Types = require(ReplicatedStorage.Shared.Data.Types)
+ local Feel = require(script.Parent.Feel)
+ 
+ local MoveFeel = {}
+ 
++local SLOW_STARTUP = 0.25 -- generic anticipation threshold (s) for moves without a hero entry
++
+ export type MoveRef = {
+ 	hero: Types.Hero,
+ 	move: Types.Move,
+ 	chainIndex: number?, -- 1-based position in hero.m1.chain; nil for launcher, slam and skills
+ }
+ 
+-local function isM1Extra(ref: MoveRef): boolean
+-	return ref.move.id == ref.hero.m1.launcher.id or ref.move.id == ref.hero.m1.slam.id
+-end
+-
+--- Heavy M1 moves of a stone hero: the chain finisher, the launcher and the slam.
+-local function stoneHeavyM1(ref: MoveRef): boolean
+-	if ref.hero.motif ~= "Stone" then
+-		return false
+-	end
+-	if ref.chainIndex then
+-		return ref.chainIndex >= #ref.hero.m1.chain
+-	end
+-	return isM1Extra(ref)
+-end
+-
+--- Extra wind-up for moves whose startup is under the generic 0.25 s threshold in CombatFx.
+-function MoveFeel.windup(model: Model, ref: MoveRef, firstImpact: number)
+-	if stoneHeavyM1(ref) then
+-		Feel.windup(model, firstImpact, HeroLook.paletteColor(ref.hero, "glow"))
++-- The single wind-up cue of a move start: the hero's own entry if it has one for this move, else the generic
++-- cue (hero glow) on slow non-projectile startups, else nothing.
++function MoveFeel.windup(model: Model, hero: Types.Hero?, move: Types.Move, chainIndex: number?, generic: Color3)
++	local firstImpact = MoveLookup.firstImpact(move)
++	local source = FeelLogic.windupSource(hero, move, chainIndex, firstImpact, SLOW_STARTUP)
++	if not firstImpact or not source then
++		return
+ 	end
++	local rgb = if source == "hero" and hero then FeelLogic.heroWindup(hero, move, chainIndex) else nil
++	Feel.windup(model, firstImpact, if rgb then HeroLook.color(rgb) else generic)
+ end
+ 
+--- A landed hit of a matched move (any watcher sees it; Feel budgets it by quality tier and Reduced Effects).
++-- A landed hit of a matched move (any watcher sees it).
+ function MoveFeel.impact(ref: MoveRef, position: Vector3, kind: number)
+-	if kind ~= 0 and kind ~= 3 then
+-		return -- only clean hits and guard breaks crack the ground (not blocked, parried, countered or immune)
+-	end
+-	if stoneHeavyM1(ref) then
++	local debris, ring = FeelLogic.heroCrack(ref.hero, ref.move, ref.chainIndex, kind)
++	if debris and ring then
+ 		local ground = position - Vector3.new(0, 2.5, 0)
+-		Feel.debris(ground, Vector3.yAxis, 8, HeroLook.paletteColor(ref.hero, "trim"))
+-		Feel.shockwave(ground, 9, HeroLook.paletteColor(ref.hero, "glow"))
++		Feel.debris(ground, Vector3.yAxis, 8, HeroLook.color(debris))
++		Feel.shockwave(ground, 9, HeroLook.color(ring))
+ 	end
+ end
+ 
+diff --git a/src/shared/Logic/FeelLogic.luau b/src/shared/Logic/FeelLogic.luau
+index 102df37..ca2e963 100644
+--- a/src/shared/Logic/FeelLogic.luau
++++ b/src/shared/Logic/FeelLogic.luau
+@@ -108,6 +108,101 @@ function FeelLogic.chainIndexOf(hero: Types.Hero, move: Types.Move): number?
+ 	return nil
+ end
+ 
++-- R138: per-hero move feel, one entry per stable hero id (not per motif: Ferrovane shares Rubblefist's "Stone"
++-- motif, Hexcharge shares Cinderstreak's "Ember"). Presentation only: an entry picks which of the hero's moves get
++-- a wind-up cue and/or a ground crack, and their colours (a palette key or an RGB triple). Wind-up timing always
++-- comes from the move data (MoveLookup.firstImpact) and hit-stop always from the server's HitFx.Weight, so no
++-- entry carries a startup time or a freeze of its own.
++export type FeelColor = string | { number }
++export type HeroFeel = {
++	heavyM1: boolean?, -- the chain finisher, the launcher and the slam
++	moves: { [string]: boolean }?, -- other move ids (skills) that get the wind-up only
++	windup: FeelColor,
++	crack: { debris: FeelColor, ring: FeelColor }?, -- heavy M1 clean hits / guard breaks crack the ground
++}
++
++FeelLogic.HeroFeel = table.freeze({
++	-- Rubblefist (R135, Lead Dev's Codex MoveFx drop): jade wind-up on heavy M1s, mossy debris + jade ring on impact.
++	Stone = table.freeze({
++		heavyM1 = true,
++		windup = "glow",
++		crack = table.freeze({ debris = "trim", ring = "glow" }),
++	}),
++	-- Cinderstreak (R138, Lead Dev's Codex cinderstreak-feel drop): Comet Dive anticipation in the drop's warm ember
++	-- orange. Comet Dive is slow enough (0.45 s) that the generic cue already fired for it, so this entry replaces
++	-- that cue rather than adding a second one. Its hits stay on the shared server tier (Heavy, 90 ms).
++	Ember = table.freeze({
++		moves = table.freeze({ ["Ember.CometDive"] = true }),
++		windup = table.freeze({ 255, 153, 54 }),
++	}),
++} :: { [string]: HeroFeel })
++
++local function isHeavyM1(hero: Types.Hero, move: Types.Move, chainIndex: number?): boolean
++	if chainIndex then
++		return chainIndex >= #hero.m1.chain
++	end
++	return move.id == hero.m1.launcher.id or move.id == hero.m1.slam.id
++end
++
++-- RGB of a feel colour: a palette key of the hero, or a literal triple. Unknown keys are white.
++function FeelLogic.feelRgb(hero: Types.Hero, color: FeelColor): { number }
++	if type(color) == "table" then
++		return color
++	end
++	local rgb = (hero.palette :: any)[color]
++	return if rgb then rgb else { 255, 255, 255 }
++end
++
++-- RGB of the hero-specific wind-up for this move, or nil when the hero has none (the generic cue applies).
++function FeelLogic.heroWindup(hero: Types.Hero, move: Types.Move, chainIndex: number?): { number }?
++	local entry = FeelLogic.HeroFeel[hero.id]
++	if not entry then
++		return nil
++	end
++	if (entry.heavyM1 and isHeavyM1(hero, move, chainIndex)) or (entry.moves and entry.moves[move.id]) then
++		return FeelLogic.feelRgb(hero, entry.windup)
++	end
++	return nil
++end
++
++-- Debris and ring RGB for a landed hit of this move, or nil. Only clean hits (0) and guard breaks (3) crack.
++function FeelLogic.heroCrack(
++	hero: Types.Hero,
++	move: Types.Move,
++	chainIndex: number?,
++	kind: number
++): ({ number }?, { number }?)
++	local entry = FeelLogic.HeroFeel[hero.id]
++	if not (entry and entry.crack and entry.heavyM1) or (kind ~= 0 and kind ~= 3) then
++		return nil, nil
++	end
++	if not isHeavyM1(hero, move, chainIndex) then
++		return nil, nil
++	end
++	return FeelLogic.feelRgb(hero, entry.crack.debris), FeelLogic.feelRgb(hero, entry.crack.ring)
++end
++
++-- Which wind-up a move start gets: the hero's own (one per start), else the generic cue on slow non-projectile
++-- startups (>= `slowStartup` s), else none. Returns "hero", "generic" or nil.
++function FeelLogic.windupSource(
++	hero: Types.Hero?,
++	move: Types.Move,
++	chainIndex: number?,
++	firstImpact: number?,
++	slowStartup: number
++): ("hero" | "generic")?
++	if not firstImpact or firstImpact <= 0 then
++		return nil
++	end
++	if hero and FeelLogic.heroWindup(hero, move, chainIndex) then
++		return "hero"
++	end
++	if firstImpact >= slowStartup and move.kind ~= "Projectile" then
++		return "generic"
++	end
++	return nil
++end
++
+ -- SERVER: the §7 weight CombatService puts on a HitFx, from its own move data only (never from a client).
+ -- M1 1..n-1 Light, the chain's last M1, the launcher, the slam and skills Heavy, `ender` hits Ender.
+ function FeelLogic.serverWeight(hero: Types.Hero, move: Types.Move, hit: Types.Hit): Weight
+diff --git a/tests/Feel.spec.luau b/tests/Feel.spec.luau
+index 84b0ad3..ede2813 100644
+--- a/tests/Feel.spec.luau
++++ b/tests/Feel.spec.luau
+@@ -122,4 +122,96 @@ cases["review: Rubblefist's M1 impacts come from move data (0.138 / 0.184 s), no
+ 	expect.truthy(math.abs(jab - 0.138) < 1e-6 and math.abs(finisher - 0.184) < 1e-6)
+ end
+ 
++cases["R138: Cinderstreak's Comet Dive wind-up is timed from its move data and replaces the generic cue"] = function()
++	local ember = HeroRegistry.get("Ember")
++	assert(ember, "Cinderstreak (Ember) is registered")
++	local dive: any = nil
++	for _, move in ember.skills do
++		if move.id == "Ember.CometDive" then
++			dive = move
++		end
++	end
++	assert(dive, 'Comet Dive exists with the namespaced id the drop\'s "CometDive" check missed')
++	local impact = MoveLookup.firstImpact(dive)
++	assert(impact, "Comet Dive has a hit")
++	expect.equal(impact, (dive.hits :: { any })[1].at) -- 0.45 s today; follows the data if it changes
++	expect.equal(FeelLogic.windupSource(ember, dive, nil, impact, 0.25), "hero") -- one cue, not generic + hero
++	local rgb = FeelLogic.heroWindup(ember, dive, nil)
++	assert(rgb, "ember wind-up colour")
++	expect.equal(rgb[1], 255)
++	expect.equal(rgb[2], 153)
++	expect.equal(rgb[3], 54)
++	-- Presentation only: no crack, and its hit stays on the shared server tier (Heavy 90 ms), no extra freeze.
++	expect.equal(FeelLogic.heroCrack(ember, dive, nil, 0), nil)
++	expect.equal(FeelLogic.serverWeight(ember, dive, (dive.hits :: { any })[1]), "Heavy")
++	expect.equal(FeelLogic.hitStopForWeight("Heavy", 0, tune), tune.HitStopHeavy)
++	-- Blocked and parried hits stay at the light 40 ms tick.
++	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.hitWeight(12, 1, true, "Heavy", tune), 1, tune), 0.04)
++	expect.equal(FeelLogic.hitStopForWeight(FeelLogic.hitWeight(12, 2, true, "Heavy", tune), 2, tune), 0.04)
++end
++
++cases["R138: other Cinderstreak moves keep the generic rule (slow non-projectile startups only)"] = function()
++	local ember = HeroRegistry.get("Ember")
++	assert(ember, "Cinderstreak (Ember) is registered")
++	for _, move in MoveLookup.all(ember) do
++		local chainIndex = FeelLogic.chainIndexOf(ember, move)
++		local impact = MoveLookup.firstImpact(move)
++		local source = FeelLogic.windupSource(ember, move, chainIndex, impact, 0.25)
++		if move.id == "Ember.CometDive" then
++			expect.equal(source, "hero")
++		elseif impact and impact >= 0.25 and move.kind ~= "Projectile" then
++			expect.equal(source, "generic", move.id)
++		else
++			expect.equal(source, nil, move.id)
++		end
++		expect.equal(FeelLogic.heroCrack(ember, move, chainIndex, 0), nil, move.id)
++	end
++end
++
++cases["R138: per-hero entries are keyed by hero id, so motif-sharing heroes get no borrowed feel"] = function()
++	local stone, ferro, hex = HeroRegistry.get("Stone"), HeroRegistry.get("Ferrovane"), HeroRegistry.get("Hexcharge")
++	assert(stone and ferro and hex, "heroes registered")
++	expect.equal(ferro.motif, stone.motif)
++	local finisher = stone.m1.chain[#stone.m1.chain]
++	local debris, ring = FeelLogic.heroCrack(stone, finisher, #stone.m1.chain, 0)
++	assert(debris and ring, "Rubblefist's finisher cracks the ground")
++	expect.equal(debris, stone.palette.trim)
++	expect.equal(ring, stone.palette.glow)
++	expect.equal(FeelLogic.heroWindup(stone, finisher, #stone.m1.chain), stone.palette.glow)
++	expect.equal(FeelLogic.heroWindup(stone, stone.m1.chain[1], 1), nil) -- light M1s: no cue
++	expect.equal(FeelLogic.heroCrack(stone, finisher, #stone.m1.chain, 1), nil) -- blocked: no crack
++	expect.equal(FeelLogic.heroCrack(stone, finisher, #stone.m1.chain, 3), stone.palette.trim) -- guard break
++	for _, hero in { ferro, hex } do
++		for _, move in MoveLookup.all(hero) do
++			expect.equal(FeelLogic.heroWindup(hero, move, FeelLogic.chainIndexOf(hero, move)), nil, move.id)
++		end
++	end
++end
++
++cases["R138: every HeroFeel entry names a real hero, real moves and real palette keys"] = function()
++	for id, entry in FeelLogic.HeroFeel do
++		local hero = HeroRegistry.get(id)
++		assert(hero, `HeroFeel entry {id} is a registered hero`)
++		local ids = {}
++		for _, move in MoveLookup.all(hero) do
++			ids[move.id] = true
++		end
++		for moveId in entry.moves or {} do
++			expect.truthy(ids[moveId], `{id}: unknown move {moveId}`)
++		end
++		local colors = { entry.windup }
++		if entry.crack then
++			table.insert(colors, entry.crack.debris)
++			table.insert(colors, entry.crack.ring)
++		end
++		for _, color in colors do
++			if type(color) == "string" then
++				expect.truthy((hero.palette :: any)[color], `{id}: unknown palette key {color}`)
++			else
++				expect.equal(#color, 3)
++			end
++		end
++	end
++end
++
+ return cases

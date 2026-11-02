@@ -1,0 +1,622 @@
+diff --git a/src/client/Controllers/Input.luau b/src/client/Controllers/Input.luau
+index bb5b221..017a57a 100644
+--- a/src/client/Controllers/Input.luau
++++ b/src/client/Controllers/Input.luau
+@@ -14,6 +14,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
+ local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+ local MovementFeel = require(ReplicatedStorage.Shared.Logic.MovementFeel)
++local PickerFlow = require(ReplicatedStorage.Shared.Logic.PickerFlow)
+ 
+ local Motion = require(script.Parent.Motion)
+ local Net = require(script.Parent.Parent.Net)
+@@ -196,13 +197,21 @@ local ATTACKS: { [string]: boolean } =
+ 
+ function Input.press(action: Action, down: boolean)
+ 	local name: string = action
+-	local menuOpen = State.selectOpen:get() and not (name == "Select")
++	local pickerOpen = State.selectOpen:get() and not (name == "Select")
+ 	-- R177: an attack with the picker open or no hero yet shows "Pick a hero to fight" (UI/CharacterSelect).
+-	if down and ATTACKS[name] and (menuOpen or State.fighter:get() == nil) then
+-		State.attackBlocked:fire(menuOpen)
++	if down and ATTACKS[name] and (pickerOpen or State.fighter:get() == nil) then
++		State.attackBlocked:fire(pickerOpen)
+ 	end
+-	if menuOpen then
+-		return
++	-- R295: the Shop and Settings panels isolate input like the picker (PickerFlow.menuInput).
++	if PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get()) then
++		local verdict = PickerFlow.menuInput(name, down, blockHeld)
++		if verdict == "release" then
++			blockHeld = false
++			Net.SetBlock.Fire({ Down = false })
++			return
++		elseif verdict == "drop" then
++			return
++		end
+ 	end
+ 	if name == "Block" then
+ 		if down ~= blockHeld then
+diff --git a/src/client/UI/Hud.luau b/src/client/UI/Hud.luau
+index bdbdd80..bfdf6e8 100644
+--- a/src/client/UI/Hud.luau
++++ b/src/client/UI/Hud.luau
+@@ -327,10 +327,15 @@ function Hud.start()
+ 	gui.Parent = player:WaitForChild("PlayerGui")
+ 	-- graphics-r1: the HUD (bars, skills, top row) hides while the hero picker is open, so it no longer shows through
+ 	-- the picker's open 3D stage. Toasts live in their own ScreenGui (below), so notices still show over the picker.
+-	State.selectOpen:observe(function(open)
+-		gui.Enabled = not open
+-	end)
+-	gui.Enabled = not State.selectOpen:get()
++	-- R295 MUST FIX 1: the Shop and Settings panels isolate the same way (on 666x374 / 801x413 phones they overlapped
++	-- the chip row and the fight HUD). PickerFlow.menuOpen is the one rule Input uses as well.
++	local function refreshHudEnabled()
++		gui.Enabled = not PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get())
++	end
++	State.selectOpen:observe(refreshHudEnabled)
++	State.shopOpen:observe(refreshHudEnabled)
++	State.settingsOpen:observe(refreshHudEnabled)
++	refreshHudEnabled()
+ 	local toastGui = Instance.new("ScreenGui")
+ 	toastGui.Name = "StarshardToast"
+ 	toastGui.ResetOnSpawn = false
+diff --git a/src/client/UI/Settings.luau b/src/client/UI/Settings.luau
+index d92ac09..aa1990a 100644
+--- a/src/client/UI/Settings.luau
++++ b/src/client/UI/Settings.luau
+@@ -16,6 +16,7 @@ local Polish = require(script.Parent.Polish)
+ local SettingsModel = require(ReplicatedStorage.Shared.Logic.SettingsModel)
+ local State = require(script.Parent.Parent.State)
+ local Theme = require(script.Parent.Theme)
++local UiTheme = require(ReplicatedStorage.Shared.Visual.UiTheme)
+ 
+ local Settings = {}
+ 
+@@ -24,6 +25,27 @@ local player = Players.LocalPlayer
+ local ROW_H = 64
+ local TARGET = 46
+ 
++-- R295 MUST FIX 3: the steppers draw their - / + as solid bars (UiTheme.stepIcon, 4 px thick) in the ghost text
++-- colour; the "–" / "+" glyphs were hairlines on phones. The button keeps its accessible name in Name.
++local function stepBars(button: TextButton, plus: boolean)
++	local icon = UiTheme.stepIcon
++	local function bar(name: string, w: number, h: number)
++		local frame = Instance.new("Frame")
++		frame.Name = name
++		frame.BorderSizePixel = 0
++		frame.AnchorPoint = Vector2.new(0.5, 0.5)
++		frame.Position = UDim2.fromScale(0.5, 0.5)
++		frame.Size = UDim2.fromOffset(w, h)
++		frame.BackgroundColor3 = button.TextColor3
++		frame.Parent = button
++		Theme.corner(frame, 1)
++	end
++	bar("Horizontal", icon.length, icon.thickness)
++	if plus then
++		bar("Vertical", icon.thickness, icon.length)
++	end
++end
++
+ function Settings.toggle()
+ 	State.settingsOpen:set(not State.settingsOpen:get())
+ end
+@@ -55,6 +77,7 @@ function Settings.start()
+ 		Size = UDim2.fromOffset(520, 380),
+ 		Active = true, -- taps on the panel don't fall through to the backdrop
+ 	}, gui)
++	panel.BackgroundTransparency = Theme.alpha.menuPanel -- R295: opaque, so nothing shows through the header
+ 	Theme.accentBar(panel, Theme.colors.accent)
+ 	Theme.text({
+ 		Size = UDim2.new(1, -90, 0, 40),
+@@ -137,8 +160,10 @@ function Settings.start()
+ 				Size = UDim2.fromOffset(TARGET, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -(9 + TARGET + 78), 0.5, 0),
+-				Text = "–",
++				Text = "",
+ 			}, controls, "ghost")
++			minus.Name = "StepMinus"
++			stepBars(minus, false)
+ 			local valueLabel = Theme.text({
+ 				Size = UDim2.fromOffset(74, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+@@ -150,8 +175,10 @@ function Settings.start()
+ 				Size = UDim2.fromOffset(TARGET, TARGET),
+ 				AnchorPoint = Vector2.new(1, 0.5),
+ 				Position = UDim2.new(1, -9, 0.5, 0),
+-				Text = "+",
++				Text = "",
+ 			}, controls, "ghost")
++			plus.Name = "StepPlus"
++			stepBars(plus, true)
+ 			local function nudge(direction: number)
+ 				local value = current()
+ 				local number = if type(value) == "number" then value else 0
+diff --git a/src/client/UI/Shop.luau b/src/client/UI/Shop.luau
+index c568afd..21b99a1 100644
+--- a/src/client/UI/Shop.luau
++++ b/src/client/UI/Shop.luau
+@@ -54,6 +54,7 @@ function Shop.start()
+ 		AnchorPoint = Vector2.new(0.5, 0.5),
+ 		Position = UDim2.fromScale(0.5, 0.5),
+ 	}, gui)
++	panel.BackgroundTransparency = Theme.alpha.menuPanel -- R295: opaque, so nothing shows through the header
+ 
+ 	-- codex/ui-overhaul-r1: flat restyle only (left-aligned header, row cards, 46 px style buttons). Same items,
+ 	-- same exact prices, same server checks; no timers, rarity or "deal" wording.
+diff --git a/src/client/UI/Theme.luau b/src/client/UI/Theme.luau
+index 91a605e..2680f74 100644
+--- a/src/client/UI/Theme.luau
++++ b/src/client/UI/Theme.luau
+@@ -213,25 +213,19 @@ end
+ 
+ export type ButtonStyle = "primary" | "gold" | "coral" | "ghost"
+ 
+-local function styleColor(style: ButtonStyle): Color3
+-	return if style == "gold"
+-		then Theme.colors.gold
+-		elseif style == "coral" then Theme.colors.health
+-		elseif style == "ghost" then Theme.colors.panelLight
+-		else Theme.colors.accent
+-end
+-
+ -- Restyles a Theme.button: a flat fill with a slightly darker foot, a thin outline, no text outline on bright fills.
+ -- graphics-r1 MUST FIX: the colour lives in BackgroundColor3 and the UIGradient is a grey shade (UiTheme.buttonShade),
+ -- because a button's UIGradient also multiplies its text: v26's coloured gradient made ghost text dark-on-dark.
+ function Theme.buttonStyle(button: TextButton, style: ButtonStyle)
+ 	local ghost = style == "ghost"
+-	local color = if ghost then rgb(UiTheme.ghost.fill) else styleColor(style)
++	-- R295: the colours come from UiTheme.buttonColors, the same function the contrast spec checks.
++	local drawn = UiTheme.buttonColors(style)
++	local color = rgb(drawn.fill)
+ 	button:SetAttribute("Style", style)
+ 	button.BackgroundColor3 = color
+ 	-- Pale text only on ghost (raised slate); every bright fill carries slate text (Palette.buttonText).
+ 	local light = not ghost
+-	button.TextColor3 = if light then Theme.colors.textOnLight else Theme.colors.text
++	button.TextColor3 = rgb(drawn.text)
+ 	local outline = button:FindFirstChild("TextOutline")
+ 	if outline and outline:IsA("UIStroke") then
+ 		outline.Color = Theme.colors.ink
+diff --git a/src/shared/Logic/HudLayout.luau b/src/shared/Logic/HudLayout.luau
+index c6ef230..d8e99c9 100644
+--- a/src/shared/Logic/HudLayout.luau
++++ b/src/shared/Logic/HudLayout.luau
+@@ -261,9 +261,18 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 		end
+ 	end
+ 
+-	-- Combo counter: centred just above the stack (where the eye already is during a fight).
++	-- Combo counter. Desktop: centred just above the stack (where the eye already is during a fight).
++	-- R295 MUST FIX 2 (phones): the centred counter sat in the middle of a 666x374 screen, over the fight. Phones put
++	-- it top-left, under the chip row (and the reminder when it shares columns), TSB-style, clear of the
++	-- thumbstick corner; HudLayout.comboClearOfCentre is the rule the spec checks.
+ 	local combo =
+ 		rect((width - HudLayout.COMBO.x) / 2, bars.y - 6 - HudLayout.COMBO.y, HudLayout.COMBO.x, HudLayout.COMBO.y)
++	if touch then
++		combo = rect(margin, topRow.y + rowH + GAP, HudLayout.COMBO.x, HudLayout.COMBO.y)
++		if horizontal(combo, rect(hint.x - GAP, 0, hint.w + 2 * GAP, 1)) then
++			combo.y = math.max(combo.y, hint.y + hint.h + GAP)
++		end
++	end
+ 
+ 	-- KO feed, top-right: below the top row and reminder when they share its columns; never into the bottom HUD.
+ 	local feedW = math.min(300, width - 2 * margin)
+@@ -271,6 +280,15 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 	if touch and beside >= 220 then
+ 		feedW = math.min(feedW, beside)
+ 	end
++	-- R295: on phones the feed leaves the combo counter's columns when there is room for a 140 px feed beside it;
++	-- on the narrowest phones (320 wide) the counter gives up a few px (never under 120) so the two sit side by side.
++	if touch then
++		combo.w = math.max(120, math.min(combo.w, width - 2 * margin - GAP - 140))
++	end
++	local besideCombo = width - margin - (combo.x + combo.w) - GAP
++	if touch and besideCombo >= 140 then
++		feedW = math.min(feedW, besideCombo)
++	end
+ 	local feed = rect(width - margin - feedW, margin, feedW, 0)
+ 	if horizontal(feed, rect(topRow.x, 0, topRow.w + GAP, 1)) or horizontal(feed, rect(hint.x, 0, hint.w + GAP, 1)) then
+ 		feed.y = hint.y + hint.h + GAP
+@@ -282,10 +300,18 @@ function HudLayout.hud(width: number, height: number, touch: boolean, minTouch:
+ 	if horizontal(feed, bars) then
+ 		floor = math.min(floor, bars.y - GAP)
+ 	end
+-	if horizontal(feed, combo) then
++	if not touch and horizontal(feed, combo) then
+ 		floor = math.min(floor, combo.y - GAP)
+ 	end
+ 	feed.h = math.max(0, math.min(200, floor - feed.y))
++	if touch and HudLayout.overlaps(feed, combo) then
++		combo.y = feed.y + feed.h + GAP -- no room beside the feed: the counter drops under it
++	end
++	-- Short landscape phones (844x320): under the reminder would reach the thumbstick, so the counter sits beside
++	-- the reminder instead, still in the top band.
++	if touch and HudLayout.overlaps(combo, thumb) then
++		combo.x, combo.y = hint.x + hint.w + GAP, hint.y
++	end
+ 
+ 	return {
+ 		touch = touch,
+@@ -518,4 +544,14 @@ function HudLayout.canvasHeight(count: number, columns: number, cellH: number):
+ 	return rows * cellH + math.max(0, rows - 1) * 10
+ end
+ 
++-- R295 MUST FIX 2: the screen's centre zone (the middle 40 % each way) where the fight happens. On phones the
++-- combo counter stays out of it.
++function HudLayout.centreZone(width: number, height: number): Rect
++	return rect(width * 0.3, height * 0.3, width * 0.4, height * 0.4)
++end
++
++function HudLayout.comboClearOfCentre(hud: Hud, width: number, height: number): boolean
++	return not HudLayout.overlaps(hud.combo, HudLayout.centreZone(width, height))
++end
++
+ return table.freeze(HudLayout)
+diff --git a/src/shared/Logic/PickerFlow.luau b/src/shared/Logic/PickerFlow.luau
+index 7ac785c..3964a77 100644
+--- a/src/shared/Logic/PickerFlow.luau
++++ b/src/shared/Logic/PickerFlow.luau
+@@ -152,4 +152,22 @@ function PickerFlow.attackBlocked(flow: Flow, hasHero: boolean, now: number): At
+ 	return "notice"
+ end
+ 
++-- R295 MUST FIX 1: any full menu (the hero picker, the Shop, Settings) hides the whole StarshardHud (top chip row,
++-- bars, hotbar, touch cluster, combo, feed) and blocks combat input, so nothing shows through or fires under it.
++function PickerFlow.menuOpen(selectOpen: boolean?, shopOpen: boolean?, settingsOpen: boolean?): boolean
++	return selectOpen == true or shopOpen == true or settingsOpen == true
++end
++
++-- What an input does while a menu is open: "Select" (H) still toggles the picker, a held Block may still be let go
++-- (so a guard never sticks on), everything else is swallowed.
++function PickerFlow.menuInput(action: string, down: boolean, blockHeld: boolean): "pass" | "release" | "drop"
++	if action == "Select" then
++		return "pass"
++	end
++	if action == "Block" and not down and blockHeld then
++		return "release"
++	end
++	return "drop"
++end
++
+ return PickerFlow
+diff --git a/src/shared/Visual/UiTheme.luau b/src/shared/Visual/UiTheme.luau
+index 33d996d..3a37aba 100644
+--- a/src/shared/Visual/UiTheme.luau
++++ b/src/shared/Visual/UiTheme.luau
+@@ -49,6 +49,9 @@ UiTheme.alpha = table.freeze({
+ 	track = 0.2,
+ 	cooldown = 0.35,
+ 	scrim = 0.35, -- picker side scrims
++	-- R295: Shop / Settings panels (and so their headers) are fully opaque: at 0.06 the HUD chip row showed faintly
++	-- through the SHOP header on 666x374 / 801x413 phones (R294 receipts).
++	menuPanel = 0,
+ })
+ 
+ -- Fonts: built-in Roblox families only (Enum.Font names; UI/Theme calls Font.fromEnum).
+@@ -127,6 +130,92 @@ function UiTheme.readable(fg: Rgb, bg: Rgb, large: boolean?): boolean
+ 	return Palette.contrast(fg, bg) >= (if large then 3 else 4.5)
+ end
+ 
++-- R295 MUST FIX 3 (deterministic contrast): the colours a button style draws, used by UI/Theme.buttonStyle AND the
++-- contrast spec, so the spec checks the exact tokens the renderer paints (not PNG samples).
++export type ButtonStyle = "primary" | "gold" | "coral" | "ghost"
++export type ButtonState = "normal" | "pressed" | "disabled" | "locked"
++function UiTheme.buttonColors(style: ButtonStyle): { fill: Rgb, text: Rgb, outline: Rgb }
++	if style == "ghost" then
++		return { fill = UiTheme.ghost.fill, text = UiTheme.colors.text, outline = UiTheme.ghost.stroke }
++	end
++	local fill = if style == "gold"
++		then UiTheme.colors.gold
++		elseif style == "coral" then UiTheme.colors.health
++		else UiTheme.colors.cyan
++	return { fill = fill, text = UiTheme.colors.textOnLight, outline = fill }
++end
++
++-- Button states. "pressed" keeps the normal colours (the press is a UIScale squash only, MotionPolicy.pressScale);
++-- "disabled" (NOT ON SALE YET, OWNED) and "locked" (the padlocked Shop choices) are drawn as ghost buttons too.
++UiTheme.BUTTON_STATES = table.freeze({ "normal", "pressed", "disabled", "locked" } :: { ButtonState })
++function UiTheme.stateStyle(base: ButtonStyle, state: ButtonState): ButtonStyle
++	if state == "disabled" or state == "locked" then
++		return "ghost"
++	end
++	return base
++end
++
++-- The HUD icon chips (Heroes / Shop / Settings): a slate fill at `alpha` transparency over the arena, pale icons.
++UiTheme.hudChip = table.freeze({
++	fill = UiTheme.colors.panel,
++	alpha = 0.2,
++	icon = UiTheme.colors.text,
++	stroke = UiTheme.colors.textDim,
++	strokeTransparency = 0.35,
++})
++
++-- The Settings +/- steppers are drawn bars (R295: the "–" / "+" glyphs were too thin to read on phones).
++UiTheme.stepIcon = table.freeze({ length = 18, thickness = 4 })
++
++-- What a colour drawn at `transparency` over `under` looks like (straight alpha blend, 0..255 channels).
++function UiTheme.over(color: Rgb, transparency: number, under: Rgb): Rgb
++	local a = 1 - transparency
++	return {
++		math.floor(color[1] * a + under[1] * (1 - a) + 0.5),
++		math.floor(color[2] * a + under[2] * (1 - a) + 0.5),
++		math.floor(color[3] * a + under[3] * (1 - a) + 0.5),
++	}
++end
++
++-- The arena extremes a translucent HUD element can sit over (sky glare to a black shadow).
++UiTheme.ARENA_EXTREMES = table.freeze({ table.freeze({ 255, 255, 255 }), table.freeze({ 0, 0, 0 }) })
++
++-- The picker header band (ink, UIGradient transparency 0.1 -> 0.35 at 70 % of 100 px): BACK sits in y 10..56,
++-- so the band behind it is at most this transparent.
++UiTheme.pickerHeaderAlpha = 0.1 + (56 / 100) / 0.7 * 0.25
++
++-- The R282 contrast audit: every ghost control the Acceptance matrix names, with the surface it sits on.
++-- `backdrops` are the Theme colours (or composites) directly around the button.
++export type AuditEntry = { id: string, style: ButtonStyle, backdrops: { Rgb } }
++function UiTheme.contrastAudit(): { AuditEntry }
++	local c = UiTheme.colors
++	local menu = { c.panel, c.raised } -- Shop / Settings: opaque panel (menuPanel = 0) and the raised row cards
++	-- ui-roster-combined: SHOP and the gear are opaque ghost Theme.buttons (text labels, not graphics-r1's
++	-- translucent icon chips), so the surface around each glyph is the button's own ghost fill; the arena never
++	-- touches the text. (The translucent chip composite lives on codex/graphics-r1 only.)
++	local hud = { UiTheme.buttonColors("ghost").fill }
++	local header = {}
++	for _, arena in UiTheme.ARENA_EXTREMES do
++		table.insert(header, UiTheme.over(c.ink, UiTheme.pickerHeaderAlpha, arena))
++	end
++	return {
++		{ id = "settings.close", style = "ghost", backdrops = { c.panel } },
++		{ id = "settings.off", style = "ghost", backdrops = menu },
++		{ id = "settings.minus", style = "ghost", backdrops = menu },
++		{ id = "settings.plus", style = "ghost", backdrops = menu },
++		{ id = "hud.shop", style = "ghost", backdrops = hud },
++		{ id = "hud.gear", style = "ghost", backdrops = hud },
++		{ id = "picker.back", style = "ghost", backdrops = header },
++		{ id = "shop.choice", style = "ghost", backdrops = menu },
++	}
++end
++
++-- The colours a control actually draws: buttonColors(style) for its state (ui-roster HUD buttons are ghost buttons).
++function UiTheme.drawn(entry: AuditEntry, state: ButtonState, _backdrop: Rgb): { fg: Rgb, fill: Rgb }
++	local colors = UiTheme.buttonColors(UiTheme.stateStyle(entry.style, state))
++	return { fg = colors.text, fill = colors.fill }
++end
++
+ UiTheme.hex = Palette.hex
+ 
+ return table.freeze(UiTheme)
+diff --git a/tests/R295Combo.spec.luau b/tests/R295Combo.spec.luau
+new file mode 100644
+index 0000000..5b0f718
+--- /dev/null
++++ b/tests/R295Combo.spec.luau
+@@ -0,0 +1,49 @@
++--!strict
++-- R295 fix 2, combo (Owner, after the R294 Studio receipts) MUST FIX closures on codex/graphics-r1:
++--   1. Shop and Settings hide the whole HUD (chip row + fight HUD) and block combat input like the picker; their
++--      panels (so their headers) are opaque.
++--   2. On phones the combo counter ("N HITS") leaves the screen centre for the top-left, under the chip row.
++--   3. Deterministic contrast: every audited control's text / icon against its own fill AND the surface around it,
++--      from the same UiTheme tokens UI/Theme paints, >= 4.5:1 in every state; the +/- steppers are 4 px bars.
++-- Sizes: the Acceptance spec sizes 360x640, 640x360, 812x375 and the R294 simulator sizes 666x374, 801x413.
++local HudLayout = require("../src/shared/Logic/HudLayout")
++local expect = require("./lib/expect")
++
++local cases = {}
++
++local SIZES = { { 360, 640 }, { 640, 360 }, { 812, 375 }, { 666, 374 }, { 801, 413 } }
++
++cases["phone combo counter: out of the centre zone, top-left, clear of every other HUD block"] = function()
++	for _, size in SIZES do
++		local w, h = size[1], size[2]
++		local label = `{w}x{h}`
++		local hud = HudLayout.hud(w, h, true, 44)
++		expect.truthy(HudLayout.comboClearOfCentre(hud, w, h), `{label}: combo clear of the centre zone`)
++		expect.truthy(HudLayout.inside(hud.combo, w, h), `{label}: combo inside`)
++		expect.truthy(hud.combo.x + hud.combo.w / 2 < w / 2, `{label}: left half`)
++		expect.truthy(hud.combo.y + hud.combo.h <= h * 0.45, `{label}: upper part ({hud.combo.y})`)
++		for name, r in
++			{
++				topRow = hud.topRow,
++				hint = hud.hint,
++				feed = hud.feed,
++				bars = hud.bars,
++				cluster = hud.cluster,
++				thumb = hud.thumb,
++				jump = hud.jump,
++			}
++		do
++			expect.truthy(not HudLayout.overlaps(hud.combo, r), `{label}: combo vs {name}`)
++		end
++		-- the feed keeps its 54230f5 height (640x360 was already 58.9 = two 28 px lines, floored by the cluster)
++		expect.truthy(hud.feed.h >= 56, `{label}: feed keeps 2 lines ({hud.feed.h})`)
++	end
++end
++
++cases["desktop combo counter stays centred above the stack"] = function()
++	local hud = HudLayout.hud(1280, 720, false)
++	expect.truthy(math.abs(hud.combo.x + hud.combo.w / 2 - 640) < 1)
++	expect.truthy(hud.combo.y + hud.combo.h <= hud.bars.y)
++end
++
++return cases
+diff --git a/tests/R295Contrast.spec.luau b/tests/R295Contrast.spec.luau
+new file mode 100644
+index 0000000..2950110
+--- /dev/null
++++ b/tests/R295Contrast.spec.luau
+@@ -0,0 +1,76 @@
++--!strict
++-- R295 fix 3, contrast (Owner, after the R294 Studio receipts) MUST FIX closures on codex/graphics-r1:
++--   1. Shop and Settings hide the whole HUD (chip row + fight HUD) and block combat input like the picker; their
++--      panels (so their headers) are opaque.
++--   2. On phones the combo counter ("N HITS") leaves the screen centre for the top-left, under the chip row.
++--   3. Deterministic contrast: every audited control's text / icon against its own fill AND the surface around it,
++--      from the same UiTheme tokens UI/Theme paints, >= 4.5:1 in every state; the +/- steppers are 4 px bars.
++-- Sizes: the Acceptance spec sizes 360x640, 640x360, 812x375 and the R294 simulator sizes 666x374, 801x413.
++local Palette = require("../src/shared/Visual/Palette")
++local UiTheme = require("../src/shared/Visual/UiTheme")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cases = {}
++
++local function code(path: string): string
++	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++end
++
++local function pairsFor(entry: UiTheme.AuditEntry, state: UiTheme.ButtonState): { { label: string, ratio: number } }
++	local out = {}
++	for index, backdrop in entry.backdrops do
++		local drawn = UiTheme.drawn(entry, state, backdrop)
++		table.insert(out, { label = `fg/fill#{index}`, ratio = Palette.contrast(drawn.fg, drawn.fill) })
++		table.insert(out, { label = `fg/backdrop#{index}`, ratio = Palette.contrast(drawn.fg, backdrop) })
++	end
++	return out
++end
++
++cases["contrast audit: 8 controls x 4 states, text/icon vs own fill AND vs surrounding surface >= 4.5:1"] = function()
++	local audit = UiTheme.contrastAudit()
++	expect.equal(#audit, 8)
++	for _, entry in audit do
++		for _, state in UiTheme.BUTTON_STATES do
++			local list = pairsFor(entry, state)
++			expect.truthy(#list >= 2, entry.id)
++			for _, p in list do
++				expect.truthy(p.ratio >= 4.5, `{entry.id} {state} {p.label} = {string.format("%.2f", p.ratio)}`)
++			end
++		end
++	end
++end
++
++cases["bright fills (ON toggle, selected choice, BUY, PLAY) carry slate text >= 4.5 and an outline >= 3 vs the panel"] = function()
++	for _, style in { "gold", "primary", "coral" } :: { UiTheme.ButtonStyle } do
++		local colors = UiTheme.buttonColors(style)
++		expect.truthy(Palette.contrast(colors.text, colors.fill) >= 4.5, style)
++		expect.truthy(Palette.contrast(colors.fill, UiTheme.colors.panel) >= 3, `{style} fill vs panel`)
++	end
++	-- pressed keeps the colours, disabled / locked are ghost
++	expect.equal(UiTheme.stateStyle("gold", "pressed"), "gold")
++	expect.equal(UiTheme.stateStyle("gold", "disabled"), "ghost")
++	expect.equal(UiTheme.stateStyle("gold", "locked"), "ghost")
++end
++
++cases["Theme.buttonStyle paints UiTheme.buttonColors (the audited tokens), HUD chips use UiTheme.hudChip"] = function()
++	local theme = code("src/client/UI/Theme.luau")
++	expect.truthy(string.find(theme, "local drawn = UiTheme.buttonColors(style)", 1, true) ~= nil)
++	expect.truthy(string.find(theme, "button.TextColor3 = rgb(drawn.text)", 1, true) ~= nil)
++	-- ui-roster-combined: the HUD SHOP / gear are opaque ghost Theme.buttons (audited as ghost labels)
++	local hud = code("src/client/UI/Hud.luau")
++	expect.truthy(string.find(hud, 'Text = "SHOP" }, topLeft, "ghost")', 1, true) ~= nil, "SHOP is a ghost button")
++	expect.truthy(string.find(hud, 'Text = "⚙" }, topLeft, "ghost")', 1, true) ~= nil, "gear is a ghost button")
++end
++
++cases["+/- steppers are solid bars at least 3 px thick, no thin glyphs"] = function()
++	expect.truthy(UiTheme.stepIcon.thickness >= 3)
++	expect.truthy(UiTheme.stepIcon.length >= 14)
++	local settings = code("src/client/UI/Settings.luau")
++	expect.truthy(string.find(settings, 'Text = "–"', 1, true) == nil, "no en-dash glyph")
++	expect.truthy(string.find(settings, 'Text = "+"', 1, true) == nil, "no plus glyph")
++	expect.truthy(string.find(settings, "stepBars(minus, false)", 1, true) ~= nil)
++	expect.truthy(string.find(settings, "stepBars(plus, true)", 1, true) ~= nil)
++end
++
++return cases
+diff --git a/tests/R295Menu.spec.luau b/tests/R295Menu.spec.luau
+new file mode 100644
+index 0000000..6d0098f
+--- /dev/null
++++ b/tests/R295Menu.spec.luau
+@@ -0,0 +1,89 @@
++--!strict
++-- R295 fix 1, menus (Owner, after the R294 Studio receipts) MUST FIX closures on codex/graphics-r1:
++--   1. Shop and Settings hide the whole HUD (chip row + fight HUD) and block combat input like the picker; their
++--      panels (so their headers) are opaque.
++--   2. On phones the combo counter ("N HITS") leaves the screen centre for the top-left, under the chip row.
++--   3. Deterministic contrast: every audited control's text / icon against its own fill AND the surface around it,
++--      from the same UiTheme tokens UI/Theme paints, >= 4.5:1 in every state; the +/- steppers are 4 px bars.
++-- Sizes: the Acceptance spec sizes 360x640, 640x360, 812x375 and the R294 simulator sizes 666x374, 801x413.
++local HudLayout = require("../src/shared/Logic/HudLayout")
++local PickerFlow = require("../src/shared/Logic/PickerFlow")
++local SettingsModel = require("../src/shared/Logic/SettingsModel")
++local UiTheme = require("../src/shared/Visual/UiTheme")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++
++local cases = {}
++
++local SIZES = { { 360, 640 }, { 640, 360 }, { 812, 375 }, { 666, 374 }, { 801, 413 } }
++
++local function code(path: string): string
++	return (string.gsub(fs.readFile(path), "%-%-[^\n]*", ""))
++end
++
++cases["menuOpen: picker, Shop or Settings each hide the HUD; nothing open shows it"] = function()
++	expect.equal(PickerFlow.menuOpen(false, false, false), false)
++	expect.equal(PickerFlow.menuOpen(true, false, false), true)
++	expect.equal(PickerFlow.menuOpen(false, true, false), true)
++	expect.equal(PickerFlow.menuOpen(false, false, true), true)
++	expect.equal(PickerFlow.menuOpen(nil, nil, nil), false)
++end
++
++cases["menuInput: attacks, skills, Surge and Dash are dropped; Select passes; a held Block is released"] = function()
++	for _, action in { "M1", "Skill1", "Skill2", "Skill3", "Skill4", "Surge", "Dash", "BreakFree" } do
++		expect.equal(PickerFlow.menuInput(action, true, false), "drop", action)
++	end
++	expect.equal(PickerFlow.menuInput("Block", true, false), "drop", "no new guard under a menu")
++	expect.equal(PickerFlow.menuInput("Block", false, true), "release", "a held guard is let go")
++	expect.equal(PickerFlow.menuInput("Block", false, false), "drop")
++	expect.equal(PickerFlow.menuInput("Select", true, false), "pass")
++end
++
++cases["Hud and Input use the one menuOpen rule for picker, Shop and Settings"] = function()
++	local hud = code("src/client/UI/Hud.luau")
++	expect.truthy(string.find(hud, "gui.Enabled =%s*not PickerFlow.menuOpen%(") ~= nil, "Hud gui.Enabled")
++	for _, signal in { "selectOpen", "shopOpen", "settingsOpen" } do
++		expect.truthy(string.find(hud, `State.{signal}:observe(refreshHudEnabled)`, 1, true) ~= nil, signal)
++	end
++	local input = code("src/client/Controllers/Input.luau")
++	expect.truthy(
++		string.find(
++			input,
++			"PickerFlow.menuOpen(State.selectOpen:get(), State.shopOpen:get(), State.settingsOpen:get())",
++			1,
++			true
++		) ~= nil
++	)
++	expect.truthy(string.find(input, "PickerFlow.menuInput(name, down, blockHeld)", 1, true) ~= nil)
++end
++
++cases["at every R295 size the open Shop / Settings panel covers chip-row or fight-HUD space (so isolation matters) and fits the safe area"] = function()
++	local rows = #SettingsModel.ROWS
++	for _, size in SIZES do
++		local w, h = size[1], size[2]
++		local label = `{w}x{h}`
++		local hud = HudLayout.hud(w, h, true, 44)
++		for name, panel in
++			{ shop = HudLayout.shopPanel(w, h).panel, settings = HudLayout.settingsPanel(w, h, rows).panel }
++		do
++			expect.truthy(HudLayout.inside(panel, w, h), `{label}: {name} panel inside`)
++			local covers = false
++			for _, r in { hud.topRow, hud.bars, hud.cluster, hud.feed, hud.combo } do
++				covers = covers or HudLayout.overlaps(panel, r)
++			end
++			expect.truthy(covers, `{label}: {name} panel overlaps HUD space`)
++		end
++	end
++end
++
++cases["Shop and Settings panels are opaque (menuPanel = 0)"] = function()
++	expect.equal(UiTheme.alpha.menuPanel, 0)
++	for _, path in { "src/client/UI/Shop.luau", "src/client/UI/Settings.luau" } do
++		expect.truthy(
++			string.find(code(path), "panel.BackgroundTransparency = Theme.alpha.menuPanel", 1, true) ~= nil,
++			path
++		)
++	end
++end
++
++return cases

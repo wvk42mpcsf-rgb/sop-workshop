@@ -1,0 +1,235 @@
+--!strict
+-- Every tunable number in one place. Designers change values here; logic never hard-codes them.
+-- Units: seconds, studs, and damage in percent of a 100 HP bar. Sources for the genre conventions are in the
+-- vault note "Research - Battlegrounds Genre"; the values themselves are ours (Design Doc §3).
+
+local Config = {
+	Fighter = {
+		MaxHealth = 100,
+		RespawnDelay = 3,
+		SpawnProtection = 2, -- broken early by attacking
+		KoRagdollTime = 1.0,
+		HeroSwapCombatLock = 5, -- can't swap heroes within this many seconds of taking or dealing damage
+		SprintMultiplier = 1.5,
+	},
+	M1 = {
+		ChainResetTime = 1.4, -- idle time that restarts the chain at hit 1
+		AirborneHeight = 3.6, -- studs between the root and the floor before an M1 counts as airborne
+	},
+	Block = {
+		ArcDot = 0.0, -- 180 degree front arc: dot(look, toAttacker) must exceed this
+		WalkSpeedFactor = 0.4,
+		GuardMax = 100,
+		GuardRegenPerSecond = 15, -- R029
+		GuardRegenDelay = 1.2, -- R029: regen starts after this long without blocking or being hit
+		GuardBreakStun = 1.0, -- R029
+		GuardBreakBlockLockout = 3, -- R029: can't block again this soon after a guard break
+		GuardRefillAfterBreak = 70,
+		M1GuardDamage = 12, -- R029: guard damage of an M1 when the hit doesn't set guardDamage
+		SkillGuardDamage = 25, -- R029: skills do 20-35 (set per move); this is the default
+		ChipFraction = 0.1, -- R029: blocked hits deal 10% chip damage that never counts toward the combo cap
+	},
+	Parry = {
+		Window = 0.18,
+		MaxPingGrace = 0.06, -- extra window: half the defender's ping, capped here
+		AttackerStun = 0.6,
+		GuardRefund = 30,
+		Lockout = 1.5, -- a parry (or a failed tap) can't be attempted again this soon
+		CounterWindow = 0.25, -- R029: after a perfect block the blocker can attack straight out of block
+	},
+	Dash = {
+		SideCooldown = 2.0,
+		FrontBackCooldown = 4.5,
+		SideDistance = 12,
+		FrontDistance = 18,
+		BackDistance = 16,
+		Duration = 0.22,
+		IFrames = 0.15,
+		LowHealthDistanceFactor = 0.6, -- side dash distance at 0 HP (linear from 1.0 at full HP)
+		FrontStrikeDamage = 4,
+		FrontStrikeStun = 0.45,
+	},
+	Evasive = {
+		Max = 100,
+		PerDamageTaken = 1.3,
+		LowHealthThreshold = 40,
+		LowHealthMultiplier = 2,
+		IFrames = 0.8,
+		PushRadius = 9,
+		PushSpeed = 38,
+	},
+	Surge = {
+		Max = 100,
+		DamageForFull = 260, -- dealt damage that fills the meter
+		TakenFraction = 0.2, -- damage taken counts at this fraction
+		Duration = 45,
+		CinematicTime = 1.2,
+		Heal = 15,
+		M1Multiplier = 1.25,
+		SharedLockout = 2.5, -- after any Surge skill, the other Surge skills wait this long (keeps true combos fair)
+	},
+	Stun = {
+		DecayPerHit = 0.9, -- each extra stun inside one combo lasts this fraction of the previous scale
+		ComboWindow = 0.35, -- R029: a combo resets this long after the target leaves stun
+		AutoBreakFree = 2.4, -- continuous hit-stun after which the victim breaks free for free
+		WakeImmunity = 0.5, -- R029: after a ragdoll ends, immune to stun for this long
+		MaxRagdoll = 1.5, -- R029: ragdoll cap
+		M1 = 0.40, -- R029: M1 hits 1-3 hitstun
+		M1Finisher = 0.75, -- R029: 4th M1 (ragdoll) time
+		M1FinisherKnockback = 55, -- R029: studs/s horizontal
+		M1FinisherLift = 18, -- R029: studs/s up
+		SkillDefault = 0.55, -- R029: default skill hitstun (Common.skillHit)
+		SkillKnockbackDefault = 35, -- R029: default skill knockback (Common.skillHit)
+	},
+	ComboCap = {
+		Normal = 35,
+		Surge = 45,
+		ImmunityAfterCap = 0.6, -- R029: once the cap is hit, the target can't be hit for this long
+	},
+	CrowdGuard = {
+		Window = 3, -- seconds an attacker counts as "recent"
+		DamageMultiplier = 0.75,
+		StunMultiplier = 0.6,
+		EvasiveMultiplier = 2,
+	},
+	Hitbox = {
+		TargetRadius = 2.6, -- treats the victim as a sphere of this radius around the root
+		LagCompensationCap = 0.15, -- R029: rewind = min(ping / 2 + RewindExtra, cap)
+		RewindExtra = 0.05, -- R029
+		RealDistanceSlack = 4, -- R029: un-rewound distance must be within move reach + this
+		HistoryLength = 1.0, -- R029: about 1 s of root history
+		LineOfSightPadding = 1.5,
+		RushTolerance = 2, -- R076: a rush sweep may reach at most the move's `rush` + this from its trusted start
+		TargetHalfHeight = 2.5, -- R085: a rush sweep reaches targets within box.y / 2 + this vertically
+	},
+	Projectile = {
+		MaxLifetime = 3, -- R029
+		MaxActive = 64,
+	},
+	Rate = {
+		ActionBurst = 12, -- token bucket for every combat request
+		ActionPerSecond = 9,
+		SelectBurst = 3,
+		SelectPerSecond = 0.5,
+		ShopBurst = 3, -- Shop clicks (purchase prompts and cosmetic picks)
+		ShopPerSecond = 0.5,
+	},
+	Movement = {
+		Tolerance = 1.35,
+		Slack = 6,
+		SampleInterval = 0.25,
+		MaxStrikes = 3, -- consecutive illegal samples before the player is snapped back
+		-- R080-R097: vertical limits, the trust window and directional grants (MoveGuard).
+		VerticalSlack = 4,
+		RiseSpeed = 50, -- jump launch speed (JumpPower 50); R094: the rise budget is this jump's arc under gravity
+		FallSpeed = 250, -- studs/s down (trusted-position clamp only; the guard never punishes falling)
+		TrustWindow = 0.35, -- a hit origin may sit at most this many seconds of walking from the last legal sample
+		TrustSlack = 2, -- R097: slack for hit origins and victims (the guard keeps Slack)
+		MinDriftSpeed = 4, -- R097: studs/s always allowed (pushed around while stunned or ragdolled)
+		SpeedLag = 0.1, -- R097: a server slowdown counts this long (+ ping, max 0.3) after it was set
+		JumpTolerance = 1.1, -- R110: the jump arc's factor (gravity and JumpPower are server-set, so known exactly)
+		JumpSlack = 2, -- R110: studs on top of the jump arc (was VerticalSlack 4 with the 1.35 Tolerance: ~2x a jump)
+		MaxGrantLag = 0.3, -- R115: grant clocks run up to this far (the round trip) behind server time
+		GrantLagMargin = 0.02, -- R115: jitter margin taken off the measured ping for that
+		GroundProbe = 4.5, -- R100: studs below the root a sample looks for ground (the root sits 3 above the floor)
+		KnockDrive = 0.12, -- seconds a knockback drives the body (Controllers/Motion)
+		PushMomentum = 0.05, -- seconds of carry after a lunge ends (a grounded humanoid stops almost at once)
+		GrantTolerance = 1.1, -- the server knows a grant's exact distance; this only covers jitter
+		ImpulseMomentum = 0.35, -- seconds of slide after a knockback
+		AllowanceGrace = 0.6, -- seconds a grant's WINDOW outlives its move (network delay); never more distance
+	},
+	Rewards = {
+		ShardsPerKo = 10,
+		AssistWindow = 15,
+		SamePairCooldown = 60, -- no Shards for KOing the same player again this soon
+		DummyShards = 0, -- training dummies never pay out
+	},
+	Net = {
+		StateRate = 12, -- HUD state updates per second, only when something changed
+	},
+	Data = {
+		StoreName = "StarshardPlayers_v1",
+		Version = 1,
+		ReceiptSaveTimeout = 10, -- R125: seconds ProcessReceipt waits for the save holding a receipt
+	},
+	Map = {
+		KillHeight = -60,
+	},
+	-- Client-only combat feel (Lead Dev's Codex drop, R134; feel-integration branch). Seconds and degrees.
+	Feel = {
+		HitStopLight = 0.04,
+		HitStopHeavy = 0.09,
+		HitStopEnder = 0.14,
+		HitStopMax = 0.14,
+		HitStopDamageScale = 0.004,
+		HitStopHeavyDamage = 8,
+		HitStopEnderDamage = 14,
+		ShakeLight = 0.6,
+		ShakeHeavy = 1.6,
+		ShakeEnder = 3,
+		ShakeFalloff = { near = 20, far = 120 },
+		ShakeDuration = 0.22,
+		ImpactFrameTime = 0.05,
+		ImpactFrameMinDamage = 8,
+		ImpactFrameMax = 1,
+		ImpactFrameContrastMax = 0.2,
+		ImpactFrameBrightnessMax = 0.1,
+		DebrisLife = 2.5,
+		DebrisCount = { Low = 0, Medium = 6, High = 12 },
+		-- R136: no attacker-guess keys any more; HitFx carries Attacker and Weight from the server.
+		-- R137 hit audio (Lead Dev's Codex drop): snap, body, tail. Every id is a 0 placeholder and is skipped
+		-- silently; real ids must be Lead Dev's own uploads or free Creator Store sounds, chosen after a Studio listen.
+		Audio = {
+			Layers = {
+				{
+					name = "Snap",
+					id = 0,
+					volume = 0.48,
+					pitch = 1.12,
+					volumeJitter = 0.06,
+					pitchJitter = 0.08,
+					life = 0.45,
+				},
+				{
+					name = "Body",
+					id = 0,
+					volume = 0.62,
+					pitch = 0.92,
+					volumeJitter = 0.07,
+					pitchJitter = 0.06,
+					life = 0.8,
+				},
+				{
+					name = "Tail",
+					id = 0,
+					volume = 0.38,
+					pitch = 0.78,
+					volumeJitter = 0.06,
+					pitchJitter = 0.1,
+					life = 1.1,
+				},
+			},
+			Scales = {
+				Light = { 0.8, 0.72, 0.45 },
+				Heavy = { 1, 1, 0.85 },
+				Ender = { 1.15, 1.25, 1.2 },
+			},
+			-- Voices at once, per quality tier: the drop's 12 (four full hit stacks) on High, fewer on phones.
+			MaxVoices = { Low = 6, Medium = 9, High = 12 },
+			RollOffMin = 5,
+			RollOffMax = 70,
+		},
+	},
+	-- Client VFX budget (Lead Dev's Codex vfx-budget drop, R139; feel-integration branch). Tiers are Controllers/Quality's
+	-- (GraphicsTier: Low = graphics 1-3 or small touch screens, Medium = 4-6 or touch, High = 7-10); particle scale,
+	-- the shadow gate and the concurrent-effect cap stay in GraphicsTier.budget so nothing is capped twice.
+	Vfx = {
+		EmitterRateMax = 100, -- particles per second per emitter
+		ReducedRateScale = 0.1, -- Reduced Effects: 10% of emitter rates and bursts
+		HighlightCap = { Low = 8, Medium = 10, High = 12 },
+		ReducedHighlightCap = 1, -- Reduced Effects keeps only the local player's target highlighted
+		PoolMax = 16, -- idle Beams / Trails kept per template
+	},
+}
+
+return table.freeze(Config)

@@ -1,0 +1,55 @@
+{
+  "master": "5c8a07877468c53251211f2553d3f3a2988aa442",
+  "author": "Lead Dev's Codex",
+  "delivery": {
+    "diffSha256": "7c180a4acbc7329558fe2064ae093215c6d9826d7296fea1735140f3361dab9f",
+    "branchNoteSha256": "30cb18ac6fe7d3883d92f600ff2ef6c91dfb86dc90fa11721bdcf214a0e37d8e",
+    "metadataHead": "b07dbde (stale)",
+    "exactHeadVerified": false,
+    "observedImplementation": "v39c published IDs, no Studio gate; exact delivered diff/git blobs verified"
+  },
+  "inputs": [
+    {
+      "path": "src/client/Controllers/CombatFx.luau",
+      "sha256": "b93085e3589e7be36184b2354afd82805a9fba54762021e7fb15ab63336ea5d6",
+      "gitBlob": "35e6f63adf510d6c6caa8019b44ee8407aae8164"
+    },
+    {
+      "path": "src/client/Vfx/M1Anim.luau",
+      "sha256": "94397dcfd2190b312eb3abd2de8c2d221ddcedb58f8cfa2d3bdeaa9656cee9bd",
+      "gitBlob": "85a41aeb2b203c02c8e2c9600e07b9de62b7ee25"
+    },
+    {
+      "path": "src/shared/Logic/M1AnimLogic.luau",
+      "sha256": "e9a2937c43be47c9fa4ffab36558ac843497aefb8d054299658c6bf901d69556",
+      "gitBlob": "5cc89e3b43588632f806f5b527759d26628f95cc"
+    },
+    {
+      "path": "src/shared/Config.luau",
+      "sha256": "0f4a98030cfdd75253cbcdda9c60015edd81e4281c9926f824ed0ccc87e4b7e7",
+      "gitBlob": "01545db7ab63204e776cc6150ab3e6c288170cc8",
+      "source": "reconstructed exact diff; snapshot absent in delivery"
+    }
+  ],
+  "files": [
+    {
+      "path": "src/client/Controllers/CombatFx.luau",
+      "base": "b93085e3589e7be36184b2354afd82805a9fba54762021e7fb15ab63336ea5d6",
+      "after": "504e0fa8e66fee70790ddf8764e7067983c17be734eb212fee07a6abedb248af"
+    },
+    {
+      "path": "src/client/Vfx/M1Anim.luau",
+      "base": "94397dcfd2190b312eb3abd2de8c2d221ddcedb58f8cfa2d3bdeaa9656cee9bd",
+      "after": "e76f7dddac8b2da48bb6f5be0b9579f9cb38518372c48f17820125dc6b42178a"
+    }
+  ],
+  "patchSha256": "f47688cdc37cda5850a9990b6447b4f025987615c1e43260009e117f700d58da",
+  "publishedIdsUntouched": [
+    "128551904943775",
+    "138807584495608",
+    "96054027037554",
+    "113852754664169",
+    "81422880721381",
+    "74069071934831"
+  ]
+}

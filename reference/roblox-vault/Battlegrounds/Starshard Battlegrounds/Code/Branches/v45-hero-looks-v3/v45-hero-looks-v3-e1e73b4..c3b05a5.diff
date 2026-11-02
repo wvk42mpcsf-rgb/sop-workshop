@@ -1,0 +1,1488 @@
+diff --git a/src/shared/Data/Heroes/Claw.luau b/src/shared/Data/Heroes/Claw.luau
+index 82db9e5..b314275 100644
+--- a/src/shared/Data/Heroes/Claw.luau
++++ b/src/shared/Data/Heroes/Claw.luau
+@@ -6,6 +6,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): swept twin-point
+ -- hair and sideburns, moss coat, fur collar, bone gauntlets, two blunt light-blades per hand (one lit each). No
+ -- yellow-and-blue, no pointed cowl, no three metal claws.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -111,6 +113,79 @@ local hero: Types.Hero = {
+ 			offset = { -0.2, -0.9, -0.1 },
+ 			color = "glow",
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.46, 0.3, 0.12 },
++			offset = { 0, 0.06, -0.56 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1.2, 0.4, 1.2 },
++			offset = { 0.05, 0.6, 0 },
++			rotation = { 0, 0, 8 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.2, 0.4, 1.2 },
++			offset = { -0.05, 0.6, 0 },
++			rotation = { 0, 0, -8 },
++			color = "secondary",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 0.12, 0.7, 1.12 },
++			offset = { 0.5, -0.1, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 0.12, 0.7, 1.12 },
++			offset = { -0.5, -0.1, 0 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.24, 1.9, 0.1 },
++			offset = { 0, 0, 0.56 },
++			rotation = { 0, 0, -30 },
++			color = "secondary",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Claw",
+diff --git a/src/shared/Data/Heroes/Ember.luau b/src/shared/Data/Heroes/Ember.luau
+index 91b8573..c35bad1 100644
+--- a/src/shared/Data/Heroes/Ember.luau
++++ b/src/shared/Data/Heroes/Ember.luau
+@@ -4,6 +4,10 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): permanently
+ -- flamed-on ember-orange body, yellow-hot skin, 3-flame crest, molten chest cracks, flames on shoulders, forearms
+ -- and heels. No blue suit, no number logo.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
++-- Neon note (R481 fix): v3 asks for 3 thin Neon lines. R15 lights all 3; the R6 cap is 2 (floor(10% x (6 body + 22 gear))),
++-- so HeroLook.neonPlan shows the 2 thinnest chest cracks lit and the belt line plain on R6. Raw data is NOT within both caps.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -117,6 +121,81 @@ local hero: Types.Hero = {
+ 			rotation = { -25, 0, 0 },
+ 			color = "glow",
+ 		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.9, 1.6, 0.3 },
++			offset = { -0.5, -0.4, 0.62 },
++			rotation = { 180, 0, 0 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.9, 1.9, 0.3 },
++			offset = { 0.45, -0.5, 0.62 },
++			rotation = { 180, 0, 0 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.6, 0.7, 0.12 },
++			offset = { 0, 0.25, -0.58 },
++			color = "trim",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.06, 0.1, 1.06 },
++			offset = { 0, 0.14, 0 },
++			color = "trim",
++			neon = true,
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Wedge",
++			size = { 0.6, 0.6, 0.5 },
++			offset = { 0, 0.35, -0.55 },
++			rotation = { 0, 180, 0 },
++			color = "glow",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Wedge",
++			size = { 0.6, 0.6, 0.5 },
++			offset = { 0, 0.35, -0.55 },
++			rotation = { 0, 180, 0 },
++			color = "glow",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Ember",
+diff --git a/src/shared/Data/Heroes/Ferrovane.luau b/src/shared/Data/Heroes/Ferrovane.luau
+index ecdf71d..248bb5d 100644
+--- a/src/shared/Data/Heroes/Ferrovane.luau
++++ b/src/shared/Data/Heroes/Ferrovane.luau
+@@ -5,6 +5,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): wine-red long
+ -- coat, purple mantle, gunmetal skull-helm with brow, back and cheek plates, hover plate with a lit edge, floating
+ -- metal shard. No crested dome helmet, no cape, no letter.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -112,6 +114,81 @@ local hero: Types.Hero = {
+ 			rotation = { 20, 30, 10 },
+ 			color = "trim",
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.46, 0.3, 0.12 },
++			offset = { 0, 0.06, -0.56 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.5, 0.9, 0.2 },
++			offset = { 0.42, 0.2, -0.58 },
++			rotation = { 0, 0, -20 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.5, 0.9, 0.2 },
++			offset = { -0.42, 0.2, -0.58 },
++			rotation = { 0, 0, 20 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.4, 0.45, 1.4 },
++			offset = { -0.12, 0.6, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.1, 0.25, 1.1 },
++			offset = { -0.2, 0.85, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightHand",
++			shape = "Block",
++			size = { 0.45, 0.45, 0.45 },
++			offset = { 0.9, 0.9, -0.6 },
++			rotation = { 30, 20, 40 },
++			color = "trim",
++		},
++		{
++			attach = "HumanoidRootPart",
++			shape = "Block",
++			size = { 0.6, 0.12, 0.6 },
++			offset = { 1.8, 0.8, -0.6 },
++			rotation = { 15, 30, 0 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.08, 1, 0.06 },
++			offset = { 0, -0.1, -0.53 },
++			color = "glow",
++			neon = true,
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Ferrovane",
+diff --git a/src/shared/Data/Heroes/Hexcharge.luau b/src/shared/Data/Heroes/Hexcharge.luau
+index 5fef6c9..61d3091 100644
+--- a/src/shared/Data/Heroes/Hexcharge.luau
++++ b/src/shared/Data/Heroes/Hexcharge.luau
+@@ -6,6 +6,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): brown trench coat
+ -- with popped collar, plum chest panel, tousled hair, staff across the back with a lit tip, pink charged chip in
+ -- hand. No playing cards, no head cowl.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -112,6 +114,87 @@ local hero: Types.Hero = {
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.46, 0.3, 0.12 },
++			offset = { 0, 0.06, -0.56 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.26, 2, 0.1 },
++			offset = { 0, 0, -0.58 },
++			rotation = { 0, 0, -38 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.24, 0.22, 0.12 },
++			offset = { -0.35, 0.35, -0.62 },
++			rotation = { 0, 0, -38 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.24, 0.22, 0.12 },
++			offset = { 0.05, 0, -0.62 },
++			rotation = { 0, 0, -38 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.24, 0.22, 0.12 },
++			offset = { 0.42, -0.33, -0.62 },
++			rotation = { 0, 0, -38 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.14, 0.14, 0.08 },
++			offset = { 0.62, 0.2, -0.56 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.14, 0.14, 0.08 },
++			offset = { 0.62, -0.2, -0.56 },
++			color = "trim",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Hexcharge",
+diff --git a/src/shared/Data/Heroes/Hopscotch.luau b/src/shared/Data/Heroes/Hopscotch.luau
+index f16c7af..4a7ad4d 100644
+--- a/src/shared/Data/Heroes/Hopscotch.luau
++++ b/src/shared/Data/Heroes/Hopscotch.luau
+@@ -7,6 +7,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): indigo-blue skin,
+ -- dark acrobat suit, crimson collar, belt, cuffs and boots, 3-segment tail with a lit diamond tip. No spade tail,
+ -- demon ears, yellow eyes or three-fingered hands.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -117,6 +119,78 @@ local hero: Types.Hero = {
+ 			offset = { 0, -0.3, 0 },
+ 			color = "trim",
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 1, 0.3, 1.2 },
++			offset = { 0.4, 0.62, -0.05 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.5, 1.4, 0.3 },
++			offset = { 0.55, 0.1, 0.75 },
++			rotation = { 180, 0, -10 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.1, 1.08 },
++			offset = { 0, 0.15, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.1, 1.08 },
++			offset = { 0, 0.15, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.4, 0.35, 0.3 },
++			offset = { 0.7, -0.05, -0.45 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.4, 0.35, 0.3 },
++			offset = { -0.7, -0.05, -0.45 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.09, 0.6, 0.06 },
++			offset = { 0, 0.2, -0.54 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.6, 0.09, 0.06 },
++			offset = { 0, 0.2, -0.54 },
++			color = "glow",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Hopscotch",
+diff --git a/src/shared/Data/Heroes/Prism.luau b/src/shared/Data/Heroes/Prism.luau
+index 8ecc150..1f5e903 100644
+--- a/src/shared/Data/Heroes/Prism.luau
++++ b/src/shared/Data/Heroes/Prism.luau
+@@ -4,6 +4,11 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): blue suit with
+ -- pale panels, long blonde hair, lit force-field wrist rings, a translucent palm force bubble. No number logo, no
+ -- exact team collar or suit lines.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
++-- Neon note (R481 fix): v3 asks for 3 thin Neon pieces. R15 lights all 3; the R6 cap is 2 (floor(10% x (6 body + 23 gear))),
++-- so HeroLook.neonPlan shows the chest gem and the right forearm ring lit and the left ring plain on R6. Raw data is NOT
++-- within both caps.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -99,6 +104,85 @@ local hero: Types.Hero = {
+ 			offset = { 0, -0.3, 0 },
+ 			color = "primary",
+ 		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "glow",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "glow",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 2, 2.6, 0.08 },
++			offset = { 0, -0.7, 0.6 },
++			color = "glow",
++			transparency = 0.55,
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.5, 0.5, 0.1 },
++			offset = { 0, 0.25, -0.58 },
++			rotation = { 0, 0, 45 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.24, 0.24, 0.06 },
++			offset = { 0, 0.25, -0.64 },
++			rotation = { 0, 0, 45 },
++			color = "glow",
++			neon = true,
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Wedge",
++			size = { 0.9, 0.5, 0.6 },
++			offset = { 0.15, 0.75, 0 },
++			rotation = { 0, 90, 0 },
++			color = "glow",
++			transparency = 0.35,
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Wedge",
++			size = { 0.9, 0.5, 0.6 },
++			offset = { -0.15, 0.75, 0 },
++			rotation = { 0, -90, 0 },
++			color = "glow",
++			transparency = 0.35,
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.4, 0.4, 0.1 },
++			offset = { 0, 0.06, -0.56 },
++			rotation = { 0, 0, 45 },
++			color = "trim",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Prism",
+diff --git a/src/shared/Data/Heroes/Rift.luau b/src/shared/Data/Heroes/Rift.luau
+index ce77feb..0e07b80 100644
+--- a/src/shared/Data/Heroes/Rift.luau
++++ b/src/shared/Data/Heroes/Rift.luau
+@@ -6,6 +6,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): deep-blue high-
+ -- collar coat, gold sash and belt, coat tail, floating star-compass orb with 2 rings. No cloak, no amulet, no
+ -- orange spell circles.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -95,6 +97,72 @@ local hero: Types.Hero = {
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.4, 0.4, 0.12 },
++			offset = { 0, 0.4, -0.56 },
++			rotation = { 0, 0, 45 },
++			color = "trim",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.35, 1.1, 0.1 },
++			offset = { 0.55, -0.6, -0.52 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Cylinder",
++			size = { 0.06, 2.4, 2.4 },
++			offset = { 0, 0.6, 0.85 },
++			rotation = { 0, 90, 0 },
++			color = "glow",
++			transparency = 0.6,
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1.06, 0.12, 1.06 },
++			offset = { 0, 0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.06, 0.12, 1.06 },
++			offset = { 0, 0.35, 0 },
++			color = "trim",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Rift",
+diff --git a/src/shared/Data/Heroes/Rune.luau b/src/shared/Data/Heroes/Rune.luau
+index 72c7c5f..5720515 100644
+--- a/src/shared/Data/Heroes/Rune.luau
++++ b/src/shared/Data/Heroes/Rune.luau
+@@ -6,6 +6,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): closed helm with
+ -- an amber visor slit and a bronze crown, pauldron bar, bronze tabard with a lit rune line. No green hood or cloak,
+ -- no silver riveted mask.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -90,6 +92,90 @@ local hero: Types.Hero = {
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Wedge",
++			size = { 0.4, 0.7, 0.5 },
++			offset = { 0.2, 0.95, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Wedge",
++			size = { 0.4, 0.7, 0.5 },
++			offset = { -0.2, 0.95, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1.3, 0.4, 1.3 },
++			offset = { 0.1, 0.55, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.3, 0.4, 1.3 },
++			offset = { -0.1, 0.55, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.7, 0.45, 0.12 },
++			offset = { 0, 0.45, -0.6 },
++			color = "glow",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.08, 0.18, 1.08 },
++			offset = { 0, 0.12, 0 },
++			color = "trim",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Rune",
+diff --git a/src/shared/Data/Heroes/Shield.luau b/src/shared/Data/Heroes/Shield.luau
+index e6db51c..7fda607 100644
+--- a/src/shared/Data/Heroes/Shield.luau
++++ b/src/shared/Data/Heroes/Shield.luau
+@@ -6,6 +6,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): navy stealth suit,
+ -- steel round shield with a navy field and a gold sunburst boss, open half-helmet with ear guards, harness straps,
+ -- gloves. No star, letter, red-white rings or stripes, helmet wings or chest emblem.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -116,6 +118,108 @@ local hero: Types.Hero = {
+ 			offset = { 0, 0, 0 },
+ 			color = "secondary",
+ 		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1.24, 0.32, 1.24 },
++			offset = { 0.05, 0.55, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1, 0.2, 1 },
++			offset = { 0.1, 0.76, 0 },
++			color = "primary",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.24, 0.32, 1.24 },
++			offset = { -0.05, 0.55, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1, 0.2, 1 },
++			offset = { -0.1, 0.76, 0 },
++			color = "primary",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.46, 0.3, 0.12 },
++			offset = { 0, 0.06, -0.56 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.5, 0.42, 0.12 },
++			offset = { -0.2, 0.3, -0.6 },
++			rotation = { 0, 0, -90 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.5, 0.42, 0.12 },
++			offset = { 0.2, 0.3, -0.6 },
++			rotation = { 0, 180, 90 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.24, 1.9, 0.1 },
++			offset = { 0, 0, 0.56 },
++			rotation = { 0, 0, 35 },
++			color = "secondary",
++		},
++		{ attach = "UpperTorso", shape = "Block", size = { 2.06, 0.2, 1.06 }, offset = { 0, -0.7, 0 }, color = "trim" },
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Shield",
+diff --git a/src/shared/Data/Heroes/Steel.luau b/src/shared/Data/Heroes/Steel.luau
+index c86ebc3..9db68b7 100644
+--- a/src/shared/Data/Heroes/Steel.luau
++++ b/src/shared/Data/Heroes/Steel.luau
+@@ -6,6 +6,10 @@
+ -- armour with gunmetal faceplate, chest plate, shoulder pods and hands, lit eye slit, lit SQUARE chest vent. Never
+ -- gold, never a round or triangular chest light. Higher IP risk: the safer one-line palette swap is in the vault
+ -- notes (Code/Branches/v41-hero-looks-v2).
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
++-- Steel keeps the crimson v2 palette (Lead Dev's pick). The optional Looks.SteelSafePalette in the v3 drop is NOT ported and is
++-- never part of the roster; it stays in the vault drop for Lead Dev or Owner to choose.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -122,6 +126,94 @@ local hero: Types.Hero = {
+ 			offset = { 0, -0.15, 0 },
+ 			color = "primary",
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "secondary",
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1.06, 0.12, 1.06 },
++			offset = { 0, -0.25, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.06, 0.12, 1.06 },
++			offset = { 0, -0.25, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Cylinder",
++			size = { 0.9, 0.5, 0.5 },
++			offset = { 0.35, 0.1, 0.75 },
++			rotation = { 0, 0, 90 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Cylinder",
++			size = { 0.9, 0.5, 0.5 },
++			offset = { -0.35, 0.1, 0.75 },
++			rotation = { 0, 0, 90 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Cylinder",
++			size = { 0.1, 0.42, 0.42 },
++			offset = { 0.35, -0.38, 0.75 },
++			rotation = { 0, 0, 90 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Cylinder",
++			size = { 0.1, 0.42, 0.42 },
++			offset = { -0.35, -0.38, 0.75 },
++			rotation = { 0, 0, 90 },
++			color = "glow",
++		},
++		{
++			attach = "RightUpperLeg",
++			shape = "Block",
++			size = { 1.06, 0.5, 0.14 },
++			offset = { 0, 0.1, -0.52 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftUpperLeg",
++			shape = "Block",
++			size = { 1.06, 0.5, 0.14 },
++			offset = { 0, 0.1, -0.52 },
++			color = "secondary",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 0.5, 0.1, 0.06 },
++			offset = { 0.2, 0.1, -0.58 },
++			color = "glow",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 0.5, 0.1, 0.06 },
++			offset = { -0.2, 0.1, -0.58 },
++			color = "glow",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Steel",
+diff --git a/src/shared/Data/Heroes/Stone.luau b/src/shared/Data/Heroes/Stone.luau
+index 8d000aa..ebecce3 100644
+--- a/src/shared/Data/Heroes/Stone.luau
++++ b/src/shared/Data/Heroes/Stone.luau
+@@ -4,6 +4,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): orange brick-rock
+ -- hide, heavy brow and rock cap, boulder shoulders, giant fists, rock plates, ember wrist cracks, dark slate
+ -- trunks. No blue trunks, no number logo.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -131,6 +133,59 @@ local hero: Types.Hero = {
+ 			rotation = { 0, 0, 6 },
+ 			color = "trim",
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 1, 0.8, 0.5 },
++			offset = { -0.45, 0.25, 0.65 },
++			rotation = { 0, 0, 8 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.9, 0.7, 0.45 },
++			offset = { 0.5, -0.3, 0.62 },
++			rotation = { 0, 0, -10 },
++			color = "primary",
++		},
++		{
++			attach = "RightHand",
++			shape = "Block",
++			size = { 1.55, 0.25, 0.4 },
++			offset = { 0, -0.05, -0.65 },
++			color = "trim",
++		},
++		{
++			attach = "LeftHand",
++			shape = "Block",
++			size = { 1.55, 0.25, 0.4 },
++			offset = { 0, -0.05, -0.65 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.08, 0.9, 0.06 },
++			offset = { 0.15, 0.05, -0.63 },
++			rotation = { 0, 0, 25 },
++			color = "glow",
++		},
++		{ attach = "LowerTorso", shape = "Block", size = { 2.14, 0.16, 1.14 }, offset = { 0, 0.2, 0 }, color = "trim" },
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Stone",
+diff --git a/src/shared/Data/Heroes/Storm.luau b/src/shared/Data/Heroes/Storm.luau
+index 399a5c7..76c0c91 100644
+--- a/src/shared/Data/Heroes/Storm.luau
++++ b/src/shared/Data/Heroes/Storm.luau
+@@ -5,6 +5,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): blond long hair
+ -- and beard, storm-steel armour with gold chest bands, storm-navy cape, vambraces, our own cylinder-head maul with
+ -- two lit storm bands. No red cape, chest discs, winged helm or square hammer.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -108,6 +110,85 @@ local hero: Types.Hero = {
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1.24, 0.32, 1.24 },
++			offset = { 0.05, 0.55, 0 },
++			color = "secondary",
++		},
++		{ attach = "RightUpperArm", shape = "Block", size = { 1, 0.2, 1 }, offset = { 0.1, 0.76, 0 }, color = "trim" },
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.24, 0.32, 1.24 },
++			offset = { -0.05, 0.55, 0 },
++			color = "secondary",
++		},
++		{ attach = "LeftUpperArm", shape = "Block", size = { 1, 0.2, 1 }, offset = { -0.1, 0.76, 0 }, color = "trim" },
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.46, 0.3, 0.12 },
++			offset = { 0, 0.06, -0.56 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Ball",
++			size = { 0.35, 0.35, 0.35 },
++			offset = { 0.7, 0.6, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Ball",
++			size = { 0.35, 0.35, 0.35 },
++			offset = { -0.7, 0.6, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.1, 0.08, 1.1 },
++			offset = { 0, -0.25, 0 },
++			color = "glow",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.1, 0.08, 1.1 },
++			offset = { 0, -0.25, 0 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 1.2, 0.3, 0.1 },
++			offset = { 0, -0.45, -0.53 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 1, 0.3, 0.1 },
++			offset = { 0, 0.5, -0.53 },
++			color = "secondary",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Storm",
+diff --git a/src/shared/Data/Heroes/Swing.luau b/src/shared/Data/Heroes/Swing.luau
+index 9e22ad3..ec390e6 100644
+--- a/src/shared/Data/Heroes/Swing.luau
++++ b/src/shared/Data/Heroes/Swing.luau
+@@ -6,6 +6,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): sunflower-yellow
+ -- and charcoal suit, goggles with lit lenses, wrist launchers, back tether spool. No spider or web motif, never
+ -- red-and-blue, no full-face mask.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -85,6 +87,82 @@ local hero: Types.Hero = {
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "secondary",
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Block",
++			size = { 1.24, 0.32, 1.24 },
++			offset = { 0.05, 0.55, 0 },
++			color = "secondary",
++		},
++		{ attach = "RightUpperArm", shape = "Block", size = { 1, 0.2, 1 }, offset = { 0.1, 0.76, 0 }, color = "trim" },
++		{
++			attach = "LeftUpperArm",
++			shape = "Block",
++			size = { 1.24, 0.32, 1.24 },
++			offset = { -0.05, 0.55, 0 },
++			color = "secondary",
++		},
++		{ attach = "LeftUpperArm", shape = "Block", size = { 1, 0.2, 1 }, offset = { -0.1, 0.76, 0 }, color = "trim" },
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.18, 1.6, 0.08 },
++			offset = { 0.32, 0, -0.54 },
++			rotation = { 0, 0, 15 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.18, 1.6, 0.08 },
++			offset = { -0.32, 0, -0.54 },
++			rotation = { 0, 0, -15 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.45, 0.4, 0.12 },
++			offset = { -0.18, 0.3, -0.6 },
++			rotation = { 0, 0, -90 },
++			color = "glow",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.45, 0.4, 0.12 },
++			offset = { 0.18, 0.3, -0.6 },
++			rotation = { 0, 180, 90 },
++			color = "glow",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.4, 0.35, 0.3 },
++			offset = { 0.75, -0.05, -0.4 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.08, 0.2, 1.08 },
++			offset = { 0, 0.06, 0 },
++			color = "secondary",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Swing",
+diff --git a/src/shared/Data/Heroes/Talonix.luau b/src/shared/Data/Heroes/Talonix.luau
+index 2cce95a..8d8a628 100644
+--- a/src/shared/Data/Heroes/Talonix.luau
++++ b/src/shared/Data/Heroes/Talonix.luau
+@@ -6,6 +6,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): matte-black suit,
+ -- smooth helmet with a violet visor slit, silver collar, chevrons and bracers, violet kinetic lines. No cat ears,
+ -- claws, panther mask or tooth necklace.
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -95,6 +97,87 @@ local hero: Types.Hero = {
+ 			offset = { -0.3, 0, -0.52 },
+ 			color = "glow",
+ 		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.04, 0.34, 0.16 },
++			offset = { 0, 0.32, -0.5 },
++			color = "trim",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "primary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "primary",
++		},
++		{
++			attach = "RightUpperArm",
++			shape = "Wedge",
++			size = { 1.1, 0.5, 0.9 },
++			offset = { 0.15, 0.75, 0 },
++			rotation = { 0, 90, 0 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperArm",
++			shape = "Wedge",
++			size = { 1.1, 0.5, 0.9 },
++			offset = { -0.15, 0.75, 0 },
++			rotation = { 0, -90, 0 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.15, 1, 0.8 },
++			offset = { 0.4, 0.3, 0.85 },
++			rotation = { -20, 0, 0 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Wedge",
++			size = { 0.15, 1, 0.8 },
++			offset = { -0.4, 0.3, 0.85 },
++			rotation = { -20, 0, 0 },
++			color = "trim",
++		},
++		{
++			attach = "RightUpperLeg",
++			shape = "Block",
++			size = { 1.04, 0.5, 0.14 },
++			offset = { 0, 0.1, -0.52 },
++			color = "trim",
++		},
++		{
++			attach = "LeftUpperLeg",
++			shape = "Block",
++			size = { 1.04, 0.5, 0.14 },
++			offset = { 0, 0.1, -0.52 },
++			color = "trim",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 2.06, 0.12, 1.06 },
++			offset = { 0, 0.14, 0 },
++			color = "glow",
++		},
+ 	},
+ 	m1 = Common.m1({
+ 		prefix = "Talonix",
+diff --git a/src/shared/Data/Heroes/Tenfold.luau b/src/shared/Data/Heroes/Tenfold.luau
+index 6c8fbc6..3d4b949 100644
+--- a/src/shared/Data/Heroes/Tenfold.luau
++++ b/src/shared/Data/Heroes/Tenfold.luau
+@@ -7,6 +7,8 @@
+ -- v2 look (R416, Claude's hero avatar redesign 2026-10-24; supersedes any look described above): R034 look kept and
+ -- polished: white coat, teal sash and trousers, mandarin collar, upright wind spear with a lit tip. No rings, halos
+ -- or "ten".
++-- v3 look (R465/R466 Claude, ported R481 2026-10-24): v2 palette unchanged; palette + gear copied from HeroLooksV3.luau
++-- (more detail: pauldrons, cuffs, knees, buckles, capes, own emblems). Parts only, thin Neon only.
+ local Common = require("./Common")
+ local HeroNames = require("../HeroNames")
+ local Types = require("../Types")
+@@ -82,6 +84,79 @@ local hero: Types.Hero = {
+ 			color = "glow",
+ 			neon = true,
+ 		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.18, 1.08 },
++			offset = { 0, -0.35, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "RightLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerLeg",
++			shape = "Block",
++			size = { 1.08, 0.26, 1.08 },
++			offset = { 0, -0.2, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 1.9, 1.6, 0.1 },
++			offset = { 0, -0.85, 0.55 },
++			color = "primary",
++		},
++		{
++			attach = "RightLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.12, 1.08 },
++			offset = { 0, 0.1, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LeftLowerArm",
++			shape = "Block",
++			size = { 1.08, 0.12, 1.08 },
++			offset = { 0, 0.1, 0 },
++			color = "secondary",
++		},
++		{
++			attach = "LowerTorso",
++			shape = "Block",
++			size = { 0.45, 1.2, 0.1 },
++			offset = { -0.6, -0.65, -0.5 },
++			color = "secondary",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 2.1, 0.3, 1.1 },
++			offset = { 0, 0.45, 0 },
++			rotation = { 0, 0, -12 },
++			color = "trim",
++		},
++		{
++			attach = "UpperTorso",
++			shape = "Block",
++			size = { 0.1, 1.2, 0.06 },
++			offset = { -0.55, 0.05, -0.54 },
++			rotation = { 0, 0, 30 },
++			color = "glow",
++			neon = true,
++		},
+ 	},
+ 	-- Spear thrusts: longer and narrower than the standard box.
+ 	m1 = Common.m1({
+diff --git a/tests/R287.spec.luau b/tests/R287.spec.luau
+index 0fbfdd1..d7a841b 100644
+--- a/tests/R287.spec.luau
++++ b/tests/R287.spec.luau
+@@ -35,10 +35,15 @@ cases["Neon <= 10% of the real rig for all 15 heroes on R15 (15) and R6 (6), als
+ 			expect.truthy(lit <= share * parts + 1e-9, `{hero.name} body {body}: {lit}/{parts} Neon`)
+ 			expect.truthy(lit <= share * (parts + 1) + 1e-9, `{hero.name} body {body} + root`)
+ 		end
+-		-- Storm on R6 was 2/13 (15.4%) under the fixed 15-part denominator.
+-		if hero.id == "Storm" then
+-			expect.truthy(count(HeroLook.neonPlan(hero, 6)) <= 1, "Storm R6 at most 1 Neon of 13")
+-		end
++	end
++	-- Storm on R6 was 2/13 (15.4%) under the fixed 15-part denominator. v3 looks (R481) gave Storm 26 gear, so the
++	-- regression is pinned on the rig size itself: a 13-part R6 rig (6 body + 7 gear) still gets at most 1 Neon.
++	expect.equal(HeroLook.neonCap(6, 7), 1, "a 13-part R6 rig gets at most 1 Neon")
++	-- R481: Ember and Prism ask for 3 thin Neon pieces each; R15 lights all 3, R6 is capped at 2 (renderer demotes).
++	for _, id in { "Ember", "Prism" } do
++		local hero = HeroRegistry.byId[id]
++		expect.equal(count(HeroLook.neonPlan(hero, 15)), 3, `{id} R15 lights all 3`)
++		expect.equal(count(HeroLook.neonPlan(hero, 6)), 2, `{id} R6 capped at 2`)
+ 	end
+ end
+ 

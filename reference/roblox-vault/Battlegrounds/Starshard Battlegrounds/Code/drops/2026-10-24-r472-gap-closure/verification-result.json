@@ -1,0 +1,8 @@
+{
+  "checks": 24,
+  "result": "PASS",
+  "testedBase": "master 5c8a078 generated Net; e203020 Ragdoll",
+  "netSha256": "6a72bf1c99c7f12ae51eba3d284a5f2c10fa14afe2af098d8cd7860d61635dc0",
+  "runtime": "Luau/strict/Studio NOT RUN",
+  "exactCurrentEndpoint": "NOT DELIVERED; generate again from CRD pristine current endpoint"
+}

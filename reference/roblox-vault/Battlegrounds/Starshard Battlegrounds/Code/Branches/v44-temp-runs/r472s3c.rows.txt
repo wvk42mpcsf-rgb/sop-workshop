@@ -1,0 +1,63 @@
+S KIT-LOADED build=v44-d4d6b3c-s3c-off
+S PLUGIN-SERVER-MARKER present=true
+S CLIENT-KIT-LOADED client
+C KIT-LOADED
+S CLIENT-KIT-LOADED client
+C KIT-LOADED
+S BOOT players=2 NetAtomic=false AjuRagdoll=false netProbe=true atomicLoaded=false listeners=[true,true,true,true,true,true,true,true,false,true,true] build=v44-d4d6b3c-s3c-off
+S HIT M1x4/B>A-control att=B vic=A hits=4 damage=13.0 vicHpDelta=-13.0 attHpDelta=0.0 ragdolled=true ragFrames=34 ragToggles=2 maxReleasedDuringRagdoll=0/14 exactPair=12 motor6d=0 animc=15 rootJointChanged=false minPartsDuringRagdoll=30 partsBefore=30 maxLimbDistFromRoot=2.96 restoreMismatches=0/15 releasedAfter=0 socketsUnchanged=true ragdolledNow=false modelAlive=true CLIENT{ragFrames=8 physicsFrames=8 statesDuringRagdoll=Physics maxTorsoTiltDeg=110.9 maxHeadDrop=1.94 rootDropY=2.26 maxCollidingLimbs=15 recovered=true finalState=Running finalTiltDeg=2.9 walkSpeed=16.0}
+S S3C Skill3counter-1/B>A (A stance, B M1x4) start dist=4.50 att=B vic=A lead=0.20
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +0.00 A hp=100 mv=nil counter=- stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +0.00 B hp=100 mv=Shield.M1.4 counter=- stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +0.04 A hp=100 mv=Shield.RallyStance counter=ON/v9 stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +0.27 B hp=100 mv=Shield.M1.1 counter=- stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +0.40 A hp=100 mv=Shield.RallyStance counter=- stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +0.40 B hp=91 mv=nil counter=- stun=ON
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +1.00 B hp=91 mv=nil counter=- stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +1.13 B hp=91 mv=Shield.M1.2 counter=- stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +1.27 A hp=97 mv=nil counter=- stun=ON
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +1.57 B hp=91 mv=Shield.M1.3 counter=- stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +1.68 A hp=97 mv=nil counter=- stun=-
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +1.70 A hp=94 mv=nil counter=- stun=ON
+S S3C Skill3counter-1/B>A (A stance, B M1x4) +2.07 A hp=94 mv=nil counter=- stun=-
+S HIT Skill3counter-1/B>A (A stance, B M1x4) att=B vic=A hits=2 damage=6.0 vicHpDelta=-6.0 attHpDelta=-9.0 ragdolled=false ragFrames=0 ragToggles=0 maxReleasedDuringRagdoll=0/14 exactPair=12 motor6d=0 animc=15 rootJointChanged=false minPartsDuringRagdoll=n/a partsBefore=30 maxLimbDistFromRoot=0.00 restoreMismatches=0/15 releasedAfter=0 socketsUnchanged=true ragdolledNow=false modelAlive=true CLIENT{ragFrames=0 physicsFrames=0 statesDuringRagdoll= maxTorsoTiltDeg=0.0 maxHeadDrop=0.00 rootDropY=0.00 maxCollidingLimbs=0 recovered=false finalState=Running finalTiltDeg=5.3 walkSpeed=16.0}
+S S3C-ROW Skill3counter-1/B>A (A stance, B M1x4) attHpDelta=-9.0 vicHpDelta=-6.0 (expect attacker -9 per counter, victim 0)
+S HIT M1x4/A>B-control att=A vic=B hits=4 damage=13.0 vicHpDelta=-13.0 attHpDelta=0.0 ragdolled=true ragFrames=34 ragToggles=2 maxReleasedDuringRagdoll=0/14 exactPair=12 motor6d=0 animc=15 rootJointChanged=false minPartsDuringRagdoll=30 partsBefore=30 maxLimbDistFromRoot=2.96 restoreMismatches=0/15 releasedAfter=0 socketsUnchanged=true ragdolledNow=false modelAlive=true CLIENT{ragFrames=8 physicsFrames=8 statesDuringRagdoll=Physics maxTorsoTiltDeg=158.3 maxHeadDrop=2.98 rootDropY=1.42 maxCollidingLimbs=15 recovered=true finalState=Running finalTiltDeg=2.7 walkSpeed=16.0}
+S S3C Skill3counter-2/A>B (B stance, A M1x4) start dist=4.50 att=A vic=B lead=0.20
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +0.00 A hp=100 mv=Shield.M1.4 counter=- stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +0.00 B hp=100 mv=nil counter=- stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +0.05 B hp=100 mv=Shield.RallyStance counter=ON/v9 stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +0.27 A hp=100 mv=Shield.M1.1 counter=- stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +0.40 A hp=91 mv=nil counter=- stun=ON
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +0.40 B hp=100 mv=Shield.RallyStance counter=- stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +1.00 A hp=91 mv=nil counter=- stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +1.13 A hp=91 mv=Shield.M1.2 counter=- stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +1.27 B hp=97 mv=nil counter=- stun=ON
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +1.57 A hp=91 mv=Shield.M1.3 counter=- stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +1.67 B hp=97 mv=nil counter=- stun=-
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +1.70 B hp=94 mv=nil counter=- stun=ON
+S S3C Skill3counter-2/A>B (B stance, A M1x4) +2.07 B hp=94 mv=nil counter=- stun=-
+S HIT Skill3counter-2/A>B (B stance, A M1x4) att=A vic=B hits=2 damage=6.0 vicHpDelta=-6.0 attHpDelta=-9.0 ragdolled=false ragFrames=0 ragToggles=0 maxReleasedDuringRagdoll=0/14 exactPair=12 motor6d=0 animc=15 rootJointChanged=false minPartsDuringRagdoll=n/a partsBefore=30 maxLimbDistFromRoot=0.00 restoreMismatches=0/15 releasedAfter=0 socketsUnchanged=true ragdolledNow=false modelAlive=true CLIENT{ragFrames=0 physicsFrames=0 statesDuringRagdoll= maxTorsoTiltDeg=0.0 maxHeadDrop=0.00 rootDropY=0.00 maxCollidingLimbs=0 recovered=false finalState=Running finalTiltDeg=6.4 walkSpeed=16.0}
+S S3C-ROW Skill3counter-2/A>B (B stance, A M1x4) attHpDelta=-9.0 vicHpDelta=-6.0 (expect attacker -9 per counter, victim 0)
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) start dist=4.50 att=B vic=A lead=0.20
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +0.00 A hp=100 mv=Shield.M1.3 counter=- stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +0.00 B hp=100 mv=nil counter=- stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +0.05 A hp=100 mv=Shield.RallyStance counter=ON/v9 stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +0.27 B hp=100 mv=Shield.M1.1 counter=- stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +0.40 A hp=100 mv=Shield.RallyStance counter=- stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +0.40 B hp=91 mv=nil counter=- stun=ON
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +1.00 B hp=91 mv=nil counter=- stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +1.13 B hp=91 mv=Shield.M1.2 counter=- stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +1.27 A hp=97 mv=nil counter=- stun=ON
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +1.57 B hp=91 mv=Shield.M1.3 counter=- stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +1.67 A hp=97 mv=nil counter=- stun=-
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +1.70 A hp=94 mv=nil counter=- stun=ON
+S S3C Skill3counter-3/B>A repeat (A stance, B M1x4) +2.07 A hp=94 mv=nil counter=- stun=-
+S HIT Skill3counter-3/B>A repeat (A stance, B M1x4) att=B vic=A hits=2 damage=6.0 vicHpDelta=-6.0 attHpDelta=-9.0 ragdolled=false ragFrames=0 ragToggles=0 maxReleasedDuringRagdoll=0/14 exactPair=12 motor6d=0 animc=15 rootJointChanged=false minPartsDuringRagdoll=n/a partsBefore=30 maxLimbDistFromRoot=0.00 restoreMismatches=0/15 releasedAfter=0 socketsUnchanged=true ragdolledNow=false modelAlive=true CLIENT{ragFrames=0 physicsFrames=0 statesDuringRagdoll= maxTorsoTiltDeg=0.0 maxHeadDrop=0.00 rootDropY=0.00 maxCollidingLimbs=0 recovered=false finalState=Running finalTiltDeg=3.3 walkSpeed=16.0}
+S S3C-ROW Skill3counter-3/B>A repeat (A stance, B M1x4) attHpDelta=-9.0 vicHpDelta=-6.0 (expect attacker -9 per counter, victim 0)
+S FPS role=B frames=75 window=5.02s medianDt=0.0666 fps=15.0 p95Dt=0.0684
+S FPS role=A frames=75 window=5.00s medianDt=0.0667 fps=15.0 p95Dt=0.0685
+S CLIENT-END role=A clientErrors=1 samples=Players.Player2.PlayerScripts.ChatScript:116: Error calling SetCore CoreGuiChatConnections: SetCore: CoreGuiChatConnections has not been registered by the CoreS
+S CLIENT-END role=B clientErrors=1 samples=Players.Player1.PlayerScripts.ChatScript:116: Error calling SetCore CoreGuiChatConnections: SetCore: CoreGuiChatConnections has not been registered by the CoreS
+S CLIENT-ENDS A=true B=true
+S END reason=ok serverErrors=0 samples=

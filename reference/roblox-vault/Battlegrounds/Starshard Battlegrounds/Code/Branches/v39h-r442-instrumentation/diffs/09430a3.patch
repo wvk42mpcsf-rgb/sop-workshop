@@ -1,0 +1,229 @@
+From 09430a3a882ab4bc344c8369b4d843ab5d042789 Mon Sep 17 00:00:00 2001
+From: "Grok Bot (disposable)" <noreply@localhost>
+Date: Sat, 24 Oct 2026 15:35:10 -0700
+Subject: [PATCH] R453 Boundary drop (flag OFF): DecoderBoundary guard module +
+ 7 spec cases (case-table form) + r442 decoder hook; DecoderProbe.runExtra
+ (disposable-tree probe). Net.luau seam is build-time only (generated,
+ gitignored).
+
+---
+ src/server/Test/DecoderBoundary.luau | 25 ++++++++++
+ src/server/Test/DecoderProbe.luau    | 46 ++++++++++++++++++-
+ tests/DecoderBoundary.spec.luau      | 68 ++++++++++++++++++++++++++++
+ tests/r442/decoder.luau              |  3 ++
+ 4 files changed, 140 insertions(+), 2 deletions(-)
+ create mode 100644 src/server/Test/DecoderBoundary.luau
+ create mode 100644 tests/DecoderBoundary.spec.luau
+
+diff --git a/src/server/Test/DecoderBoundary.luau b/src/server/Test/DecoderBoundary.luau
+new file mode 100644
+index 0000000..8604814
+--- /dev/null
++++ b/src/server/Test/DecoderBoundary.luau
+@@ -0,0 +1,25 @@
++--!strict
++-- Author: Lead Dev's Codex. R453 disposable reliable-decoder exception boundary.
++-- Enabled only by the caller's explicit private-test flag. Not a transactional packet validator.
++local Boundary = {}
++function Boundary.wrap(callback: any, enabled: boolean): (any, () -> any)
++	local rejectedType, decoderFaults = 0, 0
++	local function summary()
++		return { rejectedType = rejectedType, decoderFaults = decoderFaults }
++	end
++	if not enabled then
++		return callback, summary -- exact legacy callback, including its errors
++	end
++	return function(player: Player, bytes: any, instances: any)
++		if typeof(bytes) ~= "buffer" or type(instances) ~= "table" then
++			rejectedType = math.min(rejectedType + 1, 1000000)
++			return
++		end
++		local ok = pcall(callback, player, bytes, instances)
++		if not ok then
++			decoderFaults = math.min(decoderFaults + 1, 1000000)
++		end
++	end,
++		summary
++end
++return Boundary
+diff --git a/src/server/Test/DecoderProbe.luau b/src/server/Test/DecoderProbe.luau
+index f5c30e7..f399fd5 100644
+--- a/src/server/Test/DecoderProbe.luau
++++ b/src/server/Test/DecoderProbe.luau
+@@ -4,6 +4,7 @@
+ local RS = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ local enabled = RunService:IsStudio() and RS:GetAttribute("R442DecoderEnabled") == true
++local Boundary = require(script.Parent.DecoderBoundary)
+ local Probe = { enabled = enabled }
+ local samples: { any } = {}
+ local decoder: any = nil
+@@ -31,7 +32,11 @@ function Probe.connect(signal: any, callback: any)
+ 		return signal:Connect(callback)
+ 	end
+ 	assert(decoder == nil, "connect reliable decoder once")
+-	decoder = callback
++	-- R453: private preboot opt-in; production and absent attribute preserve raw behavior.
++	local guarded, summary =
++		Boundary.wrap(callback, RunService:IsStudio() and RS:GetAttribute("R453DecodeGuardEnabled") == true)
++	Probe.boundarySummary = summary
++	decoder = guarded
+ 	return signal:Connect(function(player: Player, bytes: any, instances: any)
+ 		if typeof(bytes) == "buffer" and type(instances) == "table" and buffer.len(bytes) <= 256 then
+ 			serial += 1
+@@ -43,7 +48,7 @@ function Probe.connect(signal: any, callback: any)
+ 				table.remove(samples, 1)
+ 			end
+ 		end
+-		callback(player, bytes, instances) -- raw gameplay behavior/errors unchanged for ordinary traffic
++		guarded(player, bytes, instances) -- same boundary for remote traffic and direct negative calls
+ 	end)
+ end
+ function Probe.list()
+@@ -107,4 +112,41 @@ function Probe.run(id: number, verifiedSingleUseMove: boolean)
+ 	exercise("post-malformed-valid-recovery", copyBuffer(sample.bytes), table.clone(sample.instances), true)
+ 	return out
+ end
++-- R453 Studio extras (Grok Bot, disposable tree only): observe, do not assert, three extra malformed shapes.
++-- Containment is not transactional: a valid leading event in a concatenated packet may still dispatch.
++function Probe.runExtra(id: number, verifiedSingleUseMove: boolean)
++	guard()
++	assert(verifiedSingleUseMove, "inspect exact generated layout first; no guessed offsets")
++	local sample: any = nil
++	for _, row in samples do
++		if row.id == id then
++			sample = row
++		end
++	end
++	assert(sample and decoder, "sample or generated decoder missing")
++	local out = {}
++	local function observe(name: string, bytes: any, instances: any)
++		local before, beforeStarts = handlers, starts
++		local ok, err = pcall(decoder, sample.player, bytes, instances)
++		task.wait(0.15)
++		table.insert(out, {
++			case = name,
++			decoderReturned = ok,
++			decoderError = if ok then nil else string.sub(tostring(err), 1, 120),
++			handlerCalls = handlers - before,
++			actionStarts = starts - beforeStarts,
++		})
++	end
++	local len = buffer.len(sample.bytes)
++	observe("empty-buffer", buffer.create(0), table.clone(sample.instances))
++	local unknown = copyBuffer(sample.bytes)
++	buffer.writeu8(unknown, 0, 255)
++	observe("unknown-tag-255", unknown, table.clone(sample.instances))
++	local cat = buffer.create(len + math.floor(len / 2))
++	buffer.copy(cat, 0, sample.bytes, 0, len)
++	buffer.copy(cat, len, sample.bytes, 0, math.floor(len / 2))
++	observe("valid-then-truncated", cat, table.clone(sample.instances))
++	observe("post-extra-valid-recovery", copyBuffer(sample.bytes), table.clone(sample.instances))
++	return out
++end
+ return Probe
+diff --git a/tests/DecoderBoundary.spec.luau b/tests/DecoderBoundary.spec.luau
+new file mode 100644
+index 0000000..25e58dc
+--- /dev/null
++++ b/tests/DecoderBoundary.spec.luau
+@@ -0,0 +1,68 @@
++-- Author: Lead Dev's Codex. Run with lune from a disposable repo after port. UNRUN on PC.
++-- R453 port (Grok Bot): same seven assertions, wrapped in tests/run.luau's case-table shape so check.sh discovers them.
++local Boundary = require("../src/server/Test/DecoderBoundary")
++local cases = {}
++local function test(name, fn)
++	cases["R453 " .. name] = fn
++end
++test("OFF returns exact raw callback and errors", function()
++	local raw = function()
++		error("fixture")
++	end
++	local wrapped = Boundary.wrap(raw, false)
++	assert(wrapped == raw and not pcall(wrapped))
++end)
++test("ON three wrong argument types never call decoder", function()
++	local calls = 0
++	local wrapped, summary = Boundary.wrap(function()
++		calls += 1
++	end, true)
++	wrapped(nil, "bad", {})
++	wrapped(nil, nil, {})
++	wrapped(nil, buffer.create(19), false)
++	assert(calls == 0 and summary().rejectedType == 3 and summary().decoderFaults == 0)
++end)
++test("ON all 18 truncated fixture reads are contained", function()
++	local wrapped, summary = Boundary.wrap(function(_, bytes)
++		buffer.readu8(bytes, 18)
++	end, true)
++	for size = 1, 18 do
++		assert(pcall(wrapped, nil, buffer.create(size), {}))
++	end
++	assert(summary().decoderFaults == 18)
++end)
++test("valid callback receives original identity and side channel", function()
++	local bytes, instances, player, calls = buffer.create(19), {}, {}, 0
++	local wrapped = Boundary.wrap(function(p, b, i)
++		assert(p == player and b == bytes and i == instances)
++		calls += 1
++	end, true)
++	wrapped(player, bytes, instances)
++	assert(calls == 1)
++end)
++test("valid recovery follows malformed without poisoning boundary", function()
++	local calls = 0
++	local wrapped, summary = Boundary.wrap(function(_, bytes)
++		buffer.readu8(bytes, 18)
++		calls += 1
++	end, true)
++	wrapped(nil, buffer.create(1), {})
++	wrapped(nil, buffer.create(19), {})
++	assert(calls == 1 and summary().decoderFaults == 1)
++end)
++test("empty optional side channel is forwarded", function()
++	local calls = 0
++	local wrapped = Boundary.wrap(function(_, _, instances)
++		assert(next(instances) == nil)
++		calls += 1
++	end, true)
++	wrapped(nil, buffer.create(19), {})
++	assert(calls == 1)
++end)
++test("summary is a detached anonymous snapshot", function()
++	local _, summary = Boundary.wrap(function() end, true)
++	local snapshot = summary()
++	snapshot.decoderFaults = 99
++	assert(summary().decoderFaults == 0)
++end)
++return cases
+diff --git a/tests/r442/decoder.luau b/tests/r442/decoder.luau
+index a0d293b..020d6f0 100644
+--- a/tests/r442/decoder.luau
++++ b/tests/r442/decoder.luau
+@@ -95,6 +95,7 @@ end
+ local function session()
+ 	local world = Harness.new()
+ 	world.game:FindFirstChild("ReplicatedStorage"):SetAttribute("R442DecoderEnabled", true)
++	world.game:FindFirstChild("ReplicatedStorage"):SetAttribute("R453DecodeGuardEnabled", process.args[2] == "on")
+ 	local s = Boot.server(world)
+ 	assert(s.Config.OwnerAck.Enabled == true, "OwnerAck must be ON")
+ 	local player, fighter = Boot.player(s, "R442A", 4201, nil, Boot.v(0, 3, 0), Boot.v(0, 0, -1))
+@@ -141,6 +142,7 @@ local function session()
+ end
+ 
+ local results = { decoder = {}, encoder = {}, meta = {} }
++results.meta.r453Guard = process.args[2] == "on"
+ results.meta.serverNetSha256 = SERVER_SHA
+ results.meta.clientNetSha256 = CLIENT_SHA
+ results.meta.seamedServerNetSha256 = serde.hash("sha256", seamed)
+@@ -186,6 +188,7 @@ do
+ 	assert(done, "DecoderProbe.run stalled (watchdog) -> BLOCKED")
+ 	assert(out, "DecoderProbe.run aborted: " .. tostring(err))
+ 	results.decoder = out
++	results.meta.r453Boundary = x.probe.boundarySummary()
+ 	results.meta.decoderWorldErrors = #x.world.errors
+ end
+ 
+-- 
+2.47.3
+

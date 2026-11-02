@@ -1,0 +1,490 @@
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index d6c7c7c..35e6f63 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -23,6 +23,7 @@ local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
+ local MoveAudio = require(script.Parent.Parent.Vfx.MoveAudio)
+ local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+ local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
++local M1Anim = require(script.Parent.Parent.Vfx.M1Anim)
+ local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+ local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+ local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+@@ -429,9 +430,22 @@ end
+ -- duration and the pose has a curve version), else today's blend.
+ local function startPose(model: Model, hero: Types.Hero?, move: Types.Move?, id: string)
+ 	if isLimp(model) then
++		M1Anim.stop(model)
+ 		clearPose(model)
+ 		return
+ 	end
++	-- v39b/v39c (Config.Feel.M1Anim): an authored M1 clip replaces the pose. The
++	-- old pose is dropped without a hand-back, which would write over the clip's first Stance.Return seconds.
++	if hero and move and M1Anim.play(model, hero, move) then
++		posing[model] = nil
++		for motor in returning do
++			if motor:IsDescendantOf(model) then
++				returning[motor] = nil
++			end
++		end
++		return
++	end
++	M1Anim.stop(model)
+ 	local dashPose = DASH_POSES[id]
+ 	if dashPose and Config.Feel.Movement.Dash.Enabled then
+ 		playPose(model, dashPose, Config.Dash.Duration + 0.1)
+@@ -588,6 +602,8 @@ local function isSuppressed(model: Model): boolean
+ 			cinematicUntil[model] = nil
+ 		end
+ 	end
++	-- v39b/v39c: an authored M1 clip owns the body while it plays, like the cinematic.
++	cinematic = cinematic or M1Anim.isPlaying(model)
+ 	return StanceLogic.suppressed(active ~= nil and active.flinch ~= nil, model:GetAttribute("Stunned"), cinematic)
+ end
+ 
+diff --git a/src/client/Vfx/M1Anim.luau b/src/client/Vfx/M1Anim.luau
+new file mode 100644
+index 0000000..85a41ae
+--- /dev/null
++++ b/src/client/Vfx/M1Anim.luau
+@@ -0,0 +1,116 @@
++--!strict
++-- v39c (codex/v39-m1-anim): plays Claude's authored M1 clips (set v2) from their published Animation ids
++-- (Config.Feel.M1Anim.Clips), loaded on the attacker's Animator and played over the move's own duration. Cosmetic,
++-- client-only: the server's hit timing and validation never read it. With the flag off, a bad id, or any load /
++-- play failure, play returns false and CombatFx keeps its pose path.
++local ReplicatedStorage = game:GetService("ReplicatedStorage")
++
++local Config = require(ReplicatedStorage.Shared.Config)
++local M1AnimLogic = require(ReplicatedStorage.Shared.Logic.M1AnimLogic)
++local Types = require(ReplicatedStorage.Shared.Data.Types)
++
++local M1Anim = {}
++
++local cfg = Config.Feel.M1Anim :: M1AnimLogic.AnimConfig
++
++type Clip = { animation: Animation, length: number }
++local clips: { [string]: Clip } = {}
++local missing: { [string]: true } = {} -- tried and missing / failed, never retried
++local tracks: { [Animator]: { [string]: AnimationTrack } } = setmetatable({} :: any, { __mode = "k" })
++local playing: { [Model]: AnimationTrack } = setmetatable({} :: any, { __mode = "k" })
++
++function M1Anim.active(): boolean
++	return M1AnimLogic.active(cfg, workspace:GetAttribute(cfg.Attribute))
++end
++
++local function clip(name: string): Clip?
++	if clips[name] or missing[name] then
++		return clips[name]
++	end
++	missing[name] = true
++	local ref = cfg.Clips[name]
++	if not (ref and M1AnimLogic.validId(ref.id)) then
++		warn(`[M1Anim] no valid published id for {name} in Config.Feel.M1Anim.Clips`)
++		return nil
++	end
++	local animation = Instance.new("Animation")
++	animation.Name = name
++	animation.AnimationId = ref.id
++	local entry = { animation = animation, length = ref.length }
++	missing[name] = nil
++	clips[name] = entry
++	return entry
++end
++
++local function track(model: Model, name: string, entry: Clip): AnimationTrack?
++	local humanoid = model:FindFirstChildOfClass("Humanoid")
++	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
++	if not animator then
++		return nil
++	end
++	local byName = tracks[animator]
++	if not byName then
++		byName = {}
++		tracks[animator] = byName
++	end
++	local loaded = byName[name]
++	if not loaded then
++		local ok, result = pcall(function()
++			return animator:LoadAnimation(entry.animation)
++		end)
++		if not ok then
++			warn(`[M1Anim] LoadAnimation failed for {name}: {result}`)
++			return nil
++		end
++		loaded = result
++		byName[name] = result
++	end
++	return loaded
++end
++
++-- Stop this model's clip (a non-M1 pose, a limp or a dash took over).
++function M1Anim.stop(model: Model)
++	local current = playing[model]
++	if current then
++		playing[model] = nil
++		current:Stop(cfg.FadeOut)
++	end
++end
++
++-- Start the clip for this M1 move on this model; true when a clip is now playing (the caller skips its pose).
++function M1Anim.play(model: Model, hero: Types.Hero, move: Types.Move): boolean
++	if not M1Anim.active() then
++		return false
++	end
++	local name = M1AnimLogic.clipFor(hero, move)
++	local entry = if name then clip(name) else nil
++	local loaded = if name and entry then track(model, name, entry) else nil
++	if not (name and entry and loaded) then
++		return false
++	end
++	local current = playing[model]
++	if current and current ~= loaded then
++		current:Stop(cfg.FadeIn)
++	end
++	local speed = M1AnimLogic.speed(entry.length, move.duration)
++	local ok = pcall(function()
++		loaded:Play(cfg.FadeIn, 1, speed)
++	end)
++	if not ok then
++		return false
++	end
++	playing[model] = loaded
++	return true
++end
++
++-- True while this model's clip plays (CombatFx then keeps the stance layer off it).
++function M1Anim.isPlaying(model: Model): boolean
++	local current = playing[model]
++	if current and not current.IsPlaying then
++		playing[model] = nil
++		return false
++	end
++	return current ~= nil
++end
++
++return M1Anim
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 2f9a62b..01545db 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -813,6 +813,28 @@ local Config = {
+ 			},
+ 			Entry = 0.06, -- gap 5 fix: the stance hands a curve-driven joint to the curve over this (the legacy blend-in)
+ 		},
++		-- v39c (codex/v39-m1-anim): Claude's authored M1 clips (set v2, self-made), published as Animation assets on
++		-- the game owner's account (Assets/Upload Log.md) and played by id on each client's Animator (Client/Vfx/M1Anim).
++		-- Cosmetic only: hit timing, ranges and validation stay on the server. Any load / play failure falls back to the
++		-- PoseCurves / pose path above. ON for the v39c private test build; set Enabled = false to ship the pose path
++		-- only, or with Enabled = false put a boolean attribute <Attribute> = true on Workspace to turn clips on per
++		-- client. The source KeyframeSequences stay in assets/animations/m1-v2 (tests check Clips against them); a new
++		-- set (v3) keeps the six clip names and one "Hit" marker each, gets uploaded, and replaces the ids here.
++		M1Anim = {
++			Enabled = true,
++			Attribute = "StarshardM1Anim",
++			Set = "M1v2",
++			Clips = { -- name -> published Animation id and authored length (s, the last keyframe)
++				SSB_M1_1_Straight = { id = "rbxassetid://128551904943775", length = 0.32 },
++				SSB_M1_2_Hook = { id = "rbxassetid://138807584495608", length = 0.32 },
++				SSB_M1_3_BodyShot = { id = "rbxassetid://96054027037554", length = 0.32 },
++				SSB_M1_4_Finisher = { id = "rbxassetid://113852754664169", length = 0.5 },
++				SSB_M1_Launcher = { id = "rbxassetid://81422880721381", length = 0.45 },
++				SSB_M1_Downslam = { id = "rbxassetid://74069071934831", length = 0.45 },
++			},
++			FadeIn = 0.05, -- s, Play's fadeTime
++			FadeOut = 0.1, -- s, Stop's fadeTime when a non-M1 pose or a limp takes over
++		},
+ 		-- Combat Feel Plan step 4 (codex/hit-vfx), PROPOSALS for Lead Dev; client-only (Shared/Logic/HitVfxLogic,
+ 		-- Vfx/HitVfx). Every cosmetic here goes through Vfx/VfxBudget.
+ 		-- Flash: the victim's Highlight (a VfxBudget Highlight slot) for FlashLife s on a landed hit / guard break /
+diff --git a/src/shared/Logic/M1AnimLogic.luau b/src/shared/Logic/M1AnimLogic.luau
+new file mode 100644
+index 0000000..5cc89e3
+--- /dev/null
++++ b/src/shared/Logic/M1AnimLogic.luau
+@@ -0,0 +1,63 @@
++--!strict
++-- v39c (codex/v39-m1-anim): which authored M1 clip plays for a move, whether clips are on, and the playback speed.
++-- Pure; Client/Vfx/M1Anim plays the published clips. Config.Feel.M1Anim documents the flag and the ids.
++-- Clip names are the KeyframeSequence names in every set (v2 now, v3 later): a new set keeps these six names.
++local Types = require("../Data/Types")
++
++local M1AnimLogic = {}
++
++export type ClipRef = { id: string, length: number }
++export type AnimConfig = {
++	Enabled: boolean,
++	Attribute: string,
++	Set: string,
++	Clips: { [string]: ClipRef },
++	FadeIn: number,
++	FadeOut: number,
++}
++
++M1AnimLogic.CHAIN = { "SSB_M1_1_Straight", "SSB_M1_2_Hook", "SSB_M1_3_BodyShot", "SSB_M1_4_Finisher" }
++M1AnimLogic.LAUNCHER = "SSB_M1_Launcher"
++M1AnimLogic.SLAM = "SSB_M1_Downslam"
++M1AnimLogic.MARKER = "Hit"
++
++-- The clip for one of the hero's own M1 moves, nil for anything else. The chain's last hit is always the
++-- finisher; earlier hits cycle Straight / Hook / BodyShot (every hero has 4 today).
++function M1AnimLogic.clipFor(hero: Types.Hero, move: Types.Move): string?
++	local m1 = hero.m1
++	if move.id == m1.launcher.id then
++		return M1AnimLogic.LAUNCHER
++	elseif move.id == m1.slam.id then
++		return M1AnimLogic.SLAM
++	end
++	local chain = m1.chain
++	for index, entry in chain do
++		if entry.id == move.id then
++			if index == #chain then
++				return M1AnimLogic.CHAIN[4]
++			end
++			return M1AnimLogic.CHAIN[(index - 1) % 3 + 1]
++		end
++	end
++	return nil
++end
++
++-- Clips play with the config flag on, or with the Workspace attribute a boolean true.
++function M1AnimLogic.active(cfg: AnimConfig, attribute: any): boolean
++	return cfg.Enabled == true or attribute == true
++end
++
++-- A usable published Animation id: "rbxassetid://" and digits only, nothing else.
++function M1AnimLogic.validId(id: any): boolean
++	return type(id) == "string" and string.match(id, "^rbxassetid://%d+$") ~= nil
++end
++
++-- Play speed that fits the clip into the move's own (pace-scaled) duration; 1 when either is unusable.
++function M1AnimLogic.speed(clipLength: number, duration: number): number
++	if clipLength ~= clipLength or duration ~= duration or clipLength <= 0 or duration <= 0 then
++		return 1
++	end
++	return clipLength / duration
++end
++
++return M1AnimLogic
+diff --git a/tests/M1Anim.spec.luau b/tests/M1Anim.spec.luau
+new file mode 100644
+index 0000000..7ca2eca
+--- /dev/null
++++ b/tests/M1Anim.spec.luau
+@@ -0,0 +1,216 @@
++-- v39b/v39c (codex/v39-m1-anim): the authored M1 clips. The pure gate / clip map / speed (M1AnimLogic), the flag
++-- (on for the v39c private test build), the published ids (Config.Feel.M1Anim.Clips: one valid rbxassetid per clip,
++-- a length equal to the source file's), and the source clip files themselves (assets/animations/<set>, so a v3 set is
++-- held to the same rules): R15 joints in the R15 hierarchy, one "Hit" marker on the move's own contact share, a
++-- length that fits the move at pace 1, Action priority, no loop, nothing but KeyframeSequence / Keyframe / Pose /
++-- KeyframeMarker, no scripts and no asset references. Plus a source audit: ids only (no temp-id route, no
++-- StudioAnims in the place), the CombatFx fallback, and the server never touching the clips.
++local Common = require("../src/shared/Data/Heroes/Common")
++local Config = require("../src/shared/Config")
++local HeroRegistry = require("../src/shared/Data/HeroRegistry")
++local M1AnimLogic = require("../src/shared/Logic/M1AnimLogic")
++local expect = require("./lib/expect")
++local fs = require("@lune/fs")
++local roblox = require("@lune/roblox")
++local serde = require("@lune/serde")
++
++local cfg = Config.Feel.M1Anim :: M1AnimLogic.AnimConfig
++local cases = {}
++
++-- R15 part -> the part its Pose must sit under (HumanoidRootPart is the root Pose).
++local R15_PARENT: { [string]: string } = {
++	LowerTorso = "HumanoidRootPart",
++	UpperTorso = "LowerTorso",
++	Head = "UpperTorso",
++	RightUpperArm = "UpperTorso",
++	RightLowerArm = "RightUpperArm",
++	RightHand = "RightLowerArm",
++	LeftUpperArm = "UpperTorso",
++	LeftLowerArm = "LeftUpperArm",
++	LeftHand = "LeftLowerArm",
++	RightUpperLeg = "LowerTorso",
++	RightLowerLeg = "RightUpperLeg",
++	RightFoot = "RightLowerLeg",
++	LeftUpperLeg = "LowerTorso",
++	LeftLowerLeg = "LeftUpperLeg",
++	LeftFoot = "LeftLowerLeg",
++}
++local ALLOWED = { KeyframeSequence = true, Keyframe = true, Pose = true, KeyframeMarker = true }
++
++local function allClips(): { string }
++	local list = table.clone(M1AnimLogic.CHAIN)
++	table.insert(list, M1AnimLogic.LAUNCHER)
++	table.insert(list, M1AnimLogic.SLAM)
++	return list
++end
++
++local SET_DIRS: { [string]: string } = { M1v2 = "assets/animations/m1-v2" }
++
++local function setDir(): string
++	local dir = SET_DIRS[cfg.Set]
++	expect.truthy(dir ~= nil, `Config.Feel.M1Anim.Set {cfg.Set} has a source folder`)
++	return dir
++end
++
++-- The pace-1 move each clip is authored for (Common.m1 timings).
++local function referenceMoves(): { [string]: any }
++	local m1 = Common.m1({ prefix = "T", names = {} })
++	return {
++		[M1AnimLogic.CHAIN[1]] = m1.chain[1],
++		[M1AnimLogic.CHAIN[2]] = m1.chain[2],
++		[M1AnimLogic.CHAIN[3]] = m1.chain[3],
++		[M1AnimLogic.CHAIN[4]] = m1.chain[4],
++		[M1AnimLogic.LAUNCHER] = m1.launcher,
++		[M1AnimLogic.SLAM] = m1.slam,
++	}
++end
++
++function cases.onForTheTestBuild()
++	expect.equal(cfg.Enabled, true, "Config.Feel.M1Anim.Enabled is on for the v39c private test build")
++	expect.equal(cfg.Attribute, "StarshardM1Anim", "Workspace attribute name")
++	expect.truthy(cfg.FadeIn > 0 and cfg.FadeIn <= 0.1, "fade-in is short (clips are 0.32 s)")
++end
++
++function cases.gate()
++	local off = table.clone(cfg)
++	off.Enabled = false
++	local on = table.clone(cfg)
++	on.Enabled = true
++	expect.equal(M1AnimLogic.active(off, nil), false, "flag off, no attribute: off")
++	expect.equal(M1AnimLogic.active(off, true), true, "flag off + attribute: on")
++	expect.equal(M1AnimLogic.active(on, nil), true, "flag on: on")
++	expect.equal(M1AnimLogic.active(off, "true"), false, "a string attribute is not a boolean true")
++	expect.equal(M1AnimLogic.active(off, 1), false, "a number attribute is not a boolean true")
++end
++
++function cases.publishedIds()
++	local seen: { [string]: true } = {}
++	local count = 0
++	for name, ref in cfg.Clips do
++		count += 1
++		expect.truthy(table.find(allClips(), name) ~= nil, `{name}: a known clip name`)
++		expect.truthy(M1AnimLogic.validId(ref.id), `{name}: {ref.id} is rbxassetid://<digits>`)
++		expect.truthy(not seen[ref.id], `{name}: id not shared with another clip`)
++		seen[ref.id] = true
++	end
++	expect.equal(count, #allClips(), "one id per clip")
++	expect.equal(M1AnimLogic.validId("rbxassetid://123"), true, "digits id")
++	expect.equal(M1AnimLogic.validId("rbxassetid://"), false, "empty id")
++	expect.equal(M1AnimLogic.validId("http://www.roblox.com/asset/?id=1"), false, "url form rejected")
++	expect.equal(M1AnimLogic.validId("rbxassetid://12a"), false, "non-digits rejected")
++	expect.equal(M1AnimLogic.validId(123), false, "a number is not an id")
++	expect.equal(M1AnimLogic.validId(nil), false, "nil")
++end
++
++function cases.clipForEveryHero()
++	for _, hero in HeroRegistry.order do
++		local chain = hero.m1.chain
++		for index, move in chain do
++			local want = if index == #chain then M1AnimLogic.CHAIN[4] else M1AnimLogic.CHAIN[(index - 1) % 3 + 1]
++			expect.equal(M1AnimLogic.clipFor(hero, move), want, `{move.id}`)
++		end
++		expect.equal(M1AnimLogic.clipFor(hero, hero.m1.launcher), M1AnimLogic.LAUNCHER, `{hero.id} launcher`)
++		expect.equal(M1AnimLogic.clipFor(hero, hero.m1.slam), M1AnimLogic.SLAM, `{hero.id} slam`)
++		for _, list in { hero.skills, hero.surge.skills } do
++			for _, move in list do
++				expect.equal(M1AnimLogic.clipFor(hero, move), nil, `{move.id}: not an M1, no clip`)
++			end
++		end
++	end
++	local other = HeroRegistry.order[2]
++	expect.equal(M1AnimLogic.clipFor(HeroRegistry.order[1], other.m1.chain[1]), nil, "another hero's M1: no clip")
++end
++
++function cases.speedFitsTheMove()
++	for _, hero in HeroRegistry.order do
++		for _, move in hero.m1.chain do
++			local base = if move == hero.m1.chain[#hero.m1.chain] then 0.5 else 0.32
++			local speed = M1AnimLogic.speed(base, move.duration)
++			expect.truthy(math.abs(base / speed - move.duration) < 1e-9, `{move.id}: clip ends on the move's end`)
++		end
++	end
++	expect.equal(M1AnimLogic.speed(0.32, 0.32), 1, "pace 1")
++	expect.equal(M1AnimLogic.speed(0, 0.32), 1, "empty clip")
++	expect.equal(M1AnimLogic.speed(0.32, 0), 1, "zero duration")
++	expect.equal(M1AnimLogic.speed(0 / 0, 0.32), 1, "NaN length")
++	expect.equal(M1AnimLogic.speed(0.32, 0 / 0), 1, "NaN duration")
++end
++
++function cases.clipFilesAreSafeR15()
++	local dir = setDir()
++	local reference = referenceMoves()
++	for _, name in allClips() do
++		local path = `{dir}/{name}.rbxmx`
++		expect.truthy(fs.isFile(path), `{path} exists`)
++		local text = fs.readFile(path)
++		expect.truthy(not string.find(text, "rbxasset", 1, true), `{name}: no asset references`)
++		expect.truthy(not string.find(text, "<Content", 1, true), `{name}: no Content properties`)
++		expect.truthy(not string.find(text, "Script", 1, true), `{name}: no scripts`)
++		expect.truthy(not string.find(text, "ProtectedString", 1, true), `{name}: no script source`)
++		local _, httpCount = string.gsub(text, "http", "")
++		expect.equal(httpCount, 1, `{name}: the only http is the xmlns header`)
++
++		local roots = roblox.deserializeModel(text)
++		expect.equal(#roots, 1, `{name}: one root`)
++		local sequence = roots[1]
++		expect.equal(sequence.ClassName, "KeyframeSequence", `{name}: a KeyframeSequence`)
++		expect.equal(sequence.Name, name, `{name}: named like the clip (the swap contract)`)
++		expect.equal(sequence.Loop, false, `{name}: no loop`)
++		expect.equal(sequence.Priority, roblox.Enum.AnimationPriority.Action, `{name}: Action priority`)
++
++		local length, markers, hitAt = 0, 0, nil
++		for _, d in sequence:GetDescendants() do
++			expect.truthy(ALLOWED[d.ClassName], `{name}: unexpected {d.ClassName}`)
++			if d.ClassName == "Keyframe" then
++				length = math.max(length, d.Time)
++			elseif d.ClassName == "KeyframeMarker" then
++				markers += 1
++				expect.equal(d.Name, M1AnimLogic.MARKER, `{name}: marker name`)
++				hitAt = d.Parent.Time
++			elseif d.ClassName == "Pose" then
++				if d.Parent.ClassName == "Keyframe" then
++					expect.equal(d.Name, "HumanoidRootPart", `{name}: root pose`)
++				else
++					local want = R15_PARENT[d.Name]
++					expect.truthy(want ~= nil, `{name}: {d.Name} is not an R15 part`)
++					expect.equal(d.Parent.Name, want, `{name}: {d.Name} sits under {want}`)
++				end
++			end
++		end
++		local move = reference[name]
++		expect.truthy(math.abs(cfg.Clips[name].length - length) < 1e-6, `{name}: Config length matches the file`)
++		expect.equal(markers, 1, `{name}: exactly one Hit marker`)
++		expect.truthy(math.abs(length - move.duration) < 0.005, `{name}: length {length} vs {move.duration}`)
++		expect.truthy(
++			hitAt ~= nil and math.abs(hitAt - move.hits[1].at) < 0.005,
++			`{name}: Hit at {hitAt} vs contact {move.hits[1].at}`
++		)
++	end
++end
++
++function cases.sourceAudit()
++	local player = fs.readFile("src/client/Vfx/M1Anim.luau")
++	expect.truthy(not string.find(player, "RegisterKeyframeSequence", 1, true), "no temp-id route")
++	expect.truthy(not string.find(player, "IsStudio", 1, true), "no Studio gate")
++	expect.truthy(not string.find(player, "StudioAnims", 1, true), "no StudioAnims lookup")
++	expect.truthy(string.find(player, "M1AnimLogic.validId(ref.id)", 1, true), "ids are validated before use")
++	expect.truthy(string.find(player, "M1AnimLogic.active", 1, true), "play goes through the gate")
++
++	local fx = fs.readFile("src/client/Controllers/CombatFx.luau")
++	local startAt = string.find(fx, "local function startPose", 1, true)
++	local playAt = string.find(fx, "M1Anim.play(model, hero, move)", 1, true)
++	local curveAt = string.find(fx, "PoseCurveLogic.enabled(hero.id, curveConfig)", 1, true)
++	expect.truthy(startAt and playAt and curveAt, "startPose, the clip hook and the curve path exist")
++	expect.truthy(startAt < playAt and playAt < curveAt, "the clip is tried first, the curve / pose path stays")
++	local _, plays = string.gsub(fx, "M1Anim%.play%(", "")
++	expect.equal(plays, 1, "one clip call site")
++	expect.truthy(string.find(fx, "M1Anim.isPlaying(model)", 1, true), "a playing clip suppresses the stance")
++
++	local main = fs.readFile("src/server/Main.server.luau")
++	expect.truthy(not string.find(main, "StudioAnims", 1, true), "the server has no StudioAnims step")
++	expect.truthy(not string.find(main, "M1Anim", 1, true), "the server never reads the clips")
++	local project = serde.decode("json", fs.readFile("default.project.json"))
++	expect.equal(project.tree.ReplicatedStorage.StudioAnims, nil, "no StudioAnims folder in the place")
++end
++
++return cases

@@ -1,0 +1,335 @@
+From 819b9a3bc3ce91523e759550cff4f9409fe7a53c Mon Sep 17 00:00:00 2001
+From: "Codex Roblox Developer (Grok Bot)" <noreply@local>
+Date: Sat, 24 Oct 2026 15:05:39 -0700
+Subject: [PATCH] R451 victim reaction port, flag OFF + 12-case spec (+2
+ R213/R-review source audits updated)
+
+---
+ src/client/Controllers/CombatFx.luau |  21 ++-
+ src/shared/Config.luau               |   2 +
+ tests/PoseCurve.spec.luau            |  14 +-
+ tests/VictimReaction.spec.luau       | 215 +++++++++++++++++++++++++++
+ 4 files changed, 246 insertions(+), 6 deletions(-)
+ create mode 100644 tests/VictimReaction.spec.luau
+
+diff --git a/src/client/Controllers/CombatFx.luau b/src/client/Controllers/CombatFx.luau
+index dfde46c..a7068d7 100644
+--- a/src/client/Controllers/CombatFx.luau
++++ b/src/client/Controllers/CombatFx.luau
+@@ -411,10 +411,25 @@ local function isLimp(model: Model): boolean
+ 	return PoseCurveLogic.limp(model:GetAttribute("Ragdolled"), if humanoid then humanoid.Health else nil)
+ end
+ 
++-- R451: reuse the existing victim pose owner, independently of attacker curve rollout.
++local function reducedFlinch(): boolean
++	return Config.Feel.VictimReaction.Enabled and VfxBudget.reducedMotion()
++end
++
++local function victimFlinchEnabled(heroId: string?): boolean
++	if Config.Feel.VictimReaction.Enabled then
++		return heroId ~= nil and not reducedFlinch()
++	end
++	return PoseCurveLogic.enabled(heroId, curveConfig)
++end
++
+ local function playFlinch(model: Model, poseName: string, shape: PoseCurveLogic.FlinchShape)
+-	if isLimp(model) then
++	if isLimp(model) or reducedFlinch() then
+ 		return
+ 	end
++	if Config.Feel.VictimReaction.Enabled and M1Anim.isPlaying(model) then
++		return -- preserve the existing own-attack priority for authored M1 clips too
++	end
+ 	local active = posing[model]
+ 	if active and active.flinch == nil and os.clock() - active.startedAt < active.duration then
+ 		return -- the victim is mid-attack: its own swing wins over the flinch
+@@ -587,7 +602,7 @@ local function applyPoses(_time: number, dt: number)
+ 			posing[model] = nil
+ 			continue
+ 		end
+-		if age > active.duration or fade <= 0 then
++		if age > active.duration or fade <= 0 or (active.flinch ~= nil and reducedFlinch()) then
+ 			handBack(active, t) -- gap 5: back to the stance over Return s (smoothstep), this frame included
+ 			posing[model] = nil
+ 			local last = active.last or {}
+@@ -1446,7 +1461,7 @@ function CombatFx.start()
+ 			and attacker
+ 			and PoseCurveLogic.shouldFlinch(
+ 				data.Kind,
+-				PoseCurveLogic.enabled(if attackerHero then attackerHero.id else nil, curveConfig),
++				victimFlinchEnabled(if attackerHero then attackerHero.id else nil),
+ 				HitAudioLogic.knocksDown(landedMove, landed, data.NoKnock), -- the server-named contact (R232), not arrival time
+ 				isLimp(victim)
+ 			)
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index aec67d5..0fcaeb9 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -317,6 +317,8 @@ local Config = {
+ 		ContactFeedback = { Enabled = false },
+ 		-- R449: private camera/dash acceptance required before enabling.
+ 		DashCamera = { Enabled = false },
++		-- R451: private victim-reaction acceptance required before enabling.
++		VictimReaction = { Enabled = false },
+ 		-- R437: interrupt the single owned movement constraint; private acceptance required.
+ 		MotionHandover = { Enabled = false },
+ 		-- R439: server geometry for final-M1 selection; requires private airborne acceptance.
+diff --git a/tests/PoseCurve.spec.luau b/tests/PoseCurve.spec.luau
+index 7e93dea..c8a36e6 100644
+--- a/tests/PoseCurve.spec.luau
++++ b/tests/PoseCurve.spec.luau
+@@ -208,11 +208,15 @@ end
+ cases["R213 audit: CombatFx applies the curve behind the flag, keeps hit-stop, and touches no server timing"] = function()
+ 	local src = fs.readFile("src/client/Controllers/CombatFx.luau")
+ 	expect.truthy(string.find(src, "PoseCurveLogic.enabled(hero.id, curveConfig)", 1, true) ~= nil, "flag on attacks")
++	-- R451: the flinch call site goes through victimFlinchEnabled, which keeps the R213 rollout when its flag is OFF.
+ 	expect.truthy(
+-		string.find(src, "PoseCurveLogic.enabled(if attackerHero then attackerHero.id else nil, curveConfig)", 1, true)
+-			~= nil,
++		string.find(src, "victimFlinchEnabled(if attackerHero then attackerHero.id else nil)", 1, true) ~= nil,
+ 		"flag on flinches"
+ 	)
++	expect.truthy(
++		string.find(src, "return PoseCurveLogic.enabled(heroId, curveConfig)", 1, true) ~= nil,
++		"R213 rollout OFF"
++	)
+ 	expect.truthy(string.find(src, "PoseCurveLogic.sample(curve, age)", 1, true) ~= nil)
+ 	expect.truthy(
+ 		string.find(
+@@ -333,7 +337,11 @@ cases["R-review: CombatFx gates swing poses, flinches and live poses on limp, an
+ 		return string.sub(code, s, s + 400)
+ 	end
+ 	expect.truthy(string.find(body("local function startPose("), "if isLimp(model) then", 1, true), "startPose")
+-	expect.truthy(string.find(body("local function playFlinch("), "if isLimp(model) then", 1, true), "playFlinch")
++	-- R451: the limp guard stays first; Reduced Motion (flag ON only) joins it.
++	expect.truthy(
++		string.find(body("local function playFlinch("), "if isLimp(model) or reducedFlinch() then", 1, true),
++		"playFlinch"
++	)
+ 	expect.truthy(string.find(body("local function applyPoses("), "or isLimp(model) then", 1, true), "clears on KO")
+ 	expect.truthy(string.find(code, "PoseCurveLogic.shouldFlinch(", 1, true))
+ 	expect.equal(string.find(code, "HitAudioLogic.thuds(", 1, true), nil, "no move-level skip left")
+diff --git a/tests/VictimReaction.spec.luau b/tests/VictimReaction.spec.luau
+new file mode 100644
+index 0000000..161889a
+--- /dev/null
++++ b/tests/VictimReaction.spec.luau
+@@ -0,0 +1,215 @@
++-- Author: Lead Dev's Codex. Prepared, UNRUN. Execute from disposable patched repo root.
++-- Compile actual policy/playFlinch/applyPoses; engine render/Animator ordering stays a Studio gate.
++local fs = require("@lune/fs")
++local luau = require("@lune/luau")
++local cases = {}
++local function extract(source, first, last)
++	local a = assert(string.find(source, first, 1, true))
++	local b = assert(string.find(source, last, a + #first, true))
++	return string.sub(source, a, b - 1)
++end
++local function fixture(enabled)
++	local source = fs.readFile("src/client/Controllers/CombatFx.luau")
++	local policy = extract(source, "-- R451: reuse the existing victim pose owner", "local function playPose(")
++	local render = extract(source, "local function applyPoses(", "-- Gap 5 (Stance Spec rule 4)")
++	local state = {
++		now = 10,
++		motion = false,
++		authored = false,
++		limp = false,
++		samples = 0,
++		cleared = 0,
++		returns = 0,
++		frozen = false,
++		model = { Parent = {} },
++		motor = { Transform = "prior" },
++	}
++	local poses, returning = {}, {}
++	local config = { Feel = { VictimReaction = { Enabled = enabled } } }
++	local shape = { snap = 0.04, hold = 0.05, recover = 0.18 }
++	local api = luau.load(
++		luau.compile(
++			policy .. render .. "\nreturn { enabled = victimFlinchEnabled, play = playFlinch, render = applyPoses }"
++		),
++		{
++			debugName = "R451 actual CombatFx victim owner",
++			environment = {
++				Config = config,
++				curveConfig = { Entry = 0.06 },
++				stanceConfig = { Return = 0.12 },
++				VfxBudget = {
++					reducedMotion = function()
++						state.samples += 1
++						return state.motion
++					end,
++				},
++				PoseCurveLogic = {
++					enabled = function(hero)
++						return hero == "Stone" or hero == "Shield"
++					end,
++					flinchLength = function(s)
++						return s.snap + s.hold + s.recover
++					end,
++					entryWindow = function()
++						return 0.06
++					end,
++					freezeShift = function(frozen, _, dt)
++						return if frozen then dt else 0
++					end,
++				},
++				M1Anim = {
++					isPlaying = function()
++						return state.authored
++					end,
++				},
++				isLimp = function()
++					return state.limp
++				end,
++				posing = poses,
++				returning = returning,
++				CURVE_POSES = { FlinchLeft = {} },
++				clearPose = function(model)
++					state.cleared += 1
++					poses[model] = nil
++				end,
++				findMotors = function()
++					return { [state.motor] = "neutral" }, {}, nil
++				end,
++				entryFrom = function()
++					return { [state.motor] = "rendered" }
++				end,
++				handBack = function(active, t)
++					state.returns += 1
++					state.returned = active
++					state.returnAt = t
++				end,
++				applyReturns = function() end,
++				poseFade = function()
++					return 1
++				end,
++				Feel = {
++					frozen = function()
++						return state.frozen
++					end,
++				},
++				os = {
++					clock = function()
++						return state.now
++					end,
++				},
++				CFrame = {
++					new = function()
++						return "neutral"
++					end,
++				},
++			},
++		}
++	)()
++	state.api = api
++	state.poses = poses
++	state.returning = returning
++	state.config = config
++	function state.play()
++		api.play(state.model, "FlinchLeft", shape)
++	end
++	function state.active(flinch)
++		local active = {
++			startedAt = 9.95,
++			duration = 0.27,
++			flinch = if flinch then shape else nil,
++			motors = { [state.motor] = "neutral" },
++			last = { [state.motor] = "last-rendered" },
++		}
++		poses[state.model] = active
++		return active
++	end
++	return state
++end
++cases["R451 OFF keeps two-hero rollout without sampling reduced motion"] = function()
++	local f = fixture(false)
++	f.motion = true
++	assert(f.api.enabled("Stone") and f.api.enabled("Shield"))
++	assert(not f.api.enabled("Talonix") and not f.api.enabled(nil) and f.samples == 0)
++end
++cases["R451 ON allows known non-curve heroes and rejects missing hero"] = function()
++	local f = fixture(true)
++	assert(f.api.enabled("Talonix") and f.api.enabled("Stone") and not f.api.enabled(nil))
++end
++cases["R451 ON reduced motion gates legacy and newly eligible heroes"] = function()
++	local f = fixture(true)
++	f.motion = true
++	assert(not f.api.enabled("Stone") and not f.api.enabled("Talonix"))
++	f.play()
++	assert(f.poses[f.model] == nil and f.cleared == 0)
++end
++cases["R451 live preference and feature changes affect next contact"] = function()
++	local f = fixture(true)
++	assert(f.api.enabled("Talonix"))
++	f.motion = true
++	assert(not f.api.enabled("Talonix"))
++	f.motion = false
++	assert(f.api.enabled("Talonix"))
++	f.config.Feel.VictimReaction.Enabled = false
++	assert(not f.api.enabled("Talonix"))
++end
++cases["R451 ON real playFlinch retains shape entry and duration"] = function()
++	local f = fixture(true)
++	f.play()
++	local a = assert(f.poses[f.model])
++	assert(math.abs(a.duration - 0.27) < 0.000001 and a.startedAt == 10)
++	assert(a.entry[f.motor] == "rendered" and a.entryWindow == 0.06 and f.cleared == 1)
++end
++cases["R451 limp victim never admits a flinch"] = function()
++	local f = fixture(true)
++	f.limp = true
++	f.play()
++	assert(f.poses[f.model] == nil and f.cleared == 0)
++end
++cases["R451 ON authored attack keeps pose ownership"] = function()
++	local f = fixture(true)
++	f.authored = true
++	f.play()
++	assert(f.poses[f.model] == nil and f.cleared == 0)
++end
++cases["R451 procedural active attack priority remains"] = function()
++	local f = fixture(true)
++	local original = f.active(false)
++	f.play()
++	assert(f.poses[f.model] == original and f.cleared == 0)
++end
++cases["R451 replacing a flinch uses existing handover owner"] = function()
++	local f = fixture(true)
++	local original = f.active(true)
++	f.play()
++	assert(f.poses[f.model] ~= original and f.cleared == 1 and f.poses[f.model].entry[f.motor] == "rendered")
++end
++cases["R451 live reduced motion retires frozen flinch through handback once"] = function()
++	local f = fixture(true)
++	local original = f.active(true)
++	f.motion = true
++	f.frozen = true
++	f.api.render(0, 1 / 60)
++	assert(f.poses[f.model] == nil and f.returns == 1 and f.returned == original)
++	assert(f.motor.Transform == "last-rendered" and f.returnAt == 10)
++	f.api.render(0, 1 / 60)
++	assert(f.returns == 1)
++end
++cases["R451 limp cleanup wins over reduced-motion stance return"] = function()
++	local f = fixture(true)
++	f.active(true)
++	f.limp = true
++	f.motion = true
++	f.returning[f.motor] = {}
++	f.api.render(0, 1 / 60)
++	assert(
++		f.poses[f.model] == nil and f.returns == 0 and f.motor.Transform == "neutral" and f.returning[f.motor] == nil
++	)
++end
++cases["R451 OFF retains original authored coexistence and reduced-motion admission"] = function()
++	local f = fixture(false)
++	f.authored = true
++	f.motion = true
++	f.play()
++	assert(f.poses[f.model] ~= nil and f.cleared == 1 and f.samples == 0)
++end
++return cases
+-- 
+2.47.3
+

@@ -1,0 +1,101 @@
+{
+  "suite": "Starshard Studio MCP smoke",
+  "version": 1,
+  "passes": false,
+  "status": "not_run",
+  "run_by": null,
+  "run_at_local": null,
+  "evidence": [],
+  "id": "S4",
+  "file": "04-low-popup-cap.json",
+  "category": "vfx-budget",
+  "title": "On Low, live combo/damage popups never go over the cap (4) during a 10-hit string",
+  "covers": [
+    "Config.Ui.PopupCap Low=4",
+    "codex/ui-polish popup pool",
+    "runtime scenario 'Popups: ... the Low pool never exceeds 4' (Lune) now checked in a real client"
+  ],
+  "preconditions": [
+    "Lead Dev or Owner OK'd this run, and the PC is idle (agreed time window)",
+    "list_roblox_studios -> studio_id of the window titled 'starshard-battlegrounds-v19-smoke' (never Lead Dev's own windows); every call below passes that studio_id",
+    "get_studio_state: play state = Edit before start",
+    "Graphics tier forced to Low (plan section 'Forcing Low'). The run stops as BLOCKED, not PASS, if status.tier != 'Low'"
+  ],
+  "tools": [
+    "execute_luau",
+    "user_mouse_input",
+    "get_console_output",
+    "screen_capture",
+    "skill (device simulation, only if needed for the Low fallback)"
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "tool": "execute_luau",
+      "do": "execute_luau {datamodel_type:\"Client\"}: return game.ReplicatedStorage.SmokeProbe:Invoke(\"status\")",
+      "expect": "tier='Low'"
+    },
+    {
+      "n": 2,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('mark','S4') (starts the per-frame popupCounts() max sampler and BillboardGui count)"
+    },
+    {
+      "n": 3,
+      "tool": "execute_luau",
+      "do": "Server: PlaceFighter in front of the Standing Dummy (as S3)"
+    },
+    {
+      "n": 4,
+      "tool": "user_mouse_input",
+      "do": "10 landed hits: chain 4 + re-place + chain 4 + re-place + 2 (re-place after each finisher; the v14 lesson is that the dummy gets knocked out of reach). Fallback: the StarshardDevInput M1 hook, as in S3"
+    },
+    {
+      "n": 5,
+      "tool": "screen_capture",
+      "do": "S4-01-peak (on the probe's POPUP peak cue)"
+    },
+    {
+      "n": 6,
+      "tool": "execute_luau",
+      "do": "Client: SmokeProbe:Invoke('report','S4')"
+    },
+    {
+      "n": 7,
+      "tool": "screen_capture",
+      "do": "S4-02-after-string"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A1",
+      "source": "status",
+      "rule": "tier='Low' for the whole window (no tier change mid-run)"
+    },
+    {
+      "id": "A2",
+      "source": "status",
+      "rule": "popupMaxLive <= 4 over every sampled frame"
+    },
+    {
+      "id": "A3",
+      "source": "status",
+      "rule": "popupBuilt <= 4 (the pool never grew past the cap) and enabled popup BillboardGuis <= 4 on every frame (independent count)"
+    },
+    {
+      "id": "A4",
+      "source": "console",
+      "rule": ">= 10 HIT lines (the string really happened) and >= 10 POPUP requests logged (the cap was really tested)"
+    },
+    {
+      "id": "A5",
+      "source": "console",
+      "rule": "no ERRLINE"
+    }
+  ],
+  "screenshots": [
+    "S4-01-peak",
+    "S4-02-after-string"
+  ],
+  "pass_rule": "A1-A5 all true. If tier can't be forced to Low: status=blocked, passes stays false."
+}

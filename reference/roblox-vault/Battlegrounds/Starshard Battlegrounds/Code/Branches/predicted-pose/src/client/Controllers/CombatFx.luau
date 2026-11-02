@@ -1,0 +1,1111 @@
+--!strict
+-- Everything players SEE in a fight, driven only by server events: procedural attack poses (Motor6D
+-- transforms; no uploaded animations needed), swing arcs, hit sparks and damage pops, projectiles drawn
+-- locally from one spawn event, KO poofs, Fade translucency, Surge auras (the Surge camera is Controllers/SurgeCamera).
+-- Kid-friendly hit language: stars, rings and comic words in the hero's colors, never blood.
+-- R139: cosmetic extras (swing arcs, shock rings, projectile trails and lights) are budgeted by Vfx/VfxBudget, the
+-- one client budget owner; the hit flash and damage numbers are combat readability and always show.
+-- R178: projectile flight Trails and lights are capped across every shot in flight (VfxBudget.requestFlight).
+-- codex/ui-polish: damage numbers, hit words, combo counts and BONKED! share VfxBudget's popup pool (Low 4 /
+-- Medium 6 / High 8 live; your own hits outrank a crowd's); an enemy in Surge on Low / Reduced Effects gets a steady
+-- outline.
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Auras = require(script.Parent.Parent.Vfx.Auras)
+local Feel = require(script.Parent.Parent.Vfx.Feel)
+local FeelLogic = require(ReplicatedStorage.Shared.Logic.FeelLogic)
+local HitAudio = require(script.Parent.Parent.Vfx.HitAudio)
+local HitAudioLogic = require(ReplicatedStorage.Shared.Logic.HitAudioLogic)
+local HitVfx = require(script.Parent.Parent.Vfx.HitVfx)
+local MotionPolicy = require(ReplicatedStorage.Shared.Logic.MotionPolicy)
+local MoveFeel = require(script.Parent.Parent.Vfx.MoveFeel)
+local MoveLookup = require(ReplicatedStorage.Shared.Logic.MoveLookup)
+local Config = require(ReplicatedStorage.Shared.Config)
+local HeroLook = require(ReplicatedStorage.Shared.Visual.HeroLook)
+local HeroRegistry = require(ReplicatedStorage.Shared.Data.HeroRegistry)
+local Net = require(script.Parent.Parent.Net)
+local Palette = require(ReplicatedStorage.Shared.Visual.Palette)
+local PopupPool = require(ReplicatedStorage.Shared.Logic.PopupPool)
+local PredictLogic = require(ReplicatedStorage.Shared.Logic.PredictLogic)
+local PoseCurveLogic = require(ReplicatedStorage.Shared.Logic.PoseCurveLogic)
+local ProjectilePath = require(ReplicatedStorage.Shared.Logic.ProjectilePath)
+local State = require(script.Parent.Parent.State)
+local SurgeCamera = require(script.Parent.SurgeCamera)
+local SurgeCameraLogic = require(ReplicatedStorage.Shared.Logic.SurgeCameraLogic)
+local Types = require(ReplicatedStorage.Shared.Data.Types)
+local VfxBudget = require(script.Parent.Parent.Vfx.VfxBudget)
+
+local CombatFx = {}
+
+local player = Players.LocalPlayer
+
+-- ───────── helpers ─────────
+
+local function folder(): Instance
+	local existing = workspace:FindFirstChild("ClientFx")
+	if existing then
+		return existing
+	end
+	local created = Instance.new("Folder")
+	created.Name = "ClientFx"
+	created.Parent = workspace
+	return created
+end
+
+local function heroOf(model: Instance?): Types.Hero?
+	if not model then
+		return nil
+	end
+	local id = model:GetAttribute("HeroId")
+	return if type(id) == "string" then HeroRegistry.get(id) else nil
+end
+
+local function moveById(hero: Types.Hero, id: string): Types.Move?
+	for _, move in hero.skills do
+		if move.id == id then
+			return move
+		end
+	end
+	for _, move in hero.surge.skills do
+		if move.id == id then
+			return move
+		end
+	end
+	for _, move in hero.m1.chain do
+		if move.id == id then
+			return move
+		end
+	end
+	if hero.m1.launcher.id == id then
+		return hero.m1.launcher
+	elseif hero.m1.slam.id == id then
+		return hero.m1.slam
+	end
+	return nil
+end
+
+local function flash(position: Vector3, color: Color3, size: number, duration: number)
+	local ball = Instance.new("Part")
+	ball.Shape = Enum.PartType.Ball
+	ball.Material = Enum.Material.Neon
+	ball.Color = color
+	ball.Size = Vector3.one * size * 0.3
+	ball.Anchored = true
+	ball.CanCollide = false
+	ball.CanQuery = false
+	ball.CanTouch = false
+	ball.CastShadow = false
+	ball.Position = position
+	ball.Transparency = 0.1
+	ball.Parent = folder()
+	TweenService:Create(ball, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.one * size,
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(ball, duration + 0.05)
+end
+
+-- R178 review: the Flashing Lights OFF stand-in for a big flash: no size burst, starts dim, fades linearly.
+local function steadyGlow(position: Vector3, color: Color3, size: number, duration: number)
+	local ball = Instance.new("Part")
+	ball.Shape = Enum.PartType.Ball
+	ball.Material = Enum.Material.SmoothPlastic
+	ball.Color = color
+	ball.Size = Vector3.one * size
+	ball.Anchored = true
+	ball.CanCollide = false
+	ball.CanQuery = false
+	ball.CanTouch = false
+	ball.CastShadow = false
+	ball.Position = position
+	ball.Transparency = 0.75
+	ball.Parent = folder()
+	TweenService:Create(ball, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
+	Debris:AddItem(ball, duration + 0.05)
+end
+
+local function shockRing(position: Vector3, color: Color3, radius: number)
+	if not VfxBudget.claim(0.4) then
+		return
+	end
+	local disc = Instance.new("Part")
+	disc.Shape = Enum.PartType.Cylinder
+	disc.Material = Enum.Material.Neon
+	disc.Color = color
+	disc.Size = Vector3.new(0.2, 1, 1)
+	disc.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.pi / 2)
+	disc.Anchored = true
+	disc.CanCollide = false
+	disc.CanQuery = false
+	disc.CanTouch = false
+	disc.CastShadow = false
+	disc.Transparency = 0.3
+	disc.Parent = folder()
+	TweenService:Create(disc, TweenInfo.new(0.35, Enum.EasingStyle.Quad), {
+		Size = Vector3.new(0.2, radius * 2, radius * 2),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(disc, 0.4)
+end
+
+local WORDS = PopupPool.WORDS
+local Priority = PopupPool.Priority
+local COMBO_COLOR = Color3.fromRGB(Palette.gold[1], Palette.gold[2], Palette.gold[3])
+
+-- codex/ui-polish: every popup goes through VfxBudget's pool (tier cap 4 / 6 / 8, reused billboards, no bounce or
+-- rise under Reduced Motion, plain on Low). Popups about the local player outrank a crowd's.
+local function popText(position: Vector3, text: string, color: Color3, big: boolean, priority: number?)
+	if text == "" then
+		return
+	end
+	VfxBudget.popup(position, text, color, big, priority)
+end
+
+-- R136: HitFx carries Attacker and Weight from the server, so nothing here guesses who landed a hit or how heavy
+-- it is. The attacker's last MoveFx is kept only so per-hero impact cosmetics (MoveFeel) know which move landed.
+type Started = MoveFeel.MoveRef & { at: number }
+local moveStarts: { [Model]: Started? } = setmetatable({}, { __mode = "k" }) :: any
+local IMPACT_GRACE = 0.2 -- s after a move ends that its hits can still arrive (replication jitter)
+
+-- The move `attacker` is performing right now, if its last MoveFx is still running.
+local function currentMove(attacker: Model?): Started?
+	local ref = if attacker then moveStarts[attacker] else nil
+	if ref and os.clock() - ref.at <= ref.move.duration + IMPACT_GRACE then
+		return ref
+	end
+	return nil
+end
+
+-- Camera shake lives in Vfx/Feel (rotation-only, distance falloff, Reduced Shake setting); R134.
+
+-- ───────── procedural poses ─────────
+
+type Pose = { [string]: CFrame }
+
+local POSES: { [string]: Pose } = {
+	JabRight = {
+		RightShoulder = CFrame.Angles(math.rad(90), 0, 0),
+		LeftShoulder = CFrame.Angles(math.rad(20), 0, 0),
+		Waist = CFrame.Angles(0, math.rad(-25), 0),
+	},
+	JabLeft = {
+		LeftShoulder = CFrame.Angles(math.rad(90), 0, 0),
+		RightShoulder = CFrame.Angles(math.rad(20), 0, 0),
+		Waist = CFrame.Angles(0, math.rad(25), 0),
+	},
+	Heavy = {
+		RightShoulder = CFrame.Angles(math.rad(120), 0, math.rad(-20)),
+		LeftShoulder = CFrame.Angles(math.rad(120), 0, math.rad(20)),
+		Waist = CFrame.Angles(math.rad(-15), 0, 0),
+	},
+	Cast = {
+		RightShoulder = CFrame.Angles(math.rad(95), 0, math.rad(-10)),
+		LeftShoulder = CFrame.Angles(math.rad(95), 0, math.rad(10)),
+	},
+	Rush = {
+		RightShoulder = CFrame.Angles(math.rad(60), 0, 0),
+		LeftShoulder = CFrame.Angles(math.rad(60), 0, 0),
+		Waist = CFrame.Angles(math.rad(-25), 0, 0),
+	},
+	Power = {
+		RightShoulder = CFrame.Angles(0, 0, math.rad(150)),
+		LeftShoulder = CFrame.Angles(0, 0, math.rad(-150)),
+	},
+	Guard = {
+		RightShoulder = CFrame.Angles(math.rad(80), 0, math.rad(-40)),
+		LeftShoulder = CFrame.Angles(math.rad(80), 0, math.rad(40)),
+	},
+}
+
+-- R213 pose curves (Combat Feel Plan step 3): the A/B heroes' attack poses, in degrees so the curve can scale
+-- them past 1 (the 110% snap) and below 0 (the wind-up counter-pull) exactly. Adds hips, Root yaw and Neck (the neck
+-- turns against the waist and root so the head stays on the target). R15 joint names, as POSES above.
+type CurvePose = { [string]: Vector3 }
+local CURVE_POSES: { [string]: CurvePose } = {
+	JabRight = {
+		RightShoulder = Vector3.new(90, 0, 0),
+		LeftShoulder = Vector3.new(20, 0, 0),
+		Waist = Vector3.new(0, -25, 0),
+		Root = Vector3.new(0, -12, 0),
+		Neck = Vector3.new(0, 25, 0),
+		LeftHip = Vector3.new(-15, 0, 0),
+		RightHip = Vector3.new(10, 0, 0),
+	},
+	JabLeft = {
+		LeftShoulder = Vector3.new(90, 0, 0),
+		RightShoulder = Vector3.new(20, 0, 0),
+		Waist = Vector3.new(0, 25, 0),
+		Root = Vector3.new(0, 12, 0),
+		Neck = Vector3.new(0, -25, 0),
+		RightHip = Vector3.new(-15, 0, 0),
+		LeftHip = Vector3.new(10, 0, 0),
+	},
+	Heavy = {
+		RightShoulder = Vector3.new(120, 0, -20),
+		LeftShoulder = Vector3.new(120, 0, 20),
+		Waist = Vector3.new(-15, 0, 0),
+		Root = Vector3.new(-6, 0, 0),
+		Neck = Vector3.new(12, 0, 0),
+		LeftHip = Vector3.new(-20, 0, 0),
+		RightHip = Vector3.new(15, 0, 0),
+	},
+	Rush = {
+		RightShoulder = Vector3.new(60, 0, 0),
+		LeftShoulder = Vector3.new(60, 0, 0),
+		Waist = Vector3.new(-25, 0, 0),
+		Root = Vector3.new(-8, 0, 0),
+		Neck = Vector3.new(20, 0, 0),
+		LeftHip = Vector3.new(-20, 0, 0),
+		RightHip = Vector3.new(20, 0, 0),
+	},
+	-- Victim flinch: two light sides (away from the attacker) and one heavy stagger back.
+	FlinchLeft = {
+		Waist = Vector3.new(0, 0, 12),
+		Neck = Vector3.new(0, 0, 10),
+		Root = Vector3.new(0, 10, 0),
+	},
+	FlinchRight = {
+		Waist = Vector3.new(0, 0, -12),
+		Neck = Vector3.new(0, 0, -10),
+		Root = Vector3.new(0, -10, 0),
+	},
+	Stagger = {
+		Waist = Vector3.new(14, 0, 0),
+		Neck = Vector3.new(12, 0, 0),
+		Root = Vector3.new(6, 0, 0),
+		LeftShoulder = Vector3.new(-15, 0, 0),
+		RightShoulder = Vector3.new(-15, 0, 0),
+	},
+}
+
+local curveConfig = Config.Feel.PoseCurves :: PoseCurveLogic.CurveConfig
+
+local function maxAngle(pose: CurvePose): number
+	local most = 0
+	for _, a in pose do
+		most = math.max(most, math.abs(a.X), math.abs(a.Y), math.abs(a.Z))
+	end
+	return most
+end
+
+local function scaled(angles: Vector3, s: number): CFrame
+	return CFrame.Angles(math.rad(angles.X * s), math.rad(angles.Y * s), math.rad(angles.Z * s))
+end
+
+type Active = {
+	motors: { [Motor6D]: CFrame },
+	startedAt: number,
+	duration: number,
+	curve: PoseCurveLogic.Curve?, -- R213: an attack pose on the curve
+	flinch: PoseCurveLogic.FlinchShape?, -- R213: a victim flinch
+	angles: { [Motor6D]: Vector3 }?,
+	root: Motor6D?,
+	predicted: number?, -- gap 1: the PredictLogic generation of a pose started on our own press (nil once adopted)
+	fadeFrom: number?, -- gap 1: os.clock() the server refused that press; the pose blends out from here
+}
+local posing: { [Model]: Active } = {}
+
+-- Clears the joints a replaced pose was driving, so a new pose on fewer joints never leaves one bent.
+local function clearPose(model: Model)
+	local active = posing[model]
+	if active then
+		for motor in active.motors do
+			motor.Transform = CFrame.new()
+		end
+		posing[model] = nil
+	end
+end
+
+local function findMotors(model: Model, pose: CurvePose): ({ [Motor6D]: CFrame }, { [Motor6D]: Vector3 }, Motor6D?)
+	local motors: { [Motor6D]: CFrame } = {}
+	local angles: { [Motor6D]: Vector3 } = {}
+	local root: Motor6D? = nil
+	for name, value in pose do
+		local motor = model:FindFirstChild(name, true)
+		if motor and motor:IsA("Motor6D") then
+			motors[motor] = CFrame.new()
+			angles[motor] = value
+			if name == "Root" then
+				root = motor
+			end
+		end
+	end
+	return motors, angles, root
+end
+
+local function playCurvePose(model: Model, poseName: string, curve: PoseCurveLogic.Curve)
+	clearPose(model)
+	local motors, angles, root = findMotors(model, CURVE_POSES[poseName])
+	posing[model] = {
+		motors = motors,
+		startedAt = os.clock(),
+		duration = curve.duration,
+		curve = curve,
+		angles = angles,
+		root = root,
+	}
+end
+
+-- R-review: a KO'd or ragdolled rig is limp; it gets no swing pose and no flinch.
+local function isLimp(model: Model): boolean
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	return PoseCurveLogic.limp(model:GetAttribute("Ragdolled"), if humanoid then humanoid.Health else nil)
+end
+
+local function playFlinch(model: Model, poseName: string, shape: PoseCurveLogic.FlinchShape)
+	if isLimp(model) then
+		return
+	end
+	local active = posing[model]
+	if active and active.flinch == nil and os.clock() - active.startedAt < active.duration then
+		return -- the victim is mid-attack: its own swing wins over the flinch
+	end
+	clearPose(model)
+	local motors, angles, root = findMotors(model, CURVE_POSES[poseName])
+	posing[model] = {
+		motors = motors,
+		startedAt = os.clock(),
+		duration = PoseCurveLogic.flinchLength(shape),
+		flinch = shape,
+		angles = angles,
+		root = root,
+	}
+end
+
+local function poseFor(move: Types.Move?, id: string): string
+	if not move then
+		return if string.find(id, "Dash", 1, true) then "Rush" else "Power"
+	end
+	if move.kind == "Projectile" then
+		return "Cast"
+	elseif move.kind == "Rush" then
+		return "Rush"
+	elseif move.kind == "Self" then
+		return "Power"
+	elseif move.kind == "Grab" then
+		return "Heavy"
+	elseif string.find(id, ".M1.", 1, true) then
+		local index = tonumber(string.match(id, "%.M1%.(%d)$") or "")
+		if index == 4 or index == nil then
+			return "Heavy"
+		end
+		return if index % 2 == 1 then "JabRight" else "JabLeft"
+	end
+	return "Heavy"
+end
+
+local function playPose(model: Model, poseName: string, duration: number)
+	local pose = POSES[poseName]
+	if not pose then
+		return
+	end
+	clearPose(model)
+	local motors: { [Motor6D]: CFrame } = {}
+	for name, offset in pose do
+		local motor = model:FindFirstChild(name, true)
+		if motor and motor:IsA("Motor6D") then
+			motors[motor] = offset
+		end
+	end
+	posing[model] = { motors = motors, startedAt = os.clock(), duration = math.max(duration, 0.2) }
+end
+
+-- The attack pose for a move start: the R213 curve for the A/B heroes (when the move has a contact inside its
+-- duration and the pose has a curve version), else today's blend.
+local function startPose(model: Model, hero: Types.Hero?, move: Types.Move?, id: string)
+	if isLimp(model) then
+		clearPose(model)
+		return
+	end
+	local poseName = poseFor(move, id)
+	local curvePose = CURVE_POSES[poseName]
+	if hero and move and curvePose and PoseCurveLogic.enabled(hero.id, curveConfig) then
+		local weight: PoseCurveLogic.Weight = PoseCurveLogic.moveWeight(move, FeelLogic.chainIndexOf(hero, move))
+		local curve = PoseCurveLogic.curve(move, weight, maxAngle(curvePose), curveConfig)
+		if curve then
+			playCurvePose(model, poseName, curve)
+			return
+		end
+	end
+	playPose(model, poseName, if move then move.duration else 0.3)
+end
+
+-- Applied after the Animator each frame (Stepped). Legacy poses blend in fast and out slowly; curve poses and
+-- flinches follow PoseCurveLogic. Hit-stop holds every kind where it is.
+local predictConfig = Config.Feel.Predict :: PredictLogic.PredictConfig
+local predictState = PredictLogic.new()
+local predictedSwing: Started? = nil -- the swing ref a pending prediction started (whoosh / smear seam)
+
+-- Gap 1: a press whose MoveFx never came was refused by the server: blend its pose out, drop its whoosh / smear.
+local function expirePrediction(t: number)
+	local refused = PredictLogic.expire(predictState, t)
+	if not refused then
+		return
+	end
+	local mine = player.Character
+	local active = if mine then posing[mine] else nil
+	if mine and active and active.predicted == refused.gen then
+		active.fadeFrom = t
+	end
+	if mine and predictedSwing and moveStarts[mine] == predictedSwing then
+		HitAudioLogic.swingCancel(moveStarts, mine)
+	end
+	predictedSwing = nil
+end
+
+local function poseFade(active: Active, t: number): number
+	local from = active.fadeFrom
+	return if from then PredictLogic.fadeAlpha(t - from, predictConfig) else 1
+end
+
+local function applyPoses(_time: number, dt: number)
+	local t = os.clock()
+	for model, active in posing do
+		if Feel.frozen(model) then
+			active.startedAt += dt -- hit-stop: hold the pose where it is
+		end
+		local age = t - active.startedAt
+		local fade = poseFade(active, t)
+		if model.Parent == nil or age > active.duration or fade <= 0 or isLimp(model) then
+			for motor in active.motors do
+				motor.Transform = CFrame.new()
+			end
+			posing[model] = nil
+			continue
+		end
+		local angles = active.angles
+		local curve, flinch = active.curve, active.flinch
+		if angles and (curve or flinch) then
+			local strike, dip = 0, 0
+			if curve then
+				local sample = PoseCurveLogic.sample(curve, age)
+				strike, dip = sample.strike, sample.dip
+			elseif flinch then
+				strike = PoseCurveLogic.flinch(age, flinch)
+			end
+			strike *= fade
+			dip *= fade
+			for motor, value in angles do
+				local lift = if motor == active.root and dip ~= 0 then CFrame.new(0, -dip, 0) else CFrame.new()
+				motor.Transform = lift * scaled(value, strike)
+			end
+			continue
+		end
+		local blendIn = math.clamp(age / 0.06, 0, 1)
+		local blendOut = math.clamp((active.duration - age) / (active.duration * 0.5), 0, 1)
+		local alpha = math.min(blendIn, blendOut) * fade
+		for motor, offset in active.motors do
+			-- Override (not multiply) so poses never compound on joints the Animator is not driving.
+			motor.Transform = CFrame.new():Lerp(offset, alpha)
+		end
+	end
+end
+
+local function swingArc(model: Model, aim: Vector3, color: Color3, wide: boolean)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	if not VfxBudget.claim(0.2) then
+		return
+	end
+	local origin = CFrame.lookAt(root.Position, root.Position + aim)
+	local segments = if wide then 7 else 4
+	for index = 1, segments do
+		local angle = math.rad(-50 + 100 * (index - 1) / math.max(1, segments - 1))
+		local piece = Instance.new("Part")
+		piece.Material = Enum.Material.Neon
+		piece.Color = color
+		piece.Size = Vector3.new(1.6, 0.18, 0.18)
+		piece.Anchored = true
+		piece.CanCollide = false
+		piece.CanQuery = false
+		piece.CanTouch = false
+		piece.CastShadow = false
+		piece.CFrame = origin * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0.4, -3.6)
+		piece.Transparency = 0.2
+		piece.Parent = folder()
+		TweenService:Create(piece, TweenInfo.new(0.18), { Transparency = 1 }):Play()
+		Debris:AddItem(piece, 0.2)
+	end
+end
+
+-- ───────── projectiles ─────────
+
+-- Drawn ONLY from ProjectileSpawn / ProjectileRedirect / ProjectileEnd: the server never streams positions.
+-- Each shot is extrapolated from its server launch time (shared ProjectilePath.age).
+type Shot = {
+	part: BasePart,
+	origin: Vector3,
+	velocity: Vector3,
+	launchedAt: number,
+	-- R178: the shot's flight Trail + light lease from VfxBudget (globally capped per tier; nil = no lease). The
+	-- core Part never depends on it. Released before the Part is destroyed.
+	flight: VfxBudget.FlightHandle?,
+}
+local shots: { [number]: Shot } = {}
+
+-- One template for every projectile trail; VfxBudget pools its clones and re-attaches them per shot.
+local SHOT_TRAIL = Instance.new("Trail")
+SHOT_TRAIL.Name = "LocalShotTrail"
+SHOT_TRAIL.Lifetime = 0.25
+SHOT_TRAIL.LightEmission = 1
+SHOT_TRAIL.Transparency = NumberSequence.new(0.2, 1)
+
+-- os.clock() at which a shot launched at server time `launchedAt` stops being drawn (the core timeout below).
+local function flightExpiry(launchedAt: number): number
+	local remaining = Config.Projectile.MaxLifetime * 2 - (workspace:GetServerTimeNow() - launchedAt)
+	return os.clock() + math.max(0, remaining)
+end
+
+local function endShot(shot: Shot)
+	local flight = shot.flight
+	shot.flight = nil
+	if flight then
+		flight.release() -- before the Part (and the Trail's attachments) go
+	end
+	shot.part:Destroy()
+end
+
+local function updateShots()
+	local now = workspace:GetServerTimeNow()
+	for id, shot in shots do
+		if now - shot.launchedAt > Config.Projectile.MaxLifetime * 2 or shot.part.Parent == nil then
+			endShot(shot)
+			shots[id] = nil
+			continue
+		end
+		local age = ProjectilePath.age(shot.launchedAt, now, Config.Projectile.MaxLifetime * 2)
+		local position = shot.origin + shot.velocity * age
+		shot.part.CFrame = CFrame.lookAt(position, position + shot.velocity) * CFrame.Angles(0, 0, age * 12)
+	end
+end
+
+local function spawnShot(
+	id: number,
+	origin: Vector3,
+	velocity: Vector3,
+	radius: number,
+	color: Color3,
+	launchedAt: number,
+	ownerUserId: number
+)
+	local old = shots[id]
+	if old then
+		endShot(old) -- duplicate id: the old lease goes first
+		shots[id] = nil
+	end
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Ball
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Size = Vector3.one * math.clamp(radius * 1.2, 0.8, 4)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, part.Size.Y * 0.35, 0)
+	a0.Parent = part
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -part.Size.Y * 0.35, 0)
+	a1.Parent = part
+	part.Position = origin
+	part.Parent = folder()
+	-- R178: the Trail and the light come from VfxBudget's flight ledger (caps across all shots; no PointLight is
+	-- made here any more). An already-expired spawn gets no lease; the core timeout below still applies.
+	local expiresAt = flightExpiry(launchedAt)
+	local flight = if expiresAt > os.clock()
+		then VfxBudget.requestFlight({
+			parent = part,
+			template = SHOT_TRAIL,
+			a0 = a0,
+			a1 = a1,
+			color = color,
+			ownerUserId = ownerUserId,
+			expiresAt = expiresAt,
+		})
+		else nil
+	shots[id] = {
+		part = part,
+		origin = origin,
+		velocity = velocity,
+		launchedAt = launchedAt,
+		flight = flight,
+	}
+end
+
+-- ───────── Surge auras / Fade ─────────
+
+local auras: { [Model]: Auras.Handle } = {}
+
+local function startAura(model: Model, hero: Types.Hero)
+	local old = auras[model]
+	if old then
+		old.destroy()
+	end
+	local handle = Auras.surge(model, Auras.styled(hero, model:GetAttribute("AuraStyle")))
+	if handle then
+		auras[model] = handle
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid.Died:Once(function()
+				handle.destroy()
+			end)
+		end
+		task.delay(Config.Surge.CinematicTime + Config.Surge.Duration, function()
+			if auras[model] == handle then
+				handle.destroy()
+				auras[model] = nil
+			end
+		end)
+	end
+end
+
+-- codex/ui-polish (UI Polish Spec, Low readability): on Low or Reduced Effects an enemy in Surge gets a steady
+-- outline from VfxBudget's highlight slots (no pulse, no flash) so the threat still reads without the aura.
+local surgeCues: { [Model]: number } = {}
+local surgeCueSerial = 0
+
+-- R-review finding 2: every enemy Surge that is still running, with its retained expiry, so a tier or Reduced
+-- Effects change mid-Surge can add or remove the steady outline for just the time that is left.
+local activeSurges: { [Model]: { hero: Types.Hero, expiresAt: number } } = {}
+
+local function showSurgeCue(model: Model, hero: Types.Hero, remaining: number)
+	surgeCueSerial += 1
+	local serial = surgeCueSerial
+	surgeCues[model] = serial
+	VfxBudget.highlight(model, { priority = Config.Ui.SurgeCuePriority, outline = HeroLook.paletteColor(hero, "glow") })
+	task.delay(remaining, function()
+		if surgeCues[model] == serial then
+			surgeCues[model] = nil
+			VfxBudget.unhighlight(model)
+		end
+	end)
+end
+
+local function surgeCue(model: Model, hero: Types.Hero)
+	local length = Config.Surge.CinematicTime + Config.Surge.Duration
+	activeSurges[model] = { hero = hero, expiresAt = os.clock() + length }
+	if MotionPolicy.surgeCue(model == player.Character, VfxBudget.tier(), VfxBudget.reducedEffects()) ~= "outline" then
+		return
+	end
+	showSurgeCue(model, hero, length)
+end
+
+VfxBudget.onMotionChanged(function()
+	local now = os.clock()
+	for model, surge in activeSurges do
+		local remaining = surge.expiresAt - now
+		local want: "outline" | "none" =
+			MotionPolicy.surgeCue(model == player.Character, VfxBudget.tier(), VfxBudget.reducedEffects())
+		local step = MotionPolicy.surgeCueSettle(want, surgeCues[model] ~= nil, remaining)
+		if step == "add" and model.Parent then
+			showSurgeCue(model, surge.hero, remaining)
+		elseif step == "remove" then
+			surgeCues[model] = nil -- the pending expiry timer sees a stale serial and does nothing
+			VfxBudget.unhighlight(model)
+		end
+		if not (remaining > 0) or not model.Parent then
+			activeSurges[model] = nil
+		end
+	end
+end)
+
+local faded: { [Model]: number } = {}
+local function setFade(model: Model, on: boolean)
+	local amount = if on then (if model == player.Character then 0.6 else 0.88) else 0
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			part.LocalTransparencyModifier = amount
+		end
+	end
+	if on then
+		faded[model] = os.clock()
+	else
+		faded[model] = nil
+	end
+end
+
+-- The swing cosmetics of one move start: the move ref (hit matching, whoosh / smear seam), wind-up cue, the
+-- whoosh at SmearOn, the hand smear and the swing arc. Run once per move start: from the server's MoveFx, or for
+-- our own press from the prediction (gap 1), which the MoveFx then adopts instead of running this again.
+local function startSwing(model: Model, hero: Types.Hero?, move: Types.Move, glow: Color3, aim: Vector3): Started?
+	local ref: Started? = if hero
+		then { hero = hero, move = move, chainIndex = FeelLogic.chainIndexOf(hero, move), at = os.clock() }
+		else nil
+	if ref then
+		HitAudioLogic.swingStart(moveStarts, model, ref)
+	end
+	-- One wind-up per move start, timed from the move data: the hero's own (FeelLogic.HeroFeel, one entry per hero id,
+	-- R142) or the generic glow cue on slow startups (R138).
+	MoveFeel.windup(model, hero, move, if ref then ref.chainIndex else nil, glow)
+	-- R212 §2f whoosh at SmearOn: `lead` before this move's own first contact (already x the hero's pace). It
+	-- plays only if this same move start is still the fighter's latest (a newer MoveFx or a swap cancels it).
+	local whooshAt = HitAudioLogic.whooshDelay(move, Config.Feel.Audio :: HitAudioLogic.AudioConfig)
+	if ref and whooshAt and (move.kind == "Melee" or move.kind == "Grab") then
+		local weight: FeelLogic.Weight = HitAudioLogic.swingWeight(move, ref.chainIndex)
+		task.delay(whooshAt, function()
+			local root = model:FindFirstChild("HumanoidRootPart")
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			local alive = humanoid == nil or humanoid.Health > 0 -- a KO'd rig that is still in place stays silent
+			if
+				HitAudioLogic.swingLive(moveStarts, model, ref)
+				and alive
+				and model.Parent
+				and root
+				and root:IsA("BasePart")
+			then
+				HitAudio.whoosh(root.Position, weight)
+			end
+		end)
+	end
+	-- codex/hit-vfx: the hand smear from SmearOn for this same move start (VfxBudget pooled Trail, gated there).
+	if ref and (move.kind == "Melee" or move.kind == "Grab") then
+		-- R-review: the same cancellation seam as the whoosh (any MoveFx, interrupting hits, KO cancel it)
+		HitVfx.smear(model, glow, ref.chainIndex, whooshAt, model == player.Character, function()
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			return HitAudioLogic.swingLive(moveStarts, model, ref) and (humanoid == nil or humanoid.Health > 0)
+		end)
+	end
+	if move.kind == "Melee" or move.kind == "Grab" then
+		swingArc(model, aim, glow, (move.box and move.box.x or 5) > 7)
+	end
+	return ref
+end
+
+local function networkPing(): number
+	local ok, ping = pcall(function()
+		return player:GetNetworkPing()
+	end)
+	return if ok and type(ping) == "number" then ping else 0
+end
+
+-- Gap 1: our own attack press. If the local gates pass, start the pose / whoosh / smear now; the server's MoveFx
+-- adopts it. Nothing here changes what is sent or what the server does.
+local function predictPress(intent: State.AttackIntent)
+	local model = player.Character
+	if not predictConfig.Enabled or not model then
+		return
+	end
+	local hero = heroOf(model)
+	local fighter = State.fighter:get()
+	local now = os.clock()
+	local surge = fighter ~= nil and fighter.SurgeActive
+	local function cooling(key: string): boolean
+		local left = if fighter then fighter.Cooldowns[key] else nil
+		return left ~= nil and left - (now - (fighter :: State.Fighter).ReceivedAt) > 0
+	end
+	local key = MoveLookup.cooldownKey(intent.slot, surge)
+	local gate: PredictLogic.Gate = {
+		hero = hero ~= nil and fighter ~= nil and fighter.Hero == hero.id,
+		pickerOpen = State.selectOpen:get(),
+		phase = if fighter then fighter.Phase else nil,
+		cooling = cooling(key) or (intent.slot ~= 0 and surge and cooling("SurgeShared")),
+		limp = isLimp(model),
+	}
+	if not hero or not fighter or not PredictLogic.allowed(predictState, gate, now) then
+		return
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local airborne = (humanoid ~= nil and humanoid.FloorMaterial == Enum.Material.Air)
+		or table.find(fighter.Statuses, "Hover") ~= nil
+	local move = PredictLogic.resolve(
+		predictState,
+		hero,
+		intent.slot,
+		now,
+		surge,
+		intent.jump,
+		airborne,
+		Config.M1.ChainResetTime
+	)
+	if not move or not PredictLogic.predictable(move) then
+		return
+	end
+	local prediction = PredictLogic.press(predictState, hero, move, now, networkPing(), predictConfig)
+	HitAudioLogic.swingCancel(moveStarts, model)
+	startPose(model, hero, move, move.id)
+	local active = posing[model]
+	if active then
+		active.predicted = prediction.gen
+	end
+	predictedSwing = startSwing(model, hero, move, HeroLook.paletteColor(hero, "glow"), intent.aim)
+end
+
+-- ───────── wiring ─────────
+
+local HIT_COLORS: { [number]: Color3 } = {
+	[0] = Color3.fromRGB(255, 240, 150),
+	[1] = Color3.fromRGB(130, 200, 255),
+	[2] = Color3.fromRGB(255, 220, 90),
+	[3] = Color3.fromRGB(255, 150, 60),
+	[4] = Color3.fromRGB(210, 140, 255),
+	[5] = Color3.fromRGB(200, 200, 210),
+}
+local HIT_WORDS: { [number]: string } =
+	{ [1] = "BLOCK", [2] = "PERFECT!", [3] = "GUARD BREAK!", [4] = "COUNTER!", [5] = "SAFE" }
+
+function CombatFx.start()
+	RunService.Stepped:Connect(function(time: number, dt: number)
+		expirePrediction(os.clock()) -- gap 1: a refused press starts its blend-out before this frame's poses
+		applyPoses(time, dt)
+	end)
+	RunService.RenderStepped:Connect(function()
+		updateShots()
+	end)
+	Feel.start()
+	SurgeCamera.start()
+
+	State.attackIntent:connect(predictPress)
+	player.CharacterAdded:Connect(function()
+		PredictLogic.cancel(predictState) -- a new rig (respawn, hero swap) never inherits a prediction
+		predictedSwing = nil
+	end)
+
+	Net.MoveFx.On(function(data)
+		local model = data.Fighter
+		if not model or not model:IsA("Model") then
+			return
+		end
+		local hero = heroOf(model)
+		local move = if hero then moveById(hero, data.Move) else nil
+		local glow = if hero then HeroLook.paletteColor(hero, "glow") else Color3.new(1, 1, 1)
+		-- Gap 1: our own MoveFx settles a predicted press. "adopt" keeps the running pose (same age) and its swing
+		-- (no second whoosh / smear); the swing's hit-matching clock moves to now, the server's timeline.
+		local verdict: PredictLogic.Verdict = "none"
+		if model == player.Character then
+			verdict =
+				PredictLogic.serverMove(predictState, hero, move, data.Move, os.clock(), networkPing(), predictConfig)
+			if verdict == "adopt" then
+				local active = posing[model]
+				if active then
+					active.predicted = nil
+				end
+				if predictedSwing and moveStarts[model] == predictedSwing then
+					predictedSwing.at = os.clock()
+				end
+			end
+			predictedSwing = nil
+		end
+		if verdict ~= "adopt" then
+			-- R-review: ANY MoveFx (Dash, BreakFree, Blink, an unknown id, a new move) cancels the last swing's
+			-- pending whoosh before the early returns below; a real move then starts a fresh one.
+			HitAudioLogic.swingCancel(moveStarts, model)
+			startPose(model, hero, move, data.Move)
+		end
+		-- codex/hit-vfx: your own dash kicks the FOV (SurgeCamera owns FOV; its gates decide if it moves at all).
+		local dashPunch: SurgeCameraLogic.PunchKind? =
+			SurgeCameraLogic.punchForMove(data.Move, model == player.Character)
+		if dashPunch then
+			SurgeCamera.punch(dashPunch)
+		end
+		if faded[model] and not (move and move.selfStatus and move.selfStatus.kind == "Fade") then
+			setFade(model, false)
+		end
+		if data.Move == "BreakFree" then
+			shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(80, 235, 255), 9)
+			flash(model:GetPivot().Position, Color3.fromRGB(80, 235, 255), 7, 0.3)
+			return
+		end
+		if not move then
+			return
+		end
+		if move.effect == "Blink" then
+			-- Skipstep (id Hopscotch): confetti where the blink starts, then where the server put the fighter.
+			local starBlue = Color3.fromRGB(107, 166, 255)
+			Auras.confetti(model:GetPivot().Position, starBlue)
+			task.delay(0.12, function()
+				if model.Parent then
+					Auras.confetti(model:GetPivot().Position, starBlue)
+				end
+			end)
+			return
+		elseif move.effect == "SurfPlate" then
+			Auras.plate(model, glow, move.duration + 0.15)
+		end
+		if verdict ~= "adopt" then
+			startSwing(model, hero, move, glow, data.Aim)
+		end
+		if move.kind == "Self" then
+			shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), glow, 6)
+		end
+		if move.selfStatus and move.selfStatus.kind == "Fade" then
+			setFade(model, true)
+			local started = faded[model]
+			task.delay(move.selfStatus.duration, function()
+				if faded[model] == started then
+					setFade(model, false)
+				end
+			end)
+		end
+	end)
+
+	Net.HitFx.On(function(data)
+		local color = HIT_COLORS[data.Kind] or Color3.new(1, 1, 1)
+		local big = data.Damage >= 8 or data.Kind == 2 or data.Kind == 3
+		flash(data.Position, color, if big then 6 else 3.5, 0.22)
+		-- Ownership straight from the server's payload: compare both roles with the local character.
+		local mine = player.Character
+		local victimInstance, attackerInstance = data.Victim, data.Attacker
+		local victim = if victimInstance and victimInstance:IsA("Model") then victimInstance else nil
+		local attacker = if attackerInstance and attackerInstance:IsA("Model") then attackerInstance else nil
+		local involved = mine ~= nil and (victim == mine or attacker == mine)
+		local priority = if involved then Priority.Mine else Priority.Other
+		if data.Kind == 0 then
+			if data.Damage > 0 then
+				local word = if big then WORDS[math.random(1, #WORDS)] .. " " else ""
+				popText(data.Position, `{word}{math.floor(data.Damage * 10 + 0.5) / 10}`, color, big, priority)
+			end
+			if big then
+				shockRing(data.Position, color, 5)
+			end
+			-- Combo popup from the server's own combo count (TikTok triage); the client never counts hits.
+			local combo = PopupPool.comboText(data.Combo, Config.Ui)
+			if combo then
+				local comboPriority = if involved then Priority.Combo else Priority.Other
+				popText(data.Position + Vector3.new(0, 1.5, 0), combo, COMBO_COLOR, false, comboPriority)
+			end
+		else
+			popText(data.Position, HIT_WORDS[data.Kind] or "", color, data.Kind == 2 or data.Kind == 3, priority)
+		end
+		local ref = if data.Kind ~= 4 then currentMove(attacker) else nil -- a counter is not the attacker's move
+		local landed = if ref then HitAudioLogic.hitAt(ref.move, os.clock() - ref.at) else nil
+		-- R-review: the server interrupted someone's move with this hit; their pending whoosh must not play.
+		local victimCut, attackerCut = HitAudioLogic.interrupts(data.Kind)
+		if victimCut and victim then
+			HitAudioLogic.swingCancel(moveStarts, victim)
+		end
+		if attackerCut and attacker then
+			HitAudioLogic.swingCancel(moveStarts, attacker)
+		end
+		if ref and ref.move.kind ~= "Projectile" and not big then
+			MoveFeel.impact(ref, data.Position, data.Kind)
+		end
+		-- R137: three-layer hit audio for every hit in earshot (positional, voice-capped per quality tier), at the
+		-- weight the server sent, presented the same way as hit-stop (blocked / parried / immune stay light).
+		local hitWeight: FeelLogic.Weight =
+			FeelLogic.hitWeight(data.Damage, data.Kind, big, data.Weight, Config.Feel :: FeelLogic.FeelConfig)
+		HitAudio.play(data.Position, hitWeight, data.Kind)
+		-- R213: the victim flinches on landed hits and guard breaks when the attacker is an A/B curve hero (two light
+		-- sides away from the attacker, one heavy stagger). Ragdolling hits go limp instead.
+		local attackerHero = heroOf(attacker)
+		if
+			victim
+			and attacker
+			and PoseCurveLogic.shouldFlinch(
+				data.Kind,
+				PoseCurveLogic.enabled(if attackerHero then attackerHero.id else nil, curveConfig),
+				HitAudioLogic.thudsHit(if ref then ref.move else nil, landed), -- per landed hit (R-review)
+				isLimp(victim)
+			)
+		then
+			local side = victim:GetPivot().RightVector:Dot(attacker:GetPivot().Position - victim:GetPivot().Position)
+			local shape = if hitWeight == "Light" then curveConfig.Flinch.Light else curveConfig.Flinch.Heavy
+			playFlinch(victim, PoseCurveLogic.flinchPose(hitWeight, side), shape)
+		end
+		-- codex/hit-vfx: victim flash (Highlight slot) and sparks in the attacker's glow on landed contact; your own
+		-- Heavy / Ender hit punches the FOV through SurgeCamera.
+		local attackerGlow = if attackerHero then HeroLook.paletteColor(attackerHero, "glow") else color
+		HitVfx.onHit(victim, attackerGlow, hitWeight, data.Kind, data.Position)
+		local hitPunch: SurgeCameraLogic.PunchKind? =
+			SurgeCameraLogic.punchForHit(hitWeight, data.Kind, mine ~= nil and attacker == mine)
+		if hitPunch then
+			SurgeCamera.punch(hitPunch)
+		end
+		-- R212 §2f: the attacker hero's tone and, for slams / ragdolling hits, a ground thud (voice-capped too).
+		HitAudio.cues(
+			data.Position,
+			if attackerHero then attackerHero.id else nil,
+			hitWeight,
+			data.Kind,
+			HitAudioLogic.thudsHit(if ref then ref.move else nil, landed) -- per landed hit (R-review)
+		)
+		Feel.onHit({
+			position = data.Position,
+			damage = data.Damage,
+			kind = data.Kind,
+			combo = data.Combo,
+			big = big,
+			victim = victim,
+			attacker = attacker,
+			mine = mine ~= nil and victim == mine,
+			mineAttacker = mine ~= nil and attacker == mine,
+			weight = data.Weight,
+		})
+	end)
+
+	Net.ProjectileSpawn.On(function(data)
+		local color = Color3.fromRGB(data.Color.X, data.Color.Y, data.Color.Z)
+		spawnShot(data.Id, data.Origin, data.Velocity, data.Radius, color, data.ServerTime, data.Owner)
+	end)
+	Net.ProjectileRedirect.On(function(data)
+		local shot = shots[data.Id]
+		if shot then
+			shot.origin = data.Origin
+			shot.velocity = data.Velocity
+			shot.launchedAt = data.ServerTime
+			local flight = shot.flight
+			if flight then
+				flight.redirect(data.Owner, flightExpiry(data.ServerTime)) -- a reflection hands ownership over
+			end
+		end
+	end)
+	Net.ProjectileEnd.On(function(data)
+		local shot = shots[data.Id]
+		if shot then
+			flash(data.Position, shot.part.Color, 3, 0.2)
+			endShot(shot)
+			shots[data.Id] = nil
+		end
+	end)
+
+	Net.Poof.On(function(data)
+		local color = Color3.fromRGB(data.Color.X, data.Color.Y, data.Color.Z)
+		Auras.koEffect(data.Effect, data.Position, color)
+		popText(data.Position, "BONKED!", color, true, Priority.Ko)
+	end)
+
+	Net.SurgeCinematic.On(function(data)
+		local model = data.Fighter
+		local hero = HeroRegistry.get(data.Hero)
+		if not hero or not model or not model:IsA("Model") then
+			return
+		end
+		startAura(model, hero)
+		surgeCue(model, hero)
+		-- R178 review: the big world flash respects Reduced Effects (none) and Flashing Lights OFF (steady glow).
+		local mode = VfxBudget.worldFlashMode()
+		if mode == "flash" then
+			flash(model:GetPivot().Position, HeroLook.paletteColor(hero, "glow"), 14, 0.6)
+		elseif mode == "steady" then
+			steadyGlow(model:GetPivot().Position, HeroLook.paletteColor(hero, "glow"), 7, 0.6)
+		end
+		shockRing(model:GetPivot().Position - Vector3.new(0, 2.5, 0), HeroLook.paletteColor(hero, "aura"), 16)
+		if model == player.Character then
+			State.banner:fire({
+				title = string.upper(hero.surge.name),
+				subtitle = `{hero.name} unleashes Surge!`,
+				color = HeroLook.paletteColor(hero, "glow"),
+			})
+			-- R177: FOV and reveal shake belong to SurgeCamera (base FOV from Config, restored on every end path).
+			SurgeCamera.play()
+		end
+	end)
+
+	-- The owner's aura also ends when the server says Surge is over.
+	State.fighter:observe(function(fighter)
+		local mine = player.Character
+		if fighter and mine and not fighter.SurgeActive and auras[mine] and fighter.Phase ~= 5 then
+			auras[mine].destroy()
+			auras[mine] = nil
+		end
+	end)
+end
+
+return CombatFx
