@@ -8,7 +8,7 @@ Read-only review. Nothing in the game was changed. No Roblox API was called.
 - Walk / jump bonus and mass: `ServerScriptService.KitManager` (`KitManager.Kits`). Base is walk 16, jump 50, mass 1.0. Mass is knockback resistance: higher = harder to push off.
 - Ability name and cooldown: `ReplicatedStorage.KitAbilities`.
 - Key numbers: the config table at the top of each ability script (`KangarooServer`, `FlashServer`, `JudasServer`, `PhoenixServer`, `PhantomServer`, `WebShooterServer`, `BerserkerRageServer`, `SwimmerDashServer`, `InfinitySingularityConfig`, `Necromancer`, `TemporalStasisConfig`, `HotPotatoServer`, `BuildermanServer`, `KeyboardWarriorServer`, and `KitAbilityHandler` for Sloth, Seraph's Glide and Tank's Belly Flop).
-- The exported scripts in `CLINE/scripts/` say "live v564" in their header. The docs say v567 is identical for these files. Re-check any number in the live place before acting on it.
+- The exported scripts in `INSTINCT/scripts/` say "live v564" in their header. The docs say v567 is identical for these files. Re-check any number in the live place before acting on it.
 - "Power" values are the knockback strength each script passes to `CombatUtil` (bigger = flies further). They are comparable with each other, not studs.
 
 ## Rules for the "suggested change" column

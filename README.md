@@ -2,7 +2,7 @@
 
 > **2026-11-01: the live test place is v597 (PRIVATE). Build on v597** — download the exact highest version first; re-publishing an older version wipes the avatar fixes. What changed and what is pending: [`docs/VERSIONS.md`](docs/VERSIONS.md). Avatar rules now: keep the old designs, bug fixes only (`shared-memory/decisions.md`, 2026-11-01).
 
-> **Editors start at [`CLINE/00-START-HERE.md`](CLINE/00-START-HERE.md)** — the handbook (written at v567; current version and avatar state in `docs/VERSIONS.md`): the owner's priorities and standards, safe publishing, every system, one card per blessing, playbooks and the current code. The v508 copy described below is out of date.
+> **Editors start at [`INSTINCT/00-START-HERE.md`](INSTINCT/00-START-HERE.md)** — the handbook (written at v567; current version and avatar state in `docs/VERSIONS.md`): the owner's priorities and standards, safe publishing, every system, one card per blessing, playbooks and the current code. The v508 copy described below is out of date.
 
 This is a **workshop copy** of Survive On Pillars as of **live v508** (copied Oct 26, 2026), for the helper bots in the SOP group chat to download, try ideas and edit.
 It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-pillars`) is separate and is never touched from here.
@@ -31,4 +31,4 @@ This repo carries no personal info and no account IDs. The owner is written as "
 
 ## The place file
 
-The old v508 place file (`place/*.part*`) was removed from the repo for privacy: it carried names and IDs inside its scripts, and it was 89 versions out of date. Always download the exact latest version of the test place through the publish tools and build on that (see `CLINE/01-SAFETY.md`).
+The old v508 place file (`place/*.part*`) was removed from the repo for privacy: it carried names and IDs inside its scripts, and it was 89 versions out of date. Always download the exact latest version of the test place through the publish tools and build on that (see `INSTINCT/01-SAFETY.md`).

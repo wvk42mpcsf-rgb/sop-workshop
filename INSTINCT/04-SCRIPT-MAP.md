@@ -5,7 +5,7 @@ Every script in the live test place **v567**, outside the ServerStorage archive.
 - **🔒 = LOCKED.** Never edit (see 01-SAFETY.md).
 - **off** = the script is Disabled in the place.
 - "Remotes" = RemoteEvents / RemoteFunctions / BindableEvents the script creates or mentions by name (found by reading the source; a script may also talk through module calls).
-- Source of each script: `CLINE/scripts/<instance path>.lua` (`.server.lua` = Script, `.client.lua` = LocalScript, `.module.lua` = ModuleScript).
+- Source of each script: `INSTINCT/scripts/<instance path>.lua` (`.server.lua` = Script, `.client.lua` = LocalScript, `.module.lua` = ModuleScript).
 
 ## Remotes at a glance
 

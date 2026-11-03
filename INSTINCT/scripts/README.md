@@ -1,4 +1,4 @@
-# CLINE/scripts — read-only code export (v567)
+# INSTINCT/scripts — read-only code export (v567)
 
 The source of every script in the live test place **v567** (downloaded 2026-10-30; the scripts are byte-identical to v557 and v564), one file per script. The folder path is the instance path (`ServerScriptService/KitHandler.server.lua` is `game.ServerScriptService.KitHandler`). A script that has child scripts has both a file and a folder with the same name.
 

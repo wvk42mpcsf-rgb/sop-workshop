@@ -1,7 +1,7 @@
 # SOP Test version log (current)
 
 The test place stays **PRIVATE**. Newest first. One entry per published version: the base it was built on, what changed, how it was checked, and what was NOT checked.
-Older history: `docs/SOP-TEST-CHANGELOG.md` (v207 to v499, mixed order), `CLINE/LOG/` (v568 to v574) and `shared-memory/decisions.md`.
+Older history: `docs/SOP-TEST-CHANGELOG.md` (v207 to v499, mixed order), `INSTINCT/LOG/` (v568 to v574) and `shared-memory/decisions.md`.
 
 > **v597 is the base now. Build on v597.** Download the exact highest version number before any edit, and re-check it right before you publish. Re-publishing an older version (v596 or below, or any old `.rbxl` in this repo) wipes the avatar fixes below. The `place/` folder holds a very old v508 copy: never build from it.
 
@@ -35,4 +35,4 @@ The "fix5" cleanup set, files only:
 - **Base:** v595 (the AI editor's latest). Added every avatar bug fix made since v594 on the **old designs** (the owner: keep the old designs). Scripts unchanged from v595.
 
 ## v568 to v595
-- Published by the AI editors (see `CLINE/LOG/` and their PRs). v568 to v574 are listed in `CLINE/LOG/2026-10-31-overnight/`.
+- Published by the AI editors (see `INSTINCT/LOG/` and their PRs). v568 to v574 are listed in `INSTINCT/LOG/2026-10-31-overnight/`.

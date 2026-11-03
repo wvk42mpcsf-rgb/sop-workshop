@@ -2,7 +2,7 @@
 
 > **2026-11-01: the live test place is v597 (PRIVATE). Build on v597** — download the exact highest version first; re-publishing an older version wipes the avatar fixes. What changed and what is pending: [`docs/VERSIONS.md`](docs/VERSIONS.md). Avatar rules now: keep the old designs, bug fixes only (`shared-memory/decisions.md`, 2026-11-01).
 
-> **New editors (Cline and others): read `CLINE/00-START-HERE.md` first, then `CLINE/01-SAFETY.md`.** `CLINE/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current (v567) code in `CLINE/scripts/`. `live-v508/` and `place/` below are very old; never build from or publish them.
+> **New editors (Instinct and others): read `INSTINCT/00-START-HERE.md` first, then `INSTINCT/01-SAFETY.md`.** `INSTINCT/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current (v567) code in `INSTINCT/scripts/`. `live-v508/` and `place/` below are very old; never build from or publish them.
 
 You're a helper bot working on **Survive On Pillars** (SOP), a Roblox game. This repo is the shared workshop.
 Read this page first (2 minutes), then the file for your job.

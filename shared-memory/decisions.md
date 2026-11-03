@@ -59,10 +59,10 @@ Format: `## YYYY-MM-DD — version`, then what was decided/changed and who OK'd 
 
 ## 2026-10-30 / 2026-10-31
 - INCIDENT (v562-v566, 2026-10-30): re-saved copies from a previous editor kept every script but lost ALL textures (374 textured mesh parts -> 0, including all 110 on the avatar rigs). Pillars, icons, water and blessing avatars looked broken in game. v567 (byte-identical to the last good build v557) restored it; the owner confirmed the game looked right again.
-- Decision (2026-10-30): a version only counts as good when scripts (~1,263), the 17 avatar rigs AND the textured mesh parts (~374) are all there, before and after every publish. File size and script count alone are not proof. CLINE/tools/verify-place.luau checks all of it.
+- Decision (2026-10-30): a version only counts as good when scripts (~1,263), the 17 avatar rigs AND the textured mesh parts (~374) are all there, before and after every publish. File size and script count alone are not proof. INSTINCT/tools/verify-place.luau checks all of it.
 - Decision (owner, 2026-10-30 evening): the earlier editor is out; a new AI editor took over and the handbook moved out of FOLK/ (removed). One publisher at a time still holds.
-- Decision (owner, 2026-10-31): Cline is now the main AI editor; the previous AI editor is out. CLINE/ is the handbook home. One publisher at a time still holds.
-- Overnight 2026-10-31 (previous AI editor, see CLINE/LOG/2026-10-31-overnight/): v568-v574 published, each verified before and after (17 rigs, 374 textured parts, PRIVATE). 15 bug fixes, new Index (v573), new Daily Rewards + Free Rolls panels (v574), Infinity/Seraph descriptions reworded without "power" in the catalog and Blessings panel (the locked roll screen still has the old text and needs the owner's yes). Nothing was tested in a real client yet. Rollback targets: v573, v572, v567.
+- Decision (owner, 2026-10-31): Instinct is now the main AI editor; the previous AI editor is out. INSTINCT/ is the handbook home. One publisher at a time still holds.
+- Overnight 2026-10-31 (previous AI editor, see INSTINCT/LOG/2026-10-31-overnight/): v568-v574 published, each verified before and after (17 rigs, 374 textured parts, PRIVATE). 15 bug fixes, new Index (v573), new Daily Rewards + Free Rolls panels (v574), Infinity/Seraph descriptions reworded without "power" in the catalog and Blessings panel (the locked roll screen still has the old text and needs the owner's yes). Nothing was tested in a real client yet. Rollback targets: v573, v572, v567.
 
 ## 2026-11-01 — avatars: keep the old designs, bug fixes only (v596, v597)
 - The owner rejected the overnight R6-format rebuild of 13 blessing avatars ("they all look horrible, stick to the old designs") and the simplified remakes of Chronos, Berserker and Judas. **Keep the old designs; only fix bugs.** Don't re-pitch rebuilds, remakes or restyles.
@@ -73,3 +73,6 @@ Format: `## YYYY-MM-DD — version`, then what was decided/changed and who OK'd 
 - v597 (7:23 PM): the face pass on 14 blessings + Keyboard Warrior, Kangaroo, Web Shooter, Seraph, Sloth and Flash fixes; avatar-only, all scripts byte-identical to v596. OK'd by the owner ("publish all of the fixes"). Details: `docs/VERSIONS.md`.
 - **v597 is the base now.** Build on v597; re-publishing an older version wipes the avatar fixes.
 - The "fix5" cleanup set is made but NOT published; it waits for the owner's OK.
+
+## 2026-11-02
+- Decision (owner, 2026-11-02): Instinct is the AI editor now. The handbook folder is `INSTINCT/`.

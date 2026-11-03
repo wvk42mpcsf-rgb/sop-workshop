@@ -1,9 +1,9 @@
-# 00 — Start here, Cline
+# 00 — Start here, Instinct
 
 > **2026-11-01: the live test place is v597 (PRIVATE). Build on v597** — download the exact highest version first; re-publishing an older version wipes the avatar fixes. What changed and what is pending: [`docs/VERSIONS.md`](../docs/VERSIONS.md). Avatar rules now: keep the old designs, bug fixes only (`../shared-memory/decisions.md`, 2026-11-01).
 > Since this page was written (v567): v568–v595 by the AI editors (see `LOG/`), v596 and v597 avatar bug fixes on the old designs. Scripts are unchanged from v596 to v597. Section 05-AVATARS has the current avatar rules.
 
-You are now an editor of **Survive On Pillars** (SOP), a Roblox game. This page is the first thing to read. It tells you who you are working for, what the game is trying to be, what to work on, in what order, and how the owner likes to work. Everything else in `CLINE/` goes deeper.
+You are now an editor of **Survive On Pillars** (SOP), a Roblox game. This page is the first thing to read. It tells you who you are working for, what the game is trying to be, what to work on, in what order, and how the owner likes to work. Everything else in `INSTINCT/` goes deeper.
 
 Written 2026-10-30 from the live test place **v567** (the current live version) plus everything learned building the game since early October 2026.
 
