@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.SwimmerDashServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -536,6 +536,7 @@ local function still(r)
 	if alive(r.player, r.char) == nil then r.why = r.why or "dead/respawned" return false end
 	if frozen(r.char) then r.why = r.why or "frozen" return false end
 	if r.player:GetAttribute("InRound") ~= true then r.why = r.why or "not in round" return false end
+	if r.player:GetAttribute("RoundFrozen") then r.why = r.why or "round frozen" return false end -- v570 (Instinct): a dash already in the air stops when the round freezes, like Kangaroo/Flash
 	return true
 end
 local function setPose(r, p, cf) r.ap.Position = p r.ao.CFrame = cf end
@@ -800,7 +801,7 @@ dashEvent.OnServerEvent:Connect(function(player, what, v)
 	elseif what == "hop" then
 		if not AntiCheat:rateLimit(player, "SwimmerHop", 6, 1) then return end
 		if typeof(v) == "Vector3" and v.Magnitude > 0.01 and v.Magnitude < 2 then aimOf[player] = { v = v, t = now() } end
-		local ok, err = pcall(hop, player, v)
+		local ok, err = pcall(hop, player, (typeof(v) == "Vector3" and v.Magnitude > 0.01 and v.Magnitude < 2) and v or nil) -- (Tab, Oct 31 sweep) only a sane aim reaches hop (NaN/inf fell through)
 		if not ok then warn("[SwimmerDash] hop: " .. tostring(err)) end
 	end
 end)

@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.Necromancer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -245,6 +245,7 @@ local function boneLeap(owner, sk, sHrp, hum, enemy)
 	local face = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
 	face = face.Magnitude > 0.1 and face.Unit or Vector3.new(0, 0, -1)
 	while true do
+		do local W = rawget(_G, "SOPWorldClock") if W and W.stopped() then t0 += RunService.Heartbeat:Wait() continue end end -- (Tab, Oct 31 sweep) Chronos's freeze holds a leap mid-air (it used to land its crash during the freeze, and Chronos got the kill credit)
 		local u = math.clamp((os.clock() - t0) / T, 0, 1)
 		if not sk.Parent or not sHrp.Parent or hum.Health <= 0 then return true end
 		local p = arcPoint(a, b, h, u)
@@ -303,7 +304,12 @@ local function raiseSkeleton(player)
 		local g = groundAt(hrp.Position + off, rp0, 10)
 		if g and math.abs(g.Position.Y - (hrp.Position.Y - 3)) < 3 then spot = g.Position break end
 	end
-	spot = spot or (hrp.Position - Vector3.new(0, 3, 0))
+	if not spot then -- (Tab, Oct 31 sweep) pressed in the air: it used to rise in mid-air and fall; over the sea it crumbled and the charge was gone.
+		-- A pillar below him still counts; over the open sea the raise is refused (cooldown refunded, no charge spent).
+		local g = groundAt(hrp.Position, rp0, 80)
+		local gn = g and string.lower(g.Instance.Name) or ""
+		if g and g.Position.Y > 1 and not string.find(gn, "water", 1, true) and gn ~= "killplane" then spot = g.Position else sk:Destroy() return nil end
+	end
 	local _, size = sk:GetBoundingBox()
 	local standCF = CFrame.lookAt(spot + Vector3.new(0, size.Y / 2 + 0.05, 0), spot + Vector3.new(0, size.Y / 2 + 0.05, 0) + look)
 	local sHrp0 = sk:FindFirstChild("HumanoidRootPart")
@@ -348,6 +354,7 @@ local function raiseSkeleton(player)
 		while sk.Parent and os.clock() - born < SKEL.LIFE do
 			task.wait(SKEL.TICK)
 			if not sk.Parent then break end
+			do local W = rawget(_G, "SOPWorldClock") if W and W.stopped() then continue end end -- v570 (Instinct): skeletons stand still during Chronos's freeze
 			if hum and hum.Health <= 0 then break end
 			-- v56: a Necromancer who is eliminated / leaves takes their skeletons with them
 			if not player.Parent or player:GetAttribute("InRound") ~= true then break end
@@ -401,7 +408,7 @@ end
 local function necroRaise(player)
 	if player:GetAttribute("CurrentKit") ~= KIT then return false end
 	local charges = player:GetAttribute("SkeletonCharges") or 0
-	if charges <= 0 then return false end
+	if charges <= 0 then return false, "No skeletons left to raise!" end -- (Instinct, v592) say why
 	local data = skellies[player]
 	if not data then data = { models = {} } skellies[player] = data end
 	-- v45: prune destroyed / dead skeletons so they stop counting against the cap
@@ -410,9 +417,9 @@ local function necroRaise(player)
 		local h = m and m.Parent and m:FindFirstChildOfClass("Humanoid")
 		if not h or h.Health <= 0 then table.remove(data.models, i) end
 	end
-	if #data.models >= MAX_SKELETONS then return false end
+	if #data.models >= MAX_SKELETONS then return false, "Too many skeletons out!" end -- (Instinct, v592)
 	local sk = raiseSkeleton(player)
-	if not sk then return false end
+	if not sk then return false, "No ground here to raise from!" end -- (Instinct, v592)
 	pcall(function() -- SOP nextpass: the Necromancer's raise-the-dead animation
 		local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		local an = h and h:FindFirstChildOfClass("Animator")

@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.KitAbilityHandler (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -118,11 +118,21 @@ local function doGlide(player, def)
 	local elapsed = 0
 	task.spawn(function()
 		while elapsed < (def.duration or 4) and root and root.Parent do
-			if root.AssemblyLinearVelocity.Y < -2 then
-				root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, -2, root.AssemblyLinearVelocity.Z)
+			local char = player.Character
+			-- (Instinct, v592) Chronos's freeze holds the glide (nothing moves while time is stopped) and the
+			-- glide ends when she leaves the round or loses the blessing; the loop used to keep capping
+			-- her fall for its full 4 s in the lobby.
+			if not char or char ~= root.Parent or player:GetAttribute("InRound") ~= true
+				or KitManager:getKitName(player) ~= "Seraph" then return end
+			local W = rawget(_G, "SOPWorldClock")
+			local held = type(char:GetAttribute("ChronosStasis")) == "number" or (W ~= nil and W.stopped())
+			if not held then
+				if root.AssemblyLinearVelocity.Y < -2 then
+					root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, -2, root.AssemblyLinearVelocity.Z)
+				end
+				elapsed = elapsed + 0.1
 			end
 			task.wait(0.1)
-			elapsed = elapsed + 0.1
 		end
 	end)
 	return true
@@ -285,7 +295,7 @@ local function doSloth(player, def)
 	local root, char = getRoot(player)
 	if not root or not char then return false end
 	local hum = char:FindFirstChildOfClass("Humanoid")
-	if not hum then return false end
+	if not hum or hum.Health <= 0 then return false end -- v572 (Instinct): no Hibernate while dead
 	local dur = def.duration or 10
 
 	player:SetAttribute("SlothImmune", true)
@@ -316,6 +326,7 @@ local function doSloth(player, def)
 	-- v298 (bug sweep): a Sloth who died (or whose body was replaced) mid-Hibernate respawned still immune for the rest of
 	-- the 6 s, because only the timer ended it. The immunity now ends with the body that cast it.
 	pcall(function() table.insert(conns, hum.Died:Connect(function() release(false) end)) end)
+	pcall(function() table.insert(conns, player:GetAttributeChangedSignal("InRound"):Connect(function() if player:GetAttribute("InRound") ~= true then release(false) end end)) end) -- v570 (Instinct): round end wakes a hibernating Sloth (was stuck anchored in the lobby up to 5 s)
 	pcall(function() table.insert(conns, char.Destroying:Connect(function() release(false) end)) end)
 	-- (task d4ad5080, sweep) a Chronos freeze that thaws while he still sleeps let go of his anchored root (its thaw only keeps
 	-- "freeze" holds), so a sleeping Sloth came unpinned for the rest of the nap. He stays pinned until he wakes.
@@ -648,6 +659,7 @@ local function doBellyFlop(player, def, _, aim)
 			ap.Position = land
 			release()
 			if not flopStillOk(player, char, hum) or not root.Parent then return end
+			do local WC = rawget(_G, "SOPWorldClock") if WC and WC.heldSince and WC.heldSince(t0) > 0 then return end end -- (Tab, Oct 31 sweep) a Chronos freeze caught him mid-air: he was let go there, no mid-air belly impact after the thaw
 			if ground then
 				root.AssemblyLinearVelocity = Vector3.new()
 				flopImpact(player, def, char, root)
@@ -687,6 +699,7 @@ remote.OnServerEvent:Connect(function(player, targetUserId, targetPos)
 	if not AntiCheat:rateLimit(player, "UseKitAbility", 8, 1) then return end
 	if not player:GetAttribute("InRound") or player:GetAttribute("RoundFrozen") then return end -- v58: nothing before GO!
 	do local ch = player.Character if ch and type(ch:GetAttribute("ChronosStasis")) == "number" then return end end -- SOP v390: frozen by Chronos's Temporal Stasis = no blessing
+	do local ch = player.Character if ch and (tonumber(ch:GetAttribute("SOPTimeStopUntil")) or 0) > os.clock() then return end end -- (Tab, Oct 31 sweep) frozen in time by a Clock Bomb = no blessing (same rule as the other blessing servers)
 
 	local kitName = KitManager:getKitName(player)
 	local def = KitAbilities[kitName]

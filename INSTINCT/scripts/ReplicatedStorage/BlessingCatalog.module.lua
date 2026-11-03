@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ReplicatedStorage.BlessingCatalog (ModuleScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -38,9 +38,9 @@ BlessingCatalog.List = {
 	{ name = "Phoenix",          rarity = "LEGENDARY", desc = "Dive-bombs pillars in a fireball. Fall in the water once a round: hatch from a phoenix egg and glide back as a true phoenix." },
 	{ name = "Judas",            rarity = "LEGENDARY", desc = "Flicks a gold 30 coin that never misses, then steps out right behind them." },
 	{ name = "Berserker",        rarity = "MYTHICAL",  desc = "A furious brawler. Rages for 10 s: twice as fast, twice the jump, half the knockback." },
-	{ name = "Infinity",         rarity = "MYTHICAL",  desc = "Boundless energy. Power that never runs out." },
+	{ name = "Infinity",         rarity = "MYTHICAL",  desc = "Boundless energy that never runs out." },
 	{ name = "Necromancer",      rarity = "MYTHICAL",  desc = "Raises skeletons that leap across the gaps to hunt your enemies." },
-	{ name = "Seraph",           rarity = "CELESTIAL", desc = "Angelic radiance. The rarest blessing — blessed with divine power." },
+	{ name = "Seraph",           rarity = "CELESTIAL", desc = "Angelic radiance. The rarest blessing — touched by the divine." },
 	{ name = "Chronos",          rarity = "CELESTIAL", desc = "Master of time itself. Bends moments to his will." },
 }
 

@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.KeyboardWarriorServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -296,7 +296,7 @@ local function fly(player, r, aim, target)
 		if now() - lastCap > 0.05 then lastCap = now() keycap(pos, -dir * 6 + Vector3.new((math.random() - 0.5) * 6, math.random() * 4, (math.random() - 0.5) * 6), 0.45) end
 		for _, m in ipairs(fighters(char)) do
 			local mr = m:FindFirstChild("HumanoidRootPart") local mh = m:FindFirstChildOfClass("Humanoid")
-			if mr and mh and mh.Health > 0 and not frozen(m) and (mr.Position - pos).Magnitude <= CFG.HIT_R then hitSomeone = m break end
+			if mr and mh and mh.Health > 0 and not frozen(m) and visible(m) and (mr.Position - pos).Magnitude <= CFG.HIT_R then hitSomeone = m break end -- (Tab, Oct 31 sweep) passes through an invisible Phantom (was popping on him)
 		end
 		if hitSomeone then break end
 	end
@@ -347,7 +347,7 @@ if abilityRemote then
 	end)
 end
 kEvent.OnServerEvent:Connect(function(player, what, v)
-	if what == "aim" and typeof(v) == "Vector3" and v.X == v.X and v.Z == v.Z then
+	if what == "aim" and typeof(v) == "Vector3" and v.X == v.X and v.Z == v.Z and math.abs(v.X) <= 2 and math.abs(v.Z) <= 2 then -- (Tab, Oct 31 sweep) inf/huge aim rejected
 		local f = flat(v) if f.Magnitude > 0.05 then aimOf[player] = { v = f.Unit, t = now() } end
 	end
 end)

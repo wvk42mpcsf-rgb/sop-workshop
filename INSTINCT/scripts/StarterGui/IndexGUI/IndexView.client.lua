@@ -1,22 +1,19 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterGui.IndexGUI.IndexView (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
--- IndexView v2 (Tab, gui2 lane, Oct 14 2026): FULL redesign of the Index (profile + blessing collection + rewards).
--- Look: an open BOOK on the white Shop panel. A purple cover peeks around two cream pages; the spine down the middle has
--- 5 binding rings. Left page = you: avatar headshot (tap it -> your holo trading card, v235 hook kept), name, equipped
--- blessing chip, 8 stat tiles with custom icons. Right page = the collection by rarity: one row per rarity with a chip
--- ("EPIC 2/3", a check when the row is complete) and that rarity's blessing cards; locked ones are dark silhouettes with a
--- slow diagonal shine. Two bookmark ribbons (BLESSINGS / REWARDS) hang off the top of the right page.
--- Signature: the bottom-right PAGE CORNER CURLS and lifts every 6 s; tapping it (or a bookmark) flips the right page with
--- a 0.18 s squash to the REWARDS page (collector milestones with progress bars and CLAIM pills).
--- Same data as v23/v235: InventoryUpdate FullKitList / KitAdded, RequestInventory:FireServer(), the stat attributes and
--- leaderstats, KitUseCount_<name>, CurrentKit, BattlePassData level curve, ClaimIndexMilestone:FireServer(i) and its
--- "Milestones" / "Granted" answers, PlayerCard.OpenPlayerCard, DP_Close (console B). No DataStore code.
--- Custom icons only. ROLLBACK: put the previous IndexView back (ServerStorage.SOPvNNN_Removed.IndexView_vNNN).
+-- IndexView v6 (Instinct, Oct 31 2026): the Index rebuilt in the Shop's look on ReplicatedStorage.SopUI.
+-- Layout (top to bottom): "N/17" found chip, "Your Profile!" header, hero card (headshot + Battle Pass level badge,
+-- display name, XP bar, gold "Equipped!" card), 4 stat chips, Blessings! / Rewards! tabs, rarity filters + blessing grid,
+-- quest reward cards (v7, IndexQuests tracks). Background: white panel with a wide, very faint drifting star pattern (off with ReducedMotion).
+-- Data and hooks unchanged from v2: InventoryUpdate FullKitList / KitAdded, RequestInventory:FireServer(), leaderstats +
+-- stat attributes, KitUseCount_<name>, CurrentKit, BattlePassData level math, ClaimIndexMilestone (FireServer(i),
+-- "Milestones" / "Granted"), PlayerCard.OpenPlayerCard, DP_Close / console B via SopUI. No DataStore code.
+-- ROLLBACK: delete this LocalScript and put the previous IndexView (v2, Tab Oct 14) back from
+-- ServerStorage.SOPv573_Removed.IndexView_v572 (source also in INSTINCT/scripts/StarterGui/IndexGUI/IndexView.client.lua).
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 
 local K = require(RS:WaitForChild("SopUI"))
 local DP = require(RS:WaitForChild("DeviceProfile"))
@@ -30,29 +27,21 @@ gui.Enabled = false
 for _, c in ipairs(gui:GetChildren()) do
 	if not (c:IsA("LocalScript") or c:IsA("Script") or c:IsA("ModuleScript")) then c:Destroy() end
 end
+
 local ART = K.Art
 local hex, WHITE, NAVY = K.hex, K.WHITE, K.NAVY
-local INK = hex("15131F")
-local PAPER, PAPER2 = hex("FFFDF6"), hex("F3EAD2")
-local otext, frame, corner, stroke, img, hit, new, ptext, tween = K.otext, K.frame, K.corner, K.stroke, K.img, K.hit, K.new, K.ptext, K.tween
+local GREY = hex("6E6A8F")
+local otext, ptext, frame, corner, stroke, img, hit, new = K.otext, K.ptext, K.frame, K.corner, K.stroke, K.img, K.hit, K.new
+
 local ICON = {
-	ui_eye = "rbxassetid://123421863676139",
-	cur_xp = "rbxassetid://89540706322663",
 	hud_timer = "rbxassetid://80031726661097",
 	hud_trophy = "rbxassetid://125136464314563",
-	cur_cash = "rbxassetid://89949741033281",
 	hud_ko = "rbxassetid://111506393557292",
-	hud_skull = "rbxassetid://84972506199296",
-	hud_streak = "rbxassetid://72559710570962",
 	hud_alive = "rbxassetid://112165457602369",
-	ui_check = "rbxassetid://130526356070677",
-	ui_lock = "rbxassetid://73745952581785",
 	ui_book = "rbxassetid://105367631010240",
 	cur_roll = "rbxassetid://80161755444471",
-	ui_arrow_r = "rbxassetid://88441634407329",
-	ui_arrow_l = "rbxassetid://109230774621742",
+	cur_cash = "rbxassetid://89949741033281",
 }
-
 local BL_ART = {
 	["Default"] = "rbxassetid://97008888044516",
 	["Kangaroo"] = "rbxassetid://73990236728009",
@@ -73,376 +62,738 @@ local BL_ART = {
 	["Chronos"] = "rbxassetid://104361814825420",
 	["Builderman"] = "rbxassetid://74179753088028",
 }
+-- final roll odds (09-DESIGN-PHILOSOPHY: 60 / 24 / 12 / 3 / 0.9 / 0.1)
+local CHANCE = { COMMON = "60%", RARE = "24%", EPIC = "12%", LEGENDARY = "3%", MYTHICAL = "0.9%", CELESTIAL = "0.1%" }
 
+-- ===== helpers =====
 local function rarityWord(r) return string.upper(string.sub(r, 1, 1)) .. string.lower(string.sub(r, 2)) end
-local function fitSize(s, size, maxW) local w = K.textW(s, size) return w > maxW and math.floor(size * maxW / w) or size end
+local function fitSize(s, size, maxW)
+	local w = K.textW(s, size)
+	return w > maxW and math.max(10, math.floor(size * maxW / w)) or size
+end
+local function useAttr(name) return "KitUseCount_" .. (string.gsub(name, "[^%w_]", "_")) end
+-- rarity -> SopUI palette (COMMON uses mint because grey is the "not found" card)
+local function rpal(r)
+	if r == "COMMON" then return "mint" end
+	return K.RARITY[r] or "blue"
+end
+-- set an otext label and shrink it to fit maxW
+local function setFit(l, sh, set, txt, base, maxW)
+	local s = fitSize(txt, base, maxW)
+	l.TextSize = s
+	if sh then sh.TextSize = s end
+	set(txt)
+end
+-- white chip in the Shop's balance-box look; returns the inner box and the holder
+local function whiteChip(parent, x, y, w, h, r, z, name)
+	local holder = frame(parent, { Name = name or "Chip", Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), ZIndex = z })
+	local d = frame(holder, { Name = "Drop", Position = UDim2.fromOffset(0, 4), Size = UDim2.fromScale(1, 1), BackgroundColor3 = hex("0A0A19"),
+		BackgroundTransparency = 0.6, ZIndex = z })
+	corner(d, r + 2)
+	local box = frame(holder, { Name = "Box", Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 1, -4), BackgroundColor3 = WHITE, ZIndex = z + 1 })
+	corner(box, r)
+	stroke(box, 3)
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, hex("EEF1F8")) }, box)
+	return box, holder
+end
+-- Battle Pass level, XP into it, XP needed for the next (0 at max): BattlePassData's own math, flat curve as fallback
+local function levelInfo(xp)
+	if okBP and BPData and BPData.progress then
+		local ok, l, into, need = pcall(BPData.progress, BPData, xp)
+		if ok and l then return l, into or 0, need or 0 end
+	end
+	local l = (okBP and BPData and BPData.levelFromXP) and BPData:levelFromXP(xp) or (math.floor(xp / XPL) + 1)
+	return l, xp % XPL, XPL
+end
 
-local PHONE = DP.IsPhone
+-- ===== panel =====
+local PHONE = DP.IsPhone == true
 local W = PHONE and 980 or 1080
-local H = PHONE and 392 or 660
-local ctx = K.panel(gui, { W = W, H = H, phoneH = H, title = "Index!", icon = ART.ic_index, iconSize = 140, iconRot = -10,
+local H0 = PHONE and 392 or 680
+local ctx = K.panel(gui, { W = W, H = H0, phoneH = H0, title = "Index!", icon = ART.ic_index, iconSize = 140, iconRot = -10,
 	titleX = 136, titleSize = 82, displayOrder = 193 })
-local panel = ctx.panel
+local H = ctx.fillHeight(H0, PHONE and 440 or 780)
+local panel, pop, fx = ctx.panel, ctx.pop, ctx.fx
 local IW, IH = W - 10, H - 10
 
--- looping motion while open
-local loops = {}
-local function loop(obj, prop, from, to, t, style, rev, delay)
-	table.insert(loops, { obj = obj, prop = prop, from = from, to = to, t = t, style = style or Enum.EasingStyle.Linear, rev = rev or false, delay = delay or 0 })
-end
-local function stopLoops() for _, l in ipairs(loops) do if l.tw then l.tw:Cancel() l.tw = nil end l.obj[l.prop] = l.from end end
-local function startLoops()
-	stopLoops()
-	if K.reduced() then return end
-	for _, l in ipairs(loops) do
-		l.obj[l.prop] = l.from
-		l.tw = TweenService:Create(l.obj, TweenInfo.new(l.t, l.style, Enum.EasingDirection.InOut, -1, l.rev, l.delay), { [l.prop] = l.to })
-		l.tw:Play()
-	end
-end
-
--- ===== the book: cover, two pages, spine + rings =====
-local CY = PHONE and 46 or 58
-local CX = PHONE and 14 or 20
-local cover = frame(panel, { Name = "Cover", Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(IW - 2 * CX, IH - CY - (PHONE and 10 or 16)), BackgroundColor3 = WHITE, ZIndex = 4 })
-corner(cover, 26) stroke(cover, 5)
-K.grad(cover, "purple")
-K.gloss(cover, IH - CY, 26, 4)
-local coverDrop = frame(panel, { Name = "CoverDrop", Position = UDim2.fromOffset(CX, CY + 6), Size = cover.Size, BackgroundColor3 = hex("0A0A19"), BackgroundTransparency = 0.6, ZIndex = 3 })
-corner(coverDrop, 26)
-local CW_, CH_ = IW - 2 * CX, IH - CY - (PHONE and 10 or 16)
-local PM = PHONE and 8 or 12 -- cover margin around the pages
-local SPX = math.floor(CW_ * (PHONE and 0.45 or 0.47)) -- the spine
-local LPW = SPX - PM - 4
-local RPX = SPX + 4
-local RPW = CW_ - RPX - PM
-local PH = CH_ - 2 * PM
-local function page(name, x, w, gradRot)
-	local p = frame(cover, { Name = name, Position = UDim2.fromOffset(x, PM), Size = UDim2.fromOffset(w, PH), BackgroundColor3 = WHITE, ClipsDescendants = true, ZIndex = 5 })
-	corner(p, 18) stroke(p, 4)
-	new("UIGradient", { Rotation = gradRot, Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, PAPER), ColorSequenceKeypoint.new(0.86, PAPER), ColorSequenceKeypoint.new(1, PAPER2) }) }, p)
-	return p
-end
-local left = page("LeftPage", PM, LPW, 0)
-local right = page("RightPage", RPX, RPW, 180)
--- spine + rings
-frame(cover, { Name = "Spine", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(SPX, PM - 2), Size = UDim2.fromOffset(6, PH + 4), BackgroundColor3 = INK, ZIndex = 7 })
-for i = 1, 5 do
-	local ry = PM + math.floor(PH * (i - 0.5) / 5)
-	local r = frame(cover, { Name = "Ring", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(SPX, ry), Size = UDim2.fromOffset(PHONE and 30 or 40, PHONE and 14 or 18), BackgroundColor3 = WHITE, ZIndex = 8 })
-	corner(r, 9) stroke(r, 3.5)
-	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, hex("C9CCD6")) }, r)
-end
-
--- ===== LEFT PAGE: profile =====
-local AV = PHONE and 84 or 124
-local avWrap = frame(left, { Name = "AvatarWrap", Position = UDim2.fromOffset(PHONE and 14 or 22, PHONE and 12 or 20), Size = UDim2.fromOffset(AV, AV), BackgroundColor3 = WHITE, ZIndex = 8 })
-corner(avWrap, AV / 2) stroke(avWrap, 5)
-K.grad(avWrap, "blue")
-local av = img(avWrap, "", { Name = "Avatar", Size = UDim2.fromScale(1, 1), ZIndex = 9 })
-corner(av, AV / 2)
-task.spawn(function()
-	local ok, content = pcall(function() return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
-	if ok and type(content) == "string" then av.Image = content end
-end)
--- v235 hook kept: tap your avatar to open your holo trading card (PlayerCard)
+-- ===== background (v7): a wide, very faint tiled star pattern like the Shop's icon pattern; the whole sheet drifts slowly =====
+local starLayer = frame(panel, { Name = "Stars", Size = UDim2.fromScale(1, 1), ClipsDescendants = true, ZIndex = 2 })
+local SP = 120 -- spacing between stars (design px)
+local sheet = frame(starLayer, { Name = "StarSheet", Size = UDim2.fromOffset(IW + SP * 2, IH + SP * 2), ZIndex = 2 })
 do
-	local ts = PHONE and 34 or 44
-	local tag = frame(avWrap, { Name = "CardTag", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 8, 1, 6), Size = UDim2.fromOffset(ts, ts), BackgroundColor3 = WHITE, ZIndex = 11 })
-	corner(tag, ts / 2) stroke(tag, 3)
-	K.grad(tag, "gold")
-	img(tag, ICON.ui_eye, { Name = "CardIcon", Position = UDim2.fromScale(0.12, 0.12), Size = UDim2.fromScale(0.76, 0.76), ZIndex = 12 })
-	local b = hit(avWrap, "OpenCard", 40)
-	b.Activated:Connect(function()
-		local pcg = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("PlayerCard")
-		local ev = pcg and pcg:FindFirstChild("OpenPlayerCard")
-		if ev then
-			K.sfx("Click", 0.5)
-			ctx.close()
-			task.delay(0.16, function() ev:Fire() end)
+	local cols, rows = math.ceil((IW + SP * 2) / SP), math.ceil((IH + SP * 2) / SP)
+	for row = 0, rows do
+		for col = 0, cols do
+			local off = (row % 2 == 1) and SP / 2 or 0
+			local s = ((row + col) % 3 == 0) and 26 or 20
+			img(sheet, ART.ic_star, { Name = "Star", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(s, s),
+				Position = UDim2.fromOffset(col * SP + off, row * SP), Rotation = ((row * 7 + col * 13) % 5 - 2) * 9,
+				ImageTransparency = 0.9, ZIndex = 2 })
 		end
+	end
+end
+local starConn = nil
+local sheetT = 0
+local function stopStars()
+	if starConn then starConn:Disconnect() starConn = nil end
+end
+local function stepStars(dt)
+	sheetT += dt
+	local o = (sheetT * 6) % SP -- 6 px/s, wraps every SP so the pattern looks endless
+	sheet.Position = UDim2.fromOffset(-SP + o, -SP + o)
+end
+local function startStars()
+	stopStars()
+	if K.reduced() or not gui.Enabled then return end
+	starConn = RunService.Heartbeat:Connect(stepStars)
+end
+
+-- ===== top-right found chip ("N/17") =====
+local FCW, FCH = 156, 56
+local foundBox = whiteChip(pop, W - 75 - 14 - FCW, -24, FCW, FCH, 14, 22, "FoundChip")
+K.shadowedImg(foundBox, ART.ic_star, -16, -10, 58, 58, 25, 3, 0.45, "FoundStar")
+local foundText = ptext(foundBox, { name = "FoundText", text = "0/" .. Catalog.Total, x = 44, y = 0, w = FCW - 4 - 44 - 12, h = FCH - 4, size = 30,
+	color = NAVY, alignX = Enum.TextXAlignment.Right, z = 27 })
+
+-- ===== layout grid (design px inside the panel) =====
+local LX, LW, RX, RW
+if PHONE then
+	LX, LW = 14, 330
+	RX = LX + LW + 14
+	RW = IW - RX - 14
+else
+	LX, LW = 22, IW - 44
+	RX, RW = LX, LW
+end
+local HEAD_Y = 22
+local HERO_Y = HEAD_Y + 54
+local HERO_H = 150
+local STAT_Y = HERO_Y + HERO_H + (PHONE and 6 or 12)
+local STAT_H = PHONE and 44 or 66 -- v7: phone has 3 rows of 2 (Wins/KOs, Rounds/Played, Rolls/Deaths)
+local TAB_Y = PHONE and 62 or (STAT_Y + STAT_H + 12)
+local TAB_H = PHONE and 44 or 52
+local PILL_Y = TAB_Y + TAB_H + (PHONE and 6 or 8)
+local PILL_H = PHONE and 34 or 40
+local GRID_Y = PILL_Y + PILL_H + (PHONE and 6 or 8)
+local BOTTOM = PHONE and 10 or 14
+local GRID_H = IH - GRID_Y - BOTTOM
+
+-- ===== profile header + hero card =====
+ctx.header(panel, LX, HEAD_Y, LW, "Your Profile!", ART.ic_star)
+local hero = ctx.card(panel, LX, HERO_Y, LW, HERO_H, { "6FC3FF", "2FB8E0", "16A99A" }, { name = "Hero", hero = true, radius = 20, z = 5, rot = 10 })
+local hfw, hfh = LW - 8, HERO_H - 8
+
+-- sunburst rays + soft glow inside a card face (the Shop's art() without the icon)
+local function sunburst(c, cx, cy, size, alpha, glow, speed)
+	local rays = img(c.face, ART.rays_hero or ART.rays_card, { Name = "Rays", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy),
+		Size = UDim2.fromOffset(size, size), ImageTransparency = 1 - alpha, ScaleType = Enum.ScaleType.Stretch, ZIndex = 2 })
+	fx:spin(rays, c.g, speed or 9, 0)
+	local gl = img(c.face, ART.fx_softglow, { Name = "Glow", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy),
+		Size = UDim2.fromOffset(glow, glow), ScaleType = Enum.ScaleType.Stretch, ImageTransparency = 0.1, ZIndex = 4 })
+	fx:breathe(gl, c.g, c.idx)
+	return rays, gl
+end
+
+local function openPlayerCard()
+	local pg = player:FindFirstChild("PlayerGui")
+	local pcg = pg and pg:FindFirstChild("PlayerCard")
+	local ev = pcg and pcg:FindFirstChild("OpenPlayerCard")
+	if ev then
+		K.sfx("Click", 0.5)
+		ctx.close()
+		task.delay(0.16, function() ev:Fire() end)
+	end
+end
+
+local AV = PHONE and 72 or 112
+local AX = PHONE and 10 or 18
+local AY = PHONE and 10 or math.floor((hfh - AV) / 2)
+sunburst(hero, AX + AV / 2, AY + AV / 2, PHONE and 900 or 1500, 0.27, AV + 70, 6)
+-- headshot in a white ring (tap -> PlayerCard)
+local ring = frame(hero.face, { Name = "AvatarRing", Position = UDim2.fromOffset(AX, AY), Size = UDim2.fromOffset(AV, AV), BackgroundColor3 = WHITE, ZIndex = 8 })
+corner(ring, AV / 2)
+stroke(ring, 5)
+local avatar = img(ring, "", { Name = "Avatar", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -8, 1, -8), ZIndex = 9 })
+corner(avatar, AV / 2)
+task.spawn(function()
+	local ok, content = pcall(function()
+		return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
 	end)
-end
-local NX = (PHONE and 14 or 22) + AV + (PHONE and 14 or 20)
-local NW = LPW - NX - 14
-local dn = player.DisplayName or player.Name
-otext(left, { name = "DisplayName", text = dn, x = NX, y = PHONE and 10 or 22, w = NW, h = PHONE and 30 or 40, size = fitSize(dn, PHONE and 26 or 34, NW), sw = 0, sh = 0, z = 9, alignX = Enum.TextXAlignment.Left, color = NAVY })
-local un = "@" .. player.Name
-ptext(left, { name = "UserName", text = un, x = NX, y = PHONE and 38 or 62, w = NW, h = 22, size = fitSize(un, PHONE and 16 or 19, NW), z = 9, alignX = Enum.TextXAlignment.Left, color = hex("6E6A8F") })
-local EH = PHONE and 36 or 46
-local eqChip = frame(left, { Name = "Equipped", Position = UDim2.fromOffset(NX + 18, PHONE and 62 or 92), Size = UDim2.fromOffset(NW - 18, EH), BackgroundColor3 = WHITE, ZIndex = 9 })
-corner(eqChip, EH / 2) stroke(eqChip, 4)
-K.grad(eqChip, "gold")
-K.gloss(eqChip, EH, EH / 2, 9)
-local eqIcon = img(eqChip, ART.ic_blessings, { Name = "EqIcon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(EH + 14, EH + 14), ZIndex = 11 })
-local _, setEq = otext(eqChip, { name = "EqText", text = "", x = EH / 2 + 10, y = -1, w = NW - 18 - EH / 2 - 18, h = EH, size = PHONE and 18 or 22, sw = 6, sh = 2, z = 11, alignX = Enum.TextXAlignment.Left })
--- stat tiles
-local STATS = {
-	{ k = "level", t = "Level", pal = "purple", icon = ICON.cur_xp }, { k = "play", t = "Playtime", pal = "blue", icon = ICON.hud_timer },
-	{ k = "wins", t = "Wins", pal = "gold", icon = ICON.hud_trophy }, { k = "coins", t = "Cash", pal = "green", icon = ICON.cur_cash },
-	{ k = "elim", t = "Knocks", pal = "red", icon = ICON.hud_ko }, { k = "losses", t = "Losses", pal = "dark", icon = ICON.hud_skull },
-	{ k = "kd", t = "K/D", pal = "pink", icon = ICON.hud_streak }, { k = "rounds", t = "Rounds", pal = "teal", icon = ICON.hud_alive },
-}
-local statSet = {}
-local COLS_S = PHONE and 4 or 2
-local SG = PHONE and 8 or 12
-local SY0 = PHONE and 112 or 192
-local STW = math.floor((LPW - 2 * (PHONE and 12 or 18) - (COLS_S - 1) * SG) / COLS_S)
-local STH = PHONE and math.floor((PH - SY0 - 12 - SG) / 2) or math.floor((PH - SY0 - 18 - 3 * SG) / 4)
-if not PHONE then
-	ptext(left, { name = "StatsHead", text = "MY STATS", x = 22, y = SY0 - 36, w = 200, h = 30, size = 22, z = 9, alignX = Enum.TextXAlignment.Left, color = hex("6E6A8F") })
-end
-for i, s in ipairs(STATS) do
-	local col, row = (i - 1) % COLS_S, math.floor((i - 1) / COLS_S)
-	local x = (PHONE and 12 or 18) + col * (STW + SG)
-	local y = SY0 + row * (STH + SG)
-	local c = ctx.card(left, x, y, STW, STH, s.pal, { name = "Stat_" .. s.k, radius = 14, z = 9 })
-	local fw, fh = STW - 8, STH - 8
+	if ok and type(content) == "string" then avatar.Image = content end
+end)
+hit(ring, "OpenCard", 40).Activated:Connect(openPlayerCard)
+-- gold level badge on the ring
+local LB = PHONE and 34 or 46
+local badge = frame(hero.face, { Name = "LevelBadge", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX + AV - LB * 0.3, AY + AV - LB * 0.3),
+	Size = UDim2.fromOffset(LB, LB), BackgroundColor3 = WHITE, ZIndex = 11 })
+corner(badge, LB / 2)
+stroke(badge, 3)
+K.grad(badge, "gold")
+K.gloss(badge, LB, LB / 2, 11)
+local lvlL, setLvlBadge, lvlSh = otext(badge, { name = "LevelNum", text = "1", x = 0, y = -1, w = LB, h = LB, size = math.floor(LB * 0.5), sw = 6, sh = 2, z = 13 })
+
+-- name, level text, XP bar, equipped card
+local NX = AX + AV + (PHONE and 12 or 20)
+local MW = PHONE and 0 or 280
+local NW = PHONE and (hfw - NX - 8) or (hfw - NX - MW - 30)
+local NAME_BASE = PHONE and 26 or 42
+local nameL, setName, nameSh = otext(hero.face, { name = "DisplayName", text = "", x = NX, y = PHONE and 4 or 14, w = NW, h = PHONE and 32 or 48,
+	size = NAME_BASE, sw = PHONE and 8 or 11, sh = PHONE and 2 or 4, z = 10, alignX = Enum.TextXAlignment.Left })
+setFit(nameL, nameSh, setName, player.DisplayName or player.Name, NAME_BASE, NW)
+local _, setLvlText = otext(hero.face, { name = "LevelText", text = "Level 1", x = NX, y = PHONE and 36 or 64, w = NW, h = PHONE and 20 or 26,
+	size = PHONE and 16 or 22, sw = 6, sh = 2, z = 10, alignX = Enum.TextXAlignment.Left })
+local xpBar = ctx.bar(hero.face, NX, PHONE and 58 or 96, NW, PHONE and 24 or 34, { name = "XPBar", pal = "gold", z = 10, size = PHONE and 15 or 20 }) -- gui2: 15 (14 drew 8.49 px on Android)
+
+local eq = {}
+do
+	local ex, ey, ew, eh
 	if PHONE then
-		local is = math.min(30, fh - 34)
-		img(c.face, s.icon, { Name = "StatIcon", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(is, is), ZIndex = 14 })
-		local _, set = otext(c.face, { name = "StatValue", text = "0", x = 0, y = is + 1, w = fw, h = 22, size = 20, sw = 6, sh = 2, z = 14 })
-		otext(c.face, { name = "StatTitle", text = s.t, x = 0, y = is + 20, w = fw, h = 17, size = math.max(14, fitSize(s.t, 15, fw - 6)), sw = 3, sh = 1, z = 14 })
-		statSet[s.k] = set
+		ex, ey, ew, eh = 8, 90, hfw - 16, hfh - 90 - 4
 	else
-		local is = fh - 16
-		local chip = frame(c.face, { Name = "IconChip", Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(is, is), BackgroundColor3 = WHITE, ZIndex = 14 })
-		corner(chip, is / 2) stroke(chip, 3)
-		new("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, hex("E9ECF5")) }, chip)
-		img(chip, s.icon, { Name = "StatIcon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.8, 0.8), ZIndex = 15 })
-		otext(c.face, { name = "StatTitle", text = s.t, x = is + 16, y = 6, w = fw - is - 22, h = 22, size = fitSize(s.t, 17, fw - is - 24), sw = 5, sh = 2, z = 14, alignX = Enum.TextXAlignment.Left })
-		local _, set = otext(c.face, { name = "StatValue", text = "0", x = is + 16, y = 28, w = fw - is - 22, h = fh - 34, size = 28, sw = 8, sh = 3, z = 14, alignX = Enum.TextXAlignment.Left })
-		statSet[s.k] = set
+		ex, ey, ew, eh = hfw - MW - 12, 12, MW, hfh - 24
+	end
+	local mc = ctx.card(hero.face, ex, ey, ew, eh, "gold", { name = "Equipped", radius = PHONE and 12 or 16, z = 10, noCascade = true })
+	local mfw, mfh = ew - 8, eh - 8
+	local as = PHONE and (mfh - 6) or 88
+	local ax, ay = PHONE and 6 or 10, PHONE and 3 or math.floor((mfh - as) / 2)
+	sunburst(mc, ax + as / 2, ay + as / 2, PHONE and 220 or 380, 0.22, as + 26, 9)
+	local _, artI, artS = K.shadowedImg(mc.face, ART.ic_blessings, ax, ay, as, as, 5, 4, 0.6, "EqArt")
+	local tx = ax + as + (PHONE and 8 or 10)
+	local tw = mfw - tx - 8
+	if PHONE then
+		local eqW = math.min(96, math.floor(tw * 0.4))
+		otext(mc.face, { name = "EqTitle", text = "Equipped!", x = tx, y = 0, w = eqW, h = mfh, size = fitSize("Equipped!", 16, eqW), sw = 5, sh = 2, z = 10,
+			alignX = Enum.TextXAlignment.Left })
+		eq.nameX, eq.nameW, eq.base = tx + eqW + 6, tw - eqW - 6, 22
+		eq.l, eq.set, eq.sh = otext(mc.face, { name = "EqName", text = "", x = eq.nameX, y = -1, w = eq.nameW, h = mfh, size = 22, sw = 6, sh = 2, z = 10,
+			alignX = Enum.TextXAlignment.Left })
+	else
+		otext(mc.face, { name = "EqTitle", text = "Equipped!", x = tx, y = 10, w = tw, h = 32, size = fitSize("Equipped!", 28, tw), sw = 8, sh = 3, z = 10,
+			alignX = Enum.TextXAlignment.Left })
+		eq.nameW, eq.base = tw, 30
+		eq.l, eq.set, eq.sh = otext(mc.face, { name = "EqName", text = "", x = tx, y = 50, w = tw, h = 42, size = 30, sw = 8, sh = 3, z = 10,
+			alignX = Enum.TextXAlignment.Left })
+	end
+	eq.art, eq.artS = artI, artS
+end
+
+-- ===== stat chips =====
+local STATS = {
+	{ k = "wins", t = "Wins", icon = ICON.hud_trophy },
+	{ k = "kos", t = "KOs", icon = ICON.hud_ko },
+	{ k = "rounds", t = "Rounds", icon = ICON.hud_alive },
+	{ k = "played", t = "Played", icon = ICON.hud_timer },
+	{ k = "rolls", t = "Rolls", icon = ICON.cur_roll },
+	{ k = "deaths", t = "Deaths", icon = ICON.hud_ko },
+}
+local statVal = {}
+do
+	local cols = PHONE and 2 or 6
+	local gap = PHONE and 6 or 12
+	local sw = math.floor((LW - (cols - 1) * gap) / cols)
+	for i, s in ipairs(STATS) do
+		local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+		local box = whiteChip(panel, LX + col * (sw + gap), STAT_Y + row * (STAT_H + gap), sw, STAT_H, 14, 6, "Stat_" .. s.k)
+		local bw, bh = sw - 4, STAT_H - 4
+		local is = bh - 14
+		local ic = frame(box, { Name = "IconChip", Position = UDim2.fromOffset(7, 7), Size = UDim2.fromOffset(is, is), BackgroundColor3 = WHITE, ZIndex = 8 })
+		corner(ic, is / 2)
+		stroke(ic, 3)
+		K.grad(ic, "sky")
+		img(ic, s.icon, { Name = "StatIcon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.78, 0.78), ZIndex = 9 })
+		local tx = is + 16
+		ptext(box, { name = "StatTitle", text = s.t, x = tx, y = PHONE and 1 or 5, w = bw - tx - 6, h = PHONE and 17 or 20, size = PHONE and 15 or 17, -- gui2: 15 on phones (13 drew 7.9 px on Android)
+			color = GREY, alignX = Enum.TextXAlignment.Left, z = 9 })
+		statVal[s.k] = ptext(box, { name = "StatValue", text = "0", x = tx, y = PHONE and 17 or 24, w = bw - tx - 6, h = PHONE and 22 or (bh - 28),
+			size = PHONE and 19 or 28, color = NAVY, alignX = Enum.TextXAlignment.Left, z = 9 })
+		-- Nov 2 day pass: long values ("49h 22m") were cut off at the chip's edge on PC; shrink to fit instead
+		pcall(function()
+			local lbl = statVal[s.k]
+			local cap = Instance.new("UITextSizeConstraint")
+			cap.MaxTextSize = PHONE and 19 or 28
+			cap.MinTextSize = 10
+			cap.Parent = lbl
+			lbl.TextScaled = true
+		end)
 	end
 end
 
--- ===== RIGHT PAGE: a leaf that flips between BLESSINGS and REWARDS =====
-local leaf = frame(right, { Name = "Leaf", AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromOffset(0, 0), Size = UDim2.fromScale(1, 1), ClipsDescendants = true, ZIndex = 6 })
-local pageB = frame(leaf, { Name = "PageBlessings", Size = UDim2.fromOffset(RPW, PH), ZIndex = 6 })
-local pageR = frame(leaf, { Name = "PageRewards", Size = UDim2.fromOffset(RPW, PH), ZIndex = 6, Visible = false })
-local HDY = PHONE and 8 or 14
-local HDH = PHONE and 30 or 40
--- BLESSINGS header: title + progress bar
-otext(pageB, { name = "PageTitle", text = "BLESSINGS", x = PHONE and 14 or 22, y = HDY, w = 200, h = HDH, size = PHONE and 22 or 28, sw = 0, sh = 0, z = 9, alignX = Enum.TextXAlignment.Left, color = NAVY })
-local PBW = PHONE and 180 or 230
-local prog = ctx.bar(pageB, RPW - PBW - (PHONE and 70 or 110), HDY + (PHONE and 2 or 4), PBW, PHONE and 26 or 32, { z = 9, size = PHONE and 16 or 19, name = "Progress", pal = "purple" })
-local rowsF = new("ScrollingFrame", { Name = "Rows", Position = UDim2.fromOffset(0, HDY + HDH + (PHONE and 4 or 8)), Size = UDim2.new(1, 0, 1, -(HDY + HDH + (PHONE and 4 or 8))), BackgroundTransparency = 1,
-	BorderSizePixel = 0, ScrollBarThickness = 6, ScrollBarImageColor3 = hex("C9B27A"), CanvasSize = UDim2.new(), ZIndex = 7, Selectable = false }, pageB)
-ctx.fx.clip = nil
-local RAR = { "COMMON", "RARE", "EPIC", "LEGENDARY", "MYTHICAL", "CELESTIAL", "SECRET" }
-local byR = {}
-for _, b in ipairs(Catalog.List) do byR[b.rarity] = byR[b.rarity] or {} table.insert(byR[b.rarity], b) end
-local RH = PHONE and 58 or 74
-local RG = PHONE and 6 or 6
-local CHW = PHONE and 112 or 132
-local cards, rchips = {}, {}
-local ry = 2
-for _, r in ipairs(RAR) do
-	local list = byR[r]
-	if list then
-		local pal = K.RARITY[r] or "blue"
-		local chip = frame(rowsF, { Name = "Row_" .. r, Position = UDim2.fromOffset(PHONE and 10 or 16, ry + math.floor((RH - 44) / 2)), Size = UDim2.fromOffset(CHW, PHONE and 40 or 44), BackgroundColor3 = WHITE, ZIndex = 8 })
-		corner(chip, 14) stroke(chip, 3)
-		K.grad(chip, pal)
-		K.gloss(chip, 44, 14, 8)
-		otext(chip, { name = "RarityName", text = r, x = 8, y = 2, w = CHW - 16, h = 20, size = math.max(PHONE and 15 or 14, fitSize(r, PHONE and 15 or 16, CHW - 16)), sw = 4, sh = 1, z = 10, alignX = Enum.TextXAlignment.Left })
-		local _, setCount = otext(chip, { name = "RarityCount", text = "0/" .. #list, x = 8, y = PHONE and 19 or 21, w = CHW - 40, h = 18, size = PHONE and 15 or 16, sw = 4, sh = 1, z = 10, alignX = Enum.TextXAlignment.Left })
-		local check = img(chip, ICON.ui_check, { Name = "RowCheck", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(PHONE and 26 or 30, PHONE and 26 or 30), ZIndex = 11, Visible = false })
-		table.insert(rchips, { r = r, list = list, setCount = setCount, check = check })
-		local cx0 = (PHONE and 10 or 16) + CHW + (PHONE and 8 or 12)
-		local cw = math.floor((RPW - cx0 - (PHONE and 14 or 18) - 2 * (PHONE and 6 or 8)) / 3)
-		for j, b in ipairs(list) do
-			local x = cx0 + (j - 1) * (cw + (PHONE and 6 or 8))
-			local c = ctx.card(rowsF, x, ry, cw, RH, pal, { name = "B_" .. b.name, radius = 14, z = 8, noShine = true })
-			local fw, fh = cw - 8, RH - 8
-			local nh = PHONE and 16 or 18
-			local as = fh - nh - 4
-			local wrap, artImg = K.shadowedImg(c.face, BL_ART[b.name] or ART.ic_blessings, (fw - as) / 2, 2, as, as, 12, 3, 0.6, "Art")
-			local ns = math.max(PHONE and 15 or 13, fitSize(b.name, PHONE and 15 or 16, fw - 6))
-			local nl, setName = otext(c.face, { name = "BName", text = b.name, x = 2, y = fh - nh - 1, w = fw - 4, h = nh, size = ns, sw = 4, sh = 1, z = 14 })
-			nl.TextTruncate = Enum.TextTruncate.AtEnd
-			-- use count: a small white pill in the top-right corner ("x12")
-			local uc = frame(c.face, { Name = "UseChip", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 3), Size = UDim2.fromOffset(PHONE and 34 or 40, PHONE and 18 or 20), BackgroundColor3 = WHITE, ZIndex = 16, Visible = false })
-			corner(uc, 8) stroke(uc, 2)
-			local ucT = ptext(uc, { name = "Sub", text = "", x = 0, y = 0, w = PHONE and 34 or 40, h = PHONE and 18 or 20, size = PHONE and 15 or 13, color = NAVY, z = 17 })
-			local function setSub(t) ucT.Text = t uc.Visible = t ~= "" end
-			local dim = frame(c.face, { Name = "Dim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BackgroundTransparency = 1, ZIndex = 20 })
-			corner(dim, 14)
-			-- locked shine: a diagonal band sweeping slowly across the silhouette
-			local sh = frame(c.face, { Name = "LockShine", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ZIndex = 21, Visible = false })
-			corner(sh, 14)
-			local sg = new("UIGradient", { Rotation = 30, Offset = Vector2.new(-1.4, 0), Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.42, 0.95), NumberSequenceKeypoint.new(0.5, 0.65),
-				NumberSequenceKeypoint.new(0.58, 0.95), NumberSequenceKeypoint.new(1, 1) }) }, sh)
-			loop(sg, "Offset", Vector2.new(-1.4, 0), Vector2.new(1.4, 0), 1.6, Enum.EasingStyle.Sine, false, 2.2 + (#cards % 5) * 0.35)
-			local lock = img(c.face, ICON.ui_lock, { Name = "Lock", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(fw / 2, 2 + as / 2), Size = UDim2.fromOffset(as * 0.55, as * 0.55), ZIndex = 22, Visible = false })
-			table.insert(cards, { b = b, art = artImg, setName = setName, setSub = setSub, dim = dim, lock = lock, shine = sh, card = c })
+-- ===== tabs =====
+local TW = PHONE and math.min(190, math.floor((RW - 16) / 3)) or 230 -- v598: 3 tabs (Items! added)
+local tabB = ctx.pill(panel, RX, TAB_Y, TW, TAB_H, "Blessings!", { pal = "green", size = PHONE and 20 or 24, name = "TabBlessings" })
+local tabR = ctx.pill(panel, RX + TW + (PHONE and 8 or 12), TAB_Y, TW, TAB_H, "Rewards!", { pal = "grey", size = PHONE and 20 or 24, name = "TabRewards" })
+local tabI = ctx.pill(panel, RX + 2 * (TW + (PHONE and 8 or 12)), TAB_Y, TW, TAB_H, "Items!", { pal = "grey", size = PHONE and 20 or 24, name = "TabItems" })
+local tabBadge = frame(tabR.slot, { Name = "TabBadge", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(30, 30),
+	BackgroundColor3 = hex("F2423C"), ZIndex = 45, Visible = false })
+corner(tabBadge, 15)
+stroke(tabBadge, 3)
+local _, setTabBadge = otext(tabBadge, { name = "BadgeNum", text = "", x = 0, y = -1, w = 30, h = 30, size = 18, sw = 5, sh = 1, z = 46 })
+
+-- ===== Blessings view: filters + grid =====
+local blessView = frame(panel, { Name = "BlessingsView", Size = UDim2.fromScale(1, 1), ZIndex = 4 })
+local FILTERS = { { key = "ALL", t = "All", pal = "lime" } }
+for _, r in ipairs(Catalog.RarityOrder) do table.insert(FILTERS, { key = r, t = rarityWord(r), pal = rpal(r) }) end
+local filter = "ALL"
+local pills = {}
+do
+	local pg = PHONE and 6 or 8
+	local pw = math.floor((RW - (#FILTERS - 1) * pg) / #FILTERS)
+	for i, f in ipairs(FILTERS) do
+		local p = ctx.pill(blessView, RX + (i - 1) * (pw + pg), PILL_Y, pw, PILL_H, f.t, { pal = "grey", name = "Filter_" .. f.t, noCascade = true,
+			size = fitSize(f.t, PHONE and 16 or 20, pw - (PHONE and 10 or 18)), sw = PHONE and 4 or 6 }) -- gui2: phones get the pill's full width (Legendary drew 8 px)
+		pills[i] = { p = p, f = f }
+	end
+end
+local SBW = PHONE and 6 or 8
+local grid = new("ScrollingFrame", { Name = "Grid", Position = UDim2.fromOffset(RX, GRID_Y), Size = UDim2.fromOffset(RW, GRID_H), BackgroundTransparency = 1,
+	BorderSizePixel = 0, ScrollBarThickness = SBW, ScrollBarImageColor3 = hex("C9CCD6"), CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
+	ElasticBehavior = Enum.ElasticBehavior.WhenScrollable, ClipsDescendants = true, ZIndex = 5, Selectable = false }, blessView)
+local COLS = PHONE and 3 or 6
+local CG = PHONE and 8 or 12
+local GW = RW - SBW - 10
+local CW = math.floor((GW - (COLS - 1) * CG) / COLS)
+local CH = PHONE and 150 or 172
+local GH = PHONE and 30 or 36
+local GROUP_BASE = PHONE and 20 or 24
+
+local function makeBlessCard(b, r)
+	local c = ctx.card(grid, 0, 0, CW, CH, rpal(r), { name = "B_" .. b.name, radius = 16, z = 6, noShine = PHONE })
+	local fw, fh = CW - 8, CH - 8
+	local nameH = PHONE and 24 or 26
+	local chipH = PHONE and 22 or 24
+	local artY = nameH + 6
+	local as = fh - artY - chipH - 12
+	local _, artImg = ctx.art(c, fw / 2, artY + as / 2, math.floor(fw * 2.4), 0.24, math.floor(as * 1.25), { (fw - as) / 2, artY, as, as },
+		BL_ART[b.name] or ART.ic_blessings, { noBob = PHONE })
+	local nameBase = PHONE and 18 or 20
+	local nl, setN, nsh = otext(c.face, { name = "BName", text = b.name, x = 4, y = 3, w = fw - 8, h = nameH, size = nameBase, sw = 6, sh = 2, z = 12 })
+	local lock = img(c.face, ART.ic_lock, { Name = "Lock", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(fw / 2, artY + as / 2),
+		Size = UDim2.fromOffset(as * 0.5, as * 0.5), ZIndex = 14, Visible = false })
+	local ucW = PHONE and 56 or 62
+	local ucBox, ucHolder = whiteChip(c.face, (fw - ucW) / 2, fh - chipH - 8, ucW, chipH, 10, 12, "UseChip")
+	local ucT = ptext(ucBox, { name = "UseText", text = "x0", x = 0, y = 0, w = ucW - 4, h = chipH - 4, size = PHONE and 15 or 16, color = NAVY, z = 14 })
+	local hint, _, hintSh = otext(c.face, { name = "FindHint", text = "Roll to find!", x = 4, y = fh - chipH - 8, w = fw - 8, h = chipH,
+		size = fitSize("Roll to find!", PHONE and 15 or 17, fw - 12), sw = 5, sh = 2, z = 12 })
+	return { b = b, r = r, c = c, art = artImg, nl = nl, nsh = nsh, setName = setN, nameBase = nameBase, fw = fw, lock = lock,
+		uc = ucHolder, ucT = ucT, hint = hint, hintSh = hintSh }
+end
+
+local groups, cards = {}, {}
+do
+	local byR = {}
+	for _, b in ipairs(Catalog.List) do
+		byR[b.rarity] = byR[b.rarity] or {}
+		table.insert(byR[b.rarity], b)
+	end
+	for _, r in ipairs(Catalog.RarityOrder) do
+		local list = byR[r]
+		if list then
+			local hdr = frame(grid, { Name = "Group_" .. r, Size = UDim2.fromOffset(GW, GH), ZIndex = 6 })
+			local gl, gset, gsh = otext(hdr, { name = "GroupText", text = "", x = 14, y = 0, w = math.floor(GW * 0.6), h = GH, size = GROUP_BASE, sw = 7, sh = 2, z = 7,
+				alignX = Enum.TextXAlignment.Left, color = Catalog.color(r) })
+			local chance = ptext(hdr, { name = "GroupChance", text = "Roll chance " .. (CHANCE[r] or "?"), x = 0, y = 0, w = 220, h = GH,
+				size = PHONE and 15 or 17, color = GREY, alignX = Enum.TextXAlignment.Left, z = 7 }) -- gui2: 15 (14 drew 8.49 px on Android)
+			local g = { r = r, list = list, hdr = hdr, gl = gl, gset = gset, gsh = gsh, chance = chance, cards = {} }
+			for _, b in ipairs(list) do
+				local e = makeBlessCard(b, r)
+				table.insert(g.cards, e)
+				table.insert(cards, e)
+			end
+			table.insert(groups, g)
 		end
-		ry += RH + RG
 	end
 end
-rowsF.CanvasSize = UDim2.fromOffset(0, ry + 4)
 
--- REWARDS page: collector milestones
-otext(pageR, { name = "PageTitle", text = "COLLECTOR REWARDS", x = PHONE and 14 or 22, y = HDY, w = RPW - 40, h = HDH, size = PHONE and 22 or 28, sw = 0, sh = 0, z = 9, alignX = Enum.TextXAlignment.Left, color = NAVY })
-local miles = {}
-local claimMile -- forward
-local MY0 = HDY + HDH + (PHONE and 6 or 12)
-local MG = PHONE and 6 or 12
-local MH = math.floor((PH - MY0 - (PHONE and 10 or 18) - 3 * MG) / 4)
-for i, m in ipairs(Catalog.Milestones) do
-	local y = MY0 + (i - 1) * (MH + MG)
-	local mx, mw = PHONE and 12 or 18, RPW - 2 * (PHONE and 12 or 18) - (PHONE and 0 or 40)
-	local c = ctx.card(pageR, mx, y, mw, MH, "grey", { name = "Mile" .. i, radius = 16, z = 8 })
-	local fw, fh = mw - 8, MH - 8
-	local bs = fh - 10
-	local badge = frame(c.face, { Name = "CountBadge", Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(bs, bs), BackgroundColor3 = WHITE, ZIndex = 12 })
-	corner(badge, bs / 2) stroke(badge, 3)
-	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, hex("E9ECF5")) }, badge)
-	img(badge, ICON.ui_book, { Name = "BookIcon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.62, 0.62), ZIndex = 13, ImageTransparency = 0.15 })
-	otext(badge, { name = "Need", text = tostring(m.count), x = 0, y = bs * 0.46, w = bs, h = bs * 0.5, size = math.floor(bs * 0.38), sw = 5, sh = 2, z = 14 })
-	local rIcon = (m.reward == "rolls") and ICON.cur_roll or ICON.cur_cash
-	img(c.face, rIcon, { Name = "RewardIcon", Position = UDim2.fromOffset(bs + 14, 4), Size = UDim2.fromOffset(PHONE and 26 or 34, PHONE and 26 or 34), ZIndex = 12 })
-	otext(c.face, { name = "MileLabel", text = m.label, x = bs + 14 + (PHONE and 30 or 40), y = PHONE and 2 or 4, w = fw - bs - 160, h = PHONE and 26 or 34, size = PHONE and 18 or 24, sw = 6, sh = 2, z = 12, alignX = Enum.TextXAlignment.Left })
-	local pbw = fw - bs - 20 - (PHONE and 120 or 150)
-	local bar = ctx.bar(c.face, bs + 14, fh - (PHONE and 22 or 30), pbw, PHONE and 18 or 22, { z = 12, size = PHONE and 13 or 15, name = "MileBar", pal = "purple" })
-	local pw, ph = PHONE and 108 or 136, PHONE and 36 or 46
-	local p = ctx.pill(c.face, fw - pw - 8, math.floor((fh - ph) / 2), pw, ph, "CLAIM", { pal = "grey", size = PHONE and 16 or 20, name = "MileBtn", noCascade = true, z = 14 })
-	miles[i] = { c = c, p = p, bar = bar, def = m }
-	p.btn.Activated:Connect(function() claimMile(i) end)
+local function layoutGrid()
+	local y = 4
+	for _, g in ipairs(groups) do
+		local on = filter == "ALL" or filter == g.r
+		g.hdr.Visible = on
+		for _, e in ipairs(g.cards) do e.c.slot.Visible = on end
+		if on then
+			g.hdr.Position = UDim2.fromOffset(4, y)
+			y += GH + 4
+			for j, e in ipairs(g.cards) do
+				local col, row = (j - 1) % COLS, math.floor((j - 1) / COLS)
+				e.c.slot.Position = UDim2.fromOffset(4 + col * (CW + CG), y + row * (CH + CG))
+			end
+			y += math.ceil(#g.cards / COLS) * (CH + CG) + 4
+		end
+	end
+	grid.CanvasSize = UDim2.fromOffset(0, y + 8)
 end
 
--- bookmarks (tap to flip) + the curled page corner
-local bms = {}
-local function bookmark(name, text, pal, xFromRight, target)
-	local bw, bh = PHONE and 96 or 120, PHONE and 30 or 38
-	local slot = frame(cover, { Name = name, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(RPX + RPW - xFromRight, PM + 6), Size = UDim2.fromOffset(bw, bh), BackgroundColor3 = WHITE, ZIndex = 4 })
-	corner(slot, 10) stroke(slot, 3)
-	K.grad(slot, pal)
-	local _, setT = otext(slot, { name = "BookmarkText", text = text, x = 0, y = -3, w = bw, h = bh - 4, size = PHONE and 15 or 17, sw = 4, sh = 1, z = 6 })
-	local b = hit(slot, "Button", 9)
-	bms[target] = { slot = slot, y0 = PM + 6, set = setT }
-	return b
+local function setFilter(key)
+	filter = key
+	for _, e in ipairs(pills) do
+		ctx.setPal(e.p, e.f.key == key and e.f.pal or "grey")
+	end
+	layoutGrid()
+	grid.CanvasPosition = Vector2.zero
 end
-local bmB = bookmark("BookmarkBlessings", "BLESSINGS", "purple", (PHONE and 300 or 390), "B")
-local bmR = bookmark("BookmarkRewards", "REWARDS", "gold", (PHONE and 196 or 260), "R")
--- the page curl: a folded triangle of page-back on the bottom-right corner, lifting every 6 s
-local CS = PHONE and 52 or 78
-local curl = frame(right, { Name = "PageCurl", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 1, 0), Size = UDim2.fromOffset(CS, CS), ZIndex = 30 })
-local curlScale = new("UIScale", { Scale = 1 }, curl)
-local function tri(parent, col, z, off)
-	local t = frame(parent, { Name = "Tri", Position = UDim2.fromOffset(off or 0, off or 0), Size = UDim2.fromScale(1, 1), BackgroundColor3 = col, ZIndex = z })
-	new("UIGradient", { Rotation = 45, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.49, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 0) }) }, t)
-	return t
+for _, e in ipairs(pills) do
+	e.p.btn.Activated:Connect(function() setFilter(e.f.key) end)
 end
-tri(curl, hex("8F87A8"), 30)
-local back = tri(curl, hex("EFE2BC"), 31)
-local fold = frame(curl, { Name = "Fold", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 4, 1.414, 0), Rotation = 45, BackgroundColor3 = INK, ZIndex = 32 })
-local curlArrow = img(curl, ICON.ui_arrow_r, { Name = "CurlArrow", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.72, 0.72), Size = UDim2.fromOffset(CS * 0.36, CS * 0.36), ZIndex = 33 })
-loop(curlScale, "Scale", 1, 1.22, 0.35, Enum.EasingStyle.Sine, true, 5.3)
-local curlBtn = hit(curl, "Button", 34)
 
-local onR = false
-local flipping = false
-local function setPageNow(r)
-	onR = r
-	pageB.Visible = not r
-	pageR.Visible = r
-	bms.B.slot.Position = UDim2.fromOffset(bms.B.slot.Position.X.Offset, bms.B.y0 + (r and 0 or -6))
-	bms.R.slot.Position = UDim2.fromOffset(bms.R.slot.Position.X.Offset, bms.R.y0 + (r and -6 or 0))
-	curlArrow.Image = r and ICON.ui_arrow_l or ICON.ui_arrow_r
+-- ===== Rewards view (v7): one quest card per track (ReplicatedStorage.IndexQuests). Claim a tier -> the next, bigger goal
+-- appears in the same card. Server: IndexQuestHandler (ClaimIndexQuest). =====
+local okQ, Q = pcall(function() return require(RS:WaitForChild("IndexQuests", 10)) end)
+if not okQ then Q = { Tracks = {}, ById = {} } end
+-- per-track icon: custom art once uploaded (QART), in-game icons until then
+local QART = { collect = "rbxassetid://138023781272616", wins = "rbxassetid://91563148520901", rounds = "rbxassetid://108838127274321", time = "rbxassetid://88235813306731", falls = "rbxassetid://101909307288042" }
+local QFALL = { collect = ICON.ui_book, kos = ICON.hud_ko, wins = ICON.hud_trophy, rounds = ART.ic_swords, rolls = ICON.cur_roll,
+	time = ICON.hud_timer, falls = ICON.hud_alive }
+local REW_H = IH - PILL_Y - BOTTOM
+local rewards = new("ScrollingFrame", { Name = "Rewards", Position = UDim2.fromOffset(RX, PILL_Y), Size = UDim2.fromOffset(RW, REW_H), BackgroundTransparency = 1,
+	BorderSizePixel = 0, ScrollBarThickness = SBW, ScrollBarImageColor3 = hex("C9CCD6"), CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
+	ElasticBehavior = Enum.ElasticBehavior.WhenScrollable, ClipsDescendants = true, ZIndex = 5, Selectable = false, Visible = false }, panel)
+local quests = {}
+local QH = PHONE and 92 or 118
+local QG = PHONE and 8 or 12
+local function claimQuest(id)
+	local e = quests[id]
+	if not e then return end
+	if e.state == "done" then ctx.toast("All " .. e.t.title .. " rewards claimed!", NAVY) return end
+	if e.state ~= "ready" then ctx.toast(Q.questText(e.t, e.t.goals[e.tier + 1]) .. " to claim this!", NAVY) return end
+	local remote = RS:FindFirstChild("ClaimIndexQuest")
+	if remote then remote:FireServer(id) end
 end
-local function flipTo(r)
-	if flipping or r == onR then return end
-	K.sfx("Click", 0.5)
-	if K.reduced() then setPageNow(r) return end
-	flipping = true
-	-- signature: a 0.18 s squash flip from the spine
-	TweenService:Create(leaf, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = UDim2.fromScale(0, 1) }):Play()
-	task.delay(0.09, function()
-		setPageNow(r)
-		TweenService:Create(leaf, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 1) }):Play()
-		task.delay(0.1, function() flipping = false leaf.Size = UDim2.fromScale(1, 1) end)
-	end)
+do
+	local mw = RW - SBW - 10
+	for i, t in ipairs(Q.Tracks) do
+		local c = ctx.card(rewards, 4, 4 + (i - 1) * (QH + QG), mw, QH, t.pal, { name = "Quest_" .. t.id, radius = 18, z = 6 })
+		local fw, fh = mw - 8, QH - 8
+		-- big icon on a white disc
+		local bs = fh - (PHONE and 12 or 16)
+		local disc = frame(c.face, { Name = "IconDisc", Position = UDim2.fromOffset(PHONE and 8 or 10, math.floor((fh - bs) / 2)), Size = UDim2.fromOffset(bs, bs),
+			BackgroundColor3 = WHITE, ZIndex = 12 })
+		corner(disc, bs / 2)
+		stroke(disc, 4)
+		new("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, hex("E6EAF4")) }, disc)
+		local icon = img(disc, QART[t.id] or QFALL[t.id] or ART.ic_star, { Name = "QuestIcon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.8, 0.8), ZIndex = 13 })
+		-- right column: reward chip (the star of the card) above the claim button
+		local RCW = PHONE and 132 or 176
+		local rx = fw - RCW - (PHONE and 8 or 12)
+		local chipH = PHONE and 38 or 48
+		local btnH = PHONE and 34 or 44
+		local gapY = math.floor((fh - chipH - btnH) / 3)
+		local chip = whiteChip(c.face, rx, gapY, RCW, chipH, 12, 12, "RewardChip")
+		local riS = chipH - 10
+		local rIcon = img(chip, ICON.cur_cash, { Name = "RewardIcon", Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(riS, riS), ZIndex = 15 })
+		local rText = ptext(chip, { name = "RewardText", text = "", x = riS + 8, y = 0, w = RCW - riS - 16, h = chipH - 4, size = PHONE and 19 or 25,
+			color = NAVY, alignX = Enum.TextXAlignment.Left, z = 15 })
+		local p = ctx.pill(c.face, rx, gapY * 2 + chipH, RCW, btnH, "CLAIM!", { pal = "grey", size = PHONE and 16 or 21, name = "QuestBtn", noCascade = true, z = 14 })
+		-- middle: title + tier, quest text, progress bar
+		local mx = (PHONE and 8 or 10) + bs + (PHONE and 10 or 16)
+		local mwid = rx - mx - (PHONE and 10 or 16)
+		local _, setTitle = otext(c.face, { name = "TrackTitle", text = t.title, x = mx, y = PHONE and 4 or 6, w = mwid, h = PHONE and 20 or 26,
+			size = PHONE and 16 or 21, sw = 5, sh = 2, z = 12, alignX = Enum.TextXAlignment.Left })
+		local ql, setQuest = otext(c.face, { name = "QuestText", text = "", x = mx, y = PHONE and 24 or 32, w = mwid, h = PHONE and 28 or 36,
+			size = PHONE and 22 or 29, sw = 7, sh = 3, z = 12, alignX = Enum.TextXAlignment.Left })
+		local barH = PHONE and 20 or 26
+		local bar = ctx.bar(c.face, mx, fh - barH - (PHONE and 8 or 12), mwid, barH, { z = 12, size = PHONE and 13 or 16, name = "QuestBar", pal = "lime" })
+		quests[t.id] = { t = t, c = c, p = p, bar = bar, rIcon = rIcon, rText = rText, setTitle = setTitle, setQuest = setQuest, ql = ql, mwid = mwid,
+			icon = icon, tier = 0, state = "locked", order = i }
+		p.btn.Activated:Connect(function() claimQuest(t.id) end)
+	end
+	rewards.CanvasSize = UDim2.fromOffset(0, 4 + #Q.Tracks * (QH + QG) + 8)
 end
-curlBtn.Activated:Connect(function() flipTo(not onR) end)
-bmB.Activated:Connect(function() flipTo(false) end)
-bmR.Activated:Connect(function() flipTo(true) end)
-setPageNow(false)
 
--- ===== data (same as v23/v235) =====
+
+-- ===== Items view (v598, Tab overnight GUI lane, Nov 2 2026): every round item, read LIVE from ReplicatedStorage.ItemSystem.ItemDefs
+-- (Defs.Order + Defs.Items[id]: tool name, ui.rarity, ShortDesc / desc, color, optional icon = "rbxassetid://..."), so items added
+-- later (ExtraDefs_* modules) show up here with no change. Grouped by rarity, one Shop-style card per item: a white badge with the
+-- item's icon (or its initials in the item's own colour), the name, a rarity chip and what it does. Look only: no data, no remote.
+local itemsView = new("ScrollingFrame", { Name = "ItemsList", Position = UDim2.fromOffset(RX, PILL_Y), Size = UDim2.fromOffset(RW, REW_H), BackgroundTransparency = 1,
+	BorderSizePixel = 0, ScrollBarThickness = SBW, ScrollBarImageColor3 = hex("C9CCD6"), CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y,
+	ElasticBehavior = Enum.ElasticBehavior.WhenScrollable, ClipsDescendants = true, ZIndex = 5, Selectable = false, Visible = false }, panel)
+local itemsBuilt = false
+-- the hotbar's own item pictures (BackpackUI ITEM_PICS / ITEM_PIC_RECT, Open Cloud, moderation Approved): used when a def has no icon
+local ITEM_PICS = {
+	BananaPeel = { "rbxassetid://113632807348648", 20, 22, 212 },
+	BlackHoleBomb = { "rbxassetid://124792379647535", 13, 8, 222 },
+	BubbleWand = { "rbxassetid://87884579612536", 26, 29, 190 },
+	CometGauntlet = { "rbxassetid://96487909941142", 24, 28, 206 },
+	CycloneMachete = { "rbxassetid://120338286803321", 28, 28, 188 },
+	Fireball = { "rbxassetid://94177406076683", 18, 23, 212 },
+	FireworkRocket = { "rbxassetid://124650142704739", 12, 39, 206 },
+	FreezeRay = { "rbxassetid://107795595912601", 17, 30, 204 },
+	FrostAxe = { "rbxassetid://87006794026798", 31, 28, 186 },
+	GustFan = { "rbxassetid://109756522119825", 20, 26, 198 },
+	Hookshot = { "rbxassetid://86761822400512", 14, 26, 210 },
+	JellyWall = { "rbxassetid://131448358406069", 24, 33, 209 },
+	LaunchPad = { "rbxassetid://72285610000151", 30, 29, 205 },
+	Longbow = { "rbxassetid://128317063784546", 27, 28, 189 },
+	MagmaWrench = { "rbxassetid://71514665217866", 28, 26, 191 },
+	MirrorDecoy = { "rbxassetid://132674941478657", 26, 25, 189 },
+	PhoenixFeather = { "rbxassetid://98823315060879", 26, 28, 188 },
+	RubberBall = { "rbxassetid://70972188435587", 24, 22, 211 },
+	ShadowKnife = { "rbxassetid://121375880617101", 30, 28, 189 },
+	Shield = { "rbxassetid://78978216832016", 19, 28, 203 },
+	SlamHammer = { "rbxassetid://140052312622403", 29, 22, 194 },
+	SpringGlove = { "rbxassetid://74434133751503", 19, 28, 208 },
+	SwapBlaster = { "rbxassetid://92523804397956", 18, 23, 209 },
+	Sword = { "rbxassetid://94660737754801", 26, 26, 190 },
+	ThunderBat = { "rbxassetid://108635081888459", 26, 26, 193 },
+	TurboSoda = { "rbxassetid://103150669079596", 20, 16, 214 },
+	WindSword = { "rbxassetid://125343427275323", 26, 26, 189 },
+}
+local ITEM_RARITY_ORDER = { "Starter", "Common", "Rare", "Epic", "Legendary", "Mythical" }
+local ITEM_PAL = { Starter = "grey", Common = "mint", Rare = "blue", Epic = "purple", Legendary = "gold", Mythical = "pink" }
+local function itemInitials(name)
+	local out = ""
+	for w in string.gmatch(name, "%a+") do out ..= string.upper(string.sub(w, 1, 1)) if #out >= 2 then break end end
+	if #out < 2 then out = string.upper(string.sub(name, 1, 2)) end
+	return out
+end
+local function itemBlurb(id, def, Defs)
+	local s = (Defs.ShortDesc and Defs.ShortDesc[id]) or (def.ui and def.ui.verb) or def.desc or ""
+	s = tostring(s)
+	if def.desc and #s < 24 and #tostring(def.desc) > #s then s = tostring(def.desc) end
+	local first = string.match(s, "^(.-[%.!])%s") -- first sentence keeps the card readable
+	if first and #first >= 18 then s = first end
+	local cap = PHONE and 74 or 96 -- phones: shorter so the text never has to shrink under ~9 px on the smallest screens
+	if #s > cap then
+		local cut = string.sub(s, 1, cap - 3)
+		cut = string.match(cut, "^(.*)%s%S*$") or cut -- end on a whole word
+		s = cut .. "..."
+	end
+	s = string.upper(string.sub(s, 1, 1)) .. string.sub(s, 2)
+	return s
+end
+local function buildItems()
+	if itemsBuilt then return end
+	itemsBuilt = true
+	local okD, Defs = pcall(function() return require(RS:WaitForChild("ItemSystem", 10):WaitForChild("ItemDefs", 10)) end)
+	if not okD or type(Defs) ~= "table" or type(Defs.Items) ~= "table" then
+		ptext(itemsView, { name = "ItemsMissing", text = "Items are loading...", x = 0, y = 20, w = RW - 20, h = 40, size = 24, color = GREY })
+		return
+	end
+	-- roster: Defs.Order first, then any other defined item (sorted) so nothing new is ever missed
+	local list, seen = {}, {}
+	local function add(id)
+		local def = Defs.Items[id]
+		if seen[id] or type(def) ~= "table" or not def.tool or def.hidden or def.removed then return end
+		seen[id] = true
+		table.insert(list, { id = id, def = def })
+	end
+	for _, id in ipairs(Defs.Order or {}) do add(id) end
+	local rest = {}
+	for id in pairs(Defs.Items) do if not seen[id] then table.insert(rest, id) end end
+	table.sort(rest)
+	for _, id in ipairs(rest) do add(id) end
+	local byR = {}
+	for _, e in ipairs(list) do
+		local r = (e.def.ui and e.def.ui.rarity) or e.def.rarity or "Common"
+		r = string.upper(string.sub(r, 1, 1)) .. string.lower(string.sub(r, 2))
+		e.r = r
+		byR[r] = byR[r] or {}
+		table.insert(byR[r], e)
+	end
+	local order = table.clone(ITEM_RARITY_ORDER)
+	for r in pairs(byR) do if not table.find(order, r) then table.insert(order, r) end end
+	local mw = RW - SBW - 10
+	local ICOLS = PHONE and 2 or 3
+	local IG = PHONE and 8 or 12
+	local IWc = math.floor((mw - (ICOLS - 1) * IG) / ICOLS)
+	local IHc = PHONE and 104 or 128
+	local y = 4
+	-- count line
+	local cnt = whiteChip(itemsView, 4, y, PHONE and 150 or 180, PHONE and 34 or 40, 12, 6, "ItemCount")
+	ptext(cnt, { name = "ItemCountText", text = #list .. " items", x = 0, y = 0, w = (PHONE and 150 or 180) - 4, h = (PHONE and 34 or 40) - 4,
+		size = PHONE and 18 or 22, color = NAVY, z = 8 })
+	ptext(itemsView, { name = "ItemsHint", text = "Grab them in rounds!", x = (PHONE and 162 or 196), y = y, w = mw - (PHONE and 166 or 200), h = PHONE and 34 or 40,
+		size = PHONE and 15 or 19, color = GREY, alignX = Enum.TextXAlignment.Left, z = 7 })
+	y += (PHONE and 34 or 40) + 8
+	for _, r in ipairs(order) do
+		local grp = byR[r]
+		if grp then
+			local pal = ITEM_PAL[r] or "blue"
+			local hdr = frame(itemsView, { Name = "ItemGroup_" .. r, Position = UDim2.fromOffset(4, y), Size = UDim2.fromOffset(mw, GH), ZIndex = 6 })
+			otext(hdr, { name = "GroupText", text = r .. " (" .. #grp .. ")", x = 14, y = 0, w = math.floor(mw * 0.7), h = GH, size = GROUP_BASE, sw = 7, sh = 2, z = 7,
+				alignX = Enum.TextXAlignment.Left, color = hex(K.PAL[pal] and K.PAL[pal][2] or "4FAAF8") })
+			y += GH + 4
+			for j, e in ipairs(grp) do
+				local col, row = (j - 1) % ICOLS, math.floor((j - 1) / ICOLS)
+				local c = ctx.card(itemsView, 4 + col * (IWc + IG), y + row * (IHc + IG), IWc, IHc, pal, { name = "Item_" .. e.id, radius = 16, z = 6, noShine = PHONE })
+				local fw, fh = IWc - 8, IHc - 8
+				local bs = fh - (PHONE and 14 or 18)
+				local bx, by = PHONE and 7 or 9, math.floor((fh - bs) / 2)
+				local disc = frame(c.face, { Name = "ItemBadge", Position = UDim2.fromOffset(bx, by), Size = UDim2.fromOffset(bs, bs), BackgroundColor3 = WHITE, ZIndex = 12 })
+				corner(disc, 14)
+				stroke(disc, 4)
+				new("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, hex("E6EAF4")) }, disc)
+				local icon = e.def.icon or (e.def.ui and e.def.ui.icon)
+				local pic = ITEM_PICS[e.id]
+				if not (type(icon) == "string" and string.find(icon, "rbxassetid://", 1, true)) and pic then
+					local ii = img(disc, pic[1], { Name = "ItemIcon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.86), ZIndex = 13 })
+					ii.ImageRectOffset = Vector2.new(pic[2], pic[3])
+					ii.ImageRectSize = Vector2.new(pic[4], pic[4])
+				elseif type(icon) == "string" and string.find(icon, "rbxassetid://", 1, true) then
+					img(disc, icon, { Name = "ItemIcon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.82, 0.82), ZIndex = 13 })
+				else
+					local col3 = typeof(e.def.color) == "Color3" and e.def.color or hex(K.PAL[pal] and K.PAL[pal][2] or "4FAAF8")
+					local ini = itemInitials(e.def.tool)
+					otext(disc, { name = "Initials", text = ini, x = 0, y = -2, w = bs, h = bs, size = math.floor(bs * 0.46), sw = 8, sh = 3, z = 14, color = col3 })
+				end
+				local tx = bx + bs + (PHONE and 8 or 12)
+				local tw = fw - tx - (PHONE and 6 or 10)
+				local nmSize = fitSize(e.def.tool, PHONE and 19 or 24, tw - (PHONE and 66 or 84))
+				otext(c.face, { name = "ItemName", text = e.def.tool, x = tx, y = PHONE and 4 or 6, w = tw - (PHONE and 66 or 84), h = PHONE and 26 or 32, size = nmSize,
+					sw = PHONE and 6 or 7, sh = 2, z = 12, alignX = Enum.TextXAlignment.Left })
+				local rcW, rcH = PHONE and 62 or 78, PHONE and 22 or 26
+				local rc = whiteChip(c.face, fw - rcW - (PHONE and 6 or 8), PHONE and 6 or 8, rcW, rcH, 9, 12, "RarityChip")
+				ptext(rc, { name = "RarityText", text = r, x = 0, y = 0, w = rcW - 4, h = rcH - 4, size = fitSize(r, PHONE and 15 or 17, rcW - 8),
+					color = hex(K.PAL[pal] and K.PAL[pal][3] or "3386D3"), z = 14 })
+				local blurb = itemBlurb(e.id, e.def, Defs)
+				local dy = (PHONE and 32 or 40)
+				local dl, _, dsh = otext(c.face, { name = "ItemDesc", text = blurb, x = tx, y = dy, w = tw, h = fh - dy - (PHONE and 4 or 6),
+					size = PHONE and 15 or 17, sw = 4, sh = 1, z = 12, alignX = Enum.TextXAlignment.Left })
+				for _, lb in ipairs({ dl, dsh }) do
+					if lb then lb.TextWrapped = true lb.TextYAlignment = Enum.TextYAlignment.Top lb.LineHeight = 1.0 end
+				end
+				-- shrink long blurbs until they fit the card (2-3 lines)
+				local ts = dl.TextSize
+				local maxLines = math.max(1, math.floor((fh - dy - 6) / ts))
+				while ts > (PHONE and 15 or 13) do
+					local need = math.ceil(K.textW(blurb, ts) / math.max(1, tw - 6)) + 0.4
+					if need * ts <= fh - dy - 4 then break end
+					ts -= 1
+				end
+				dl.TextSize = ts
+				if dsh then dsh.TextSize = ts end
+			end
+			y += math.ceil(#grp / ICOLS) * (IHc + IG) + 6
+		end
+	end
+	itemsView.CanvasSize = UDim2.fromOffset(0, y + 8)
+end
+
+local function setTab(t)
+	ctx.setPal(tabB, t == "B" and "green" or "grey")
+	ctx.setPal(tabR, t == "R" and "green" or "grey")
+	ctx.setPal(tabI, t == "I" and "green" or "grey")
+	if t == "I" then buildItems() end
+	blessView.Visible = t == "B"
+	rewards.Visible = t == "R"
+	itemsView.Visible = t == "I"
+end
+tabB.btn.Activated:Connect(function() setTab("B") end)
+tabR.btn.Activated:Connect(function() setTab("R") end)
+tabI.btn.Activated:Connect(function() setTab("I") end)
+
+-- ===== data (same as v2) =====
 local ownedKits = { Default = true }
 local claimed = {}
 local function ownedCount()
-	local n = 0
-	for _, b in ipairs(Catalog.List) do if ownedKits[b.name] then n += 1 end end
+	local n = Catalog.percentOwned(ownedKits)
 	return n
 end
 local function refreshMiles()
 	local n = ownedCount()
 	local ready = 0
-	for i, e in ipairs(miles) do
-		local m = e.def
-		e.bar.set(math.min(n, m.count) / m.count, math.min(n, m.count) .. "/" .. m.count)
-		if claimed[tostring(i)] == true then
-			ctx.setPal(e.c, "dark") ctx.setPal(e.p, "grey") e.p.set("CLAIMED") e.state = "claimed"
-		elseif n >= m.count then
-			ctx.setPal(e.c, "gold") ctx.setPal(e.p, "lime") e.p.set("CLAIM!") e.state = "ready" ready += 1
+	local list = {}
+	for id, e in pairs(quests) do
+		local t = e.t
+		local tier = Q.tier(player, id)
+		e.tier = tier
+		if tier >= #t.goals then
+			local last = t.goals[#t.goals]
+			e.setTitle(t.title .. "  -  ALL DONE")
+			local txt = Q.questText(t, last)
+			e.setQuest(txt)
+			e.ql.TextSize = fitSize(txt, PHONE and 22 or 29, e.mwid)
+			e.bar.set(1, "COMPLETE")
+			e.rText.Text = "All claimed!"
+			e.rIcon.Image = ART.ic_check
+			ctx.setPal(e.c, "grey") ctx.setPal(e.p, "dark") e.p.set("DONE") e.state = "done"
+			e.rank = 3
 		else
-			ctx.setPal(e.c, "purple") ctx.setPal(e.p, "grey") e.p.set("LOCKED") e.state = "locked"
+			local goal = t.goals[tier + 1]
+			local rw = t.rewards[tier + 1]
+			local have = Q.statValue(player, t, n)
+			e.setTitle(t.title .. "  -  Tier " .. (tier + 1) .. "/" .. #t.goals)
+			local txt = Q.questText(t, goal)
+			e.setQuest(txt)
+			e.ql.TextSize = fitSize(txt, PHONE and 22 or 29, e.mwid)
+			local shown = math.min(have, goal)
+			local btxt = t.time and (math.floor(shown / 60) .. "/" .. math.floor(goal / 60) .. " min") or (K.format(shown) .. "/" .. K.format(goal))
+			e.bar.set(shown / goal, btxt)
+			e.rText.Text = Q.rewardText(rw)
+			e.rIcon.Image = (rw.kind == "rolls") and ICON.cur_roll or ICON.cur_cash
+			if have >= goal then
+				ctx.setPal(e.c, "gold") ctx.setPal(e.p, "lime") e.p.set("CLAIM!") e.state = "ready" ready += 1
+				e.rank = 1
+			else
+				ctx.setPal(e.c, t.pal) ctx.setPal(e.p, "grey") e.p.set("IN PROGRESS") e.state = "locked"
+				e.rank = 2
+			end
+			e.frac = shown / goal
 		end
+		table.insert(list, e)
 	end
-	bms.R.set(ready > 0 and ("REWARDS " .. ready) or "REWARDS")
+	-- ready first, then closest to done, finished tracks last
+	table.sort(list, function(x, y)
+		if x.rank ~= y.rank then return x.rank < y.rank end
+		if x.rank == 2 and (x.frac or 0) ~= (y.frac or 0) then return (x.frac or 0) > (y.frac or 0) end
+		return x.order < y.order
+	end)
+	for i, e in ipairs(list) do e.c.slot.Position = UDim2.fromOffset(4, 4 + (i - 1) * (QH + QG)) end
+	tabBadge.Visible = ready > 0
+	setTabBadge(tostring(ready))
 end
 local function refreshGrid()
 	local owned, total = Catalog.percentOwned(ownedKits)
-	prog.set(owned / math.max(total, 1), owned .. "/" .. total .. " FOUND")
+	foundText.Text = owned .. "/" .. total
 	for _, e in ipairs(cards) do
 		local o = ownedKits[e.b.name] == true
-		e.art.ImageColor3 = o and WHITE or hex("1B1830")
-		e.setName(o and e.b.name or "???")
-		local uses = tonumber(player:GetAttribute("KitUseCount_" .. (string.gsub(e.b.name, "[^%w_]", "_")))) or 0
-		e.setSub((o and uses > 0) and ("x" .. tostring(uses)) or "")
-		e.dim.BackgroundTransparency = o and 1 or 0.55
+		ctx.setPal(e.c, o and rpal(e.r) or "grey")
+		e.art.ImageColor3 = o and WHITE or hex("2A2747")
+		setFit(e.nl, e.nsh, e.setName, o and e.b.name or "???", e.nameBase, e.fw - 10)
+		local uses = tonumber(player:GetAttribute(useAttr(e.b.name))) or 0
+		e.ucT.Text = "x" .. K.format(uses)
+		e.uc.Visible = o
+		e.hint.Visible = not o
+		if e.hintSh then e.hintSh.Visible = not o end
 		e.lock.Visible = not o
-		e.shine.Visible = not o
 	end
-	for _, rc in ipairs(rchips) do
+	for _, g in ipairs(groups) do
 		local n = 0
-		for _, b in ipairs(rc.list) do if ownedKits[b.name] then n += 1 end end
-		rc.setCount(n .. "/" .. #rc.list)
-		rc.check.Visible = n >= #rc.list
+		for _, b in ipairs(g.list) do if ownedKits[b.name] then n += 1 end end
+		local txt = rarityWord(g.r) .. "! " .. n .. "/" .. #g.list
+		g.gset(txt)
+		g.chance.Position = UDim2.fromOffset(14 + K.textW(txt, GROUP_BASE) + 30, 0) -- gui2: room for the rarity ribbon (text at x 14 so the ribbon is not clipped by the grid)
 	end
 end
 local function refreshProfile()
-	local bpxp = player:GetAttribute("BattlePassXP") or 0
-	statSet.level(tostring((okBP and BPData and BPData.levelFromXP) and BPData:levelFromXP(bpxp) or (math.floor(bpxp / XPL) + 1)))
-	local gt = player:GetAttribute("GameTime") or 0
-	statSet.play(string.format("%dh %dm", math.floor(gt / 3600), math.floor((gt % 3600) / 60)))
+	local bpxp = tonumber(player:GetAttribute("BattlePassXP")) or 0
+	local lvl, into, need = levelInfo(bpxp)
+	setFit(lvlL, lvlSh, setLvlBadge, tostring(lvl), math.floor(LB * 0.5), LB - 6)
+	setLvlText("Level " .. lvl)
+	if need > 0 then
+		xpBar.set(into / need, K.format(into) .. " / " .. K.format(need) .. " XP")
+	else
+		xpBar.set(1, "MAX LEVEL")
+	end
 	local ls = player:FindFirstChild("leaderstats")
 	local wins = ls and ls:FindFirstChild("Wins")
-	statSet.wins(K.format(wins and wins.Value or 0))
-	local coins = ls and ls:FindFirstChild("Coins")
-	statSet.coins(K.format(coins and coins.Value or 0))
-	local e = player:GetAttribute("Eliminations") or 0
-	local d = player:GetAttribute("Deaths") or 0
-	statSet.elim(K.format(e))
-	statSet.losses(K.format(player:GetAttribute("Losses") or 0))
-	statSet.kd(string.format("%.2f", (d > 0) and (e / d) or e))
-	statSet.rounds(K.format(player:GetAttribute("RoundsPlayed") or 0))
+	statVal.wins.Text = K.format(wins and wins.Value or 0)
+	statVal.kos.Text = K.format(player:GetAttribute("Eliminations") or 0)
+	statVal.rounds.Text = K.format(player:GetAttribute("RoundsPlayed") or 0)
+	local gt = tonumber(player:GetAttribute("GameTime")) or 0
+	statVal.played.Text = gt >= 36000 and string.format("%dh", math.floor(gt / 3600)) -- Nov 2 day: 10h+ shows hours only
+		or string.format("%dh %dm", math.floor(gt / 3600), math.floor((gt % 3600) / 60))
+	statVal.rolls.Text = K.format(tonumber(player:GetAttribute("TotalRolls")) or 0)
+	statVal.deaths.Text = K.format(tonumber(player:GetAttribute("Deaths")) or 0)
 	local kit = tostring(player:GetAttribute("CurrentKit") or "Default")
-	setEq(kit)
-	eqIcon.Image = BL_ART[kit] or ART.ic_blessings
+	setFit(eq.l, eq.sh, eq.set, kit, eq.base, eq.nameW)
+	local a = BL_ART[kit] or ART.ic_blessings
+	eq.art.Image = a
+	if eq.artS then eq.artS.Image = a end
 end
 local function refresh() refreshGrid() refreshMiles() end
 
-function claimMile(i)
-	local e = miles[i]
-	if e.state == "claimed" then return end
-	if e.state ~= "ready" then ctx.toast("Find " .. e.def.count .. " blessings to claim this!", NAVY) return end
-	local remote = RS:FindFirstChild("ClaimIndexMilestone")
-	if remote then remote:FireServer(i) end
-end
 local invEvent = RS:WaitForChild("InventoryUpdate", 5)
 if invEvent then
 	invEvent.OnClientEvent:Connect(function(action, data)
@@ -456,43 +807,55 @@ if invEvent then
 		end
 	end)
 end
-local mileEvent = RS:WaitForChild("ClaimIndexMilestone", 5)
-if mileEvent then
-	mileEvent.OnClientEvent:Connect(function(action, a, b)
-		if action == "Milestones" then
-			claimed = a or {}
-			refreshMiles()
-		elseif action == "Granted" then
-			claimed[tostring(a)] = true
+local questEvent = RS:WaitForChild("ClaimIndexQuest", 5)
+if questEvent then
+	questEvent.OnClientEvent:Connect(function(action, id, tier, label)
+		if action == "Granted" then
 			K.sfx("Claim", 0.6)
-			ctx.toast("Claimed " .. tostring(b) .. "!", hex("1FAA50"))
-			refreshMiles()
+			ctx.toast("Claimed " .. tostring(label) .. "!", hex("1FAA50"))
+			task.defer(refreshMiles)
 		end
 	end)
+end
+for _, t in ipairs(Q.Tracks) do
+	player:GetAttributeChangedSignal(Q.attr(t.id)):Connect(function() if gui.Enabled then refreshMiles() end end)
 end
 local requestEv = RS:FindFirstChild("RequestInventory")
 if requestEv then requestEv:FireServer() end
 for _, b in ipairs(Catalog.List) do
-	player:GetAttributeChangedSignal("KitUseCount_" .. (string.gsub(b.name, "[^%w_]", "_"))):Connect(function() if gui.Enabled then refreshGrid() end end)
+	player:GetAttributeChangedSignal(useAttr(b.name)):Connect(function() if gui.Enabled then refreshGrid() end end)
 end
-local profileLoopGen = 0 -- v278: one refresh loop at a time (a quick close/reopen used to stack a second loop each time)
+
+-- profile refresh once per second while open; one loop at a time (v278 guard)
+local profileLoopGen = 0
 gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 	profileLoopGen += 1
 	if not gui.Enabled then return end
 	local gen = profileLoopGen
 	task.spawn(function()
-		while gui.Enabled and gen == profileLoopGen do refreshProfile() task.wait(1) end
+		while gui.Enabled and gen == profileLoopGen do
+			refreshProfile()
+			if rewards.Visible then refreshMiles() end
+			task.wait(1)
+		end
 	end)
 end)
 ctx.opts.onOpen = function()
-	rowsF.CanvasPosition = Vector2.zero
-	setPageNow(false)
+	grid.CanvasPosition = Vector2.zero
+	rewards.CanvasPosition = Vector2.zero
+	setTab("B")
 	refreshProfile()
 	refresh()
-	startLoops()
+	startStars()
 end
-ctx.opts.onClose = function() stopLoops() end
-player:GetAttributeChangedSignal("ReducedMotion"):Connect(function() if gui.Enabled then startLoops() end end)
+ctx.opts.onClose = function() stopStars() end
+player:GetAttributeChangedSignal("ReducedMotion"):Connect(function()
+	if not gui.Enabled then return end
+	if K.reduced() then stopStars() else startStars() end
+end)
+
+setFilter("ALL")
+setTab("B")
 refreshProfile()
 refresh()
 ctx.ready()

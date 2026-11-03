@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.TemporalStasisServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -465,7 +465,11 @@ local function fire(player)
 	local d = data[player]
 	local char, root = d.char, d.root
 	clearCast(d)
-	if not (char and char.Parent and root and root.Parent) then d.st:cancel() pcall(holster, char, false) return end
+	if not (char and char.Parent and root and root.Parent) then
+		d.st:cancel() pcall(holster, char, false)
+		pcall(sendCooldown, player, 0.2, true) -- v575 (Instinct): body gone at the snap -> clear the ACTIVE bar instead of leaving it stuck
+		return
+	end
 	startSession(player, char, root)
 end
 

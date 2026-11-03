@@ -3,9 +3,51 @@
 The test place stays **PRIVATE**. Newest first. One entry per published version: the base it was built on, what changed, how it was checked, and what was NOT checked.
 Older history: `docs/SOP-TEST-CHANGELOG.md` (v207 to v499, mixed order), `INSTINCT/LOG/` (v568 to v574) and `shared-memory/decisions.md`.
 
-> **v597 is the base now. Build on v597.** Download the exact highest version number before any edit, and re-check it right before you publish. Re-publishing an older version (v596 or below, or any old `.rbxl` in this repo) wipes the avatar fixes below. The `place/` folder holds a very old v508 copy: never build from it.
+> **Current: v635 (2026-11-02, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
+>
+> **Who publishes:** Instinct (main editor, publishes itself) and Tab (blessing avatars only). Every publish so far: PRIVATE, 37 locked scripts byte-identical to the base (list: `docs/LOCKED-SCRIPTS.md`), 0 new compile errors, 17 avatar rigs.
 
-## v597 — 2026-11-01, 7:23 PM ET (live, PRIVATE)
+## v635 — 2026-11-02, ~9:36 PM ET (live, PRIVATE) — Tab
+- **Base:** v634 (Instinct's). Avatar-only: Chronos's two leg meshes get a flat cap at the cut instead of the tall inner sleeve from v632, so the small dark patches on the front of both shins are gone (rest pose matches v631). Old legs kept as `ServerStorage.SOPAvatarFix_Old.Chronos_Skin_Left Leg_pre_walk2` / `..._Right Leg_pre_walk2`. Every script is byte-identical to v634.
+
+## v634 — 2026-11-02, evening — Instinct
+- **Base:** v633. Removed the "Instinct Test" entry from the Blessings panel list again (`StarterGui.BlessingsGUI.BlessingsView`). Only that script changed; the place is otherwise identical to v633 (no instances added or removed). Two blank lines added at the end of BlessingsView in v633 remain.
+
+## v633 — 2026-11-02, evening — Instinct
+- **Base:** v632. Added a test entry `{name="Instinct Test", rarity="COMMON", desc="Test blessing - does nothing."}` to the Blessings panel list in `StarterGui.BlessingsGUI.BlessingsView` (display list only; not in `KitHandler`'s roll pool or `BlessingCatalog`). Only that script changed. Removed again in v634.
+
+## v632 — 2026-11-02, 8:56 PM ET — Tab
+- **Base:** v631. Walk-tear fix: pieces that rode on the legs/arms and tore apart when walking were moved onto the torso as welded pieces (same geometry and textures). Chronos (coat, big), Phantom (cloak), Berserker (back fur), Necromancer (robe flaps), Keyboard Warrior (strap bit), Builderman, Flash (small bits). 11 limb meshes trimmed, 11 torso pieces added: avatar MeshParts 117 → 128. Checked walking in the real client (Chronos, Phantom). Known issue: small dark patches on Chronos's shins at rest (fixed in v635). Note: rebuilding rigs from older sources undoes this fix unless it is re-applied.
+
+## v631 — 2026-11-02, 8:14 PM ET — Tab
+- **Base:** v630. The owner's mix: **Tank and Keyboard Warrior on the v618 avatars**, the other 15 blessings on the v629 glow-up avatars. Old copies kept in `ServerStorage.SOPAvatarFix_Old`.
+
+## v630 — 2026-11-02, 8:11 PM ET — Tab
+- **Base:** v629. Rollback of all 17 avatar rigs to their v618 state after the owner said the v619–v629 avatar passes made them worse. v629 rigs kept as `ServerStorage.SOPAvatarFix_Old.<Rig>_pre_rollback`. Scripts unchanged (the v621 script fixes stay).
+
+## v619 to v629 — 2026-11-02, afternoon/evening — Tab (avatar passes; all PRIVATE)
+- **v619:** Keyboard Warrior head: dark-teal streaks on the cheeks fixed (UV).
+- **v620:** Keyboard Warrior head made double-sided to close see-through gaps in the hair.
+- **v621:** script fixes: the VICTORY card shows the winner's display name (like the podium); Pole Vault lift raised.
+- **v622:** Swimmer head made double-sided (goggle-strap hair gap), OK'd by the owner.
+- **v623:** Keyboard Warrior head mesh/texture, Chronos head, Builderman neck fill and torso texture.
+- **v624:** Builderman torso texture pass 2 (added two small artifacts).
+- **v625:** fixed v624's two artifacts; Chronos collar/hair above the ear repainted; Builderman neck slit closed.
+- **v626:** "glow-up" pass 1: Swimmer smooth normals (big), Builderman face, Judas torso brought under 20k triangles, Necromancer.
+- **v627:** glow-up pass 2 (subtle): Phoenix, Phantom, Sloth, Chronos, Keyboard Warrior.
+- **v628:** another publish in the same glow-up pass (v626–v629).
+- **v629:** glow-up final: Swimmer (checked live), Tank ears, Infinity symbol, Judas (scars restored), Builderman. The owner later said several of these looked worse (Tank's stomach "veiny", Keyboard Warrior's head), which led to v630/v631.
+- Lesson: renders are not proof. Avatar changes are now checked walking in the real game and shown to the owner before they count as done.
+
+## v598 to v618 — 2026-11-01 night to 2026-11-02 afternoon (all PRIVATE)
+- **v598, v601, v602 (Tab, overnight):** avatar mesh fixes on Builderman, Flash, Necromancer, Phantom, Keyboard Warrior, Web Shooter, Phoenix, Seraph, Chronos, Sloth.
+- **v599, v600, v603–v609 (Tab, overnight job):** main menus restyled in the Shop GUI's look (the Shop itself unchanged), bow-style aiming for aimed items (no lock-on on mobile), item VFX, and about 45 new items (movement + combat; 70 items total). "Hot Potato" the item was renamed "Spud Bomb".
+- **v610–v613 (Tab, day job):** no-homing fixes (Kick Me Sign, Grabby Hand, Thunder Cloud, Wind-Up Chomper), item fixes found in the real client, a one-line server aiming fix (v613). A test-only item-giver chat command `/ti` exists, gated to the test account and creator, and only runs on the test place: **remove it before release.**
+- **v614:** Smoke Bomb see-through fix, Magma Wrench thin rings, hit-direction chevron for bot hits, Lasso tune.
+- **v615:** 3 new movement items (Cloud Walkers, Pole Vault, Bounce Helmet, all Rare) + Stomp Boots aim ring.
+- **v616:** small item fixes. **v617:** grey Smoke Bomb screen tint (works on low graphics). **v618:** Chronos head texture.
+
+## v597 — 2026-11-01, 7:23 PM ET (PRIVATE)
 - **Base:** v596. Built inside the downloaded v596 file; v596 was still the highest version when re-checked right before publishing.
 - **File check:** md5 `de3038afbe54124fb57a7154ae2db180`. The published file was downloaded back and is byte-identical to the built file.
 - **Avatar-only change:** 27 parts swapped (22 new meshes, 24 new textures). Only `MeshId`/texture changed; every Size, CFrame, weld, child and part name is the same.
@@ -22,7 +64,7 @@ Older history: `docs/SOP-TEST-CHANGELOG.md` (v207 to v499, mixed order), `INSTIN
 - **Rollback:** the 27 old parts are kept in `ServerStorage.SOPAvatarFix_Old`, labelled `_pre597`. Rolling back the whole place = republish v596 (loses only these avatar fixes).
 - **NOT checked yet:** a real-client play-test (full and lowest graphics quality, phone). Animations were not changed, but nobody has watched the new parts move in a real game yet.
 
-## Pending (made, NOT published; waiting on the owner's OK)
+## Pending at v597 (STALE: superseded by the v598–v635 avatar work above; kept for history)
 The "fix5" cleanup set, files only:
 - Seraph: bracer backs (shards gone, gem and gold curls like the front), smeared inner arm sides repainted, the pixel-blocky bits behind her head made clean gold.
 - Sloth: the pyjama print continues onto the inner side of the new right leg.

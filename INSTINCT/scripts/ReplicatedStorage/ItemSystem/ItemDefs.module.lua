@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ReplicatedStorage.ItemSystem.ItemDefs (ModuleScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -852,4 +852,32 @@ do
 	Defs.OverhaulVersion = 363
 end
 -- ===================== [/ItemOverhaul v363] =====================
+-- ===================== [Overnight Nov 2 2026, job B] ExtraDefs hook =====================
+-- New items register from their own ModuleScripts next to this one: every ModuleScript child of ItemSystem whose name starts
+-- with "ExtraDefs_" returns function(Defs) that adds its entries the same way the blocks above do (Items, ByTool, Order,
+-- Ballistics, ShortDesc). A broken extra module is skipped (warn) so the core roster always loads.
+do
+	-- ovnB qa2: on a client the extra modules could in theory replicate after the first require; wait briefly for the known ones.
+	if game:GetService("RunService"):IsClient() then
+		for _, n in ipairs({ "ExtraDefs_Combat", "ExtraDefs_Movement" }) do
+			if not script.Parent:FindFirstChild(n) then pcall(function() script.Parent:WaitForChild(n, 3) end) end
+		end
+	end
+	local ok, kids = pcall(function() return script.Parent:GetChildren() end)
+	if ok and kids then
+		table.sort(kids, function(a, b) return a.Name < b.Name end)
+		for _, m in ipairs(kids) do
+			if m:IsA("ModuleScript") and string.sub(m.Name, 1, 10) == "ExtraDefs_" then
+				local okR, reg = pcall(require, m)
+				if okR and type(reg) == "function" then
+					local okC, err = pcall(reg, Defs)
+					if not okC then warn("[ItemDefs] " .. m.Name .. " failed: " .. tostring(err)) end
+				else
+					warn("[ItemDefs] " .. m.Name .. " did not load: " .. tostring(reg))
+				end
+			end
+		end
+	end
+end
+-- ===================== [/ExtraDefs hook] =====================
 return Defs

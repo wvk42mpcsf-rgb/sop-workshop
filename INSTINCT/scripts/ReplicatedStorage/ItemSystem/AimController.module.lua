@@ -1,21 +1,23 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ReplicatedStorage.ItemSystem.AimController (ModuleScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
--- AimController (Tab, v96 item overhaul): the ONE BedWars-style aiming system every ranged / throwable item shares.
--- Hold (mouse button, screen touch, gamepad R2 or the mobile FIRE button) to draw: the camera eases over the right
--- shoulder, the character turns with the camera, and a thin clean white arc shows exactly where the shot will fly
--- (same Ballistics path the server simulates), fading at the end with a small landing ring. Release to fire.
--- v194: the shot is launched with Ballistics.aimDir (per-item assist from Defs.Ballistics): guns fly straight to the aim
--- point, bows are drop-corrected, thrown things keep a real arc. No crosshair (the arc + ring are the aim).
--- v196: touch aims from the finger (tap = fire at the tapped spot, hold = arc follows the finger), see AimInput.
--- v359 (the owner, Oct 19: "too fidgety rn on mobile ... I don't want it to lock on players ... aim assist where it's like slower on the
--- crosshair part"): the v194 aim SNAP is gone (the aim point used to jump onto the middle of anyone within 2.5 deg / 1.4 studs of the
--- centre ray - a small lock-on, and the arc popped on and off them as you moved). Aim help is now SLOWDOWN only (AimCamera + AimCore).
--- Touch and controller aim from the middle of the screen (a clean crosshair shows while you draw); the PC mouse aims where it points
--- (shift lock = the middle). The character turns to the aim smoothly (no per-frame snap), and each item draws its own indicator from
--- data (AimIndicators: line / arc / lob + landing circle at the real effect size / cone / ring / dash ...).
--- Usage: local aim = AimController.new(def, getOrigin) ; aim:begin() ; aim:update() every frame ; aim:release() -> origin, dir, charge
+-- AimController (Tab, v96 item overhaul; REAL AIM rework, overnight Nov 2 2026): the ONE aiming system every ranged / throwable item
+-- shares, built the way the Bow aims. the owner (Nov 1, 10:56 PM): "every crosshair and aiming system should be like the bow system with
+-- some exceptions for like example the firework launcher or other shi where u throw it ... fix it so its much more smooth and doesn't
+-- lock in on players on mobile and other devices make it a real aiming system bro no dumb shi".
+--   * AIM = the crosshair (AimCrosshair): the screen centre on touch, controller and shift lock; the cursor on a free PC mouse.
+--   * The shot ray-casts from the CAMERA through that screen point (starting at your character's depth, so a wall or pillar behind
+--     you never eats the shot) and the projectile flies from your hand toward the point it hits. Ballistics.aimDir solves the launch
+--     so a straight shot (Bow, Hookshot, Swap Blaster, Freeze Ray, Rubber Ball) lands ON the crosshair; thrown things keep a real lob.
+--   * Straight shots show the crosshair (+ a charge ring that fills, gold when full) and a small white hit dot. Thrown things
+--     (Fireball, Black Hole Bomb, Banana Peel, Launch Pad, Jelly Wall, Mirror Decoy, Firework Rocket) also show ONE clean preview:
+--     a thin white dotted arc along the exact path the server flies + a small landing ring at the real effect size.
+--   * NO aim assist: no snap, no slowdown, no auto-turn, no target pick. The camera never moves by itself; the character's yaw eases
+--     to the aim (no per-frame snap, no 180-degree flips).
+-- Usage (unchanged): local aim = AimController.new(def, getOrigin, id) ; aim:begin() ; aim:update() every frame ;
+--   aim:release() -> origin, dir, charge ; aim:cancel()
+-- New helpers for other scripts: AimController.aimRay(), AimController.aimDirFrom(origin, def?), AimController.style(def, id)
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local UserInputService = game:GetService("UserInputService")
@@ -23,52 +25,21 @@ local TweenService = game:GetService("TweenService")
 local Ballistics = require(script.Parent:WaitForChild("Ballistics"))
 local AimCore = require(script.Parent:WaitForChild("AimCore")) -- v359
 local AimIndicators = require(script.Parent:WaitForChild("AimIndicators")) -- v359
+local AimCrosshair = nil
+pcall(function() AimCrosshair = require(script.Parent:WaitForChild("AimCrosshair", 5)) end)
 
 local AimController = {}
 AimController.__index = AimController
 
 local SHOULDER = Vector3.new(1.7, 0.35, 0)
-local FOV_DROP = 6
-local LINE = Color3.fromRGB(255, 255, 255)
-local FULL = Color3.fromRGB(255, 226, 120)
+local FOV_DROP = 5
 
 local player = Players.LocalPlayer
-
--- v359: the arc + landing ring are drawn by AimIndicators (per-item type and size); the Boomerang-style path keeps its segments below
-local function ensureVisuals() end
--- v107: items that don't fly a parabola (the Boomerang's out-and-back loop) preview their path as a chain of short
--- straight beam segments instead of the one curved arc beam
-local SEGS = 18
-local segA, segB
-local function ensureSegments()
-	if segA and segA[1] and segA[1].Parent then return end
-	local terrain = Workspace.Terrain
-	segA, segB = {}, {}
-	for i = 0, SEGS do
-		local a = Instance.new("Attachment") a.Name = "SOPAimSeg" .. i a.Parent = terrain
-		segA[i] = a
-	end
-	for i = 1, SEGS do
-		local b = Instance.new("Beam")
-		b.Name = "SOPAimSegBeam" .. i
-		b.Attachment0 = segA[i - 1] b.Attachment1 = segA[i]
-		b.Width0 = 0.11 b.Width1 = 0.11
-		b.FaceCamera = true b.Segments = 1
-		b.LightEmission = 1 b.LightInfluence = 0 b.Brightness = 2
-		b.Color = ColorSequence.new(LINE)
-		b.Enabled = false
-		b.Parent = terrain
-		segB[i] = b
-	end
-end
-local function hideSegments()
-	if segB then for i = 1, SEGS do segB[i].Enabled = false end end
-end
 
 function AimController.new(def, getOrigin, id)
 	local self = setmetatable({}, AimController)
 	self.def = def
-	self.id = id -- v359: the item id picks its aim indicator (AimCore.INDICATORS)
+	self.id = id -- the item id picks its aim look (AimCore.INDICATORS)
 	self.getOrigin = getOrigin
 	self.charging = false
 	self.charge = 0
@@ -90,11 +61,8 @@ local function castParams()
 end
 AimController.castParams = castParams
 
--- the screen point you aim with: the mouse cursor on PC (unless shift lock / first person locks it to the centre),
--- the screen centre on touch and gamepad. v194: no crosshair is drawn anywhere (the owner); on PC the normal mouse
--- cursor is the pointer, on touch / gamepad the arc + landing ring that appear while you draw are the aim.
--- v196 (touch aim, AimInput): an override aims from a finger's screen point ({x, y}) or at a fixed world point
--- ({world, assist}: a tap); nil = the normal device aim
+-- the screen point you aim with: the mouse cursor on a free PC mouse, the screen centre on touch, gamepad, shift lock and
+-- first person. (v196 override kept for old callers: {x, y} = a screen point, {world} = a fixed world point)
 local override = nil
 function AimController.setOverride(o) override = o end
 function AimController.hasOverride() return override ~= nil end
@@ -103,48 +71,130 @@ local function padInput()
 	return ok and string.find(tostring(lit), "Gamepad", 1, true) ~= nil
 end
 AimController.padInput = padInput
+function AimController.freeMouse()
+	return not padInput() and UserInputService.MouseEnabled and not UserInputService.TouchEnabled
+		and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter
+end
 function AimController.screenPoint()
 	local cam = Workspace.CurrentCamera
 	local vp = cam.ViewportSize
 	if override and override.x then return override.x, override.y, true end
-	if not padInput() and UserInputService.MouseEnabled and not UserInputService.TouchEnabled and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+	if AimController.freeMouse() then
 		local m = UserInputService:GetMouseLocation()
 		return m.X, m.Y, false
 	end
 	return vp.X / 2, vp.Y / 2, true
 end
 
--- v359: no snap / magnet any more (AimController.assistTarget is gone): the aim point is exactly where the crosshair / cursor is.
 local function isCharacterPart(inst)
 	local m = inst and inst:FindFirstAncestorOfClass("Model")
 	return m ~= nil and m:FindFirstChildOfClass("Humanoid") ~= nil
 end
 AimController.isCharacterPart = isCharacterPart
 
--- where you are aiming in the world (v194: def lets an arcing item aim at a sensible distance when the ray hits sky)
+-- the camera ray through the crosshair. Its cast starts at your character's depth along the ray (minus a little), so nothing
+-- between the camera and you (a pillar behind you, a wall you back into) is ever "what you aim at".
+function AimController.aimRay()
+	local cam = Workspace.CurrentCamera
+	local sx, sy = AimController.screenPoint()
+	local ray = cam:ViewportPointToRay(sx, sy)
+	local dir = ray.Direction.Unit
+	local start = ray.Origin
+	local char = player.Character
+	local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+	if head then
+		local along = (head.Position - ray.Origin):Dot(dir)
+		if along > 1.5 then start = ray.Origin + dir * (along - 1.5) end
+	end
+	return ray, start, dir
+end
+
+-- where you are aiming in the world: the first thing the crosshair ray hits (def lets an arcing item aim at a sensible
+-- distance when the ray hits sky). Returns point, ray (the camera's own ray), overridden
 local NO_HIT_RANGE = 80
 function AimController.aimPoint(params, def)
 	local cam = Workspace.CurrentCamera
-	if override and override.world then -- v196: a tap's world point (already assisted when it was tapped)
+	if override and override.world then
 		local o = cam.CFrame.Position
 		local d = override.world - o
 		return override.world, { Origin = o, Direction = d.Magnitude > 1e-3 and d.Unit or cam.CFrame.LookVector }, true
 	end
-	local sx, sy = AimController.screenPoint()
-	local ray = cam:ViewportPointToRay(sx, sy)
+	local ray, start, dir = AimController.aimRay()
 	params = params or castParams()
-	local res = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-	if res then return res.Position, ray, false end
+	local res = Workspace:Raycast(start, dir * 1000, params)
+	if res then return res.Position, ray, false, res end
 	local far = (def and def.proj and (def.proj.gravity or 0) > 1e-3) and NO_HIT_RANGE or 1000
-	return ray.Origin + ray.Direction.Unit * far, ray, false
+	return start + dir * far, ray, false
 end
 
--- the camera's resting FOV / offset, read only when no aim tween is moving them (so quick re-draws never drift them)
+-- the unit direction from `origin` (your hand / head / root) to the point under the crosshair (lab items and new items use it)
+function AimController.aimDirFrom(origin, def)
+	local target, ray = AimController.aimPoint(nil, def)
+	local d = target - origin
+	if d.Magnitude < 1 then return ray.Direction.Unit, target end
+	return d.Unit, target
+end
+
+-- "straight" | "arc" | "none" (AimCore.styleFor)
+function AimController.style(def, id) return AimCore.styleFor(id or (def and def.id), def) end
+
+-- the camera's resting FOV / offset, read only when no aim ease is moving them (so quick re-draws never drift them)
 local baseFov, baseOffset, settleAt = nil, nil, 0
+
+-- feel2 (Nov 2 2026, "much more smooth"): the over-the-shoulder shift while drawing is eased every frame in CAMERA space.
+-- Before, it was a 0.18 s tween of Humanoid.CameraOffset, which Roblox applies in the ROOT's space: while the body was still
+-- easing round after a quick turn, the camera slid sideways on its own and the crosshair point drifted. Now the shift is
+-- always "to the camera's right", so turning the body never moves the camera, and it eases in/out with a smoothstep
+-- (0.3 s in, 0.25 s out), so the draw never snaps. A free PC mouse gets no shift and no zoom (the world must not slide
+-- under the cursor).
+local SH_IN, SH_OUT = 0.3, 0.25
+local sh = { p = 0, want = 0, hum = nil, bound = false }
+local RunService = game:GetService("RunService")
+local function shoulderVec(hum, k)
+	local char = hum and hum.Parent
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local cam = Workspace.CurrentCamera
+	if not root or not cam then return Vector3.zero end
+	local r = cam.CFrame.RightVector
+	r = Vector3.new(r.X, 0, r.Z)
+	r = r.Magnitude > 1e-3 and r.Unit or Vector3.new(1, 0, 0)
+	local world = r * (SHOULDER.X * k) + Vector3.new(0, SHOULDER.Y * k, 0)
+	return root.CFrame:VectorToObjectSpace(world)
+end
+function AimController._shoulderStep(dt)
+	local hum = sh.hum
+	if not hum or not hum.Parent or (hum.Health or 0) <= 0 then
+		sh.p, sh.want, sh.hum = 0, 0, nil
+		return false
+	end
+	dt = math.clamp(dt or 0, 0, 0.1)
+	-- first person (zoomed all the way in): no shoulder shift (it would put the view beside your own head); eases out/in
+	local cam = Workspace.CurrentCamera
+	local want = sh.want
+	if cam and cam.Focus and (cam.CFrame.Position - cam.Focus.Position).Magnitude < 1.5 then want = 0 end
+	if want > sh.p then sh.p = math.min(want, sh.p + dt / SH_IN) elseif want < sh.p then sh.p = math.max(want, sh.p - dt / SH_OUT) end
+	local k = sh.p * sh.p * (3 - 2 * sh.p) -- smoothstep: starts and ends at rest, no jolt
+	if sh.p <= 0 and sh.want <= 0 then
+		hum.CameraOffset = baseOffset or Vector3.zero
+		sh.hum = nil
+		return false
+	end
+	hum.CameraOffset = (baseOffset or Vector3.zero) + shoulderVec(hum, k)
+	return true
+end
+AimController._sh = sh
+local function shoulderBind()
+	if sh.bound then return end
+	sh.bound = true
+	local function step(dt) pcall(AimController._shoulderStep, dt) end
+	-- just BEFORE Roblox's camera, so the camera uses this frame's shift
+	if not pcall(function() RunService:BindToRenderStep("SOPAimShoulder", Enum.RenderPriority.Camera.Value - 1, step) end) then
+		RunService.RenderStepped:Connect(step)
+	end
+end
 
 function AimController:begin()
 	if self.charging then return end
-	ensureVisuals()
 	self.charging = true
 	self.t0 = os.clock()
 	self.charge = 0
@@ -154,42 +204,61 @@ function AimController:begin()
 	local cam = Workspace.CurrentCamera
 	local settled = os.clock() >= settleAt
 	if settled or not baseFov then baseFov = cam.FieldOfView end
+	local free = AimController.freeMouse()
 	if hum then
-		if settled or not baseOffset then baseOffset = hum.CameraOffset end
+		if sh.hum ~= hum or sh.p <= 0 then baseOffset = hum.CameraOffset; sh.p = (sh.hum == hum) and sh.p or 0 end
 		self.prevAuto = hum.AutoRotate
 		hum.AutoRotate = false
-		if self.offTween then self.offTween:Cancel() end
-		self.offTween = TweenService:Create(hum, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CameraOffset = baseOffset + SHOULDER })
-		self.offTween:Play()
+		sh.hum = hum
+		sh.want = free and 0 or 1
+		shoulderBind()
 	end
 	if self.fovTween then self.fovTween:Cancel() end
-	self.fovTween = TweenService:Create(cam, TweenInfo.new(self.def.chargeTime or 0.6, Enum.EasingStyle.Quad), { FieldOfView = baseFov - FOV_DROP })
-	self.fovTween:Play()
+	-- a small zoom while drawing, only when the aim is the screen centre (a zoom would slide the world under a free mouse cursor);
+	-- a gentle sine ease that finishes a little before full draw (no snap at the start, no lurch at the end)
+	if not free then
+		local t = math.clamp((self.def.chargeTime or 0.6) * 0.85, 0.3, 0.8)
+		self.fovTween = TweenService:Create(cam, TweenInfo.new(t, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { FieldOfView = baseFov - FOV_DROP })
+		self.fovTween:Play()
+	end
 	settleAt = math.huge
 	self.lastT = os.clock()
 	self.spec = AimCore.indicatorFor(self.id or (self.def and self.def.id), self.def)
+	-- the crosshair ring shows the draw for items that really charge (a 0.1 s "tap" item has nothing to fill)
+	self.showRing = (self.def.chargeTime or 0) >= 0.25 and (self.def.minCharge or 0) < 1
 end
 
 function AimController:_restore()
 	local hum = self.hum
 	if hum and hum.Parent then
-		if self.offTween then self.offTween:Cancel() end
-		self.offTween = TweenService:Create(hum, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CameraOffset = baseOffset or Vector3.zero })
-		self.offTween:Play()
+		if sh.hum == hum then sh.want = 0 end -- eases back out (camera space), then the resting offset is put back exactly
 		if self.prevAuto ~= nil then hum.AutoRotate = self.prevAuto end
 	end
 	local cam = Workspace.CurrentCamera
 	if self.fovTween then self.fovTween:Cancel() end
 	if baseFov then
-		self.fovTween = TweenService:Create(cam, TweenInfo.new(0.2, Enum.EasingStyle.Quad), { FieldOfView = baseFov })
+		self.fovTween = TweenService:Create(cam, TweenInfo.new(SH_OUT, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { FieldOfView = baseFov })
 		self.fovTween:Play()
 	end
 	settleAt = os.clock() + 0.3
 	AimIndicators.hide()
-	hideSegments()
+	if AimCrosshair then AimCrosshair.setCharge("AimController", nil) end
 end
 
--- returns origin, dir, charge for the current frame (also draws the arc)
+-- the body's yaw eases toward the aim: exponential, wrapped (no 180-degree snap, no jitter), only ever a yaw (never tilts you)
+local function wrap(a)
+	while a > math.pi do a -= 2 * math.pi end
+	while a < -math.pi do a += 2 * math.pi end
+	return a
+end
+function AimController.turnStep(curLook, wantLook, dt, tau)
+	local cy = math.atan2(-curLook.X, -curLook.Z)
+	local wy = math.atan2(-wantLook.X, -wantLook.Z)
+	local k = (tau and tau > 0) and (1 - math.exp(-math.max(dt, 0) / tau)) or 1
+	return wrap(cy + wrap(wy - cy) * k)
+end
+
+-- returns origin, dir, charge for the current frame (also draws the aim look)
 function AimController:update()
 	if not self.charging then return nil end
 	local def = self.def
@@ -200,71 +269,37 @@ function AimController:update()
 	local tnow = os.clock()
 	local dt = math.clamp(tnow - (self.lastT or tnow), 0, 0.1)
 	self.lastT = tnow
-	-- the body faces where you aim (the camera direction, or the mouse ray on PC); v359: a smooth turn, not a per-frame snap
 	local params = castParams()
 	local target, ray = AimController.aimPoint(params, def)
 	local look = ray.Direction.Unit
 	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude > 0.05 then
-		local curF = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
-		local want = flat.Unit
-		local face = want
-		if curF.Magnitude > 0.05 and dt > 0 then
-			local k = 1 - math.exp(-dt / AimCore.CONFIG.bodyTurnTau)
-			local mixed = curF.Unit:Lerp(want, k)
-			if mixed.Magnitude > 0.05 and curF.Unit:Dot(want) > -0.95 then face = mixed.Unit end
-		end
-		root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
+	-- the body faces where you aim, smoothly (never while knocked flat / seated: that would fight the physics)
+	local hum = self.hum
+	local limp = hum ~= nil and (hum.PlatformStand == true or hum.Sit == true)
+	if flat.Magnitude > 0.05 and not limp then
+		local lv = root.CFrame.LookVector
+		local curF = Vector3.new(lv.X, 0, lv.Z)
+		local yaw
+		if curF.Magnitude > 0.05 then yaw = AimController.turnStep(curF.Unit, flat.Unit, dt, AimCore.CONFIG.bodyTurnTau)
+		else yaw = math.atan2(-flat.X, -flat.Z) end
+		root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
 	end
 	local origin = self.getOrigin()
 	local charge = math.max(self.charge, def.minCharge or 0)
 	local speed = Ballistics.speedFor(def.proj, charge)
-	-- v194: the launch corrects the drop by the item's assist (guns / bows: lands exactly on the aim point)
+	-- the launch solves for the crosshair point (straight items land ON it; throws keep their lob, proj.assist)
 	local dir = (target - origin).Magnitude >= 1 and Ballistics.aimDir(def.proj, origin, target, speed, override and override.assist) or look
-	dir = dir.Unit
+	dir = (dir or look).Unit
 	local v0 = dir * speed
 	local spec = self.spec or AimCore.indicatorFor(self.id or def.id, def)
 	self.spec = spec
-	if def.proj.path then -- v107 Boomerang: preview the whole out-and-back loop, cut where it would hit a wall
-		ensureSegments()
-		AimIndicators.hide()
-		local T = Ballistics.pathLife(def.proj, v0)
-		local full = self.charge >= 1
-		local prev = origin
-		local stopped = false
-		segA[0].WorldPosition = origin
-		for i = 1, SEGS do
-			local p = Ballistics.pathPos(def.proj, origin, v0, T * i / SEGS)
-			if not stopped then
-				local r = Workspace:Raycast(prev, p - prev, params)
-				if r then p = r.Position stopped = true end
-			else
-				p = prev
-			end
-			segA[i].WorldPosition = p
-			local b = segB[i]
-			b.Enabled = (p - prev).Magnitude > 0.05
-			b.Color = ColorSequence.new(full and FULL or LINE)
-			local k0, k1 = (i - 1) / SEGS, i / SEGS -- fades out along the way back
-			b.Transparency = NumberSequence.new(0.1 + 0.6 * k0, 0.1 + 0.6 * k1)
-			prev = p
-		end
-		return origin, dir, charge
-	end
-	local g = def.proj.gravity
-	local t1, hitPos, hitInst, normal = Ballistics.trace(origin, v0, g, def.proj.life, 1 / 30, function(a, b)
-		local r = Workspace:Raycast(a, b - a, params)
-		if r then return r.Position, r.Instance, r.Normal end
-		return nil
-	end)
-	t1 = math.max(t1, 0.02)
-	local c0, c1, cf0, cf1 = Ballistics.beamCurve(origin, v0, g, t1)
-	local feet = root.Position - Vector3.new(0, 2.9, 0)
-	self.lastDraw = { spec = spec, hitPos = hitInst and hitPos or nil, t1 = t1 }
+	local full = self.charge >= 1
+	if AimCrosshair then AimCrosshair.setCharge("AimController", self.showRing and self.charge or nil) end
+	local pts, hitPos, normal = AimIndicators.samplePath(origin, v0, def.proj.gravity or 0, Ballistics.pathLife(def.proj, v0), params, def.proj.path and def.proj or nil)
+	self.lastDraw = { spec = spec, hitPos = hitPos }
 	AimIndicators.draw(spec, {
-		origin = origin, c0 = c0, c1 = c1, cf0 = cf0, cf1 = cf1,
-		hitPos = hitInst and hitPos or nil, hitNormal = normal or Vector3.new(0, 1, 0),
-		full = self.charge >= 1, ground = feet, look = flat.Magnitude > 0.05 and flat.Unit or nil,
+		origin = origin, points = pts, hitPos = hitPos, hitNormal = normal or Vector3.new(0, 1, 0),
+		full = full, ground = root.Position - Vector3.new(0, 2.9, 0), look = flat.Magnitude > 0.05 and flat.Unit or nil,
 	})
 	return origin, dir, charge
 end

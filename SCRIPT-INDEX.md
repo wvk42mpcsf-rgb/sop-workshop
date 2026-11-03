@@ -1,5 +1,7 @@
 # Script index (live-v508)
 
+> **2026-11-02: STALE paths below (v508).** The live test place is **v635**. The current source of every live script is in `INSTINCT/scripts/` (synced to v635, with `MANIFEST.csv`), and `INSTINCT/04-SCRIPT-MAP.md` explains what each one does (written at v567; the scripts added since are listed in `INSTINCT/scripts/README.md`). The 37 locked scripts: `docs/LOCKED-SCRIPTS.md`.
+
 > **2026-11-01:** live test place is **v597**. v597 changed avatar meshes/textures only: **every script is byte-identical to v596** (1,367 scripts). Scripts changed between v574 and v596 were made by the AI editors; see their PRs and `INSTINCT/LOG/`. The v567 map in `INSTINCT/04-SCRIPT-MAP.md` is the newest full map.
 
 > **Newer:** `INSTINCT/04-SCRIPT-MAP.md` maps every script in the test place as of **v567** (2026-10-30), and `INSTINCT/scripts/` has their source at v567. The live test place is now **v574** (2026-10-31): the scripts changed since v567 are listed per version in `INSTINCT/LOG/2026-10-31-overnight/CHANGES.md` (SwimmerDashServer, KitAbilityHandler, WebShooterServer/Client, InfinitySingularityServer, Necromancer, KitMorph, PassiveKits, BuildermanServer, JudasServer, ItemClient, BlessingCatalog, BlessingsView, KangarooServer, IndexView, DailyView, RewardsView). Start at `INSTINCT/00-START-HERE.md`. This page and `live-v508/` are history only.

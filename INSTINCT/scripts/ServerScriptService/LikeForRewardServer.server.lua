@@ -1,5 +1,5 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
--- Instance: ServerScriptService.LikeForRewardServer (Script, Disabled). Editing this file changes nothing in the game.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
+-- Instance: ServerScriptService.LikeForRewardServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
 -- v224 (Tab, Oct 13 2026): DISABLED. It paid 500 Cash on the client's word (exploitable) and rewarding likes breaks Roblox's rules.

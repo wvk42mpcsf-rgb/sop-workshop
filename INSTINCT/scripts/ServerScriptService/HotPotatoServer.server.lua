@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.HotPotatoServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -400,6 +400,7 @@ end
 local function validTarget(e, b)
 	if not e or not e.model then return false end
 	if bombOf(e.model) then return false end
+	if e.model:GetAttribute("PhantomPhase") or e.model:GetAttribute("PhantomInvisible") then return false end -- (Tab, Oct 31 sweep) a phasing Phantom is an invisible ghost: no auto-aim, no catch, no touch pass
 	return true
 end
 local function throw(b, fromModel, target)
@@ -438,7 +439,7 @@ local function throw(b, fromModel, target)
 		end
 		if not table.find(bombs, b) then return end
 		b.flying = false
-		if fighter(target.model) and not bombOf(target.model) then
+		if fighter(target.model) and validTarget(target, b) then
 			b.prevUntil = now() + CFG.NO_PASSBACK -- the catcher can't hand it straight back
 			setHolder(b, target.model, passer)
 			soundAt(b.body, SND.light, 0.4, 1.4)
@@ -563,7 +564,13 @@ RunService.Heartbeat:Connect(function(dt)
 			if b.flying then return end
 			local h = b.holder
 			local root = h and fighter(h)
-			if not root then removeBomb(b, "holder gone") return end
+			if not root then
+				-- (Instinct, v593, owner's call) he went in the water: the potato used to vanish with him, so
+				-- whoever passed it got nothing. Now it pops where he went in - explode() credits b.passer.
+				local hh = h and h:FindFirstChildOfClass("Humanoid")
+				if hh and hh.Health <= 0 then explode(b) return end
+				removeBomb(b, "holder gone") return
+			end
 			-- v427 (sweep bug B): the holder's banner (HotPotatoClient) counts to HPBombUntil, but the fuse waits out a Chronos freeze:
 			-- during a freeze HPBombLeft holds the paused seconds, and HPBombUntil is kept in step so it is right the moment time runs
 			do
@@ -578,10 +585,10 @@ RunService.Heartbeat:Connect(function(dt)
 				end
 			end
 			do local _, _, want = holdCF(h) if want ~= b.mode then attach(b, h) end end -- item out / put away: hand <-> over the head
-			if t < b.passCool then return end
+			if t < b.passCool or stopped() then return end -- (Tab, Oct 31; owner's yes 10:01 AM) time is stopped by Chronos: no touch passes until it runs again
 			local isBot = not Players:GetPlayerFromCharacter(h)
 			for _, e in ipairs(CombatUtil.inRadius(root.Position, h, isBot and CFG.BOT_TOUCH or CFG.TOUCH)) do
-				if not bombOf(e.model) and not (e.model == b.prev and t < (b.prevUntil or 0)) then
+				if validTarget(e, b) and not (e.model == b.prev and t < (b.prevUntil or 0)) then
 					if b.owner and b.owner.Character == h then ownerPassed(b) end
 					setHolder(b, e.model, knockerOf(h))
 					soundAt(b.body, SND.throw, 0.5, 1.4)

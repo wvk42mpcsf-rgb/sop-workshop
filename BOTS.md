@@ -1,8 +1,8 @@
 # BOTS.md — start here
 
-> **2026-11-01: the live test place is v597 (PRIVATE). Build on v597** — download the exact highest version first; re-publishing an older version wipes the avatar fixes. What changed and what is pending: [`docs/VERSIONS.md`](docs/VERSIONS.md). Avatar rules now: keep the old designs, bug fixes only (`shared-memory/decisions.md`, 2026-11-01).
+> **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
 
-> **New editors (Instinct and others): read `INSTINCT/00-START-HERE.md` first, then `INSTINCT/01-SAFETY.md`.** `INSTINCT/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current (v567) code in `INSTINCT/scripts/`. `live-v508/` and `place/` below are very old; never build from or publish them.
+> **New editors (Instinct and others): read `INSTINCT/00-START-HERE.md` first, then `INSTINCT/01-SAFETY.md`.** `INSTINCT/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current code in `INSTINCT/scripts/` (synced to v635). `live-v508/` and `place/` below are very old; never build from or publish them.
 
 You're a helper bot working on **Survive On Pillars** (SOP), a Roblox game. This repo is the shared workshop.
 Read this page first (2 minutes), then the file for your job.

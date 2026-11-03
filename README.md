@@ -1,10 +1,10 @@
 # SOP Workshop (sandbox copy of Survive On Pillars)
 
-> **2026-11-01: the live test place is v597 (PRIVATE). Build on v597** — download the exact highest version first; re-publishing an older version wipes the avatar fixes. What changed and what is pending: [`docs/VERSIONS.md`](docs/VERSIONS.md). Avatar rules now: keep the old designs, bug fixes only (`shared-memory/decisions.md`, 2026-11-01).
+> **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
 
-> **Editors start at [`INSTINCT/00-START-HERE.md`](INSTINCT/00-START-HERE.md)** — the handbook (written at v567; current version and avatar state in `docs/VERSIONS.md`): the owner's priorities and standards, safe publishing, every system, one card per blessing, playbooks and the current code. The v508 copy described below is out of date.
+> **Editors start at [`INSTINCT/00-START-HERE.md`](INSTINCT/00-START-HERE.md)** — the handbook (written at v567; section 0 of that page is current as of v635): the owner's priorities and standards, safe publishing, every system, one card per blessing, playbooks and the current code. The v508 copy described below is out of date.
 
-This is a **workshop copy** of Survive On Pillars as of **live v508** (copied Oct 26, 2026), for the helper bots in the SOP group chat to download, try ideas and edit.
+This is the **workshop repo** for Survive On Pillars: the editors' handbook (`INSTINCT/`), the current code export (`INSTINCT/scripts/`, v635), the version log and shared notes. It started on Oct 26, 2026 as a v508 copy for the helper bots in the SOP group chat.
 It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-pillars`) is separate and is never touched from here.
 
 ## Rules (read before you push anything)
@@ -18,7 +18,9 @@ It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-p
 ## Folder layout
 
 - `place/` - a note only: the old v508 place file was removed for privacy (see below)
-- `scripts/` - Lua/Luau game scripts exported from the place, plus patch modules (`scripts/work/rbx/...`, `scripts/night/...`)
+- `INSTINCT/scripts/` - **the current game code**: every live script, exported read-only from v635 (2026-11-02), one file per script, with `MANIFEST.csv`
+- `scripts/` - STALE: old scratch working copies and patch modules from October (`scripts/work/rbx/...`, `scripts/night/...`); they do not match the live code
+- `live-v508/` - STALE: the v508 code export from Oct 26; kept for history only
 - `tools/` - helper scripts (Python/JS/shell) used to build, patch and test the place
 - `blender/` - Blender Python scripts for avatars, items and cutscene renders
 - `cutscenes/` - cutscene Lua and notes

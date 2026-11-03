@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.KitMorph (ModuleScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -89,7 +89,7 @@ function KitMorph.equip(player, kitName)
 		local camOff = newChar:GetAttribute("CameraLift")
 		if typeof(camOff) == "number" then
 			newHum.CameraOffset = Vector3.new(0, camOff, 0)
-		elseif newChar:FindFirstChild("Skin_Head") and newChar:FindFirstChild("Torso") then
+		elseif newChar:FindFirstChild("Skin_Head") and newChar:FindFirstChild("Head") then -- v571 (Instinct): checked Torso but read Head; a missing Head crashed the morph and left the player stuck
 			local delta = newChar["Skin_Head"].Position.Y - newChar["Head"].Position.Y
 			newHum.CameraOffset = Vector3.new(0, delta, 0)
 		end

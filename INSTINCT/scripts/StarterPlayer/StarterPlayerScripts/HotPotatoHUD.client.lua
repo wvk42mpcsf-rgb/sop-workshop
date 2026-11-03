@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.HotPotatoHUD (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -67,19 +67,22 @@ end
 -- ===== 2) side card + 3) red edges =====
 local gui = Instance.new("ScreenGui") gui.Name = "HotPotatoHUD" gui.ResetOnSpawn = false gui.IgnoreGuiInset = true gui.DisplayOrder = 5 gui.Parent = pg
 local card = Instance.new("Frame") card.Name = "BombCard" card.AnchorPoint = Vector2.new(0, 0.5) card.Position = UDim2.new(0, 14, 0.52, 0)
-card.Size = UDim2.fromOffset(250, 62) card.BackgroundColor3 = PLATE card.Visible = false card.Parent = gui
+-- Nov 2 2026 (overnight job B, lane gui2b; the owner Nov 1: every GUI in the Shop GUI's colour scheme): the side card is the Shop's
+-- white face + ink outline now, navy words; the seconds keep their yellow -> orange -> red heat with an ink outline. Look only.
+card.Size = UDim2.fromOffset(250, 62) card.BackgroundColor3 = Color3.new(1, 1, 1) card.Visible = false card.Parent = gui
 Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
-local cst = Instance.new("UIStroke") cst.Color = Color3.fromRGB(70, 80, 100) cst.Thickness = 2 cst.Parent = card
-local cg = Instance.new("UIGradient") cg.Color = ColorSequence.new(PLATE, PLATE2) cg.Rotation = 90 cg.Parent = card
+local cst = Instance.new("UIStroke") cst.Color = Color3.fromRGB(21, 19, 31) cst.Thickness = 3.5 cst.Parent = card
+local cg = Instance.new("UIGradient") cg.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(255, 233, 222)) cg.Rotation = 90 cg.Parent = card
 local accent = Instance.new("Frame") accent.Size = UDim2.new(0, 6, 1, -16) accent.Position = UDim2.fromOffset(8, 8) accent.BackgroundColor3 = YEL accent.BorderSizePixel = 0 accent.Parent = card
 Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
 local cIcon = Instance.new("TextLabel") cIcon.BackgroundTransparency = 1 cIcon.Position = UDim2.fromOffset(20, 6) cIcon.Size = UDim2.fromOffset(50, 50) cIcon.Text = "💣" cIcon.TextScaled = true cIcon.Font = Enum.Font.FredokaOne cIcon.Parent = card
 local cWho = Instance.new("TextLabel") cWho.BackgroundTransparency = 1 cWho.Position = UDim2.fromOffset(74, 8) cWho.Size = UDim2.new(1, -140, 0, 26)
-cWho.Font = Enum.Font.FredokaOne cWho.TextScaled = true cWho.TextXAlignment = Enum.TextXAlignment.Left cWho.TextColor3 = Color3.new(1, 1, 1) cWho.Text = "" cWho.Parent = card
+cWho.Font = Enum.Font.FredokaOne cWho.TextScaled = true cWho.TextXAlignment = Enum.TextXAlignment.Left cWho.TextColor3 = Color3.fromRGB(27, 31, 59) cWho.Text = "" cWho.Parent = card
 local cSub = Instance.new("TextLabel") cSub.BackgroundTransparency = 1 cSub.Position = UDim2.fromOffset(74, 34) cSub.Size = UDim2.new(1, -140, 0, 20)
-cSub.Font = Enum.Font.FredokaOne cSub.TextScaled = true cSub.TextXAlignment = Enum.TextXAlignment.Left cSub.TextColor3 = Color3.fromRGB(170, 180, 200) cSub.Text = "" cSub.Parent = card
+cSub.Font = Enum.Font.FredokaOne cSub.TextScaled = true cSub.TextXAlignment = Enum.TextXAlignment.Left cSub.TextColor3 = Color3.fromRGB(107, 112, 144) cSub.Text = "" cSub.Parent = card
 local cNum = Instance.new("TextLabel") cNum.BackgroundTransparency = 1 cNum.AnchorPoint = Vector2.new(1, 0) cNum.Position = UDim2.new(1, -10, 0, 6) cNum.Size = UDim2.fromOffset(54, 50)
 cNum.Font = Enum.Font.FredokaOne cNum.TextScaled = true cNum.TextColor3 = YEL cNum.Text = "" cNum.Parent = card
+do local ns = Instance.new("UIStroke") ns.Color = Color3.fromRGB(21, 19, 31) ns.Thickness = 2.5 ns.Parent = cNum end
 local cScale = Instance.new("UIScale") cScale.Parent = card
 local edges = {}
 for i, spec in ipairs({ { UDim2.new(1, 0, 0, 90), UDim2.new(0, 0, 0, 0), 90 }, { UDim2.new(1, 0, 0, 90), UDim2.new(0, 0, 1, -90), -90 }, { UDim2.new(0, 90, 1, 0), UDim2.new(0, 0, 0, 0), 0 }, { UDim2.new(0, 90, 1, 0), UDim2.new(1, -90, 0, 0), 180 } }) do

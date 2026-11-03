@@ -1,5 +1,7 @@
 # 01 — Safety: how to change the game without breaking it
 
+> **2026-11-02 update:** two editors publish now (Instinct: the game; Tab: blessing avatars only). "One publisher at a time" below is replaced by: **always start from the latest published version, re-check the highest version right before you publish, and never publish over a version newer than the one you built on.** If it moved, rebuild on top of it; never roll back the other editor's work. Current numbers to verify: 17 avatar rigs, 128 avatar MeshParts, the 37 locked scripts byte-identical (`../docs/LOCKED-SCRIPTS.md`), 0 new compile errors, PRIVATE.
+
 ## How Roblox publishing works (the one fact behind every rule)
 
 A place publish uploads a **whole place file** and makes it the new version of the place. There is no merge and no "add my part". Whatever is in the file you upload is the entire game from that second on: the map, every script, every GUI, every avatar.

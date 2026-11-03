@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.PhantomServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -35,7 +35,8 @@ local CFG = {
 }
 local SND = { whoosh = "rbxassetid://9125648137", boo = "rbxassetid://9117982785", swish = "rbxassetid://9126229490" } -- (SOPKitSoundDefs Warp / Boom / Whoosh2)
 local TEX = { puff = "rbxasset://textures/particles/smoke_main.dds", spark = "rbxasset://textures/particles/sparkles_main.dds" }
-local ANIM = { cast = "rbxassetid://81922638531831", float = "rbxassetid://71816951305954" } -- v512 (Oct 27): cast = the new Phantom avatar's own signature move (was the reused Phoenix Cast) -- (reused R6 animations: Phoenix Cast / Fly)
+-- Tab Oct 31 2026 anim fix: the phase float was the Phoenix Fly loop = an upright T-pose on the Phantom; now the same loop with the arms low and forward (70444711694607)
+local ANIM = { cast = "rbxassetid://81922638531831", float = "rbxassetid://70444711694607" } -- v512 (Oct 27): cast = the new Phantom avatar's own signature move (was the reused Phoenix Cast) -- (reused R6 animations: Phoenix Cast / Fly)
 local VIOLET = Color3.fromRGB(150, 90, 255)
 local PALE = Color3.fromRGB(220, 200, 255)
 
@@ -126,7 +127,15 @@ end
 
 -- ===== the phase =====
 local function hideChar(r)
+	-- (Instinct, v592) All parts go transparent, but the engine still draws the Humanoid's own
+	-- name/health text - it is not a BillboardGui, so a floating name gave the Phantom away.
+	if r.hum and not r.humSaved then
+		r.humSaved = { name = r.hum.NameDisplayDistance, health = r.hum.HealthDisplayDistance }
+		r.hum.NameDisplayDistance = 0
+		r.hum.HealthDisplayDistance = 0
+	end
 	for _, d in ipairs(r.char:GetDescendants()) do
+		if d:FindFirstAncestor("SOPBlessingBomb") then continue end -- (Tab, Oct 31 sweep) a Hot Potato bomb in his hand stays visible (and visible on whoever he passes it to)
 		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
 			if r.saved[d] == nil then r.saved[d] = d.Transparency end d.Transparency = 1
 		elseif d:IsA("Decal") or d:IsA("Texture") then
@@ -137,6 +146,11 @@ local function hideChar(r)
 	end
 end
 local function showChar(r)
+	if r.humSaved and r.hum and r.hum.Parent then -- (Instinct, v592) give the name/health tag back
+		r.hum.NameDisplayDistance = r.humSaved.name
+		r.hum.HealthDisplayDistance = r.humSaved.health
+	end
+	r.humSaved = nil
 	for d, v in pairs(r.saved) do
 		if d.Parent then
 			if d:IsA("BillboardGui") then d.Enabled = v else d.Transparency = v end
@@ -235,6 +249,8 @@ local function ghostPull(player, r, target)
 	local t0 = now()
 	while active[player] == r and now() - t0 < 1.4 do
 		task.wait(0.05)
+		if active[player] ~= r then return false end
+		if frozen(r.char) then stop(player, "frozen") return false end -- (Tab, Oct 31 sweep) frozen mid-pull (Chronos / Clock Bomb): no BOO from a frozen Phantom
 		if (flat(root.Position - target)).Magnitude < 1.5 then break end
 	end
 	return active[player] == r
@@ -260,6 +276,10 @@ local function press(player)
 	char:SetAttribute("Phased", true)
 	char:SetAttribute("PhantomPhase", true)
 	char:SetAttribute("PhantomInvisible", true) -- (KeyboardWarriorServer skips targets with this)
+	do -- (Tab, Oct 31 sweep) a Ghost Potion's own timer would un-hide him mid-phase, and the phase restore would then leave him at its 0.92 for the rest of the round: the potion ends here
+		local ih = rawget(_G, "SOPItemHandler")
+		if (char:GetAttribute("SOPGhostUntil") or 0) > 0 and type(ih) == "table" and type(ih.ghostOff) == "function" then pcall(ih.ghostOff, char) end
+	end
 	if CombatUtil and CombatUtil.setMod then
 		local ok, res = pcall(CombatUtil.setMod, hum, "phantom_phase", { mult = CFG.SPEED_MULT, noJump = true }, CFG.DURATION + CFG.OVERSEA + 0.5)
 		if not (ok and res) then pcall(CombatUtil.setMod, hum, "phantom_phase", { mult = CFG.SPEED_MULT }, CFG.DURATION + CFG.OVERSEA + 0.5) end

@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.WebShooterClient (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -39,10 +39,14 @@ UIS.InputBegan:Connect(function(io, gp)
 	if io.KeyCode == Enum.KeyCode.Q or io.KeyCode == Enum.KeyCode.ButtonY or io.UserInputType == Enum.UserInputType.Touch then sendAim() end
 	if swinging and not gp and (io.KeyCode == Enum.KeyCode.Space or io.KeyCode == Enum.KeyCode.ButtonA) then pcall(function() ev:FireServer("let") end) end
 end)
+UIS.JumpRequest:Connect(function() if swinging and mine() then pcall(function() ev:FireServer("let") end) end end) -- v571 (Instinct): phone jump button lets go of the web too
+local fovBase, fovUntil = nil, 0 -- v571 (Instinct): remember the real zoom so quick catch/let-go kicks cannot leave the camera stuck wide
 local function fov(d, t)
 	local cam = workspace.CurrentCamera
 	if not cam then return end
-	local base = cam.FieldOfView
+	if not fovBase or os.clock() > fovUntil then fovBase = cam.FieldOfView end
+	fovUntil = os.clock() + 0.1 + t
+	local base = fovBase
 	TweenService:Create(cam, TweenInfo.new(0.08), { FieldOfView = base + d }):Play()
 	task.delay(0.1, function() TweenService:Create(cam, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = base }):Play() end)
 end

@@ -1,8 +1,9 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerStorage.KitRigs.Phoenix.Animate (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
 -- SOP Phoenix (Tab, Oct 27 2026, step 4 of the overnight avatar run): the Phoenix blessing avatar's own Animate, built from the
+-- SOP anim fix (Tab, Oct 31 2026): fall = this avatar's own authored fall loop (was one frozen mid-jump frame; Web Shooter fell upside down)
 -- Hot Potato kit Animate (Sloth v322-v326 SOP fixes: walk/run by sprint, item-hold variants, ledge-fall delay, landing squash,
 -- turn shuffle, item torso/head fix) with this avatar's own uploaded animations (idle/walk/run/jump/fall/land + item variants).
 -- humanoidAnimatePlayEmote.lua
@@ -16,6 +17,14 @@ local LeftHip = Torso:WaitForChild("Left Hip")
 local Neck = Torso:WaitForChild("Neck")
 local Humanoid = Figure:WaitForChild("Humanoid")
 local pose = "Standing"
+-- SOP sprint fix (Tab, Oct 31 2026): walk <-> run (and their item variants) cross-fade in 0.12 s at the same stride phase,
+-- follow the "Sprinting" attribute the moment it changes, and start on the key press (client prediction, 0.5 s) instead of
+-- waiting for the server round trip + the 0.1 s poll. the owner, Oct 31: "the animation from walking to sprinting there is a
+-- really bad and long transition". Before: the run always restarted at frame 0 with a 0.2 s blend, so at a random stride the
+-- legs blended against each other (a stumble), and the switch waited for the attribute to replicate and the next poll.
+local SOP_GAIT = { walk = true, run = true, walktool = true, runtool = true }
+local SOP_GAIT_FADE = 0.12
+local sopPred, sopPredUntil = false, 0
 local sopMoveAnim = "walk" -- SOP v322: "walk" or "run" (see onRunning)
 local sopSleeping = false -- SOP v322: true while Sloth's Hibernate anim plays
 local sopWakeTrack = nil -- SOP v323: the groggy wake-up track while it plays (cut short as soon as he moves or jumps)
@@ -66,7 +75,7 @@ local animNames = {
 				{ id = "rbxassetid://124610128949323", weight = 10 } 
 			}, 
 	fall = 	{
-				{ id = "rbxassetid://132879208680722", weight = 10 } 
+				{ id = "rbxassetid://136118425777767", weight = 10 } 
 			}, 
 	climb = {
 				{ id = "http://www.roblox.com/asset/?id=180436334", weight = 10 } 
@@ -272,6 +281,12 @@ function playAnimation(animName, transitionTime, humanoid)
 	-- switch animation		
 	if (anim ~= currentAnimInstance) then
 		
+		local sopPhase = nil -- SOP sprint fix: keep the stride phase between walk/run variants
+		if currentAnimTrack ~= nil and SOP_GAIT[currentAnim] and SOP_GAIT[animName] then
+			local okL, len = pcall(function() return currentAnimTrack.Length end)
+			if okL and len and len > 0 then sopPhase = (currentAnimTrack.TimePosition / len) % 1 end
+			if transitionTime > SOP_GAIT_FADE then transitionTime = SOP_GAIT_FADE end
+		end
 		if (currentAnimTrack ~= nil) then
 			currentAnimTrack:Stop(transitionTime)
 			currentAnimTrack:Destroy()
@@ -285,6 +300,15 @@ function playAnimation(animName, transitionTime, humanoid)
 		 
 		-- play the animation
 		currentAnimTrack:Play(transitionTime)
+		if sopPhase then -- SOP sprint fix
+			local nt, ph = currentAnimTrack, sopPhase
+			local function sync()
+				local okL, len = pcall(function() return nt.Length end)
+				if okL and len and len > 0 then pcall(function() nt.TimePosition = ph * len end) return true end
+				return false
+			end
+			if not sync() then task.defer(function() if nt.IsPlaying then sync() end end) end
+		end
 		currentAnim = animName
 		currentAnimInstance = anim
 
@@ -380,6 +404,7 @@ end
 -- is actually moving; the old speed rule stays as a fallback (speed boosts). New whole-body walk/run, natural at 12 / 16.5.
 local SOP_RUN_ON, SOP_RUN_OFF = 25.0, 23.34 -- SOP Phoenix (Oct 27): walks at 20 (sprint 27.5), so the speed fallback sits above the walk
 local function sopIsSprinting()
+	if os.clock() < sopPredUntil then return sopPred end -- SOP sprint fix: the key press, until the server answers
 	return sopPlayer ~= nil and sopPlayer:GetAttribute("Sprinting") == true
 end
 local function sopPickMove(speed)
@@ -409,7 +434,7 @@ function onRunning(speed)
 			sopWakeTrack = nil
 			pcall(function() w:Stop(0.45) end)
 		end
-		playAnimation(sopPickMove(speed), 0.2, Humanoid)
+		playAnimation(sopPickMove(speed), 0.2, Humanoid) -- (walk <-> run variants use SOP_GAIT_FADE inside playAnimation)
 		setAnimationSpeed(sopMoveSpeed(speed))
 		pose = "Running"
 	else
@@ -824,6 +849,50 @@ do
 	end
 	Figure:GetAttributeChangedSignal("PhoenixForm"):Connect(toBird)
 	toBird()
+end
+
+-- SOP sprint fix (Tab, Oct 31 2026): react to the sprint state at once (not at the next 0.1 s poll), and predict it on the key press.
+do
+	local function sopRepick()
+		if pose ~= "Running" then return end
+		local sp = sopLastSpeed
+		local md = Humanoid.MoveDirection.Magnitude
+		if md > 0.05 then sp = math.max(sp, Humanoid.WalkSpeed * math.min(md, 1) / getRigScale()) end
+		local nm = sopPickMove(sp)
+		if nm ~= currentAnim then
+			playAnimation(nm, SOP_GAIT_FADE, Humanoid)
+			setAnimationSpeed(sopMoveSpeed(sp))
+		end
+	end
+	if sopPlayer then
+		sopPlayer:GetAttributeChangedSignal("Sprinting"):Connect(function()
+			sopPredUntil = 0 -- the server has answered
+			pcall(sopRepick)
+		end)
+		if sopPlayer == game:GetService("Players").LocalPlayer then
+			task.spawn(function()
+				local api = nil
+				for _ = 1, 60 do
+					api = rawget(_G, "SOPSprint")
+					if api then break end
+					task.wait(0.25)
+				end
+				if not api or not api.Changed or Figure.Parent == nil then return end
+				local conn
+				conn = api.Changed:Connect(function(on)
+					if Figure.Parent == nil then conn:Disconnect() return end
+					local p = sopPlayer
+					if p:GetAttribute("InRound") ~= true or p:GetAttribute("RoundFrozen") then return end
+					if p:GetAttribute("SprintBlocked") or Figure:GetAttribute("SprintBlocked") then return end
+					if on and (p:GetAttribute("SprintWinded") or (Humanoid:GetAttribute("SOP_SpeedMods") or 0) > 0) then return end
+					if Humanoid.WalkSpeed <= 0.5 then return end
+					sopPred = on == true
+					sopPredUntil = os.clock() + 0.5
+					pcall(sopRepick)
+				end)
+			end)
+		end
+	end
 end
 
 -- main program

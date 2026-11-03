@@ -1,50 +1,63 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.SOPRoundPlates (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
 -- SOPRoundPlates (task d4ad5080, Oct 23 2026; the owner 3:46 PM (C): "general UI polish, non-locked UI"). LOOK ONLY.
--- Puts the round HUD in the same dark-plate look as the kill feed / blessing cards (FredokaOne, #1B2232 -> #12161E plates,
--- steel outline, white text with a dark outline), so the white glossy timer / players-left pills, the white intermission
--- banner, the centre pop-ups and the winner card stop clashing with everything else on screen.
--- RoundUILocalScript (builds PlayerGui.RoundUI, owns every text and state) and RoundUISkin (icons) are untouched; this runs
--- after them on each RoundUI, once, by name, and only remaps colours that would be unreadable on a dark plate (the dark navy
--- text -> white, the water-% blue -> sky blue); the orange / red warning colours of the timer stay as they are.
--- ROLLBACK: StarterPlayerScripts.SOPRoundPlates.Disabled = true (next join / respawn).
+-- Nov 2 2026 (overnight job B, lane gui2b; the owner Nov 1 10:56 PM: every GUI gets "the same design color scheme and methods from
+-- Shop GUI"): the Oct 23 dark plates are retired. The round HUD now wears the SHOP look on every RoundUI build: the timer and
+-- players-left pills, the intermission / round-starting banner and the winner card get the Shop's white face (a soft tint of each
+-- one's own colour), the Shop's thick ink outline (#15131F) and a top gloss; dark text is the Shop's navy with a white outline,
+-- the coloured icon plates / header / warning colours (orange, red, water blue) stay exactly as RoundUILocalScript sets them.
+-- The Shop's tiled icon pattern stays Shop-only (owner rule, Oct 14 2026), so it is kept hidden on the winner card.
+-- RoundUILocalScript (builds PlayerGui.RoundUI, owns every text and state) and RoundUISkin (icons) are untouched; this runs after
+-- them on each RoundUI, once, by name. (The script keeps its old name so nothing that refers to it breaks.)
+-- ROLLBACK: StarterPlayerScripts.SOPRoundPlates.Disabled = true (next join / respawn) - the RoundUI's own white look stays.
 local Players = game:GetService("Players")
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
 
-local PLATE, PLATE2 = Color3.fromRGB(27, 34, 50), Color3.fromRGB(18, 22, 30)
-local STEEL, INKD, WHITE = Color3.fromRGB(70, 80, 100), Color3.fromRGB(10, 12, 18), Color3.fromRGB(255, 255, 255)
-local SKY = Color3.fromRGB(120, 200, 255)
+local WHITE = Color3.new(1, 1, 1)
+local INK = Color3.fromRGB(21, 19, 31)
+local NAVY = Color3.fromRGB(27, 31, 59)
+local BOX_B = Color3.fromRGB(243, 245, 250)
 
 local function lum(c) return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B end
-local function isBlueish(c) return c.B > 0.7 and c.R < 0.25 and c.G < 0.6 end
 local function child(o, cls) return o and o:FindFirstChildOfClass(cls) end
-local function darkPlate(f, steelThick)
+local function gloss(f, z, r)
+	if f:FindFirstChild("SopGloss") then return end
+	local g = Instance.new("Frame") g.Name = "SopGloss" g.BorderSizePixel = 0 g.BackgroundColor3 = WHITE
+	g.Size = UDim2.new(1, 0, 0.5, 0) g.ZIndex = z g.Active = false
+	local cr = Instance.new("UICorner") cr.CornerRadius = UDim.new(0, r or 16) cr.Parent = g
+	local gr = Instance.new("UIGradient") gr.Rotation = 90
+	gr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) }) gr.Parent = g
+	g.Parent = f
+end
+-- the Shop's white "balance box" face + ink outline (tint = a soft wash of the plate's own colour at the bottom)
+local function shopPlate(f, thick, tint)
 	if not f then return end
-	f.BackgroundColor3 = PLATE
+	f.BackgroundColor3 = WHITE
 	local g = child(f, "UIGradient")
-	if g then g.Color = ColorSequence.new(PLATE, PLATE2) g.Rotation = 90 end
+	if g then g.Color = ColorSequence.new(WHITE, tint and WHITE:Lerp(tint, 0.14) or BOX_B) g.Rotation = 90 end
 	for _, s in ipairs(f:GetChildren()) do
-		if s:IsA("UIStroke") and s.ApplyStrokeMode == Enum.ApplyStrokeMode.Border then s.Color = STEEL s.Thickness = steelThick or 2.5 end
+		if s:IsA("UIStroke") and s.ApplyStrokeMode == Enum.ApplyStrokeMode.Border then s.Color = INK s.Transparency = 0 s.Thickness = math.max(s.Thickness, thick or 4) end
 	end
-	-- the white gloss sheen reads as a grey smear on a dark plate
 	for _, im in ipairs(f:GetChildren()) do
-		if im:IsA("ImageLabel") and (im.Name:lower():find("gloss") or im.Name == "Pattern") then im.ImageTransparency = 1 end
+		if im:IsA("ImageLabel") and im.Name == "Pattern" then im.ImageTransparency = 1 end -- Shop-only pattern (owner rule)
 	end
 end
--- dark text -> white (keeps warning colours); its outline goes dark
-local function lightText(t, blueTo)
+-- dark text -> the Shop's navy with a white outline; coloured (warning / water) text stays as RoundUI sets it
+local function shopText(t)
 	if not t or not t:IsA("TextLabel") then return end
 	local function fix()
 		local c = t.TextColor3
-		if lum(c) < 0.3 then t.TextColor3 = WHITE elseif blueTo and isBlueish(c) then t.TextColor3 = blueTo end
+		if lum(c) < 0.3 then t.TextColor3 = NAVY end
 	end
 	fix()
 	t:GetPropertyChangedSignal("TextColor3"):Connect(fix)
-	for _, s in ipairs(t:GetChildren()) do
-		if s:IsA("UIStroke") and s.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then s.Color = INKD end
+	if lum(t.TextColor3) < 0.5 or t.TextColor3 == NAVY then
+		for _, s in ipairs(t:GetChildren()) do
+			if s:IsA("UIStroke") and s.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then s.Color = WHITE end
+		end
 	end
 	t.Font = Enum.Font.FredokaOne
 end
@@ -55,34 +68,39 @@ local function polish(ui)
 	task.wait(0.4) -- after RoundUISkin's pass on the same RoundUI
 	local ms = ui:WaitForChild("MatchStatusContainer", 5)
 	if ms then
-		for _, n in ipairs({ "TimerCard", "AliveCard" }) do
+		for n, tint in pairs({ TimerCard = Color3.fromRGB(79, 170, 248), AliveCard = Color3.fromRGB(95, 210, 58) }) do
 			local card = ms:FindFirstChild(n)
 			if card then
-				darkPlate(card, 2.5)
-				lightText(card:FindFirstChild("TimerText"), SKY)
-				lightText(card:FindFirstChild("AliveText"))
+				shopPlate(card, 4.5, tint)
+				gloss(card, card.ZIndex, 18)
+				for _, c in ipairs(card:GetChildren()) do -- the gloss sits under the icon plate and the numbers
+					if c:IsA("GuiObject") and c.Name ~= "SopGloss" and c.ZIndex <= card.ZIndex then c.ZIndex = card.ZIndex + 1 end
+				end
+				shopText(card:FindFirstChild("TimerText"))
+				shopText(card:FindFirstChild("AliveText"))
 			end
 		end
 	end
 	local bar = ui:FindFirstChild("IntermissionBar")
 	if bar then
-		darkPlate(bar, 3)
-		lightText(bar:FindFirstChild("MsgText"))
+		shopPlate(bar, 5)
+		shopText(bar:FindFirstChild("MsgText"))
 	end
 	local pop = ui:FindFirstChild("CenterPopup")
 	if pop then
 		for _, d in ipairs(pop:GetDescendants()) do
 			if d:IsA("TextLabel") then
-				for _, s in ipairs(d:GetChildren()) do if s:IsA("UIStroke") then s.Color = INKD end end
+				for _, s in ipairs(d:GetChildren()) do if s:IsA("UIStroke") then s.Color = INK end end
 			end
 		end
 	end
 	local wm = ui:FindFirstChild("WinnerModal", true)
 	if wm and wm:IsA("GuiObject") then
-		if wm.BackgroundTransparency < 0.9 then darkPlate(wm, 3) end
+		if wm.BackgroundTransparency < 0.9 then shopPlate(wm, 5) end
 		for _, d in ipairs(wm:GetDescendants()) do
-			if d:IsA("TextLabel") and d.TextTransparency < 1 then lightText(d) end
-			if d:IsA("Frame") and d.Name ~= "Sunburst" and d.BackgroundTransparency < 0.5 and lum(d.BackgroundColor3) > 0.85 then darkPlate(d, 2.5) end
+			if d:IsA("ImageLabel") and d.Name == "Pattern" then d.ImageTransparency = 1 end
+			if d:IsA("TextLabel") and d.TextTransparency < 1 then shopText(d) end
+			if d:IsA("Frame") and d.Name ~= "Sunburst" and d.BackgroundTransparency < 0.5 and lum(d.BackgroundColor3) > 0.85 then shopPlate(d, 3) end
 		end
 	end
 end

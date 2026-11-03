@@ -1,10 +1,10 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.SOPRollCutscene (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
--- v469 (round 4, a helper "three fixes" + Tab's v468 review): feed channels into a pulsing core, depth layers (quote + charge),
+-- v469 (round 4, Instinct "three fixes" + Tab's v468 review): feed channels into a pulsing core, depth layers (quote + charge),
 -- one beam-pillar flash + one ring, a real shard break-apart before the black, lit stones, front-lit calm reveal. Timeline unchanged.
--- SOPRollCutscene (Tab, Oct 24 2026, SOP Test v467): the blessing DRAW CUTSCENE, client half, v3 (round 2 of the owner's a helper
+-- SOPRollCutscene (Tab, Oct 24 2026, SOP Test v467): the blessing DRAW CUTSCENE, client half, v3 (round 2 of the owner's Instinct
 -- brief, files/game/cutscene/w3/instinct-round2-plan.txt + REF-ANALYSIS-v3.md). ONLY INFINITY for now.
 --   a letterboxed 17.5 s cinematic with its own ORIGINAL score + voice, then the reveal holds until the player taps.
 --   Shot 1  0.0-1.0   cold open: true black, letterbox snaps in, sub rumble, one distant star blinks on
@@ -1020,7 +1020,7 @@ local function run(info)
 		table.insert(layers, { l = l, tile = tile, vx = vx, vy = vy, tr = transp, zoom = zoom })
 		return l
 	end
-	-- v469 (a helper round 4, fix 3): real depth - the layers drift AND push past the camera at different rates (far stars barely,
+	-- v469 (Instinct round 4, fix 3): real depth - the layers drift AND push past the camera at different rates (far stars barely,
 	-- mid stars more, near dust fast), plus mid asteroid silhouettes and two big soft near rocks (added below, once the text is placed)
 	starLayer(IMG.sky, 512, 0.35, -5, -1.5, 3, 0.006) -- far: dense faint stars, almost still
 	starLayer(IMG.starsMid, 320, 0.12, -24, -6, 4, 0.03) -- mid
@@ -1229,7 +1229,7 @@ local function run(info)
 		{ 38, 3, 0.4, 3.2 }, { 46, -7, 1.6, 4.5 }, { 55, 9, 2.9, 3.6 }, { 64, -2, 3.9, 6.0 }, { 72, 14, 5.1, 5.2 },
 		{ 85, -12, 0.2, 7.5 }, { 95, 4, 4.6, 6.8 },
 	}
-	-- v469 (a helper round 4, fix 3): three depth layers that read - the near rocks are lit stones (facet-shaded by the key light) that
+	-- v469 (Instinct round 4, fix 3): three depth layers that read - the near rocks are lit stones (facet-shaded by the key light) that
 	-- slide past fast; the mid silhouettes carry a faint cool rim so they separate from the navy and drift visibly; the far star box
 	-- barely moves
 	for i, d in ipairs(silDefs) do
@@ -1336,7 +1336,7 @@ local function run(info)
 		h.active = false
 		table.insert(wisps, h)
 	end
-	-- v469 (a helper round 4, fix 2): ONE energy path into the core. Every wisp rides its own fixed FEED CHANNEL - a soft tapered beam
+	-- v469 (Instinct round 4, fix 2): ONE energy path into the core. Every wisp rides its own fixed FEED CHANNEL - a soft tapered beam
 	-- that starts wide and faint out in space, curves in, narrows and brightens, and terminates INSIDE the chest core, with white comets
 	-- flowing along it toward the core (texture flow, nothing rebuilt). The wisp head races down that same curve and lands in the core,
 	-- and the core PULSES brighter each time it is fed. No orbiting rings: nothing circles him, everything goes into him.
@@ -1586,7 +1586,7 @@ local function run(info)
 	local pillars = {}
 	do
 		-- { x, z offset from him, width, delay, life }
-		-- v469 (a helper round 4, fix 3): ONE big beam-pillar flash straight up through him (it owns the beat) + two thin satellites
+		-- v469 (Instinct round 4, fix 3): ONE big beam-pillar flash straight up through him (it owns the beat) + two thin satellites
 		local defs = { { 0, 0.8, 5.2, 0.04, 0.8 }, { 3.4, 1.6, 0.55, 0.1, 0.45 }, { -3.6, 1.2, 0.6, 0.13, 0.48 } }
 		for _, d in ipairs(defs) do
 			local base = center + Vector3.new(d[1], 0, d[2])

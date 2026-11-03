@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.LabItemsR4Client (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -137,6 +137,8 @@ EXT.bubblewand = {
 		api.send(c.id, { phase = "release", dir = api.camLook() })
 	end,
 	aim = function(c, root, ok)
+		-- Nov 2: the bubble flies where the crosshair is; the shared crosshair is the aim (no coloured line)
+		if api.aimDraw and api.aimDraw(c.id, c.def, root, ok) then return end
 		local look = aimLook(root)
 		local L = c.def.lab.range
 		local line = aimPart("WandLine", COL.BubbleWand.main)
@@ -181,6 +183,8 @@ EXT.springglove = {
 		api.send(c.id, { phase = "release", dir = api.camLook() })
 	end,
 	aim = function(c, root, ok)
+		-- Nov 2: the glove's reach as the shared thin white outline (AimIndicators "shortfat"), not a red line
+		if api.aimDraw and api.aimDraw(c.id, c.def, root, ok) then return end
 		local look = aimLook(root)
 		local L = c.def.lab.reach
 		local line = aimPart("GloveLine", COL.SpringGlove.main)

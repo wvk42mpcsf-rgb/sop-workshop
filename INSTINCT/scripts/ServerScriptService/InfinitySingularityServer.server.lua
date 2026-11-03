@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.InfinitySingularityServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -75,6 +75,8 @@ local function eligible(player)
 	local char, root, hum = charParts(player)
 	if not (char and root and hum and hum.Health > 0) then return false end
 	if char:GetAttribute("BellyFlop") then return false end
+	if type(char:GetAttribute("ChronosStasis")) == "number" then return false end -- v570 (Instinct): frozen by Chronos = no charge/fire (same rule as KitAbilityHandler)
+	if (tonumber(char:GetAttribute("SOPTimeStopUntil")) or 0) > now() then return false end -- (Tab, Oct 31 sweep) frozen in time by a Clock Bomb (same rule as the other blessing servers)
 	return true
 end
 local function sendCooldown(player, seconds, msg)
@@ -331,7 +333,10 @@ remote.OnServerEvent:Connect(function(player, action, aimPoint)
 	elseif action == "aim" then
 		if d.st.phase == "charging" and finite(aimPoint) then d.aim = aimPoint end
 	elseif action == "release" then
-		if d.st.phase == "charging" then fire(player, finite(aimPoint) and aimPoint or d.aim) end
+		if d.st.phase == "charging" then
+			if not eligible(player) then cancel(player, "ineligible") return end -- (Tab, Oct 31 sweep) frozen / out of the round this same frame: dropped, like the Heartbeat check
+			fire(player, finite(aimPoint) and aimPoint or d.aim)
+		end
 	end
 end)
 
@@ -340,7 +345,12 @@ local function hookPlayer(player)
 	player:GetAttributeChangedSignal("InRound"):Connect(function()
 		if player:GetAttribute("InRound") ~= true then
 			cancel(player, "round over")
-			local d = data[player] if d then d.st:reset() end
+			local d = data[player]
+			if d then
+				local had = d.st.readyAt > now()
+				d.st:reset()
+				if had and KitManager:getKitName(player) == KIT then sendCooldown(player, 0.05) end -- (Tab, Oct 31 sweep) clear the blessing button countdown for the next round (as Chronos / Hot Potato / Berserker do)
+			end
 		end
 	end)
 	player:GetAttributeChangedSignal("RoundFrozen"):Connect(function()

@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ReplicatedStorage.BattlePassData (ModuleScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -22,7 +22,7 @@ BattlePassData.XP_PER_LEVEL = 3000
 
 -- Battle Pass premium Game Pass ID (0 = purchase disabled).
 -- the owner: create a Game Pass named 'Battle Pass Premium', suggested 399 R$, paste its id here.
-BattlePassData.PremiumGamePassId = <gamepass id> -- Premium Battle Pass gamepass (399 R$), created by the owner Oct 14
+BattlePassData.PremiumGamePassId = 2036528368 -- Premium Battle Pass gamepass (399 R$), created by the owner Oct 14
 
 -- ===== XP curve =====
 -- XP to go from tier t to t+1 = Base + Step*(t-1). Tier 1 is reached at 0 XP.

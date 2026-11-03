@@ -1,5 +1,7 @@
 # 10 — Roadmap and open work
 
+> **2026-11-02:** this roadmap was written at v567 and parts are out of date. Current state: section 0 of `00-START-HERE.md` and `../docs/VERSIONS.md` (v635). Release target is still **November 14, 2026**; avatars are Tab's job right now. Before release: remove the test-only item giver (`ServerScriptService.SOPTestItemGiver`, chat `/ti`).
+
 Release target: **November 14, 2026.** Work in this order. Each item says what "done" means and what it waits on. Nothing gets published without telling the owner first; bug fixes need his yes on the exact fix.
 
 Status as of 2026-10-30, live version **v567** (identical to v557).

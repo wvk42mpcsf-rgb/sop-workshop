@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.BuildermanServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -316,14 +316,14 @@ if abilityRemote then
 	end)
 end
 bEvent.OnServerEvent:Connect(function(player, what, v)
-	if what == "aim" and typeof(v) == "Vector3" and v.X == v.X and v.Z == v.Z then
+	if what == "aim" and typeof(v) == "Vector3" and v.X == v.X and v.Z == v.Z and math.abs(v.X) <= 2 and math.abs(v.Z) <= 2 then -- (Tab, Oct 31 sweep) inf/huge aim rejected
 		local f = flat(v) if f.Magnitude > 0.05 then aimOf[player] = { v = f.Unit, t = now() } end
 	end
 end)
 -- round end: every bridge goes
 local function clearAll() for _, br in ipairs(bridges) do crumble(br) end bridges = {} end
 B.clearAll = clearAll
-local RoundStateEvent = SSS:FindFirstChild("RoundStateEvent")
+local RoundStateEvent = SSS:WaitForChild("RoundStateEvent", 30) -- v571 (Instinct): wait for it so bridges clear at round end
 if RoundStateEvent then RoundStateEvent.Event:Connect(function(state) if state == "Intermission" or state == "RoundStart" then clearAll() end end) end
 Players.PlayerRemoving:Connect(function(p) readyAt[p] = nil aimOf[p] = nil busy[p] = nil end)
 local function hook(player) player:GetAttributeChangedSignal("InRound"):Connect(function() if player:GetAttribute("InRound") ~= true then readyAt[player] = nil end end) end

@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.MeterItemClient (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -71,8 +71,14 @@ task.spawn(function()
 		end
 		_G.SOPItemInput = wrapped
 		_G.SOPMeterItemWrapped = wrapped
+		_G.SOPMeterItemInner = inner -- ovnB qa2: LabItemsClient reads this so the two wrappers never wrap each other in a loop
 	end
 end)
+-- ovnB qa2: a direct "is this a meter press?" entry for LabItemsClient's wrapper (true = handled here), whatever the wrap order
+_G.SOPMeterItemPress = function(down)
+	if meterTool() or (not down and holding) then press(down) return true end
+	return false
+end
 
 -- ===== GUI: the meter pill =====
 for _, g in ipairs(pg:GetChildren()) do if g.Name == "SOPMeterBar" then g:Destroy() end end

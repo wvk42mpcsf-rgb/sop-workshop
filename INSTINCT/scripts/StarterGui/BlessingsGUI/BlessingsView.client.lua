@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterGui.BlessingsGUI.BlessingsView (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -70,9 +70,9 @@ local kits = {
 	{name="Phoenix", rarity="LEGENDARY", desc="Dive-bombs pillars in a fireball. Fall in the water once a round: hatch from a phoenix egg and glide back as a true phoenix."},
 	{name="Judas", rarity="LEGENDARY", desc="Flicks a gold 30 coin that never misses, then steps out right behind them."},
 	{name="Berserker", rarity="MYTHICAL", desc="A furious brawler. Rages for 10 s: twice as fast, twice the jump, half the knockback."}, -- v509: was the pre-Oct 23 line ("grows stronger the closer to defeat"); now the BlessingCatalog text
-	{name="Infinity", rarity="MYTHICAL", desc="Boundless energy. Power that never runs out."},
+	{name="Infinity", rarity="MYTHICAL", desc="Boundless energy that never runs out."},
 	{name="Necromancer", rarity="MYTHICAL", desc="Raises skeletons that leap across the gaps to hunt your enemies."},
-	{name="Seraph", rarity="CELESTIAL", desc="Angelic radiance. The rarest blessing - blessed with divine power."},
+	{name="Seraph", rarity="CELESTIAL", desc="Angelic radiance. The rarest blessing - touched by the divine."},
 	{name="Chronos", rarity="CELESTIAL", desc="Master of time itself. Bends moments to his will."},
 }
 -- v300: "Tab Test" (a leftover test entry, client list only: never in the server's BlessingCatalog, never rollable) removed
@@ -134,7 +134,7 @@ stepFeathers(0, 0)
 -- its rarity in the rarity's colour, like the cards' own white rarity pills), so no chip is in that corner on any screen
 -- (tests: v301 C, 800x600 / 1280x720 / 1366x768 / 1920x1080 / phones / tablets). Same white boxes, black outline, gradient
 -- when picked.
-local CHIP_H = PHONE and 30 or 40
+local CHIP_H = PHONE and 36 or 40 -- v598: phones 30 -> 36 (the tabs were ~18 px tall on an iPhone SE)
 local CHIP_Y = PHONE and 40 or 34 -- below the hanging title
 local CHIP_PAD, CHIP_GAP = PHONE and 12 or 12, 4 -- v498 (bug 7): 18 -> 12 on PC so the words can be bigger
 -- the row ends left of the panel's close X (it hangs over the top-right corner down to y ~57) and starts no further left
@@ -148,9 +148,11 @@ local refreshGrid -- forward
 -- v498 (the owner 9:57 AM Oct 25 "Fix all of the bugs", bug 7: the rarity tabs were tiny, dark rarity words on the dark plate):
 -- an unselected tab says its rarity in the rarity's BRIGHT colour (white for ALL, light grey for Common); bigger words.
 local function chipOffColor(key, pal)
-	if key == "ALL" then return WHITE end
-	if key == "COMMON" then return hex("DCE1EC") end
-	return K.cols3(pal)[1]
+	-- v598 (overnight GUI lane, Nov 2): the menus are on the Shop's white again, so an unselected tab says its rarity in the
+	-- rarity's DEEP colour (navy for ALL, slate for Common) - the bright v498 words were for the dark plate and vanished on white.
+	if key == "ALL" then return NAVY end
+	if key == "COMMON" then return hex("7C8299") end
+	return K.cols3(pal)[3]
 end
 -- phones: the two long words shortened the way the Roll odds already say them (text stays >= 8.5 px on the smallest phone)
 local SHORT = { LEGENDARY = "Legend", MYTHICAL = "Mythic" }
@@ -178,6 +180,7 @@ for i, fdef in ipairs(FILTERS) do
 	local g = K.grad(face, pal)
 	local l, set = otext(face, { name = "ChipText", text = label, x = 0, y = -1, w = w, h = CHIP_H, size = chipFS, sw = 5, sh = 2, z = 11 })
 	local b = hit(slot, "Button", 14)
+	if PHONE then b.Size = UDim2.new(1, 2, 1, 12) b.Position = UDim2.fromOffset(-1, -6) end -- v598: a bigger finger target than the drawn tab
 	local sc = new("UIScale", { Scale = 1 }, slot)
 	chips[key] = { slot = slot, face = face, g = g, pal = pal, l = l, set = set, off = chipOffColor(key, pal) }
 	b.MouseButton1Down:Connect(function() K.tween(sc, 0.06, { Scale = 0.94 }) end)
@@ -289,14 +292,14 @@ local _, setRar = otext(rarF, { name = "RarityText", text = "", x = 0, y = -1, w
 -- ability chip + cooldown chip (ink-glass chips on the colour card)
 local abW = DW - 8 - 36
 local cdW = PHONE and 74 or 96
-local abChip = frame(det.face, { Name = "AbilityChip", Position = UDim2.fromOffset(18, A.abY), Size = UDim2.fromOffset(abW - cdW - 8, A.abH), BackgroundColor3 = INK, BackgroundTransparency = 0.25, ZIndex = 10 })
+local abChip = frame(det.face, { Name = "AbilityChip", Position = UDim2.fromOffset(18, A.abY), Size = UDim2.fromOffset(abW - cdW - 8, A.abH), BackgroundColor3 = WHITE, BackgroundTransparency = 0.45, ZIndex = 10 }) -- gui2b Nov 2: Shop white glass (was dark ink glass)
 corner(abChip, 14) stroke(abChip, 3)
 img(abChip, IC("act_blessing"), { Name = "AbilityIcon", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0), Size = UDim2.fromOffset(A.abH - 4, A.abH - 4), ZIndex = 11 })
 local abL, setAb = otext(abChip, { name = "AbilityText", text = "", x = A.abH, y = -1, w = abW - cdW - 8 - A.abH - 6, h = A.abH, size = PHONE and 15 or 19, sw = 4, sh = 0, z = 11, alignX = Enum.TextXAlignment.Left })
 -- v427 (fix pass; sweep #4): a long ability name ("Temporal Stasis") was cut to "Temporal Stasi" on phones: shrink it to fit
 local AB_FS, AB_W = PHONE and 15 or 19, abW - cdW - 8 - A.abH - 6 - 4
 local function setAbFit(t) setAb(t) abL.TextSize = fitSize(t, AB_FS, AB_W) end
-local cdChip = frame(det.face, { Name = "CooldownChip", Position = UDim2.fromOffset(18 + abW - cdW, A.abY), Size = UDim2.fromOffset(cdW, A.abH), BackgroundColor3 = INK, BackgroundTransparency = 0.25, ZIndex = 10 })
+local cdChip = frame(det.face, { Name = "CooldownChip", Position = UDim2.fromOffset(18 + abW - cdW, A.abY), Size = UDim2.fromOffset(cdW, A.abH), BackgroundColor3 = WHITE, BackgroundTransparency = 0.45, ZIndex = 10 }) -- gui2b Nov 2: Shop white glass (was dark ink glass)
 corner(cdChip, 14) stroke(cdChip, 3)
 img(cdChip, IC("hud_timer"), { Name = "TimerIcon", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 3, 0.5, 0), Size = UDim2.fromOffset(A.abH - 6, A.abH - 6), ZIndex = 11 })
 local _, setCd = otext(cdChip, { name = "CooldownText", text = "", x = A.abH - 4, y = -1, w = cdW - A.abH, h = A.abH, size = PHONE and 15 or 19, sw = 4, sh = 0, z = 11 })
@@ -447,3 +450,5 @@ selected = nil
 refreshGrid(false)
 refresh()
 ctx.ready()
+
+

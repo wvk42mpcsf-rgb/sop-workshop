@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.WebShooterServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -602,7 +602,12 @@ local function step(player, r, dt)
 			if webCarry(player, char, root, hum, P, "swing") then return end
 		end
 		local v, T = flingVel(r, pos, vel)
-		stop(player, "auto", v, T)
+		if active[player] == r then
+			stop(player, "auto", v, T)
+		else -- v570 (Instinct): already stopped for a carry that failed (target pillar gone): still give the fling
+			pcall(function() wEvent:FireClient(player, "release", player, v, T) end)
+			if root.Parent then pcall(function() root.AssemblyLinearVelocity = v end) end
+		end
 		return
 	end
 	-- v542: a swing that has not let go after SWING_CARRY_T s (dangling under the web on the real client) -> carried onto its target
@@ -733,7 +738,7 @@ if abilityRemote then
 	end)
 end
 wEvent.OnServerEvent:Connect(function(player, what, v)
-	if what == "aim" and typeof(v) == "Vector3" and v.X == v.X and v.Z == v.Z then
+	if what == "aim" and typeof(v) == "Vector3" and v.X == v.X and v.Z == v.Z and math.abs(v.X) <= 2 and math.abs(v.Z) <= 2 then -- (Tab, Oct 31 sweep) inf/huge aim rejected
 		local f = flat(v)
 		if f.Magnitude > 0.05 then aimOf[player] = { v = f.Unit, t = now() } end
 	elseif what == "let" then -- Space while swinging = let go

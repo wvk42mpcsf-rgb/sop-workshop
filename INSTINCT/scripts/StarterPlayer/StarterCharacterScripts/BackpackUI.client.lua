@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterCharacterScripts.BackpackUI (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -150,6 +150,23 @@ local ITEM_PICS = {
 	CometGauntlet = "rbxassetid://96487909941142", -- v330 new model
 	SpringGlove = "rbxassetid://74434133751503", -- v330 new model
 }
+-- ovnB qa2: items added after v363 (tonight's movement + combat items, and any later ones) have no hand-made picture above, and with
+-- ICON_3D off their slot kept the coloured initial-letter tile for good (e.g. a "K" for Kick Me Sign). Use the flat icon each new
+-- item registers in ItemDefs (def.icon = "rbxassetid://..."), shown whole (no crop entry), preloaded with the others below.
+pcall(function()
+	local is = game:GetService("ReplicatedStorage"):FindFirstChild("ItemSystem")
+	local m = is and is:WaitForChild("ItemDefs", 5)
+	local D = m and require(m)
+	if D and type(D.Items) == "table" then
+		for id, d in pairs(D.Items) do
+			if ITEM_PICS[id] == nil and type(d) == "table" and type(d.icon) == "string" and string.match(d.icon, "^rbxassetid://%d+$") then
+				ITEM_PICS[id] = d.icon
+			end
+		end
+	end
+end)
+-- ovnB qa2: the item name card (ItemsV2Client, long-press / hover) shows the same picture as the slot
+pcall(function() if type(shared) == "table" then shared.SOPItemPics = ITEM_PICS end end)
 -- v328: each picture's crop (ImageRectOffset x, y, ImageRectSize side, in the 256x256 picture's pixels): the square around the
 -- item's drawn pixels, centred on them, so a centred box shows the item centred and filling it (measured from the uploaded files)
 -- v330: all 23 items have their new one-mesh models: new pictures from those models (same icon camera), new crops, new meshes
@@ -1943,6 +1960,10 @@ end
 
 local function refreshVisuals()
 	if #InventoryData == 0 then
+		-- day 3 (real client v617): with every item gone the slots kept their old, destroyed tools, so a number key tried to
+		-- equip one ("The Parent property of <item> is locked" in the log on every press). Empty them.
+		for i = 1, Config.MaxHotbarSlots do if hotbarSlots[i] and hotbarSlots[i].Tool then applySlotVisual(hotbarSlots[i], nil) end end
+		for _, s in ipairs(invSlots) do if s.Tool then applySlotVisual(s, nil) end end
 		hotbarContainer.Visible = false
 		hideTooltip() -- v191: no items left, no tooltip
 		if isInvOpen then toggleInventory() end
@@ -2223,7 +2244,10 @@ local function updateSlotDynamic(slot, pulseAlpha)
 	updateUses(slot)
 	applyEquipped(slot)
 	-- Cooldown: radial sweep clears clockwise from 12 o'clock + seconds left
-	local key = cdKeyFor(slot.Tool.Name)
+	-- ovnB qa2: the servers send the ItemId ("CloudBottle"), which is not always the tool name without spaces ("Cloud in a Bottle"
+	-- -> "CloudinaBottle"): use the tool's ItemId when it has one, so every item's cooldown sweep shows
+	local idAttr = slot.Tool:GetAttribute("ItemId")
+	local key = (type(idAttr) == "string" and idAttr ~= "") and idAttr or cdKeyFor(slot.Tool.Name)
 	local cd = cooldowns[key]
 	local remaining = cd and (cd.duration - (os.clock() - cd.start)) or 0
 	if cd and remaining > 0 then
@@ -2407,7 +2431,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	local slotIndex = keybinds[input.KeyCode]
 	if slotIndex and slotIndex <= Config.MaxHotbarSlots then
 		local targetSlot = hotbarSlots[slotIndex]
-		if targetSlot and targetSlot.Tool and not targetSlot.onCooldown then
+		if targetSlot and targetSlot.Tool and targetSlot.Tool.Parent and not targetSlot.onCooldown then -- day 3: never a gone tool
 			if targetSlot.Tool.Parent == character then
 				humanoid:UnequipTools()
 			else

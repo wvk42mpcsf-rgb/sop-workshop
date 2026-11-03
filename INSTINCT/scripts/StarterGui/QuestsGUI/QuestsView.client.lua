@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterGui.QuestsGUI.QuestsView (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -154,7 +154,7 @@ end
 -- body (what unrolls): a clip under the top roll; the bottom roll rides its bottom edge
 local clip = frame(outer, { Name = "BodyClip", Position = UDim2.fromOffset(0, ROLL_H / 2), Size = UDim2.new(1, 0, 1, -ROLL_H), ClipsDescendants = true, ZIndex = 3 })
 local pdrop = frame(clip, { Name = "PanelDrop", Position = UDim2.fromOffset(4, 0), Size = UDim2.new(1, -8, 1, 0), BackgroundColor3 = Color3.fromRGB(10, 10, 25), BackgroundTransparency = 0.6, ZIndex = 3 })
-local body = frame(clip, { Name = "Panel", Position = UDim2.fromOffset(4, 0), Size = UDim2.new(1, -14, 1, -2), BackgroundColor3 = hex("FFF8E7"), ClipsDescendants = true, ZIndex = 4 })
+local body = frame(clip, { Name = "Panel", Position = UDim2.fromOffset(4, 0), Size = UDim2.new(1, -14, 1, -2), BackgroundColor3 = WHITE --[[v598: the Shop's white (was cream FFF8E7)]], ClipsDescendants = true, ZIndex = 4 })
 stroke(body, 4)
 -- v253: no ruled lines / red margin / ruler ticks (the owner: "irrelevant, chalk the paper effect"): a clean flat cream body
 local topRoll, topFace = roll("TopRoll", 0)
@@ -259,8 +259,9 @@ local function buildQuests(data)
 		otext(face, { name = "QuestDesc", text = desc, x = 76, y = dwrap and 35 or 38, w = dw, h = dwrap and 34 or 22, size = ds, sw = 4, sh = 2, z = 12, alignX = Enum.TextXAlignment.Left, wrap = dwrap, lineH = dwrap and 0.95 or 1 })
 		-- ink progress bar
 		local trW = CW - 12 - 20
-		local tr = frame(face, { Name = "Bar", Position = UDim2.fromOffset(10, 72), Size = UDim2.fromOffset(trW, 22), BackgroundColor3 = hex("2A2747"), ZIndex = 12 })
+		local tr = frame(face, { Name = "Bar", Position = UDim2.fromOffset(10, 72), Size = UDim2.fromOffset(trW, 22), BackgroundColor3 = WHITE, ZIndex = 12 })
 		corner(tr, 11) stroke(tr, 3)
+		new("UIGradient", { Rotation = 90, Color = K.seq({ hex("E9EDF6"), hex("CDD4E4") }, { 0, 1 }) }, tr) -- gui2b Nov 2: the Shop's light track (was dark navy)
 		local frac = math.clamp(prog / goal, 0, 1)
 		if frac > 0 then
 			local fill = frame(tr, { Name = "Fill", Size = UDim2.fromScale(math.max(frac, 22 / trW), 1), BackgroundColor3 = WHITE, ZIndex = 13 })

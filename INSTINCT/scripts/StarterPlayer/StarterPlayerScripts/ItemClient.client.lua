@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.ItemClient (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -26,6 +26,7 @@ local AimController = require(ItemSystem:WaitForChild("AimController"))
 local AimInput = require(ItemSystem:WaitForChild("AimInput")) -- v196 touch / gamepad aim
 local AimCore = require(ItemSystem:WaitForChild("AimCore")) -- v359 aim numbers + assist maths
 local AimCamera = require(ItemSystem:WaitForChild("AimCamera")) -- v359 smooth look + slowdown aim assist
+local AimCrosshair = require(ItemSystem:WaitForChild("AimCrosshair")) -- Nov 2: the ONE shared crosshair (no assist)
 local PFX = require(ItemSystem:WaitForChild("ProjectileFX"))
 local Anims = require(ItemSystem:WaitForChild("ItemAnims"))
 -- v285 Hookshot rework: claw / cable / bite / reel / aim hint (look only). Optional: the old visuals run if it's missing.
@@ -257,6 +258,7 @@ for i = 1, 4 do
 	hitmark[i] = h
 end
 local function showHitmarker(big)
+	pcall(function() require(ItemSystem:WaitForChild("AimCrosshair")).flash(big) end) -- Nov 2
 	for _, h in ipairs(hitmark) do
 		h.BackgroundTransparency = 0
 		h.BackgroundColor3 = big and GOLD or WHITE
@@ -495,37 +497,31 @@ end
 local aimInput -- v196 (AimInput, made below)
 local aimCam, aimCamWarned -- v359 (AimCamera, made below)
 local function aimRay()
-	local cam = Workspace.CurrentCamera
-	local tp = aimInput and UIS.TouchEnabled and aimInput:recentTouch(0.6) -- v196: a tap on someone picks them
-	if tp then return cam:ViewportPointToRay(tp.X, tp.Y) end
-	if not AimController.padInput() and UIS.MouseEnabled and not UIS.TouchEnabled and UIS.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
-		local m = UIS:GetMouseLocation()
-		return cam:ViewportPointToRay(m.X, m.Y)
-	end
-	local vp = cam.ViewportSize
-	return cam:ViewportPointToRay(vp.X / 2, vp.Y / 2)
+	-- Nov 2 2026: the crosshair ray only (AimController.aimRay: the camera ray through the crosshair, cast from your depth);
+	-- no "tap on someone picks them" any more
+	local _, start, dir = AimController.aimRay()
+	return Ray.new(start, dir)
 end
 
+-- Nov 2 2026 (the owner: "doesn't lock in on players"): a "target" item only takes the person the crosshair ray actually hits
+-- (or passes within 2.5 studs of their body axis: lag tolerance), never the nearest one in a cone around it
 local function swapCandidate(def)
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
 	if not head then return nil end
 	local ray = aimRay()
-	local best, bestScore = nil, math.huge
+	local dir = ray.Direction.Unit
+	local best, bestAlong = nil, math.huge
 	for _, e in ipairs(fighters()) do
 		local p = e.root.Position
 		local fromHead = (p - head.Position).Magnitude
 		local fallingAway = p.Y < head.Position.Y - 10 and e.root.AssemblyLinearVelocity.Y < -20 -- v108 (same rule as the server)
 		if fromHead <= def.range and not fallingAway then
 			local to = p - ray.Origin
-			local along = to:Dot(ray.Direction.Unit)
+			local along = to:Dot(dir)
 			if along > 0 then
-				local perp = (to - ray.Direction.Unit * along).Magnitude
-				local ang = math.deg(math.atan2(perp, along))
-				if ang <= def.coneDeg + 3 or perp <= 4 then
-					local score = ang + fromHead * 0.02
-					if score < bestScore then best, bestScore = e, score end
-				end
+				local perp = (to - dir * along).Magnitude
+				if perp <= 2.5 and along < bestAlong then best, bestAlong = e, along end
 			end
 		end
 	end
@@ -642,7 +638,7 @@ local function onDown()
 		Anims.stop(cur.hum, def.anims.idle, 0.1)
 		playLocal(def.anims.charge, 0.1)
 		sound(def.sounds.charge, handleOf(cur.tool))
-		barBack.Visible = true
+		barBack.Visible = false -- Nov 2: the draw shows on the crosshair ring (AimCrosshair) instead of a bar
 		actionEv:FireServer(id, { phase = "start" })
 	elseif def.kind == "melee" then
 		swing()
@@ -685,6 +681,7 @@ local function unequip()
 	preview.Enabled = false
 	preview.Adornee = nil
 	setMouseIcon(false)
+	AimCrosshair.release("ItemClient") -- Nov 2
 end
 
 local function equip(tool)
@@ -709,6 +706,7 @@ local function equip(tool)
 	sound(def.sounds.equip, handleOf(tool), 0.8)
 	local ranged = def.kind == "charge" or def.kind == "throw" or def.kind == "target"
 	gui.Enabled = ranged
+	if ranged then AimCrosshair.acquire("ItemClient") end -- Nov 2: the shared crosshair while an aimed item is in hand
 	pcall(showHint, def)
 	-- touch: the game's own ITEM button (ControlSystem) sends press / hold / release here through _G.SOPItemInput
 end
@@ -815,10 +813,10 @@ RunService.RenderStepped:Connect(function()
 		setMouseIcon(false) -- v194: keep the real cursor (no crosshair replaces it)
 		-- v359: a clean crosshair (dot + 4 ticks that close in as it charges) shows ONLY while you draw from the middle of the screen
 		-- (touch, controller, shift lock); it warms to a soft red while the aim-assist slowdown is on someone. No crosshair otherwise.
-		local show = centred and c.aim ~= nil and c.aim.charging == true
+		local show = false -- Nov 2: the crosshair is AimCrosshair now (every device, no assist tint); these old ticks stay hidden
 		dot.Visible = show
 		local w = aimCam and aimCam.weight or 0
-		local col = WHITE:Lerp(AimCore.CONFIG.reticleAssistTint or WHITE, math.clamp(w, 0, 1))
+		local col = WHITE
 		dot.BackgroundColor3 = col
 		for _, t in ipairs(ticks) do t.f.Visible = show t.f.BackgroundColor3 = col end
 	else
@@ -843,9 +841,9 @@ RunService.RenderStepped:Connect(function()
 		setSpread(13 - 8 * ch)
 	end
 	if c.def.kind == "target" then
-		local cand = swapCandidate(c.def)
-		preview.Adornee = cand and cand.model or nil
-		preview.Enabled = cand ~= nil
+		-- Nov 2: no highlight on "who it would pick" (that read as a lock-on); the crosshair is the aim
+		preview.Adornee = nil
+		preview.Enabled = false
 	end
 end)
 
@@ -4631,7 +4629,7 @@ fxEv.OnClientEvent:Connect(function(kind, ...)
 			end
 		end
 		if thief == player.Character then flashNote(n > 0 and ("SNATCHED: " .. what) or "swish! nothing to steal")
-		elseif victim == player.Character and n > 0 then flashNote("your power-up got SNATCHED!") end
+		elseif victim == player.Character and n > 0 then flashNote("your item got SNATCHED!") end
 	elseif kind == "tsunami" then -- Seashell: a rolling wave
 		local char, from, look, L, W, spd = a[1], a[2], a[3], a[4] or 20, a[5] or 10, a[6] or 22
 		if typeof(from) == "Vector3" and typeof(look) == "Vector3" then

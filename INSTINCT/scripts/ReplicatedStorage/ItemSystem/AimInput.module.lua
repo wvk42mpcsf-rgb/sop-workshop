@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ReplicatedStorage.ItemSystem.AimInput (ModuleScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -11,12 +11,12 @@
 --   paused 0.16 s turned into a shot.
 --   Now (touch):
 --   * HOLD the ITEM button -> draw; DRAG that same thumb to aim (it turns the camera, smoothly); LET GO -> fire at the crosshair.
---   * HOLD a finger on the world (0.12 s, right side) -> draw; that finger keeps turning the camera (slowed + smoothed while you
---     aim); LET GO -> fire at the crosshair.
+--   * HOLD a finger on the world (0.12 s, right side) -> draw; that finger keeps turning the camera at its normal speed;
+--     LET GO -> fire at the crosshair.
 --   * a quick TAP on the world -> a quick shot straight at the crosshair (Roblox's normal "tap to use").
 --   * a finger that moves straight away is a normal camera drag and never fires; the joystick corner / buttons never aim.
---   Aim assist (AimCamera) only slows the turn near an enemy; nothing ever turns you toward anyone.
--- Gamepad: R2 held = draw from the screen centre, release = fire (unchanged); the right stick aims (slowed + assist while drawing).
+--   Nov 2 2026: NO aim assist of any kind (no slowdown, no snap); the look speed while aiming is the same as normal (no low-pass).
+-- Gamepad: R2 held = draw from the screen centre, release = fire; the right stick aims at its normal speed (no assist).
 -- env: { uis, camera(), clock(), AimController, def(), active(), charging(), down(), up(), freeze(on), menuOpen(), drag(dx, dy) }
 local AimInput = {}
 AimInput.__index = AimInput

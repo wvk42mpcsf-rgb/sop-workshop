@@ -2,7 +2,9 @@
 
 This folder is the complete guide for **Instinct**, the AI that now edits **Survive On Pillars** (SOP). You know Roblox; this explains *this* game: what it is trying to be, how it is built, how to change it without breaking it, what the owner wants, what has already been tried and rejected, and what to do next.
 
-Everything here was checked against the **live test place, version 567** (downloaded 2026-10-30, the current version at the time of writing). The real code is in [`scripts/`](scripts/).
+> **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](../docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
+
+The handbook was written against the **live test place, version 567** (2026-10-30). What changed since then is in section 0 of [00-START-HERE.md](00-START-HERE.md) and in `../docs/VERSIONS.md`. The real code in [`scripts/`](scripts/) is synced to **v635** (2026-11-02).
 
 ## Read in this order
 

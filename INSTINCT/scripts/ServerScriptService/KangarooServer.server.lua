@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.KangarooServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -551,7 +551,7 @@ local function press(player)
 	char:SetAttribute("RooBound", true)
 	active[player] = r
 	local ok, err = pcall(doZip, player, r, dir, p)
-	if not ok then warn("[KangarooServer] zip: " .. tostring(err)) end
+	if not ok then warn("[KangarooServer] zip: " .. tostring(err)) readyAt[player] = nil fail(player, "Bound failed, try again!") end -- v572 (Instinct): refund if the bound errors
 	if active[player] == r then stop(player, "end") end
 	release(r)
 	Web.last = r
@@ -562,6 +562,7 @@ if abilityRemote then
 	abilityRemote.OnServerEvent:Connect(function(player)
 		if KitManager:getKitName(player) ~= KIT then return end
 		if not AntiCheat:isSane(player) then return end
+		if not AntiCheat:rateLimit(player, "KangarooBound", 8, 1) then return end -- (Tab, Oct 31 sweep) same limit as Flash / Swimmer
 		task.spawn(press, player)
 	end)
 end

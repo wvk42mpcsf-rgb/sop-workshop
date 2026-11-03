@@ -1,5 +1,7 @@
 # 04 — Script map (v567)
 
+> **2026-11-02:** this map was written at v567. The code in `scripts/` is now synced to **v635**; the 16 scripts added since v567 (new items, movement/combat items, aiming, Index quests, the test-only item giver) are listed in `scripts/README.md`. The 37 locked scripts: `../docs/LOCKED-SCRIPTS.md`.
+
 Every script in the live test place **v567**, outside the ServerStorage archive. 372 scripts here; 1,263 in the whole place (the other 891 sit in ServerStorage: 17 rig `Animate` scripts in `KitRigs`, a few templates, and the rest are disabled rollback copies in `SOPv…_Removed` folders — never edit or delete those).
 
 - **🔒 = LOCKED.** Never edit (see 01-SAFETY.md).

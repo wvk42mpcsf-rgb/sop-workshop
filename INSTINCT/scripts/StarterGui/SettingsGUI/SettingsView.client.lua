@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterGui.SettingsGUI.SettingsView (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -95,10 +95,14 @@ local D0, D1, D2 = hex("12161E"), hex("1B2232"), hex("263049")
 local SLATE = hex("3A4560")
 local MUTED = hex("8E99B8")
 panel.BackgroundColor3 = WHITE
-new("UIGradient", { Rotation = 90, Color = ColorSequence.new(D1, D0) }, panel)
-for _, d in ipairs(panel:GetChildren()) do if d:IsA("UIStroke") then d.Thickness = 4 d.Color = INK end end
+-- v598 (Tab, overnight GUI lane, Nov 2 2026, owner Nov 1 10:56 PM: "use the same design color scheme and methods from Shop GUI"):
+-- back to the Shop's look: plain white panel + 5 px ink outline (no icon pattern: that stays Shop-only), white rows with a
+-- 4 px ink outline (the Shop's balance boxes), navy names, light switch tracks. Layout, rows and wiring unchanged.
+local SHOPLOOK = true
+if not SHOPLOOK then new("UIGradient", { Rotation = 90, Color = ColorSequence.new(D1, D0) }, panel) end
+for _, d in ipairs(panel:GetChildren()) do if d:IsA("UIStroke") then d.Thickness = 5 d.Color = INK end end
 new("UIAspectRatioConstraint", { AspectRatio = W / H, DominantAxis = Enum.DominantAxis.Width }, ctx.main)
-do -- faint diagonal backing pattern (built from frames, no new image asset)
+if not SHOPLOOK then -- faint diagonal backing pattern (built from frames, no new image asset)
 	local pat = frame(panel, { Name = "BackingPattern", Size = UDim2.fromScale(1, 1), ZIndex = 3, ClipsDescendants = true })
 	for k = -6, math.ceil((W + H) / 44) do
 		frame(pat, { Name = "Stripe", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(k * 44, H / 2), Size = UDim2.fromOffset(12, H * 2.2),
@@ -129,7 +133,7 @@ do
 	local teeth = frame(ctx.pop, { Name = "GearTeeth", Size = UDim2.fromScale(1, 1), ZIndex = 2 })
 	local P, TW_, TH_ = 46, 22, 14
 	local function tooth(x, y, w, h)
-		local t = frame(teeth, { Name = "Tooth", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = D2, ZIndex = 2 })
+		local t = frame(teeth, { Name = "Tooth", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = SHOPLOOK and hex("F3F5FA") or D2, ZIndex = 2 })
 		corner(t, 5) stroke(t, 4)
 	end
 	for x = 60, W - 60, P do tooth(x, H - 3, TW_, TH_ + 8) end -- bottom
@@ -138,20 +142,21 @@ do
 end
 -- ===== signature 2: the watermark gear =====
 local wm = img(panel, ICON.set_gear, { Name = "WatermarkGear", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -40, 1, -30),
-	Size = UDim2.fromOffset(PHONE and 220 or 300, PHONE and 220 or 300), ImageColor3 = WHITE, ImageTransparency = 0.95, ZIndex = 3 })
+	Size = UDim2.fromOffset(PHONE and 220 or 300, PHONE and 220 or 300), ImageColor3 = SHOPLOOK and INK or WHITE, ImageTransparency = SHOPLOOK and 0.94 or 0.95, ZIndex = 3 })
 loop(wm, "Rotation", 0, 360, 60)
 
 -- ===== small kit: white row, icon chip, switch, slider, segment =====
 local function whiteBox(parent, x, y, w, h, name, z, accent)
 	local slot = frame(parent, { Name = name, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), ZIndex = z })
 	local inF = frame(slot, { Name = "In", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), ZIndex = z })
-	local d = frame(inF, { Name = "Drop", Position = UDim2.fromOffset(0, 5), Size = UDim2.fromScale(1, 1), BackgroundColor3 = hex("05070C"), BackgroundTransparency = 0.45, ZIndex = z })
+	local d = frame(inF, { Name = "Drop", Position = UDim2.fromOffset(0, 5), Size = UDim2.fromScale(1, 1), BackgroundColor3 = SHOPLOOK and hex("0A0A19") or hex("05070C"), BackgroundTransparency = SHOPLOOK and 0.55 or 0.45, ZIndex = z })
 	corner(d, 12)
 	local f = frame(inF, { Name = "Face", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ZIndex = z + 1 })
 	corner(f, 12)
-	local st = stroke(f, 2.5, accent or SLATE)
-	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(D2, D1) }, f)
-	local lip = frame(f, { Name = "Lip", Size = UDim2.new(1, -16, 0, 2), Position = UDim2.fromOffset(8, 2), BackgroundColor3 = WHITE, BackgroundTransparency = 0.88, ZIndex = z + 1 })
+	local st = stroke(f, SHOPLOOK and 4 or 2.5, SHOPLOOK and INK or (accent or SLATE))
+	new("UIGradient", { Rotation = 90, Color = SHOPLOOK and ColorSequence.new(WHITE, hex("F3F5FA")) or ColorSequence.new(D2, D1) }, f)
+	if SHOPLOOK then K.shade(f, h, 12, z + 1, 4, 0.08) end
+	local lip = frame(f, { Name = "Lip", Size = UDim2.new(1, -16, 0, 2), Position = UDim2.fromOffset(8, 2), BackgroundColor3 = WHITE, BackgroundTransparency = SHOPLOOK and 1 or 0.88, ZIndex = z + 1 })
 	corner(lip, 1)
 	return slot, f, inF, st
 end
@@ -173,13 +178,17 @@ local function rowShell(page, i, label, icon, pal)
 	local px, pw = page.x, page.w - (page.inset or 0) * 2 - (page.bar or 0)
 	local y = page.y0 + (i - 1) * (RH + RG)
 	page.rows = math.max(page.rows or 0, i)
-	local accent = K.cols3(pal)[2]
+	local accent = SHOPLOOK and INK or K.cols3(pal)[2]
 	local slot, face, inF, st = whiteBox(page.f, page.inset or 0, y - page.y0 + (page.inset or 0), pw, RH, "Row_" .. (page.prefix or "") .. label:gsub("[%s&]", ""), 6, accent)
+	if SHOPLOOK then -- gui2b Nov 2: each row's face washes into its own icon colour (Shop colour cards, text stays navy on light)
+		local fg = face:FindFirstChildOfClass("UIGradient")
+		if fg then fg.Color = ColorSequence.new(WHITE, WHITE:Lerp(K.cols3(pal)[2], 0.2)) end
+	end
 	local cs = RH - (PHONE and 14 or 18)
 	local chip, g, glyph = iconChip(face, PHONE and 8 or 10, math.floor((RH - cs) / 2), cs, icon, pal, 8)
 	local lx = cs + (PHONE and 18 or 24)
-	otext(face, { name = "SettingName", text = label, x = lx, y = 0, w = pw - lx - (PHONE and 170 or 200), h = RH, size = PHONE and 22 or 26, sw = 0, sh = 2, z = 9,
-		alignX = Enum.TextXAlignment.Left, color = WHITE })
+	otext(face, { name = "SettingName", text = label, x = lx, y = 0, w = pw - lx - (PHONE and 170 or 200), h = RH, size = PHONE and 22 or 26, sw = 0, sh = SHOPLOOK and 0 or 2, z = 9,
+		alignX = Enum.TextXAlignment.Left, color = SHOPLOOK and NAVY or WHITE })
 	return { slot = slot, face = face, inF = inF, chipG = g, glyph = glyph, chip = chip, pal = pal, y = y, stroke = st, accent = accent }
 end
 
@@ -209,7 +218,7 @@ local function toggleRow(page, i, label, attr, icon, pal, default, invert, o)
 		BackgroundColor3 = WHITE, ZIndex = 9, ClipsDescendants = false })
 	corner(tr, THd / 2)
 	local trS = stroke(tr, 3, INK)
-	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(SLATE, hex("2A3348")) }, tr)
+	new("UIGradient", { Rotation = 90, Color = SHOPLOOK and ColorSequence.new(hex("C9CCD6"), hex("A7A9B8")) or ColorSequence.new(SLATE, hex("2A3348")) }, tr)
 	-- lime fill fades in over the slate track (a gradient colour cannot tween, a transparency can)
 	local fill = frame(tr, { Name = "OnFill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, ZIndex = 9 })
 	corner(fill, THd / 2)
@@ -307,15 +316,16 @@ local function volumeRow(page, i, label, attr, pal, icon, offAttr)
 	local SWd = PHONE and 250 or 290
 	local BH = PHONE and 16 or 18
 	local track = frame(r.face, { Name = "VolumeBar", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -(PHONE and 76 or 88), 0.5, 0), Size = UDim2.fromOffset(SWd - 70, BH),
-		BackgroundColor3 = hex("0B0E15"), BackgroundTransparency = 0.2, ZIndex = 9 })
+		BackgroundColor3 = SHOPLOOK and WHITE or hex("0B0E15"), BackgroundTransparency = SHOPLOOK and 0 or 0.2, ZIndex = 9 })
 	corner(track, BH / 2) stroke(track, 3)
+	if SHOPLOOK then new("UIGradient", { Rotation = 90, Color = K.seq({ hex("E9EDF6"), hex("CDD4E4") }, { 0, 1 }) }, track) end -- gui2b Nov 2: light Shop track (was dark navy)
 	local fill = frame(track, { Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ZIndex = 10 })
 	corner(fill, BH / 2)
 	K.grad(fill, "gold")
 	local ks = PHONE and 28 or 32
 	local knob = frame(track, { Name = "Knob", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(ks, ks), BackgroundColor3 = WHITE, ZIndex = 12 })
 	corner(knob, ks / 2) stroke(knob, 3.5)
-	local pct = ptext(r.face, { name = "Percent", text = "100%", x = 0, y = 0, w = PHONE and 64 or 74, h = RH, size = PHONE and 19 or 22, z = 9, color = WHITE,
+	local pct = ptext(r.face, { name = "Percent", text = "100%", x = 0, y = 0, w = PHONE and 64 or 74, h = RH, size = PHONE and 19 or 22, z = 9, color = SHOPLOOK and NAVY or WHITE,
 		alignX = Enum.TextXAlignment.Right })
 	pct.AnchorPoint = Vector2.new(1, 0) pct.Position = UDim2.new(1, -(PHONE and 10 or 12), 0, 0)
 	local drag = new("TextButton", { Name = "Drag", BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Size = UDim2.new(1, 28, 1, 34),
@@ -395,7 +405,7 @@ local function segmentRow(page, i, label, attr, options, pal, icon)
 	local r = rowShell(page, i, label, icon or ICON.set_trade, pal)
 	local SWd, SHd = PHONE and 240 or 288, PHONE and 36 or 46
 	local seg = frame(r.face, { Name = "Segment", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -(PHONE and 12 or 16), 0.5, 0), Size = UDim2.fromOffset(SWd, SHd),
-		BackgroundColor3 = hex("0B0E15"), BackgroundTransparency = 0.15, ZIndex = 9 })
+		BackgroundColor3 = SHOPLOOK and hex("2A2747") or hex("0B0E15"), BackgroundTransparency = SHOPLOOK and 0 or 0.15, ZIndex = 9 })
 	corner(seg, SHd / 2) stroke(seg, 3)
 	local sw = SWd / #options
 	local sel = frame(seg, { Name = "Selected", Size = UDim2.fromOffset(sw, SHd), BackgroundColor3 = WHITE, ZIndex = 10 })
@@ -483,7 +493,13 @@ end
 -- page headers (shop shine headers) live in one strip above the rows
 local headerSlot, headerLbl = ctx.header(panel, PX, PHONE and 112 - 62 + 4 or 56, PW, "Sound!", nil)
 if PHONE then headerSlot.Visible = false end
-do -- v392: the header word was dark ink for the white panel; light on dark now
+if SHOPLOOK and not PHONE then -- gui2b Nov 2: the page word sits on a Shop ribbon (lane gui2's ShopStyle.ribbon, same look as the other menus)
+	task.defer(function()
+		local okS, SS = pcall(function() return require(RS:WaitForChild("ShopStyle", 5)) end)
+		if okS and type(SS) == "table" and SS.ribbon then pcall(SS.ribbon, headerLbl, "blue", { stroke = 3, drop = 3, padX = 14 }) end
+	end)
+end
+if not SHOPLOOK then -- v392: the header word was dark ink for the white panel; light on dark now
 	local gr = headerLbl:FindFirstChildOfClass("UIGradient")
 	if gr then gr.Color = K.seq({ hex("FFFFFF"), hex("FFFFFF"), hex("7FF0E0"), hex("FFFFFF"), hex("FFFFFF") }, { 0, 0.42, 0.5, 0.58, 1 }) end
 	stroke(headerLbl, 2, INK, Enum.ApplyStrokeMode.Contextual)
@@ -517,7 +533,7 @@ segmentRow(PG.Gameplay, 4, "Trade Requests", "TradeRequest", { "All", "Friends",
 -- tips under the rows
 local function tip(page, text)
 	local y = (page.rows or 0) * (RH + RG) + (page.inset or 0) + 2
-	ptext(page.f, { name = "Tip", text = text, x = page.inset or 0, y = y, w = page.w - (page.inset or 0) * 2 - (page.bar or 0), h = 30, size = PHONE and 17 or 20, z = 6, color = MUTED })
+	ptext(page.f, { name = "Tip", text = text, x = page.inset or 0, y = y, w = page.w - (page.inset or 0) * 2 - (page.bar or 0), h = 30, size = PHONE and 17 or 20, z = 6, color = SHOPLOOK and hex("6B7090") or MUTED })
 	page.tipH = 30
 end
 tip(PG.Sound, "Tip: tap a speaker to mute it")
@@ -550,7 +566,7 @@ local function selectTab(i, anim)
 	headerLbl.Text = SECTIONS[i].label .. "!"
 	for k, t in ipairs(tabs) do
 		local on = k == i
-		ctx.setPal(t.c, on and t.pal or "dark") -- v392: dark idle tabs on the dark panel
+		ctx.setPal(t.c, (on or SHOPLOOK) and t.pal or "dark") -- v392: dark idle tabs on the dark panel (v598: every tab in its own colour, the open one slides out with the gold ring)
 		t.c.ring.Thickness = on and 5 or 0
 		t.c.ring.Transparency = on and 0 or 1
 		local p = PHONE and UDim2.fromOffset(t.x, t.y - (on and 6 or 0)) or UDim2.fromOffset(t.x + (on and 12 or 0), t.y)

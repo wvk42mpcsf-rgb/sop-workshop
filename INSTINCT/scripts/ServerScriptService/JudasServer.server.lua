@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.JudasServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -483,7 +483,7 @@ local function press(player)
 		goldMark(t.model, 0.6)
 		-- 2) vanish: a pile of small gold coins where he stood, violet-gold smoke, step out right behind them
 		local cf = spotBehind(char, t.root)
-		if not cf then fail(player, "No safe spot behind them!") return end -- (the coin was thrown: the cooldown stays)
+		if not cf then readyAt[player] = nil fail(player, "No safe spot behind them!") return end -- (Tab, Oct 31 sweep) refunded, as the owner's v60 rule says ("no ground near the target = fails, cooldown refunded"); before, the button showed ready while the server kept it locked for 14 s
 		local p0 = root.Position
 		coinPile(char, p0)
 		afterimage(char)
@@ -535,6 +535,7 @@ if abilityRemote then
 	end)
 end
 jEvent.OnServerEvent:Connect(function(player, what, o, d)
+	if not AntiCheat:isSane(player) or not AntiCheat:rateLimit(player, "JudasAim", 30, 1) then return end -- v571 (Instinct): same checks as the other ability remotes
 	if what == "aim" and typeof(o) == "Vector3" and typeof(d) == "Vector3" and o.X == o.X and d.X == d.X and d.Magnitude > 0.1 then
 		local char = player.Character
 		local r = char and char:FindFirstChild("HumanoidRootPart")

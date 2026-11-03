@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.LabItemsClient (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -49,7 +49,19 @@ local function headOf(model) return model and (model:FindFirstChild("Head") or m
 local function rootOf(model) return model and model:FindFirstChild("HumanoidRootPart") end
 local function handleOf(tool) return tool and tool:FindFirstChild("Handle") end
 local function myChar() return player.Character end
+-- Nov 2 2026 (the owner: "every crosshair and aiming system should be like the bow"): lab items aim where the shared crosshair is
+-- (the cursor on a free PC mouse, the screen centre on touch / controller / shift lock): the direction from your head to the point
+-- the crosshair ray hits (AimController), never a pick of whoever is near
+local AimCtl, AimX = nil, nil
+pcall(function() AimCtl = require(IS:WaitForChild("AimController", 10)) end)
+pcall(function() AimX = require(IS:WaitForChild("AimCrosshair", 10)) end)
 local function camLook()
+	local char = player.Character
+	local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+	if AimCtl and AimCtl.aimDirFrom and head then
+		local ok, dir = pcall(AimCtl.aimDirFrom, head.Position)
+		if ok and typeof(dir) == "Vector3" and dir.Magnitude > 0.5 then return dir.Unit end
+	end
 	local cam = Workspace.CurrentCamera
 	return cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
 end
@@ -133,6 +145,7 @@ end
 local helper = Instance.new("Folder")
 helper.Name = "LabAimHelpers"
 local knifeMark, wrenchDots, axeLine = nil, {}, nil
+local WRENCH_SEG = 18
 local function ensureHelpers()
 	helper.Parent = Workspace.CurrentCamera
 	if not knifeMark then
@@ -147,17 +160,22 @@ local function ensureHelpers()
 		knifeMark.Parent = helper
 	end
 	if #wrenchDots == 0 then
+		-- Nov 2 day 2: each geyser spot is a THIN white dashed ring (was a filled 8.4-stud disc that read as a fat band)
 		for i = 1, 4 do
-			local p = Instance.new("Part")
-			p.Name = "LabGeyserDot" .. i
-			p.Shape = Enum.PartType.Cylinder
-			p.Anchored = true p.CanCollide = false p.CanQuery = false p.CanTouch = false p.CastShadow = false
-			p.Material = Enum.Material.Neon
-			p.Color = Color3.fromRGB(255, 120, 40)
-			p.Transparency = 1
-			p.Size = Vector3.new(0.12, 8.4, 8.4)
-			p.Parent = helper
-			wrenchDots[i] = p
+			local m = Instance.new("Model")
+			m.Name = "LabGeyserRing" .. i
+			for k = 1, WRENCH_SEG do
+				local p = Instance.new("Part")
+				p.Name = "S" .. k
+				p.Anchored = true p.CanCollide = false p.CanQuery = false p.CanTouch = false p.CastShadow = false
+				p.Material = Enum.Material.Neon
+				p.Color = Color3.new(1, 1, 1)
+				p.Transparency = 1
+				p.Size = Vector3.new(0.14, 0.04, 1)
+				p.Parent = m
+			end
+			m.Parent = helper
+			wrenchDots[i] = m
 		end
 	end
 	if not axeLine then
@@ -165,7 +183,7 @@ local function ensureHelpers()
 		axeLine.Name = "LabAxeLine"
 		axeLine.Anchored = true axeLine.CanCollide = false axeLine.CanQuery = false axeLine.CanTouch = false axeLine.CastShadow = false
 		axeLine.Material = Enum.Material.Neon
-		axeLine.Color = Color3.fromRGB(170, 230, 255)
+		axeLine.Color = Color3.new(1, 1, 1) -- Nov 2: clean white aim helpers
 		axeLine.Transparency = 1
 		axeLine.Size = Vector3.new(0.18, 0.05, 36)
 		axeLine.Parent = helper
@@ -196,7 +214,7 @@ function Lab.aimHide()
 end
 local function hideHelpers()
 	if knifeMark then knifeMark.Enabled = false knifeMark.Adornee = nil end
-	for _, p in ipairs(wrenchDots) do p.Transparency = 1 end
+	for _, m in ipairs(wrenchDots) do for _, p in ipairs(m:GetChildren()) do p.Transparency = 1 end end
 	if axeLine then axeLine.Transparency = 1 end
 	meter.Visible = false
 	Lab.aimHide()
@@ -333,6 +351,7 @@ local function unequip()
 	FX.aura(c.tool, false)
 	FX.trail(c.tool, false)
 	hideHelpers()
+	if AimX then pcall(AimX.release, "LabItems") end -- Nov 2
 end
 local function equip(tool)
 	unequip()
@@ -343,6 +362,7 @@ local function equip(tool)
 	local c = { tool = tool, id = id, def = def, hum = hum, char = char, conns = {}, holding = false }
 	cur = c
 	ensureHelpers()
+	if AimX then pcall(AimX.acquire, "LabItems") end -- Nov 2: the shared crosshair while a lab item is in hand
 	FX.aura(tool, true, def.lab.mech == "thunderbat" and 3 or 6)
 	table.insert(c.conns, tool.Activated:Connect(press))
 	table.insert(c.conns, tool.Deactivated:Connect(release))
@@ -368,13 +388,25 @@ wrapped = function(down)
 		if down then press() else release() end
 		return
 	end
+	-- ovnB qa2: meter items (Shield / Phoenix Feather / Gust Fan) get their press here too, so it never depends on which of the two
+	-- wrappers ended up outermost (MeterItemClient wraps this entry point once; see the loop below)
+	local mp = _G.SOPMeterItemPress
+	if type(mp) == "function" and mp(down) then return end
 	if innerInput then return innerInput(down) end
 end
 Lab.inputWrapper = wrapped
 task.spawn(function()
 	while true do
 		if _G.SOPItemInput ~= wrapped then
-			innerInput = _G.SOPItemInput
+			local g = _G.SOPItemInput
+			if g ~= nil and g == _G.SOPMeterItemWrapped then
+				-- ovnB qa2: MeterItemClient's wrapper is outermost; if it wrapped OUR wrapper, storing it as our inner made the two
+				-- call each other forever (stack overflow on every ITEM-button press of a normal item, in 3 of 6 start orders).
+				-- Take what IT wraps instead (unless that is us), and reach the meter through _G.SOPMeterItemPress above.
+				if _G.SOPMeterItemInner ~= wrapped then innerInput = _G.SOPMeterItemInner end
+			else
+				innerInput = g
+			end
 			_G.SOPItemInput = wrapped
 		end
 		task.wait(1)
@@ -414,11 +446,21 @@ RunService.RenderStepped:Connect(function()
 		local look = flat(camLook())
 		look = look.Magnitude > 0.1 and look.Unit or flat(root.CFrame.LookVector).Unit
 		local L = c.def.lab
-		for i, p in ipairs(wrenchDots) do
+		local r = L.radius
+		local seg = 2 * math.pi * r / WRENCH_SEG
+		for i, m in ipairs(wrenchDots) do
 			local at = root.Position + look * (L.first + L.gap * (i - 1)) - Vector3.new(0, 2.95, 0)
-			p.Size = Vector3.new(0.12, L.radius * 2, L.radius * 2)
-			p.CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.rad(90))
-			p.Transparency = ok and 0.78 or 0.93
+			for k = 1, WRENCH_SEG do
+				local p = m:FindFirstChild("S" .. k)
+				if p then
+					local a = (k - 0.5) / WRENCH_SEG * math.pi * 2
+					local q = at + Vector3.new(math.cos(a) * r, 0.06, math.sin(a) * r)
+					p.Size = Vector3.new(0.14, 0.04, seg * 0.6)
+					p.CFrame = CFrame.lookAt(q, q + Vector3.new(-math.sin(a), 0, math.cos(a)))
+					p.Color = ok and Color3.new(1, 1, 1) or Color3.fromRGB(150, 150, 150)
+					p.Transparency = ok and 0.35 or 0.8
+				end
+			end
 		end
 	elseif mech == "frostaxe" then
 		local look = flat(camLook())

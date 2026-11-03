@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.InfinitySingularity (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -517,7 +517,7 @@ if fxRemote then
 			local parts = {}
 			local merged = (charge or 0) > 0.5
 			local core, twin
-			local D = merged and 1.5 * (hitbox or 3.5) or 0.85 -- the purple shot: diameter 1.5x hitbox (the 3D-software preview's size)
+			local D = merged and 1.5 * (hitbox or 3.5) or 0.85 -- the purple shot: diameter 1.5x hitbox (the Blender preview's size)
 			if merged then
 				local o = makeOrb(PURPLE, LIGHT, D)
 				o.bolts.Rate = 30

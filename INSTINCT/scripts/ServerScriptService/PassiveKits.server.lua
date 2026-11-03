@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.PassiveKits (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -88,7 +88,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
-local RoundStateEvent = game.ServerScriptService:FindFirstChild("RoundStateEvent")
+local RoundStateEvent = game.ServerScriptService:WaitForChild("RoundStateEvent", 30) -- v571 (Instinct): wait for RoundSystem to create it so the Phoenix rebirth resets every round
 if RoundStateEvent then
 	RoundStateEvent.Event:Connect(function(state)
 		if state == "RoundStart" then

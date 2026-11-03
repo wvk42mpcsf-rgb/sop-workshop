@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.SOPLeaderboard (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -23,7 +23,9 @@ task.spawn(function() -- SetCoreGuiEnabled can fail until the core scripts are u
 end)
 
 local function hex(h) return Color3.fromRGB(tonumber(h:sub(1, 2), 16), tonumber(h:sub(3, 4), 16), tonumber(h:sub(5, 6), 16)) end
-local D0, D1, D2, GOLD, TXT, DIM = hex("12161E"), hex("1B2232"), hex("263049"), hex("FFC83C"), hex("F4F6FB"), hex("9AA6C2")
+-- Nov 2 2026 (overnight job B, lane gui2b; the owner Nov 1: every GUI in the Shop GUI's colour scheme): the dark board takes the Shop's
+-- white "balance box" look - white face, ink outline, navy text, a light-gold row for you, orange wins. Look only.
+local D0, D1, D2, GOLD, TXT, DIM = hex("FFFFFF"), hex("E9EDF6"), hex("FFE7A3"), hex("F0700F"), hex("1B1F3B"), hex("6B7090")
 local FONT = Enum.Font.FredokaOne
 
 local function new(cls, props, kids)
@@ -33,7 +35,7 @@ local function new(cls, props, kids)
 	return o
 end
 local function corner(r) return new("UICorner", { CornerRadius = UDim.new(0, r) }) end
-local function stroke(t, c) return new("UIStroke", { Thickness = t, Color = c or hex("0B0E14"), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) end
+local function stroke(t, c) return new("UIStroke", { Thickness = t + 0.5, Color = c or hex("15131F"), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) end
 
 local gui = new("ScreenGui", { Name = "SOPLeaderboardGui", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 6,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
@@ -50,7 +52,7 @@ local pill = new("TextButton", { Name = "BoardPill", AnchorPoint = Vector2.new(1
 local pillIcon = new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = FONT, Text = "\u{1F3C6}",
 	TextScaled = true, TextColor3 = GOLD, Parent = pill }, { new("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5) }) })
 
-local panel = new("Frame", { Name = "Board", AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = D0, BackgroundTransparency = 0.08,
+local panel = new("Frame", { Name = "Board", AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = D0, BackgroundTransparency = 0,
 	Size = UDim2.fromOffset(250, 60), Visible = false, Parent = gui }, { corner(12), stroke(2) })
 local header = new("Frame", { BackgroundColor3 = D1, Size = UDim2.new(1, 0, 0, 28), Parent = panel }, { corner(12) })
 local function col(parent, text, x, w, align, color, size)

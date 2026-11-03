@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.ItemsV2Client (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -103,7 +103,12 @@ local cardTok = 0
 local function fillCard(id, refill)
 	local d = Defs.Items[id]
 	if not d then return false end
-	cIcon.Image = icon(d.action)
+	-- ovnB qa2: the item's own picture, the same one its hotbar slot shows (BackpackUI shares them; the items added since v597
+	-- also carry def.icon); the action glyph only if neither is there
+	local pic = nil
+	pcall(function() local P = type(shared) == "table" and shared.SOPItemPics if type(P) == "table" and type(P[id]) == "string" and P[id] ~= "" then pic = P[id] end end)
+	if not pic and type(d.icon) == "string" and string.match(d.icon, "^rbxassetid://%d+$") then pic = d.icon end
+	cIcon.Image = pic or icon(d.action)
 	cName.Text = nameOf(id)
 	cVerb.Text = (d.ui and d.ui.verb) or ""
 	-- v370 (the owner 10:13 AM Oct 20: "No rarity for the items. Only blessings have rarities."): the item's own colour, no rarity
@@ -758,7 +763,9 @@ function C.update()
 	local head = ch and ch:FindFirstChild("Head") or root
 	local cam = Workspace.CurrentCamera
 	-- target outline (Swap Blaster / Freeze Ray)
-	if d and d.kind == "target" and head and not tool:GetAttribute("UsedUp") then
+	-- Nov 2 2026 (the owner: "doesn't lock in on players"): no "who it would pick" outline any more (it read as a lock-on);
+	-- the shared crosshair is the aim and the server only takes who the aim ray really hits
+	if false and d and d.kind == "target" and head and not tool:GetAttribute("UsedUp") then
 		local dir = (cam and cam.CFrame.LookVector) or root.CFrame.LookVector
 		local tgt = C.pickTarget(head.Position, dir, d.range or 45, d.coneDeg or 10)
 		if tgt ~= C.outlined or (tgt and outlineFor ~= id) then

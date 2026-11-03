@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.SwimmerDashGui (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -58,7 +58,7 @@ local function mustHide()
 end
 
 local kaBtn, hudBtn = nil, nil
-local hooked = {}
+local hooked = setmetatable({}, { __mode = "k" }) -- (Tab, Oct 31 sweep) old buttons can be collected
 local hiding = false
 local function enforce(b)
 	if b and b.Parent and b.Visible and hiding and isSwimmer() then b.Visible = false end

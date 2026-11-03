@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.LabItemsServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -87,7 +87,10 @@ local function lookDir(root, a)
 	look = look.Magnitude > 0.1 and look.Unit or Vector3.new(0, 0, -1)
 	if a and finite(a.dir) then
 		local f = flat(a.dir)
-		if f.Magnitude > 0.1 and f.Unit:Dot(look) > -0.2 then return f.Unit end
+		-- Nov 2 day pass (real client v612): the crosshair wins, even behind your back. The old "ignore an aim more than
+		-- ~100 degrees off your body's facing" rule sent a Wrecking Ball / Kick / Lasso the OPPOSITE way to the crosshair
+		-- whenever you had walked toward the camera (classic camera turns the body to face where you walk).
+		if f.Magnitude > 0.1 then return f.Unit end
 	end
 	return look
 end

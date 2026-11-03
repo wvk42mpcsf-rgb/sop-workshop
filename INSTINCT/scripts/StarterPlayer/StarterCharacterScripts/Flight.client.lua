@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterCharacterScripts.Flight (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -150,6 +150,11 @@ const BarrelRollState = BarrelRoll.new()
 
 local IsFlying = false
 local FlightStartTime = 0
+-- (Tab, Oct 31; owner 10:01 AM: "Seraph's flight should have a limit") a flight lasts at most SERAPH_FLIGHT_MAX s, and she can take off
+-- again SERAPH_FLIGHT_COOLDOWN s after the last take-off (the same 15 s the blessing button counts down from her Q)
+local SERAPH_FLIGHT_MAX = 6
+local SERAPH_FLIGHT_COOLDOWN = 15
+local NextTakeOffAt = 0
 local CurrentSpeed = 0
 local CurrentVerticalSpeed = 0
 local ForwardAcceleration = 0
@@ -640,14 +645,26 @@ const function StartFlight()
 	if _LocalPlayer:GetAttribute("RoundFrozen") then
 		return
 	end
+	-- (Tab, Oct 31 sweep) no flight in the lobby (every other blessing is round-only; the server already refuses her Q there),
+	-- and no take-off while Chronos holds her in time (same rule as the Freeze Ray / Frost Axe below)
+	if _LocalPlayer:GetAttribute("InRound") ~= true then
+		return
+	end
+	if type(Character:GetAttribute("ChronosStasis")) == "number" then
+		return
+	end
 	-- v280 (the owner OK'd, Oct 15): no take-off while frozen by the Freeze Ray / Frost Axe (server sets SOPFrozenUntil on the
 	-- character for exactly the freeze; it's cleared on thaw or when a hit shatters the ice). After that, normal rules.
 	if IsFrozenByItem() then
 		return
 	end
 
+	if os.clock() < NextTakeOffAt then
+		return
+	end
 	IsFlying = true
 	FlightStartTime = os.clock()
+	NextTakeOffAt = FlightStartTime + SERAPH_FLIGHT_COOLDOWN
 	BlockedFrames = 0
 	PreviousVelocity = RootPart.AssemblyLinearVelocity
 	Character:SetAttribute("Flying", true)
@@ -995,6 +1012,10 @@ end)
 
 MainTrove:Connect(RunService.Heartbeat, function(DeltaTime: number)
 	if IsFlying then
+		if os.clock() - FlightStartTime > SERAPH_FLIGHT_MAX then
+			StopFlight(false) -- flight time is up: she drops
+			return
+		end
 		UpdateFlight(DeltaTime)
 	end
 end)
@@ -1002,6 +1023,18 @@ end)
 -- v280: frozen mid-air by the Freeze Ray / Frost Axe: the flight ends (the Seraph drops and the normal freeze applies)
 MainTrove:Connect(Character:GetAttributeChangedSignal("SOPFrozenUntil"), function()
 	if IsFlying and IsFrozenByItem() then
+		StopFlight(false)
+	end
+end)
+
+-- (Tab, Oct 31 sweep) a Chronos freeze ends the flight too (owner's v280 rule: a freeze stops Seraph flight); so does leaving the round
+MainTrove:Connect(Character:GetAttributeChangedSignal("ChronosStasis"), function()
+	if IsFlying and type(Character:GetAttribute("ChronosStasis")) == "number" then
+		StopFlight(false)
+	end
+end)
+MainTrove:Connect(_LocalPlayer:GetAttributeChangedSignal("InRound"), function()
+	if IsFlying and _LocalPlayer:GetAttribute("InRound") ~= true then
 		StopFlight(false)
 	end
 end)
@@ -1015,4 +1048,12 @@ end)
 Humanoid.Died:Once(function()
 	StopFlight(false)
 	MainTrove:Destroy()
+end)
+
+-- v575 (Instinct): a body swap / respawn without a death (morph, round teleport) also removes the camera step,
+-- otherwise the old render bind keeps running against a destroyed character
+Character.AncestryChanged:Connect(function(_, parent)
+	if parent ~= nil then return end
+	pcall(StopFlight, false)
+	pcall(function() MainTrove:Destroy() end)
 end)

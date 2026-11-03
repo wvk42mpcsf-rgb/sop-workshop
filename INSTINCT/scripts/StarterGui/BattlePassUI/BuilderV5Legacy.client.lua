@@ -1,5 +1,5 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
--- Instance: StarterGui.BattlePassUI.BuilderV5Legacy (LocalScript, Disabled). Editing this file changes nothing in the game.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
+-- Instance: StarterGui.BattlePassUI.BuilderV5Legacy (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
 -- BattlePassUI v3 — built on the GameUI design system (bold, depth, gloss, shine)

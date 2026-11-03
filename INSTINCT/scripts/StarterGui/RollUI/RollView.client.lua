@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterGui.RollUI.RollView (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -57,7 +57,7 @@ end
 local ART = K.Art
 local hex, WHITE, NAVY, INK = K.hex, K.WHITE, K.NAVY, K.INK
 local otext, frame, corner, stroke, new, img = K.otext, K.frame, K.corner, K.stroke, K.new, K.img
-local BG_ART = "rbxassetid://75585243275686" -- files/game/roll/v37/roll_bg_night.png (Approved)
+local BG_ART = "rbxassetid://75585243275686" -- files/game/roll/v37/roll_bg_night.png (gpt-image-2.5, Approved)
 
 -- the v18 blessing icons (files/game/blessings/asset_ids.json, all Approved)
 local BL_ART = {
@@ -270,7 +270,7 @@ local legBar, mythBar = pityBars[1], pityBars[2]
 
 local oddsLines, oddsCards = {}, {}
 local oddsInfo = {}
--- odds fix (a helper): the odds shown must match what KitHandler actually rolls. Mirrors KitHandler.luckWeight exactly:
+-- odds fix (Genii): the odds shown must match what KitHandler actually rolls. Mirrors KitHandler.luckWeight exactly:
 -- SuperLuck 1.5x on MYTHICAL/CELESTIAL; Pass_Luck2x and GlobalLuck2x each double LEGENDARY/MYTHICAL/CELESTIAL and stack.
 -- Hung off oddsInfo (not new locals) because this file sits at the Luau 200-local register ceiling.
 oddsInfo.lw = function(k)
@@ -331,7 +331,7 @@ local oddsCatch = new("TextButton", { Name = "OddsCatch", AnchorPoint = Vector2.
 local oddsPop = frame(panel, { Name = "OddsPop", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, PHONE and (Y.info - 6) or (Y.info + Y.infoH + 6)), Size = UDim2.fromOffset(OPW, OPH),
 	BackgroundColor3 = WHITE, Visible = false, ZIndex = 61 })
 oddsPop.Active = false
--- odds fix (a helper): keep the chips and the popup rows live when luck changes mid-session. Labels are looked up by
+-- odds fix (Genii): keep the chips and the popup rows live when luck changes mid-session. Labels are looked up by
 -- name so this stays correct regardless of construction order, and the whole thing costs no extra top-level locals.
 do
 	local function refreshOdds()

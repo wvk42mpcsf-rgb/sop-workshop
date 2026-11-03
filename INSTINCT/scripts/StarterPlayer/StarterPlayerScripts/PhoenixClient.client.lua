@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.PhoenixClient (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -112,6 +112,7 @@ local function wobbleEgg(model, hold)
 		if p:IsA("BasePart") and p ~= egg and p:GetAttribute("Off") then subs[p] = base:ToObjectSpace(p.CFrame) end
 	end
 	local t0 = os.clock()
+	local lift0 = tonumber(model:GetAttribute("Lift")) or 0 -- (Tab, Oct 31 sweep) the server lifts the egg with the rising sea
 	local conn
 	conn = RunService2.RenderStepped:Connect(function()
 		local t = os.clock() - t0
@@ -122,7 +123,8 @@ local function wobbleEgg(model, hold)
 		local rx = math.sin(t * f * 2 * math.pi) * amp
 		local rz = math.sin(t * f * 2 * math.pi * 0.77 + 1.3) * amp * 0.8
 		local hop = (u > 0.6) and math.max(0, math.sin(t * 13)) * 0.9 * (u - 0.6) / 0.4 or 0
-		local cf = bottom * CFrame.new(0, hop, 0) * CFrame.Angles(rx, 0, rz) * rel
+		local lift = (tonumber(model:GetAttribute("Lift")) or 0) - lift0
+		local cf = (bottom + Vector3.new(0, lift, 0)) * CFrame.new(0, hop, 0) * CFrame.Angles(rx, 0, rz) * rel
 		egg.CFrame = cf
 		for p, off in pairs(subs) do if p.Parent then p.CFrame = cf * off end end
 	end)

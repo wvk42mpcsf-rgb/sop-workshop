@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.SpectateFocus (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -34,6 +34,8 @@ end
 local watch = {} -- [player] = { root = BasePart, conns = { RBXScriptConnection } }
 local lastAsk = {} -- [player] = os.clock() of the last accepted request (rate limit)
 local MIN_GAP = 0.15
+local lastModel = {} -- v575 (Instinct): [player] = last accepted target; only repeats of the SAME target are throttled
+local MIN_GAP_SWITCH = 0.05 -- a switch to a different fighter is still capped at 20/s
 
 local function clear(player)
 	local w = watch[player]
@@ -102,8 +104,12 @@ ev.OnServerEvent:Connect(function(player, model)
 	end
 	if model == false then model = nil end
 	local now = os.clock()
-	if model ~= nil and lastAsk[player] and now - lastAsk[player] < MIN_GAP then return end
+	if model ~= nil and lastAsk[player] then
+		local gap = (lastModel[player] == model) and MIN_GAP or MIN_GAP_SWITCH
+		if now - lastAsk[player] < gap then return end
+	end
 	lastAsk[player] = now
+	lastModel[player] = model
 	local ok, err = pcall(setFocus, player, model)
 	if not ok then
 		warn("[SpectateFocus] " .. tostring(err))
@@ -114,6 +120,7 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	clear(player)
 	lastAsk[player] = nil
+	lastModel[player] = nil
 end)
 
 -- safety net: a focus whose fighter is gone or dead is cleared (e.g. a body swapped without the events above firing)

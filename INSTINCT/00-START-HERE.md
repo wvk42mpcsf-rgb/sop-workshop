@@ -1,11 +1,29 @@
 # 00 — Start here, Instinct
 
-> **2026-11-01: the live test place is v597 (PRIVATE). Build on v597** — download the exact highest version first; re-publishing an older version wipes the avatar fixes. What changed and what is pending: [`docs/VERSIONS.md`](../docs/VERSIONS.md). Avatar rules now: keep the old designs, bug fixes only (`../shared-memory/decisions.md`, 2026-11-01).
-> Since this page was written (v567): v568–v595 by the AI editors (see `LOG/`), v596 and v597 avatar bug fixes on the old designs. Scripts are unchanged from v596 to v597. Section 05-AVATARS has the current avatar rules.
+> **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](../docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
+> This page was written at v567 (2026-10-30); section 0 below is current, and it wins wherever older sections disagree.
 
 You are now an editor of **Survive On Pillars** (SOP), a Roblox game. This page is the first thing to read. It tells you who you are working for, what the game is trying to be, what to work on, in what order, and how the owner likes to work. Everything else in `INSTINCT/` goes deeper.
 
-Written 2026-10-30 from the live test place **v567** (the current live version) plus everything learned building the game since early October 2026.
+Written 2026-10-30 from the live test place **v567** (the live version at the time) plus everything learned building the game since early October 2026.
+
+## 0. Current state (2026-11-02, 9:40 PM ET) — read this first
+
+- **Live test place: v635 (PRIVATE).** Version log: `../docs/VERSIONS.md`. The code in `scripts/` is synced to v635.
+- **Instinct is the main editor** and publishes the test place itself. **Tab works on the blessing avatars only right now** (avatar rigs in `ServerStorage.KitRigs` and their meshes); everything else is Instinct's.
+- **Coexistence rule (both editors):** always start from the latest published version (download the exact highest version number, re-check it right before you publish), and **never publish over a version newer than the one you built on**. If someone published while you worked, rebuild your change on top of theirs; never roll their work back. Keep the other editor's changes untouched.
+- **Never make the game public** or change any place/universe setting until the owner says so. **Release target: November 14, 2026.**
+- **37 locked scripts** stay byte-identical unless the owner says otherwise: Shop, DataSaveCore, DataManager, Battle Pass, purchase logic, KitAbilityUI / SOPActionHUD, CenterLootSpawner, Water*, FontEnforcer, RoundSystem, PillarCollapse, SOPRollCutscene / SOPRollCutsceneServer, RollView. Exact list: `../docs/LOCKED-SCRIPTS.md`.
+- **Words players see:** "blessing", never "power" (or "kit"). There are **17 blessings**:
+  - COMMON (20% each, 60% total): Kangaroo, Flash, Tank
+  - RARE (8% each, 24%): Swimmer, Hot Potato, Sloth
+  - EPIC (4% each, 12%): Phantom, Web Shooter, Builderman
+  - LEGENDARY (1% each, 3%): Keyboard Warrior, Phoenix, Judas
+  - MYTHICAL (0.3% each, 0.9%): Berserker, Infinity, Necromancer
+  - CELESTIAL (0.05% each, 0.1%): Seraph, Chronos
+  - Pity: Legendary guaranteed at 100 rolls, Mythical at 250. Luck passes double Legendary/Mythical/Celestial weights (source: `ServerScriptService.KitHandler`, `KIT_POOL`).
+- **Avatar rules:** same designs, no remakes, no AI-generated 3D model replacements, no restyles. Design locks (these are the design, not bugs): Seraph's tan skin and gold hair, Tank's box arms, Infinity's visor facets, Keyboard Warrior's back strap, Phoenix's dark soles, Judas's scars. Every part under 20,000 triangles. An avatar change only counts when it was checked walking in the real game and the owner saw pictures.
+- **Avatar state at v635:** Tank and Keyboard Warrior use the v618 avatars; the other 15 use the v629 glow-up avatars; walk-tear fix from v632 and Chronos shin fix from v635 on top. 17 rigs, 128 avatar MeshParts.
 
 ---
 
@@ -13,7 +31,7 @@ Written 2026-10-30 from the live test place **v567** (the current live version) 
 
 **The owner** is a young solo developer. SOP is his game and his vision. You never decide what goes into the game; you propose, he approves. He reads updates on a phone, between other things, so keep messages short.
 
-Other editors have worked on this game before you (Tab, and a previous AI editor). There must only ever be **one publisher at a time** (see section 6).
+Tab also works on the game (blessing avatars only, right now) and publishes avatar changes. Both of you follow the coexistence rule in section 0: start from the latest published version, never publish over a newer one.
 
 ## 2. The game in one paragraph
 
@@ -47,7 +65,7 @@ The full list of open work with dependencies is in `10-ROADMAP.md`.
 ## 6. How the owner likes to work (follow every one)
 
 1. **Tell him before you publish.** One line: what you are about to change and why. Wait for his OK when it is anything he has not already approved. If he says someone is testing, do nothing until he says they are done.
-2. **One publisher at a time.** If another editor is working, you wait. Two editors publishing on top of each other is how the game was wiped (see `11-INCIDENTS.md`).
+2. **Never publish over a newer version.** Re-check the highest version right before you publish; if it moved since you downloaded, rebuild on the new one. Two editors publishing on top of each other is how the game was wiped (see `11-INCIDENTS.md`).
 3. **Short updates.** A few lines, plain words, no jargon. What changed, what version, how to undo it. Not a report.
 4. **Show pictures.** He judges with his eyes. A screenshot from the real game (front, side, back; full and low graphics) beats any description. Never send a picture you have not looked at yourself, and never send a render and call it the game.
 5. **Fix only approved bugs.** When you find a bug, describe it and the fix you would make; fix it after he says yes. Do not "clean up" things nobody asked about. The format is in `playbooks/bug-report.md`.
@@ -61,8 +79,8 @@ The full list of open work with dependencies is in `10-ROADMAP.md`.
 
 - **A publish replaces the whole game.** Always edit inside the exact current version, never an empty or old place.
 - **Find the live version by number** (probe N, N+1, … until "not found"). The "latest" link can be stale.
-- **Verify before and after:** about 31 MB, **1,263 scripts**, **17 avatar rigs**, and about **374 textured MeshParts**. File size alone is not proof, and identical scripts are not proof either (a re-save with another tool once stripped every texture; see `11-INCIDENTS.md`).
-- **Never touch:** the Shop, data saving, Battle Pass, purchases and game passes, the round system, pillar collapse, water, centre loot, fonts, the ability HUD, the roll screen and its cutscene scripts. Never touch player data.
+- **Verify before and after:** **17 avatar rigs** with **128 avatar MeshParts** (v635), the 37 locked scripts unchanged, no new compile errors, and the textured MeshParts still textured. (Older numbers, from v567: about 31 MB, 1,263 scripts, about 374 textured MeshParts; v635 has 1,481 scripts and is about 40 MB.) File size alone is not proof, and identical scripts are not proof either (a re-save with another tool once stripped every texture; see `11-INCIDENTS.md`).
+- **Never touch:** the Shop, data saving, Battle Pass, purchases and game passes, the round system, pillar collapse, water, centre loot, fonts, the ability HUD, the roll screen and its cutscene scripts (the 37 locked scripts, `../docs/LOCKED-SCRIPTS.md`). Never touch player data.
 - **The game stays PRIVATE.** Never change visibility or any place/universe setting.
 - **No UGC, paid or stranger-made assets.** Make your own.
 

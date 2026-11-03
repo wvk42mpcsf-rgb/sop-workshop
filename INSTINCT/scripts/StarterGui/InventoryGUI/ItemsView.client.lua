@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterGui.InventoryGUI.ItemsView (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -110,7 +110,7 @@ end
 
 -- ===== status strip =====
 local SW = PHONE and 600 or 620
-local luck = ctx.card(panel, 22, L.top, SW, L.stripH, "grey", { name = "LuckBanner", radius = 14, noCascade = false })
+local luck = ctx.card(panel, 22, L.top, SW, L.stripH, "sky", { name = "LuckBanner", radius = 14, noCascade = false })
 local lfw, lfh = SW - 8, L.stripH - 8
 local luckIconWrap, luckIcon = K.shadowedImg(luck.face, ICON.ui_info, 8, math.floor((lfh - (lfh - 6)) / 2), lfh - 6, lfh - 6, 10, 3, 0.6, "LuckIcon")
 local _, setLuck = otext(luck.face, { name = "LuckText", text = "NO LUCK POTION WAITING", x = lfh + 10, y = 0, w = lfw - lfh - 20, h = lfh,
@@ -139,13 +139,13 @@ local function shelf(y, n)
 	corner(d, 10)
 	local s = frame(panel, { Name = "Shelf" .. n, Position = UDim2.fromOffset(sx, y), Size = UDim2.fromOffset(sw, L.shelfH), BackgroundColor3 = WHITE, ZIndex = 5 })
 	corner(s, 10) stroke(s, 4)
-	K.grad(s, "dark")
+	K.grad(s, "orange") -- gui2b Nov 2: the Shop's candy colours (was a dark plank)
 	K.gloss(s, L.shelfH, 10, 6, 2)
 	-- two brackets under the plank
 	for _, bx in ipairs({ 40, sw - 40 - 22 }) do
 		local br = frame(panel, { Name = "Bracket", Position = UDim2.fromOffset(sx + bx, y + L.shelfH - 4), Size = UDim2.fromOffset(22, PHONE and 10 or 14),
 			BackgroundColor3 = WHITE, ZIndex = 4 })
-		corner(br, 10) stroke(br, 3) K.grad(br, "dark")
+		corner(br, 10) stroke(br, 3) K.grad(br, "orange")
 	end
 end
 
@@ -239,7 +239,7 @@ local function refresh()
 		e.active.Visible = activeId == id
 		local blocked = d.rarity ~= nil and waiting ~= nil
 		if n <= 0 then
-			e.pill.set("GET MORE") ctx.setPal(e.pill, "grey")
+			e.pill.set("GET MORE") ctx.setPal(e.pill, "sky") -- gui2b: an inviting Shop pill, not a dead grey one
 		elseif blocked then
 			e.pill.set("WAITING") ctx.setPal(e.pill, "grey")
 		else
@@ -253,7 +253,7 @@ local function refresh()
 		for _, ch in ipairs(luckIconWrap:GetChildren()) do if ch:IsA("ImageLabel") then ch.Image = DEFS[activeId].art end end
 		setLuck("NEXT ROLL: " .. DEFS[activeId].rarity .. "!") -- v255: potions give exactly their tier
 	else
-		ctx.setPal(luck, "grey")
+		ctx.setPal(luck, "sky") -- gui2b: Shop colour card (was grey)
 		for _, ch in ipairs(luckIconWrap:GetChildren()) do if ch:IsA("ImageLabel") then ch.Image = ICON.ui_info end end
 		setLuck(total > 0 and "NO LUCK POTION WAITING" or "GET POTIONS: BATTLE PASS + DAILY!")
 	end

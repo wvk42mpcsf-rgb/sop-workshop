@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.PhoenixServer (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -47,8 +47,8 @@ local CFG = { DEBUG_LABEL = false, -- v535 diagnosis label; off since v537 (real
 	REBIRTH_R = 12, REBIRTH_POWER = 58, REBIRTH_SHIELD = 1.5,
 	WATER_Y = -1, WATER_MARGIN = 2, AIM_FRESH = 1.5,
 }
-local ANIM = { cast = "rbxassetid://100177861981139", -- v514 (Oct 27): cast = the new Phoenix avatar's wing-flare signature (2.3x in the 0.36 s cast, 1x on rebirth); was 114912838667627
-	 fly = "rbxassetid://71816951305954", dive = "rbxassetid://82929838398281", land = "rbxassetid://133513907290421" }
+local ANIM = { cast = "rbxassetid://83450829714967", -- Tab Oct 31 2026 anim fix: same wing-flare cast with the arms swept up/back (was 100177861981139, read as a T-pose for ~0.4 s) -- v514 (Oct 27): cast = the new Phoenix avatar's wing-flare signature (2.3x in the 0.36 s cast, 1x on rebirth); was 114912838667627
+	 fly = "rbxassetid://75264606336292" --[[ Tab Oct 31: same flight loop, arms raised into a wing V (was 71816951305954, an upright T-pose) ]], dive = "rbxassetid://82929838398281", land = "rbxassetid://133513907290421" }
 local BIRD = { rebirth = "rbxassetid://103956327620274", glide = "rbxassetid://100785907818306", flap = "rbxassetid://84892341522496" } -- v534: the oct28 TRUE PHOENIX form's own clips (REBIRTH burst, GLIDE, FLAP)
 local SND = { whoosh = "rbxassetid://9126229490", fire = "rbxassetid://9114446852", boom = "rbxassetid://9117982785", rare = "rbxassetid://134464238316794", flap = "rbxassetid://9126229255" }
 local TEX = { fire = "rbxasset://textures/particles/fire_main.dds", spark = "rbxasset://textures/particles/sparkles_main.dds", smoke = "rbxasset://textures/particles/smoke_main.dds" }
@@ -540,8 +540,23 @@ local function stop(player, why)
 end
 Phoenix.stop = stop
 local function still(r)
-	return active[r.player] == r and not r.released and alive(r.player, r.char) ~= nil and not frozen(r.char)
+	return active[r.player] == r and not r.released and alive(r.player, r.char) ~= nil
 		and r.player:GetAttribute("InRound") == true and not r.player:GetAttribute("RoundFrozen") and KitManager:getKitName(r.player) == KIT
+end
+-- (Instinct, v593, owner's call) Chronos's freeze used to ABORT the dive, so he dropped out of the sky
+-- after the thaw with the cooldown spent. The dive now holds in the air while time is stopped and
+-- carries on from the same point afterwards; r.frozenAcc is the paused time, taken off the progress
+-- clock so the flight cannot skip ahead.
+local function holdFrozen(r)
+	while frozen(r.char) do
+		if active[r.player] ~= r or r.released or alive(r.player, r.char) == nil
+			or r.player:GetAttribute("InRound") ~= true or r.player:GetAttribute("RoundFrozen")
+			or KitManager:getKitName(r.player) ~= KIT then return false end
+		local t = now()
+		task.wait(0.05)
+		r.frozenAcc = (r.frozenAcc or 0) + (now() - t)
+	end
+	return true
 end
 local function grab(player, char, root, hum)
 	local r = { player = player, char = char, root = root, hum = hum, t0 = now(), fx = {} }
@@ -572,8 +587,8 @@ local function doDive(player, r, aim, p)
 	soundAt(root, SND.whoosh, 0.8, 0.9)
 	fxAll("cast", player, root.Position)
 	local t0 = now()
-	while now() - t0 < CFG.CAST do
-		if not still(r) then return end
+	while now() - t0 - (r.frozenAcc or 0) < CFG.CAST do -- (Instinct, v593) cast clock pauses while frozen
+		if not holdFrozen(r) or not still(r) then return end
 		r.ao.CFrame = face
 		task.wait()
 	end
@@ -584,10 +599,11 @@ local function doDive(player, r, aim, p)
 	r.aFly = playAnim(hum, ANIM.fly, 0.1)
 	soundAt(root, SND.flap, 0.7, 0.8)
 	local diving = false
+	r.frozenAcc = 0 -- (Instinct, v593) the cast is done; the dive counts its own paused time
 	local tStart = now()
 	while true do
-		if not still(r) then return end
-		local u = math.clamp((now() - tStart) / T, 0, 1)
+		if not holdFrozen(r) or not still(r) then return end -- (Instinct, v593) hold in the air, do not abort
+		local u = math.clamp((now() - tStart - (r.frozenAcc or 0)) / T, 0, 1)
 		-- ease: quick lift, steady glide, accelerate into the dive
 		local e = u < CFG.DIVE_AT and (u / CFG.DIVE_AT) ^ 0.85 * CFG.DIVE_AT or CFG.DIVE_AT + ((u - CFG.DIVE_AT) / (1 - CFG.DIVE_AT)) ^ 1.6 * (1 - CFG.DIVE_AT)
 		local s = e * path.total
@@ -867,6 +883,16 @@ function Phoenix.rebirth(player, lastGround)
 				task.wait(0.1)
 				if not eggOK(player, char) then error("gone: egg not ok") end
 				if rebirthing[player] ~= r then error("gone: replaced (egg)") end
+				-- (Tab, Oct 31 sweep) the sea keeps RISING in sudden death; RoundSystem drowns anyone below water + 1, egg shield or not.
+				-- The egg was held at the water height from the moment he died, so ~2 s in the rise drowned him. It now rides up with the water.
+				local wlNow = waterLine()
+				if wlNow > wl then
+					local dy = wlNow - wl
+					wl = wlNow
+					hold = hold + Vector3.new(0, dy, 0)
+					if r.ap then r.ap.Position = hold.Position end
+					pcall(function() model:PivotTo(model:GetPivot() + Vector3.new(0, dy, 0)) model:SetAttribute("Lift", (tonumber(model:GetAttribute("Lift")) or 0) + dy) end)
+				end
 				if root.Position.Y < wl + 2.5 then root.CFrame = hold end
 				local u = (now() - t0) / EGG.HOLD
 				local gl = egg:FindFirstChild("EggGlow") if gl then gl.Brightness = 1 + 5 * u end
@@ -987,7 +1013,8 @@ if abilityRemote then
 	end)
 end
 phEvent.OnServerEvent:Connect(function(player, what, v)
-	if what == "aim" and typeof(v) == "Vector3" and v.X == v.X and v.Z == v.Z then
+	if not AntiCheat:isSane(player) or not AntiCheat:rateLimit(player, "PhoenixAim", 30, 1) then return end -- (Tab, Oct 31 sweep) same checks as the Judas aim remote
+	if what == "aim" and typeof(v) == "Vector3" and v.X == v.X and v.Z == v.Z and math.abs(v.X) < 1e4 and math.abs(v.Z) < 1e4 then
 		local f = flat(v)
 		if f.Magnitude > 0.05 then aimOf[player] = { v = f.Unit, t = now() } end
 	end

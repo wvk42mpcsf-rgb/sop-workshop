@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: ServerScriptService.ItemHandler (Script). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -1734,7 +1734,9 @@ local function pickTarget(char, origin, dir, range, coneDeg)
 			if along > 0 then
 				local perp = (to - dir * along).Magnitude
 				local ang = math.deg(math.acos(math.clamp(along / dist, -1, 1)))
-				if ang <= coneDeg or perp <= 3.5 then
+				-- Nov 2 2026 (the owner: "doesn't lock in on players"): a STRICT ray pick, no cone: only someone the aim ray really
+				-- passes through (2.5 studs from their body axis = the body plus a little lag tolerance). coneDeg is ignored.
+				if perp <= 2.5 then
 					local p = RaycastParams.new()
 					p.FilterType = Enum.RaycastFilterType.Exclude
 					p.FilterDescendantsInstances = { char, e.model, projFolder }
@@ -14656,6 +14658,13 @@ local function perform(key, player, char, knocker, id, a)
 		end
 		local head = char:FindFirstChild("Head") or root
 		if (origin - head.Position).Magnitude > 8 then origin = head.Position end -- never fire from somewhere else
+		do -- Nov 2 2026: and never from the far side of a wall: the hand must be in plain sight of the head
+			local lp = RaycastParams.new()
+			lp.FilterType = Enum.RaycastFilterType.Exclude
+			lp.FilterDescendantsInstances = { char, projFolder }
+			lp.IgnoreWater = true
+			if (origin - head.Position).Magnitude > 0.05 and Workspace:Raycast(head.Position, origin - head.Position, lp) then origin = head.Position end
+		end
 		local started = chargeStart[key] and chargeStart[key][id]
 		if chargeStart[key] then chargeStart[key][id] = nil end
 		local held = started and (os.clock() - started) or 0

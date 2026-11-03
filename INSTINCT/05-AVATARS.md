@@ -2,7 +2,16 @@
 
 During a round each player becomes their blessing's R6 avatar. The avatars live in `ServerStorage.KitRigs.<blessing name>` (17 models, one per blessing). `KitMorph` clones the right one when `InRound` turns true and swaps back when it turns false.
 
-## Current state (v597, 2026-11-01) — read this first
+## Current state (v635, 2026-11-02) — read this first
+
+- **Tab works on the avatars right now**; Instinct leaves the avatar rigs to Tab unless the owner says otherwise.
+- **Which avatar each blessing uses (owner's pick, v631):** Tank and Keyboard Warrior use the v618 avatars; the other 15 use the v629 "glow-up" avatars. On top: the v632 walk-tear fix (pieces that rode on the limbs moved onto the torso for Chronos, Phantom, Berserker, Necromancer, Keyboard Warrior, Builderman, Flash) and the v635 Chronos shin fix. **17 rigs, 128 avatar MeshParts**: count them before and after any edit.
+- **Rules:** same designs; no remakes; no AI-generated replacement models; no texture recolour/contrast/normal-smoothing passes (the owner said the v619–v629 passes made things worse). Every part under 20,000 triangles.
+- **Design locks (these are the design, not bugs):** Seraph's tan skin and gold hair (and original head size), Tank's box arms, Infinity's visor facets, Keyboard Warrior's back strap, Phoenix's dark soles, Judas's scars.
+- **Proof:** an avatar change only counts after it was checked standing and walking in the real game and the owner saw the pictures. Renders alone are not proof.
+- Rebuilding a rig from an older source undoes the walk-tear fix unless it is re-applied.
+
+## State at v597 (2026-11-01, history)
 
 - **The designs are final. Keep the old designs; only fix bugs.** On 2026-11-01 the owner rejected a full R6-format rebuild of every avatar and the simplified remakes ("stick to the old designs"). The "locked method" below is how the current avatars were made; it is not a licence to remake them.
 - **Face standard:** the face area is one smooth matte surface and the existing face is redrawn crisp and flat at 2x (same shapes, colours, positions, eye size). No bold outlines, no head shrink, no restyle. Live on 14 blessings in v597.

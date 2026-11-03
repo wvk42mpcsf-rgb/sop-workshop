@@ -1,4 +1,4 @@
--- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v564, 2026-10-30.
+-- READ-ONLY EXPORT of Survive On Pillars (SOP Test) live v635, 2026-11-02.
 -- Instance: StarterPlayer.StarterPlayerScripts.WinScreenV2 (LocalScript). Editing this file changes nothing in the game.
 -- Owner names, user ids and redeem codes are redacted; everything else is the real source.
 
@@ -220,6 +220,24 @@ local function headshotFor(name)
 	return nil, plr
 end
 
+-- bug sweep Nov 2 (real client v620): the server names the winner by username / bot id ("CONK_XD7") while the podium, kill
+-- feed and spectate show the display name ("mm2_30pmonslaB..."), so the VICTORY card and the podium looked like two different
+-- winners. Show the same display name here; "THAT'S YOU" still matches by username.
+local function winnerDisplay(name)
+	local plr = Players:FindFirstChild(name)
+	if plr and plr:IsA("Player") then return plr.DisplayName end
+	local bots = workspace:FindFirstChild("Bots")
+	if bots then
+		for _, b in bots:GetChildren() do
+			if b.Name == name or b:GetAttribute("BotName") == name then
+				local d = b:GetAttribute("BotDisplayName")
+				if type(d) == "string" and d ~= "" then return d end
+			end
+		end
+	end
+	return name
+end
+
 local function fill(text)
 	local kind, who = parse(text)
 	isDraw = kind ~= "win"
@@ -235,7 +253,7 @@ local function fill(text)
 	headshot.Visible = shot ~= nil
 	fallback.Image = kind == "win" and ART.ic_profile or ICON.hud_alive
 	fallback.Visible = shot == nil
-	local nm = kind == "win" and string.upper(who) or (kind == "draw" and "NOBODY WON" or "ROUND ENDED")
+	local nm = kind == "win" and string.upper(winnerDisplay(who)) or (kind == "draw" and "NOBODY WON" or "ROUND ENDED")
 	local maxW = hfw - 24
 	local sz = PHONE and 40 or 48
 	local tw = K.textW(nm, sz)

@@ -76,3 +76,9 @@ Format: `## YYYY-MM-DD — version`, then what was decided/changed and who OK'd 
 
 ## 2026-11-02
 - Decision (owner, 2026-11-02): Instinct is the AI editor now. The handbook folder is `INSTINCT/`.
+- Avatars (2026-11-02, v619–v635): the owner said the v619–v629 avatar passes made the avatars worse. v630 rolled all 17 back to v618; v631 is the owner's mix: **Tank and Keyboard Warrior on the v618 avatars, the other 15 on the v629 glow-up avatars**. v632 added the walk-tear fix (Chronos, Phantom, Berserker, Necromancer, Keyboard Warrior, Builderman, Flash), OK'd by the owner ("Sure"). v635 fixed the Chronos shin patches. Details: `docs/VERSIONS.md`.
+- Decision (owner, 2026-11-02): **Instinct is the main editor and publishes the test place itself. Tab works on the blessing avatars only right now.**
+- Rule (2026-11-02, replaces "one publisher at a time"): two editors publish now, so **always start from the latest published version and never publish over a version newer than the one you built on.** If the version moved while you worked, rebuild on top of it; never roll back the other editor's work.
+- Rule (owner): avatar fixes keep the same designs; no remakes or AI-generated replacement models; no texture recolour/contrast passes. Design locks: Seraph tan skin + gold hair, Tank box arms, Infinity visor facets, Keyboard Warrior back strap, Phoenix dark soles, Judas scars. An avatar change only counts after it is seen walking in the real game and the owner has seen pictures.
+- Rule (owner): the game stays PRIVATE; never make it public until the owner says so. Release target: November 14, 2026.
+- Rule: the 37 locked scripts (`docs/LOCKED-SCRIPTS.md`) stay byte-identical unless the owner says otherwise. Player-facing word: "blessing", never "power".
