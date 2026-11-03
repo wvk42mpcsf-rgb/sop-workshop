@@ -1,4 +1,4 @@
-# Phase A v2: prove the official Roblox Android app boots on a KVM-accelerated x86_64
+# Phase A v4 (fail-closed: cert gate BEFORE install; emulator work inside the action's script): prove the official Roblox Android app boots on a KVM-accelerated x86_64
 # emulator on a free ubuntu runner and that screen capture works. No credentials, no login,
 # no game changes. Boot stage uses ReactiveCircus/android-emulator-runner pinned to the
 # v2.38.0 tag SHA (source-reviewed: no token/API use, egress only to dl.google.com, 5 std
@@ -37,6 +37,111 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
+      - name: Stage Phase A driver script (runs INSIDE the emulator step)
+        run: |
+          cat > /tmp/phaseA.sh <<'PHASEA_EOF'
+          set -euo pipefail
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          cd "${GITHUB_WORKSPACE:-$PWD}"
+          
+          # Mirrors are only a TRANSPORT; publisher authenticity comes from the cert gate
+          # below, checked BEFORE any install command runs (fail-closed ordering).
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+          rm -rf /tmp/roblox-pkg && mkdir -p /tmp/roblox-pkg/splits
+          OK=""
+          for U in \
+            "https://d.apkpure.com/b/XAPK/com.roblox.client?version=latest" \
+            "https://d.apkpure.com/b/APK/com.roblox.client?version=latest" ; do
+            echo "trying $U"
+            if wget -q --user-agent="$UA" "$U" -O /tmp/roblox-pkg/pkg.bin && [ "$(stat -c%s /tmp/roblox-pkg/pkg.bin)" -gt 50000000 ]; then
+              OK=1; echo "downloaded from $U"; break
+            fi
+          done
+          [ -n "$OK" ] || { echo "FATAL: all mirror downloads failed"; exit 1; }
+          sha256sum /tmp/roblox-pkg/pkg.bin   # for the record
+          
+          # extract: pkg.bin is either one APK or a zip bundle (.xapk/.apkm) of split APKs
+          if unzip -l /tmp/roblox-pkg/pkg.bin 2>/dev/null | grep -q '\.apk'; then
+            unzip -q -o /tmp/roblox-pkg/pkg.bin '*.apk' -d /tmp/roblox-pkg/splits
+          else
+            mv /tmp/roblox-pkg/pkg.bin /tmp/roblox-pkg/splits/roblox.apk
+          fi
+          ls -la /tmp/roblox-pkg/splits/
+          APKS=(/tmp/roblox-pkg/splits/*.apk)
+          [ -f "${APKS[0]}" ] || { echo "FATAL: no APKs extracted"; exit 1; }
+          
+          # PUBLISHER VERIFICATION GATE — runs BEFORE any install, hard-fails closed:
+          # any apksigner error, missing tool, empty cert list, or fingerprint mismatch
+          # exits nonzero and no install command is ever reached.
+          BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
+          [ -x "$BT/apksigner" ] || { echo "FATAL: apksigner not found in $BT"; exit 1; }
+          rm -f /tmp/assetlinks.json
+          wget -q https://www.roblox.com/.well-known/assetlinks.json -O /tmp/assetlinks.json \
+            || { echo "FATAL: could not fetch roblox.com assetlinks.json"; exit 1; }
+          python3 - /tmp/assetlinks.json "$BT" "${APKS[@]}" <<'PYV'
+          import json, subprocess, sys, os
+          al = json.load(open(sys.argv[1]))
+          official = set()
+          for e in al:
+              t = e.get("target", {})
+              if t.get("namespace") == "android_app" and t.get("package_name") == "com.roblox.client":
+                  official.update(x.replace(":", "").lower() for x in t.get("sha256_cert_fingerprints", []))
+          assert official, "no official fingerprints parsed"
+          print("official fingerprints loaded:", len(official))
+          bt = sys.argv[2]
+          for f in sys.argv[3:]:
+              r = subprocess.run([os.path.join(bt, "apksigner"), "verify", "--print-certs", f],
+                                 capture_output=True, text=True)
+              if r.returncode != 0:
+                  print(os.path.basename(f), "APKSIGNER-ERROR", r.stderr.strip()[:200])
+                  sys.exit(1)
+              certs = [l.split(":", 1)[1].strip().replace(":", "").lower()
+                       for l in r.stdout.splitlines() if "SHA-256" in l]
+              if not certs:
+                  print(os.path.basename(f), "NO-CERTS-PARSED")
+                  sys.exit(1)
+              hit = any(c in official for c in certs)
+              print(os.path.basename(f), "OFFICIAL" if hit else "NOT-OFFICIAL", certs)
+              if not hit:
+                  sys.exit(1)
+          print("ALL APKS VERIFIED OFFICIAL - install permitted")
+          PYV
+          
+          # architecture gate: never install an ARM-only build on the x86_64 emulator
+          BASE=$(ls /tmp/roblox-pkg/splits/ | grep -E '^(base|roblox)(-|\.)' | head -1 || true)
+          [ -n "$BASE" ] || BASE=$(basename "${APKS[0]}")
+          X86SPLIT=$(ls /tmp/roblox-pkg/splits/ | grep -i 'x86_64' | grep -v "^$BASE$" | head -1 || true)
+          INSTALL_SET="/tmp/roblox-pkg/splits/$BASE"
+          if unzip -l "/tmp/roblox-pkg/splits/$BASE" | grep -q 'lib/x86_64/'; then
+            echo "base APK carries x86_64 native libs"
+          elif [ -n "$X86SPLIT" ]; then
+            INSTALL_SET="$INSTALL_SET /tmp/roblox-pkg/splits/$X86SPLIT"
+            echo "adding x86_64 config split: $X86SPLIT"
+          else
+            echo "FATAL: no x86_64 native libraries in base and no x86_64 split - refusing ARM-only install"
+            exit 1
+          fi
+          # install ONLY now, after cert + architecture gates passed
+          adb install-multiple $INSTALL_SET || { echo "FATAL: adb install failed"; exit 1; }
+          echo "install OK"
+          
+          # launch + capture evidence (Phase A: login screen proof, no credentials)
+          adb shell monkey -p com.roblox.client -c android.intent.category.LAUNCHER 1
+          for n in 1 2; do
+            adb shell screenrecord --time-limit 170 /sdcard/roblox_$n.mp4 &
+            SCR=$!
+            for i in 1 2 3 4 5 6 7 8; do
+              sleep 20
+              adb exec-out screencap -p > emu_${n}_${i}.png || true
+            done
+            wait $SCR || true
+          done
+          adb pull /sdcard/roblox_1.mp4 . || true
+          adb pull /sdcard/roblox_2.mp4 . || true
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+          PHASEA_EOF
+          bash -n /tmp/phaseA.sh && echo "driver script syntax OK"
+
       - name: Boot Android 34 x86_64 emulator (mature pinned action)
         uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc  # v2.38.0
         with:
@@ -50,75 +155,7 @@ jobs:
           disk-size: 4G
           emulator-boot-timeout: 600
           disable-animations: true
-          script: adb devices   # no-op; downstream steps drive the live emulator
-
-      - name: Download + install official Roblox app (publisher-verified)
-        run: |
-          export PATH=$ANDROID_HOME/platform-tools:$PATH
-          # Mirrors are only a TRANSPORT; publisher authenticity comes from the cert check
-          # against Roblox's own assetlinks.json below (hard fail on any mismatch).
-          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-          rm -rf /tmp/roblox-pkg && mkdir -p /tmp/roblox-pkg
-          OK=""
-          for U in \
-            "https://d.apkpure.com/b/XAPK/com.roblox.client?version=latest" \
-            "https://d.apkpure.com/b/APK/com.roblox.client?version=latest" ; do
-            echo "trying $U"
-            if wget -q --user-agent="$UA" "$U" -O /tmp/roblox-pkg/pkg.bin && [ $(stat -c%s /tmp/roblox-pkg/pkg.bin) -gt 50000000 ]; then
-              OK=1; echo "downloaded from $U"; break
-            fi
-          done
-          [ -n "$OK" ] || { echo "FATAL: all mirror downloads failed"; exit 1; }
-          sha256sum /tmp/roblox-pkg/pkg.bin   # for the record
-          # pkg.bin is either one APK or a zip bundle (.xapk/.apkm) of split APKs
-          if unzip -l /tmp/roblox-pkg/pkg.bin > /tmp/zl 2>/dev/null && grep -q '\.apk' /tmp/zl; then
-            unzip -q -o /tmp/roblox-pkg/pkg.bin '*.apk' -d /tmp/roblox-pkg/splits
-            adb install-multiple /tmp/roblox-pkg/splits/*.apk
-          else
-            mv /tmp/roblox-pkg/pkg.bin /tmp/roblox-pkg/roblox.apk
-            adb install /tmp/roblox-pkg/roblox.apk
-          fi
-          # PUBLISHER VERIFICATION (independent of the mirror): Roblox's OWN assetlinks.json
-          BT=$(ls -d $ANDROID_HOME/build-tools/*/ | tail -1)
-          wget -q https://www.roblox.com/.well-known/assetlinks.json -O /tmp/assetlinks.json
-          APKS=$(ls /tmp/roblox-pkg/splits/*.apk 2>/dev/null || echo /tmp/roblox-pkg/roblox.apk)
-          python3 - /tmp/assetlinks.json "$BT" $APKS <<'PYV'
-          import json, subprocess, sys, os
-          al = json.load(open(sys.argv[1]))
-          official = set()
-          for e in al:
-              t = e.get("target", {})
-              if t.get("namespace") == "android_app" and t.get("package_name") == "com.roblox.client":
-                  official.update(x.replace(":", "").lower() for x in t.get("sha256_cert_fingerprints", []))
-          assert official, "no official fingerprints parsed"
-          bt = sys.argv[2]
-          ok = True
-          for f in sys.argv[3:]:
-              out = subprocess.run([bt + "apksigner", "verify", "--print-certs", f], capture_output=True, text=True).stdout
-              certs = [l.split(":", 1)[1].strip().replace(":", "").lower() for l in out.splitlines() if "SHA-256" in l]
-              hit = any(c in official for c in certs)
-              print(os.path.basename(f), "OFFICIAL" if hit else "NOT-OFFICIAL", certs)
-              ok = ok and hit
-          sys.exit(0 if ok else 1)
-          PYV
-
-      - name: Launch Roblox, record screen, capture evidence (Phase A)
-        run: |
-          export PATH=$ANDROID_HOME/platform-tools:$PATH
-          adb shell monkey -p com.roblox.client -c android.intent.category.LAUNCHER 1
-          # screenrecord caps at 180s per file; take 2 back-to-back + periodic screenshots
-          for n in 1 2; do
-            adb shell screenrecord --time-limit 170 /sdcard/roblox_$n.mp4 &
-            SCR=$!
-            for i in 1 2 3 4 5 6 7 8; do
-              sleep 20
-              adb exec-out screencap -p > emu_${n}_${i}.png || true
-            done
-            wait $SCR || true
-          done
-          adb pull /sdcard/roblox_1.mp4 . || true
-          adb pull /sdcard/roblox_2.mp4 . || true
-          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+          script: bash /tmp/phaseA.sh   # emulator lives only during this script; it does all emulator work
 
       - name: Upload evidence
         if: always()
