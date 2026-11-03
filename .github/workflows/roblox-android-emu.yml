@@ -1,9 +1,9 @@
-# Phase A (user-approved 2026-11-03): prove the official Roblox Android app boots on a
-# KVM-accelerated x86_64 emulator on a free ubuntu runner and that screen capture works.
-# No credentials, no login, no game changes. Route notes: official unmodified client;
-# Roblox's anti-cheat help page permits emulators for accounts with edit access to the
-# experience being tested; publisher authenticity verified against roblox.com assetlinks.json.
-# Phase B (login + play) is gated on separate user approvals and NOT implemented here.
+# Phase A v2: prove the official Roblox Android app boots on a KVM-accelerated x86_64
+# emulator on a free ubuntu runner and that screen capture works. No credentials, no login,
+# no game changes. Boot stage uses ReactiveCircus/android-emulator-runner pinned to the
+# v2.38.0 tag SHA (source-reviewed: no token/API use, egress only to dl.google.com, 5 std
+# runtime deps). Publisher authenticity verified against roblox.com assetlinks.json.
+# Phase B (login + in-job control loop) is gated on separate approvals; NOT implemented.
 name: Roblox Android emulator test
 
 on:
@@ -24,7 +24,6 @@ concurrency:
 
 env:
   ANDROID_HOME: /usr/local/lib/android/sdk
-  SYSIMG: "system-images;android-34;google_apis_playstore;x86_64"
 
 jobs:
   roblox-emulator-test:
@@ -38,36 +37,20 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      - name: Install SDK components into the runner-preinstalled Android SDK
-        run: |
-          sudo mkdir -p $ANDROID_HOME && sudo chown $USER:$USER $ANDROID_HOME
-          # ubuntu-latest runners ship a full Android SDK at $ANDROID_HOME
-          # (/usr/local/lib/android/sdk, cmdline-tools preinstalled); do NOT reinstall it.
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "emulator" "build-tools;34.0.0" "$SYSIMG" > /dev/null
-          echo "no" | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n roblox -k "$SYSIMG" --device "pixel_6"
-          # 2 vCPU / 8GB host: give the AVD modest resources
-          cat >> ~/.android/avd/roblox.avd/config.ini <<CFG
-          hw.cpu.ncore=2
-          hw.ramSize=3072
-          disk.dataPartition.size=4G
-          hw.keyboard=yes
-          CFG
-
-      - name: Boot emulator (headless, software GL) and wait for Android
-        run: |
-          export PATH=$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
-          emulator -avd roblox -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot-save -memory 3072 > emulator.log 2>&1 &
-          adb wait-for-device
-          for i in $(seq 1 60); do
-            S=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
-            [ "$S" = "1" ] && break
-            sleep 5
-          done
-          [ "$S" = "1" ] || { echo "FATAL: emulator failed to boot"; tail -50 emulator.log; exit 1; }
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
+      - name: Boot Android 34 x86_64 emulator (mature pinned action)
+        uses: ReactiveCircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc  # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: true
+          cores: 2
+          ram-size: 3072M
+          disk-size: 4G
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: adb devices   # no-op; downstream steps drive the live emulator
 
       - name: Download + install official Roblox app (publisher-verified)
         run: |
