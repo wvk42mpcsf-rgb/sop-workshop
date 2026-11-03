@@ -38,15 +38,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      - name: Install Android SDK + emulator + x86_64 Play-Store system image
+      - name: Install SDK components into the runner-preinstalled Android SDK
         run: |
           sudo mkdir -p $ANDROID_HOME && sudo chown $USER:$USER $ANDROID_HOME
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdtools.zip
-          mkdir -p $ANDROID_HOME/cmdline-tools/latest
-          unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
-          mv /tmp/cmdtools/cmdline-tools/* $ANDROID_HOME/cmdline-tools/latest/
+          # ubuntu-latest runners ship a full Android SDK at $ANDROID_HOME
+          # (/usr/local/lib/android/sdk, cmdline-tools preinstalled); do NOT reinstall it.
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "emulator" "$SYSIMG" > /dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "emulator" "build-tools;34.0.0" "$SYSIMG" > /dev/null
           echo "no" | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n roblox -k "$SYSIMG" --device "pixel_6"
           # 2 vCPU / 8GB host: give the AVD modest resources
           cat >> ~/.android/avd/roblox.avd/config.ini <<CFG
