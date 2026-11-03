@@ -3,11 +3,26 @@
 The test place stays **PRIVATE**. Newest first. One entry per published version: the base it was built on, what changed, how it was checked, and what was NOT checked.
 Older history: `docs/SOP-TEST-CHANGELOG.md` (v207 to v499, mixed order), `INSTINCT/LOG/` (v568 to v574) and `shared-memory/decisions.md`.
 
-> **Current: v643 (2026-11-03, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
+> **Current: v648 (2026-11-03, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
 >
 > **Who publishes:** Instinct (main editor, publishes itself) and Tab (blessing avatars only). Every publish so far: PRIVATE, 37 locked scripts byte-identical to the base (list: `docs/LOCKED-SCRIPTS.md`), 0 new compile errors, 17 avatar rigs.
 
-## v643 — 2026-11-03, ~12:52 AM ET (live, PRIVATE) — Tab (cutscenes v2, final)
+## v648 — 2026-11-03, ~8:54 AM ET (live, PRIVATE) — Tab (cutscenes v4, final)
+- **Base:** v647. Pass-2 fixes: Seraph's pupil dive shows a ring tunnel; Berserker's RAGE meter fits narrow screens and the crack overlay is lighter; Infinity and Necromancer openings are brighter. Only these 4 modules changed. v643 -> v648 overall: 8 cutscene modules changed (Neo + 7 scenes), Chronos and 1482 other scripts byte-identical, 116 locked/sensitive scripts identical, 17 rigs, 0 compile errors.
+
+## v647 — 2026-11-03, ~8:48 AM ET (PRIVATE) — Tab (cutscenes v4)
+- **Base:** v646. New Berserker, Infinity, Necromancer; Phoenix + Judas pass 2. Recorded all 5 in the real client.
+
+## v646 — 2026-11-03, ~8:37 AM ET (PRIVATE) — Tab (cutscenes v4)
+- **Base:** v645. New Phoenix + Judas, Keyboard Warrior pass 2, reveal backdrop changed to an opaque deep night-blue (warm hues read brown on the old tint).
+
+## v645 — 2026-11-03, ~8:30 AM ET (PRIVATE) — Tab (cutscenes v4)
+- **Base:** v644. Seraph pass 2 (ice-blue reveal, rays fade during the dive) + new Keyboard Warrior.
+
+## v644 — 2026-11-03, ~8:25 AM ET (PRIVATE) — Tab (cutscenes v4)
+- **Base:** v643. New Seraph (the eye) + engine primitives; the reveal backdrop is opaque. Every v4 publish: PRIVATE, verified md5, only cutscene modules changed, locked scripts byte-identical, 17 rigs, secret scan clean. No assets uploaded.
+
+## v643 — 2026-11-03, ~12:52 AM ET (PRIVATE) — Tab (cutscenes v2, final)
 - **Base:** v642. The reveal camera now faces each rig's own front (its root part), not the model pivot: Phoenix's pivot is turned 180 degrees and its reveal showed its back. Phoenix's opening is brighter. Only `Neo` and `Phoenix` changed; 1488 other scripts byte-identical; 17 rigs.
 - **Checked:** Phoenix, Judas, Berserker, Infinity, Necromancer, Seraph and Chronos played with their reveals in the real client (all rigs front-facing).
 
