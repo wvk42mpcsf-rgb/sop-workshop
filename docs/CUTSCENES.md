@@ -22,10 +22,12 @@ per cutscene, counter-rotating rings, rays, a swarm of the blessing's own motifs
 | Phoenix | Legendary | 7.4 s | orange-gold | a burn front turns the bird to ash, then it is reborn |
 | Judas | Legendary | 7.5 s | silver + blood red | thirty coins, the frame freezes, a betrayal crack, a dagger slash turns it red |
 | Berserker | Mythical | 10.6 s | crimson | heartbeat + RAGE meter, the screen turns red, silence, a giant axe slams and cracks it |
-| Infinity | Mythical | 10.5 s | violet / magenta | a mirror tunnel of infinity signs speeds up and collapses to a point, then explodes |
+| Infinity | Mythical | 10.5 s | violet / magenta | a mirror tunnel of infinity signs speeds up and collapses to a point, then explodes into the visor + infinity emblem |
 | Necromancer | Mythical | 10.8 s | toxic green | ground cracks open, skeleton hands claw up, a wave of skeletons rises, eyes in the dark |
 | Seraph | Celestial | 15.0 s | white-gold + holy blue | the heavens open, beams fall, wings fill the screen, the blue eyes open |
 | Chronos | Celestial | ~34 s | blue / gold | (Part 1, unchanged) rewind and stop, then the reveal |
+
+Every emblem sits inside three counter-rotating rings (magic circle, thin ring, outer rune ring). Every HIT is a 1-2 frame white flash, a hue frame, two shockwaves and a camera kick.
 
 ## How a scene works
 A scene module returns `{ mode = "2D", key, blessing, rarity, T, hue, build(N), frame(N, t), play2D, IMG, CUES }`.

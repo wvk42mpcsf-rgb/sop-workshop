@@ -16,8 +16,25 @@ local function common(N, HUE, emb, embS)
 	E.emb = N.img(emb, { s = embS or 0.62, z = 6 })
 	E.shock = N.img("g_ring", { s = 0.5, z = 51, col = HUE })
 	E.flash = N.rect({ full = true, screen = true, col = { 1, 1, 1 }, z = 90 })
+	E.ringR = N.img("rune_ring", { s = 1.25, z = 4 })
+	E.shock2 = N.img("g_ring", { s = 0.4, z = 52, col = { 1, 1, 1 } })
+	E.hflash = N.rect({ full = true, screen = true, col = HUE, z = 89 })
 	E.vign = N.img("g_vign", { s = 1.15, ar = 1.9, screen = true, z = 80, col = { 0, 0, 0 } })
 	return E
+end
+
+-- v642 (pass 3): every emblem sits inside a third, thin rune ring counter-rotating against the other two, and every HIT gets a
+-- second shockwave, a 1-frame hue flash after the white one and an extra camera kick.
+local function extras(N, E, t, HIT, HUE)
+	local M = N.M
+	E.ringR.a = (E.ring1.a or 0) * 0.75 E.ringR.rot = -t * 7 E.ringR.y = E.ring1.y or 0 E.ringR.s = (E.ring1.s or 1) * 1.22 E.ringR.col = E.ring1.col or HUE
+	local u = M.lin(t, HIT + 0.04, HIT + 0.55)
+	E.shock2.s = 0.3 + 3.6 * M.out3(u) E.shock2.a = (t >= HIT + 0.04) and (0.9 * (1 - u)) or 0
+	E.hflash.a = 0.85 * M.pulse(t, HIT + 0.05, 0.11)
+	local k = M.pulse(t, HIT, 0.45) ^ 2
+	N.cam.x = N.cam.x + M.noise(t * 40, 7) * 0.035 * k
+	N.cam.y = N.cam.y + M.noise(t * 40, 8) * 0.035 * k
+	N.cam.z = N.cam.z + 0.12 * M.pulse(t, HIT, 0.18)
 end
 
 local E
@@ -41,7 +58,7 @@ function S.build(N)
 	E.smallEyes = {}
 	for i = 1, 12 do E.smallEyes[i] = N.img("se_eye", { s = 0.07, z = 30 }) end
 	E.text = N.letters("AND THE HEAVENS OPENED", { font = "serif", ts = 0.06, adv = 0.04, col = { 1, 0.97, 0.88 }, z = 32, scol = GOLD, sa = 0.5 })
-	E.behold = N.letters("BEHOLD", { font = "serif", ts = 0.1, adv = 0.1, col = { 1, 0.97, 0.88 }, z = 32, scol = GOLD, sa = 0.6 })
+	E.behold = N.letters("BEHOLD", { font = "serif", ts = 0.12, adv = 0.11, col = { 1, 0.97, 0.88 }, z = 33, scol = GOLD, sa = 0.6 })
 	E.title = N.letters("SERAPH", { font = "serif", ts = 0.14, adv = 0.13, col = { 1, 0.98, 0.92 }, z = 33, scol = GOLD, sa = 0.8 })
 	E.tglow = N.img("g_glow", { s = 0.34, ar = 5, col = GOLD, z = 31 })
 	E.bluewash = N.rect({ full = true, screen = true, col = BLUE, z = 70 })
@@ -123,7 +140,7 @@ function S.frame(N, t)
 	for _, e in ipairs(E.text) do e.a = e.a * (1 - M.lin(t, WINGS + 0.6, WINGS + 1.2)) end
 	for i, e in ipairs(E.behold) do
 		local ti = BEHOLD + (i - 1) * 0.12
-		e.x = e.bx e.y = 0.36 e.ts = 0.1 e.rot = 0 e.a = ((t >= ti) and M.out3(M.lin(t, ti, ti + 0.3)) or 0) * (1 - M.lin(t, DARK - 0.4, DARK))
+		e.x = e.bx e.y = -0.40 e.ts = 0.12 e.rot = 0 e.a = ((t >= ti) and M.out3(M.lin(t, ti, ti + 0.3)) or 0) * (1 - M.lin(t, DARK - 0.4, DARK))
 	end
 	for i, e in ipairs(E.title) do
 		local ti = HOLD + 0.3 + (i - 1) * 0.1
@@ -135,6 +152,7 @@ function S.frame(N, t)
 	E.shock.s = 0.2 + 2.8 * M.out3(su) E.shock.a = after * (1 - su) E.shock.col = BLUE
 	E.bluewash.a = 0.55 * M.pulse(t, EYES + 0.03, 0.25)
 	E.flash.a = 0.9 * M.pulse(t, EYES, 0.07) + 0.6 * M.pulse(t, HOLD - 0.1, 0.3) + M.smooth(M.lin(t, 14.0, S.T))
+	extras(N, E, t, EYES, BLUE)
 end
 
 -- played by StarterPlayerScripts.SOPBlessingCutscenes (mode "2D" -> run2D -> play2D) through the shared Neo engine

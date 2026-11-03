@@ -16,15 +16,32 @@ local function common(N, HUE, emb, embS)
 	E.emb = N.img(emb, { s = embS or 0.62, z = 6 })
 	E.shock = N.img("g_ring", { s = 0.5, z = 51, col = HUE })
 	E.flash = N.rect({ full = true, screen = true, col = { 1, 1, 1 }, z = 90 })
+	E.ringR = N.img("rune_ring", { s = 1.25, z = 4 })
+	E.shock2 = N.img("g_ring", { s = 0.4, z = 52, col = { 1, 1, 1 } })
+	E.hflash = N.rect({ full = true, screen = true, col = HUE, z = 89 })
 	E.vign = N.img("g_vign", { s = 1.15, ar = 1.9, screen = true, z = 80, col = { 0, 0, 0 } })
 	return E
+end
+
+-- v642 (pass 3): every emblem sits inside a third, thin rune ring counter-rotating against the other two, and every HIT gets a
+-- second shockwave, a 1-frame hue flash after the white one and an extra camera kick.
+local function extras(N, E, t, HIT, HUE)
+	local M = N.M
+	E.ringR.a = (E.ring1.a or 0) * 0.75 E.ringR.rot = -t * 7 E.ringR.y = E.ring1.y or 0 E.ringR.s = (E.ring1.s or 1) * 1.22 E.ringR.col = E.ring1.col or HUE
+	local u = M.lin(t, HIT + 0.04, HIT + 0.55)
+	E.shock2.s = 0.3 + 3.6 * M.out3(u) E.shock2.a = (t >= HIT + 0.04) and (0.9 * (1 - u)) or 0
+	E.hflash.a = 0.85 * M.pulse(t, HIT + 0.05, 0.11)
+	local k = M.pulse(t, HIT, 0.45) ^ 2
+	N.cam.x = N.cam.x + M.noise(t * 40, 7) * 0.035 * k
+	N.cam.y = N.cam.y + M.noise(t * 40, 8) * 0.035 * k
+	N.cam.z = N.cam.z + 0.12 * M.pulse(t, HIT, 0.18)
 end
 
 local E
 local NL = 14
 local TUN0, FAST, COL0, COL1, HIT = 0.9, 4.2, 5.4, 6.5, 7.15
 function S.build(N)
-	E = common(N, VIO, "in_main", 0.62)
+	E = common(N, VIO, "in_lock", 0.66)
 	E.layers = {}
 	for i = 1, NL do E.layers[i] = N.img("in_main", { s = 0.5, z = 5 + i }) end
 	E.frames = {}
@@ -106,6 +123,7 @@ function S.frame(N, t)
 	E.shock.s = 0.2 + 2.6 * M.out3(su) E.shock.a = after * (1 - su) E.shock.col = MAG
 	E.flash.a = M.pulse(t, HIT, 0.08) + M.smooth(M.lin(t, 9.8, S.T))
 	E.flash.col = (t < HIT + 0.1) and { 1, 0.9, 1 } or { 1, 1, 1 }
+	extras(N, E, t, HIT, S.hue)
 end
 
 -- played by StarterPlayerScripts.SOPBlessingCutscenes (mode "2D" -> run2D -> play2D) through the shared Neo engine

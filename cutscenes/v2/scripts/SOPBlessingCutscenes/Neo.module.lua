@@ -7,7 +7,7 @@
 -- Played by StarterPlayerScripts.SOPBlessingCutscenes (mode "2D" -> run2D -> scene.play2D -> Neo.play).
 local Neo = {}
 
-local IMG = { be_axe = 83388867908103, be_helm = 74403007216367, be_main = 103999985012212, bubble = 108801318539439, ch_main = 139494405668655, cracks = 136809349067615, g_burst = 116318324495876, g_dot = 138048647679996, g_glint = 139676754099251, g_glow = 135880945332792, g_rays = 83876228146362, g_ring = 72483326656233, g_smoke = 130989170400797, g_streak = 108429082853932, g_vign = 84117587045533, in_main = 132933546508581, in_visor = 133617901858603, ju_coin = 111181068954983, ju_dagger = 138436931469525, ju_main = 92724118616238, kw_enter = 129672687602169, kw_key = 125840002293551, kw_main = 78478435744830, kw_mouse = 114801443270333, magic = 78782475819902, ne_hand = 133284976593155, ne_main = 86357998692900, ne_rib = 81720339677424, ne_skull = 92870397902595, ph_feather = 89510624462421, ph_main = 131556248232021, rune_ring = 111282535438488, scan = 125423802797877, se_eye = 130109415665622, se_feather = 121433063647755, se_main = 92720595908293, se_wing = 119308620110959, shard1 = 78024945563301, shard2 = 130944856703998, shard3 = 118092950992806 }
+local IMG = { be_axe = 83388867908103, be_helm = 74403007216367, be_main = 103999985012212, bubble = 108801318539439, ch_main = 139494405668655, cracks = 136809349067615, g_burst = 116318324495876, g_dot = 138048647679996, g_glint = 139676754099251, g_glow = 135880945332792, g_rays = 83876228146362, g_ring = 72483326656233, g_smoke = 130989170400797, g_streak = 108429082853932, g_vign = 84117587045533, in_lock = 125390161309488, in_main = 132933546508581, in_visor = 133617901858603, ju_coin = 111181068954983, ju_dagger = 138436931469525, ju_main = 92724118616238, kw_enter = 129672687602169, kw_key = 125840002293551, kw_main = 78478435744830, kw_mouse = 114801443270333, magic = 78782475819902, ne_hand = 133284976593155, ne_main = 86357998692900, ne_rib = 81720339677424, ne_skull = 92870397902595, ph_feather = 89510624462421, ph_main = 131556248232021, rune_ring = 111282535438488, scan = 125423802797877, se_eye = 130109415665622, se_feather = 121433063647755, se_main = 92720595908293, se_wing = 119308620110959, shard1 = 78024945563301, shard2 = 130944856703998, shard3 = 118092950992806 }
 Neo.IMG = IMG
 local IDLE = { ["Keyboard Warrior"] = 134743080233436, Phoenix = 140327647078699, Judas = 107606155323787, Berserker = 107582098183895,
 	Infinity = 118083339176491, Necromancer = 136699703890190, Seraph = 102604994245503, Chronos = 80462234403697 }
@@ -291,7 +291,17 @@ function Neo.reveal(ctx, blessing, rarity, hue, onClose)
 			local cf, size = rig:GetBoundingBox()
 			local h = math.max(size.Y, 4)
 			local dist = (h * 0.5) / math.tan(math.rad(15)) * 1.32
-			vcam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, h * 0.02, -dist), cf.Position + Vector3.new(0, h * 0.02, 0))
+			-- v643: face the camera along the rig's own front (its root part / head look vector), not the model pivot: one rig's
+			-- pivot is turned 180 degrees and the reveal showed its back
+			local face = Vector3.new(0, 0, -1)
+			local fp = rig:FindFirstChild("HumanoidRootPart") or rig:FindFirstChild("Torso") or rig:FindFirstChild("Head")
+			if fp and fp:IsA("BasePart") then
+				local lv = fp.CFrame.LookVector
+				local flat = Vector3.new(lv.X, 0, lv.Z)
+				if flat.Magnitude > 0.1 then face = flat.Unit end
+			end
+			local c = cf.Position + Vector3.new(0, h * 0.02, 0)
+			vcam.CFrame = CFrame.lookAt(c + face * dist, c)
 			local hum = rig:FindFirstChildOfClass("Humanoid")
 			if hum and IDLE[blessing] then
 				local an = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)

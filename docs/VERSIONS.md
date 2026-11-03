@@ -3,11 +3,18 @@
 The test place stays **PRIVATE**. Newest first. One entry per published version: the base it was built on, what changed, how it was checked, and what was NOT checked.
 Older history: `docs/SOP-TEST-CHANGELOG.md` (v207 to v499, mixed order), `INSTINCT/LOG/` (v568 to v574) and `shared-memory/decisions.md`.
 
-> **Current: v641 (2026-11-03, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
+> **Current: v643 (2026-11-03, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
 >
 > **Who publishes:** Instinct (main editor, publishes itself) and Tab (blessing avatars only). Every publish so far: PRIVATE, 37 locked scripts byte-identical to the base (list: `docs/LOCKED-SCRIPTS.md`), 0 new compile errors, 17 avatar rigs.
 
-## v641 — 2026-11-03, ~12:17 AM ET (live, PRIVATE) — Tab (cutscenes v2, final)
+## v643 — 2026-11-03, ~12:52 AM ET (live, PRIVATE) — Tab (cutscenes v2, final)
+- **Base:** v642. The reveal camera now faces each rig's own front (its root part), not the model pivot: Phoenix's pivot is turned 180 degrees and its reveal showed its back. Phoenix's opening is brighter. Only `Neo` and `Phoenix` changed; 1488 other scripts byte-identical; 17 rigs.
+- **Checked:** Phoenix, Judas, Berserker, Infinity, Necromancer, Seraph and Chronos played with their reveals in the real client (all rigs front-facing).
+
+## v642 — 2026-11-03, ~12:33 AM ET (PRIVATE) — Tab
+- **Base:** v641. Pass 3: Infinity's emblem is the angular visor with the infinity sign as its lens. Every emblem sits in a third counter-rotating rune ring. Harder hits (second shockwave, hue flash, camera kick). Seraph's BEHOLD moved above the wings, Necromancer's silence is true black, and Berserker's RAGE meter is bigger.
+
+## v641 — 2026-11-03, ~12:17 AM ET (PRIVATE) — Tab
 - **Base:** v640. Pass-1 fixes from real-client recordings. The scene images now preload before the screen goes black (lead-in ~2.5 s -> ~1 s). The reveal opens out of a white flash instead of a hard cut, with a smaller rig/name and a tinted bubble fill to match the reference reveal screens. Seraph's sky is near-black + gold instead of beige-brown, the Judas crack is brighter, and spaced titles have even letter gaps. Only the 8 cutscene modules changed; 1482 other scripts byte-identical; 17 rigs.
 - **Checked:** all 8 cutscenes + reveals played end to end in the real client (test alt), click closes the reveal. **Not checked:** phone/touch, low graphics.
 

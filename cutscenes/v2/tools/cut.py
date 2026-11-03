@@ -23,13 +23,22 @@ rec = subprocess.Popen(['ffmpeg', '-nostdin', '-y', '-v', 'error', '-f', 'x11gra
                         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', D + '/rec.mp4'],
                        stdout=subprocess.DEVNULL, stderr=open(D + '/ffmpeg.log', 'w'), start_new_session=True)
 RT0 = time.time(); marks = []
+# wait for the game to load (screen not black for 2 probes in a row), up to 150 s
+ok_n = 0
+for _ in range(75):
+    if lum() > 45: ok_n += 1
+    else: ok_n = 0
+    if ok_n >= 2: break
+    time.sleep(2)
+log(f'loaded after {time.time()-RT0:.0f}s')
+time.sleep(3)
 shot('loaded')
 for xy in ((386, 262), (452, 252)):
     x('mousemove', *xy); time.sleep(0.3); x('click', 1); time.sleep(1.5)
 def trigger(a):
     x('mousemove', 640, 420); time.sleep(0.2)
     x('key', 'slash'); time.sleep(0.7)
-    x('type', '--delay', '30', f'/cutscene {a}'); time.sleep(0.25); x('key', 'Return')
+    x('type', '--delay', '80', f'/cutscene {a}'); time.sleep(0.5); x('key', 'Return')
 for a in ALIASES:
     ok = False
     for att in range(int(os.environ.get('TRIES', '30'))):
@@ -39,9 +48,12 @@ for a in ALIASES:
         for _w in range(6):
             time.sleep(1.2)
             L = min(L, lum())
-            if L < 30: break
+            if L < 45: break
         log(f'trigger {a} try {att} rec_t={t_trig:.1f} lum={L:.0f}')
-        if L < 30: ok = True; break
+        if L < 45: ok = True; break
+        # maybe a reveal is still open or a Roblox popup is up: dismiss both (harmless in the lobby)
+        x('mousemove', 386, 262); time.sleep(0.2); x('click', 1); time.sleep(0.4)
+        x('mousemove', 640, 470); time.sleep(0.2); x('click', 1); time.sleep(0.8)
         # probably in a round: walk off the pillar (turn a bit each time so some direction reaches the edge)
         x('mousemove', 640, 420); x('key', 'Return') if False else None
         x('keydown', 'Left'); time.sleep(0.25 * (att % 4)); x('keyup', 'Left')

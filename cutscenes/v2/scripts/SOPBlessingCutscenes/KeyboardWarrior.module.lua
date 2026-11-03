@@ -31,9 +31,26 @@ function S.build(N)
 	E.shards = {}
 	for i = 1, 16 do E.shards[i] = N.img("shard" .. ((i % 3) + 1), { s = 0.12, z = 56, col = { 0.8, 0.97, 1 } }) end
 	E.flash = N.rect({ full = true, screen = true, col = { 1, 1, 1 }, z = 90 })
+	E.ringR = N.img("rune_ring", { s = 1.25, z = 4 })
+	E.shock2 = N.img("g_ring", { s = 0.4, z = 52, col = { 1, 1, 1 } })
+	E.hflash = N.rect({ full = true, screen = true, col = HUE, z = 89 })
 	E.vign = N.img("g_vign", { s = 1.15, ar = 1.9, screen = true, z = 80, col = { 0, 0, 0 } })
 end
 local HIT = 5.0
+
+-- v642 (pass 3): every emblem sits inside a third, thin rune ring counter-rotating against the other two, and every HIT gets a
+-- second shockwave, a 1-frame hue flash after the white one and an extra camera kick.
+local function extras(N, E, t, HIT, HUE)
+	local M = N.M
+	E.ringR.a = (E.ring1.a or 0) * 0.75 E.ringR.rot = -t * 7 E.ringR.y = E.ring1.y or 0 E.ringR.s = (E.ring1.s or 1) * 1.22 E.ringR.col = E.ring1.col or HUE
+	local u = M.lin(t, HIT + 0.04, HIT + 0.55)
+	E.shock2.s = 0.3 + 3.6 * M.out3(u) E.shock2.a = (t >= HIT + 0.04) and (0.9 * (1 - u)) or 0
+	E.hflash.a = 0.85 * M.pulse(t, HIT + 0.05, 0.11)
+	local k = M.pulse(t, HIT, 0.45) ^ 2
+	N.cam.x = N.cam.x + M.noise(t * 40, 7) * 0.035 * k
+	N.cam.y = N.cam.y + M.noise(t * 40, 8) * 0.035 * k
+	N.cam.z = N.cam.z + 0.12 * M.pulse(t, HIT, 0.18)
+end
 function S.frame(N, t)
 	local M = N.M
 	local cam = N.cam
@@ -131,6 +148,7 @@ function S.frame(N, t)
 	-- flashes: glitch pops, the 2-frame hit, the white wash out
 	E.flash.a = 0.9 * M.pulse(t, HIT, 0.07) + 0.35 * M.pulse(t, 0.62, 0.06) + M.smooth(M.lin(t, 6.6, S.T))
 	E.flash.col = { 1, 1, 1 }
+	extras(N, E, t, HIT, HUE)
 end
 
 -- played by StarterPlayerScripts.SOPBlessingCutscenes (mode "2D" -> run2D -> play2D) through the shared Neo engine

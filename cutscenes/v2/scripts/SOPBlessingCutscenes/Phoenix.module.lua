@@ -14,8 +14,25 @@ local function common(N, HUE, emb, embS)
 	E.emb = N.img(emb, { s = embS or 0.62, z = 6 })
 	E.shock = N.img("g_ring", { s = 0.5, z = 51, col = HUE })
 	E.flash = N.rect({ full = true, screen = true, col = { 1, 1, 1 }, z = 90 })
+	E.ringR = N.img("rune_ring", { s = 1.25, z = 4 })
+	E.shock2 = N.img("g_ring", { s = 0.4, z = 52, col = { 1, 1, 1 } })
+	E.hflash = N.rect({ full = true, screen = true, col = HUE, z = 89 })
 	E.vign = N.img("g_vign", { s = 1.15, ar = 1.9, screen = true, z = 80, col = { 0, 0, 0 } })
 	return E
+end
+
+-- v642 (pass 3): every emblem sits inside a third, thin rune ring counter-rotating against the other two, and every HIT gets a
+-- second shockwave, a 1-frame hue flash after the white one and an extra camera kick.
+local function extras(N, E, t, HIT, HUE)
+	local M = N.M
+	E.ringR.a = (E.ring1.a or 0) * 0.75 E.ringR.rot = -t * 7 E.ringR.y = E.ring1.y or 0 E.ringR.s = (E.ring1.s or 1) * 1.22 E.ringR.col = E.ring1.col or HUE
+	local u = M.lin(t, HIT + 0.04, HIT + 0.55)
+	E.shock2.s = 0.3 + 3.6 * M.out3(u) E.shock2.a = (t >= HIT + 0.04) and (0.9 * (1 - u)) or 0
+	E.hflash.a = 0.85 * M.pulse(t, HIT + 0.05, 0.11)
+	local k = M.pulse(t, HIT, 0.45) ^ 2
+	N.cam.x = N.cam.x + M.noise(t * 40, 7) * 0.035 * k
+	N.cam.y = N.cam.y + M.noise(t * 40, 8) * 0.035 * k
+	N.cam.z = N.cam.z + 0.12 * M.pulse(t, HIT, 0.18)
 end
 
 local E
@@ -51,7 +68,7 @@ function S.frame(N, t)
 	local reborn = (t >= HIT) and 1 or 0
 	E.bg.a = 1 E.bg.col = M.mix(M.mix({ 0.03, 0.005, 0 }, { 0.10, 0.025, 0 }, M.win(t, 0.8, ASH0, 1.5, 0.3)), { 0.012, 0.012, 0.012 }, ash)
 	if reborn == 1 then E.bg.col = M.mix({ 0.16, 0.05, 0 }, { 0.08, 0.02, 0 }, M.lin(t, HIT, S.T)) end
-	E.haze.a = 0.12 + 0.3 * M.win(t, 0.8, ASH1, 1.2, 0.5) + 0.45 * reborn * (1 - 0.4 * M.lin(t, HIT, S.T)) E.haze.col = fire E.haze.y = 0.25 - 0.25 * reborn
+	E.haze.a = 0.14 + 0.34 * M.win(t, 0.3, ASH1, 0.8, 0.5) + 0.45 * reborn * (1 - 0.4 * M.lin(t, HIT, S.T)) E.haze.col = fire E.haze.y = 0.25 - 0.25 * reborn
 	E.vign.a = 0.85
 	-- fire smoke columns rising from the bottom (burns to grey ash)
 	for i, e in ipairs(E.smoke) do
@@ -96,7 +113,7 @@ function S.frame(N, t)
 		end
 	end
 	-- the bird: faint inside the fire -> ash -> REBIRTH (erupts, wings across the screen)
-	local pre = 0.24 * M.win(t, 0.6, ASH1, 0.8, 0.5)
+	local pre = 0.42 * M.win(t, 0.25, ASH1, 0.6, 0.5)
 	E.emb.col = M.mix({ 1, 1, 1 }, GREY, ash)
 	if t < HIT then
 		E.emb.a = pre E.emb.s = 0.7 E.emb.y = 0.02
@@ -136,6 +153,7 @@ function S.frame(N, t)
 	E.char.a = fv * 0.7 * (1 - M.lin(t, ASH1 - 0.1, ASH1 + 0.1)) E.char.w = 2.2 E.char.h = math.max(0.001, 0.62 - fy) E.char.x = 0 E.char.y = fy + (0.62 - fy) / 2
 	E.flash.a = M.pulse(t, HIT, 0.09) + M.smooth(M.lin(t, 6.7, S.T))
 	E.flash.col = (t < HIT + 0.2) and { 1, 0.95, 0.85 } or { 1, 1, 1 }
+	extras(N, E, t, HIT, S.hue)
 end
 
 -- played by StarterPlayerScripts.SOPBlessingCutscenes (mode "2D" -> run2D -> play2D) through the shared Neo engine

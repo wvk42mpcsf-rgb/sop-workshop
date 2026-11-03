@@ -69,3 +69,9 @@ RULE carried forward: one subject per beat; contrast BEFORE the colour flip; sil
 - Reveal now matches the refs' proportions. A rig that loads in the reveal's first frame can show half-posed for 1 frame: the flash hides most of it.
 - Text in the bottom third fights big full-screen shapes (Seraph's wings over BEHOLD): keep text above or below the subject, never under it.
 - Sound: x11grab has no audio, so the review clips carry the game's own track muxed at the measured start (black frame + 0.2 s).
+
+## L6 pass 3 (v642/v643)
+- Never trust a model's pivot for 'front': Phoenix's pivot is turned 180 deg, so the reveal showed its back. Use the root part's LookVector.
+- Rings: Sol's emblems always sit in 2-3 counter-rotating rings; a single ring looked bare. A thin outer rune ring at 0.75x alpha fixes it.
+- Hit = white 1-2 frames, THEN a hue frame, a second faster shockwave, and a camera kick. One flash alone read soft in the real client.
+- Test driver: a cutscene start is "dark within 7 s" (threshold 45, not 30). A reveal left open blocks the next trigger: always click it closed before retrying.

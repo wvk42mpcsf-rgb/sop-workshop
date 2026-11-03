@@ -15,8 +15,25 @@ local function common(N, HUE, emb, embS)
 	E.emb = N.img(emb, { s = embS or 0.62, z = 6 })
 	E.shock = N.img("g_ring", { s = 0.5, z = 51, col = HUE })
 	E.flash = N.rect({ full = true, screen = true, col = { 1, 1, 1 }, z = 90 })
+	E.ringR = N.img("rune_ring", { s = 1.25, z = 4 })
+	E.shock2 = N.img("g_ring", { s = 0.4, z = 52, col = { 1, 1, 1 } })
+	E.hflash = N.rect({ full = true, screen = true, col = HUE, z = 89 })
 	E.vign = N.img("g_vign", { s = 1.15, ar = 1.9, screen = true, z = 80, col = { 0, 0, 0 } })
 	return E
+end
+
+-- v642 (pass 3): every emblem sits inside a third, thin rune ring counter-rotating against the other two, and every HIT gets a
+-- second shockwave, a 1-frame hue flash after the white one and an extra camera kick.
+local function extras(N, E, t, HIT, HUE)
+	local M = N.M
+	E.ringR.a = (E.ring1.a or 0) * 0.75 E.ringR.rot = -t * 7 E.ringR.y = E.ring1.y or 0 E.ringR.s = (E.ring1.s or 1) * 1.22 E.ringR.col = E.ring1.col or HUE
+	local u = M.lin(t, HIT + 0.04, HIT + 0.55)
+	E.shock2.s = 0.3 + 3.6 * M.out3(u) E.shock2.a = (t >= HIT + 0.04) and (0.9 * (1 - u)) or 0
+	E.hflash.a = 0.85 * M.pulse(t, HIT + 0.05, 0.11)
+	local k = M.pulse(t, HIT, 0.45) ^ 2
+	N.cam.x = N.cam.x + M.noise(t * 40, 7) * 0.035 * k
+	N.cam.y = N.cam.y + M.noise(t * 40, 8) * 0.035 * k
+	N.cam.z = N.cam.z + 0.12 * M.pulse(t, HIT, 0.18)
 end
 
 local E
@@ -103,7 +120,7 @@ function S.frame(N, t)
 		e.x = (M.hash(i * 9.3) - 0.5) * 1.75 e.s = front and 0.24 or (0.12 + 0.06 * M.hash(i))
 		e.y = M.lerp(0.8, 0.05 - 0.25 * M.hash(i * 4.4), M.out3(u)) + math.sin(t * 2 + i) * 0.01
 		if after == 1 then e.y = e.y - 1.4 * M.in3(M.lin(t, HIT, HIT + 0.9)) end -- blasted up past the camera
-		e.rot = (M.hash(i * 1.7) - 0.5) * 30 e.a = ((t >= ti) and 1 or 0) * (sil and 0.15 or 0.85)
+		e.rot = (M.hash(i * 1.7) - 0.5) * 30 e.a = ((t >= ti) and 1 or 0) * (sil and 0.06 or 0.85)
 	end
 	-- the silence: only eyes in the dark
 	for i, e in ipairs(E.eyes) do
@@ -125,6 +142,7 @@ function S.frame(N, t)
 	E.shock.s = 0.2 + 2.6 * M.out3(su) E.shock.a = after * (1 - su)
 	E.greenwash.a = 0.5 * M.pulse(t, HIT + 0.05, 0.2) + 0.2 * M.pulse(t, CRACK, 0.2)
 	E.flash.a = M.pulse(t, HIT, 0.08) + M.smooth(M.lin(t, 10.1, S.T))
+	extras(N, E, t, HIT, GR)
 end
 
 -- played by StarterPlayerScripts.SOPBlessingCutscenes (mode "2D" -> run2D -> play2D) through the shared Neo engine
