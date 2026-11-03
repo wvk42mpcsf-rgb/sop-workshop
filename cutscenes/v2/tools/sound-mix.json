@@ -1,0 +1,355 @@
+{
+ "sfx_prompts": {
+  "riser": {
+   "prompt": "cinematic tension riser, airy whoosh building up to a peak, no music, no drums",
+   "seconds": 4.0
+  },
+  "impact": {
+   "prompt": "massive cinematic boom impact, deep sub bass hit with long reverb tail",
+   "seconds": 4.0
+  },
+  "sting": {
+   "prompt": "bright magical reveal sting, shimmering chimes and sparkles burst, triumphant, short",
+   "seconds": 3.5
+  },
+  "kw_bed": {
+   "prompt": "digital glitch noise and data static, fast mechanical keyboard typing clacks",
+   "seconds": 6.0
+  },
+  "kw_slam": {
+   "prompt": "one heavy mechanical keyboard enter key slam followed by glass shattering",
+   "seconds": 2.0
+  },
+  "ph_bed": {
+   "prompt": "roaring fire, flames whooshing and crackling embers, rising intensity",
+   "seconds": 6.0
+  },
+  "ph_cry": {
+   "prompt": "majestic phoenix bird screech cry echoing, fantasy",
+   "seconds": 2.5
+  },
+  "ju_coins": {
+   "prompt": "many gold coins falling and clinking on stone, cascade",
+   "seconds": 4.0
+  },
+  "ju_crack": {
+   "prompt": "sharp glass cracking split",
+   "seconds": 1.5
+  },
+  "ju_slash": {
+   "prompt": "fast metal dagger slash swish",
+   "seconds": 1.2
+  },
+  "be_heart": {
+   "prompt": "heavy slow heartbeat thumping that speeds up, low and tense",
+   "seconds": 6.5
+  },
+  "be_axe": {
+   "prompt": "giant battle axe slamming into stone, ground cracks and rubble",
+   "seconds": 2.5
+  },
+  "be_roar": {
+   "prompt": "furious warrior war cry roar",
+   "seconds": 2.0
+  },
+  "in_tunnel": {
+   "prompt": "ethereal sci-fi whooshing tunnel accelerating, shimmering synth pads",
+   "seconds": 6.0
+  },
+  "in_implode": {
+   "prompt": "reverse implosion sucking inward then sudden silence",
+   "seconds": 1.6
+  },
+  "ne_wind": {
+   "prompt": "eerie ghostly wind with distant whispers, dark ambience",
+   "seconds": 6.0
+  },
+  "ne_bones": {
+   "prompt": "skeletons rising, bones rattling and clattering, ground cracking rumble",
+   "seconds": 4.5
+  },
+  "se_choir": {
+   "prompt": "heavenly angelic choir singing aah, ethereal and holy, soft swell",
+   "seconds": 9.0
+  },
+  "se_wings": {
+   "prompt": "huge angel wings unfolding and flapping, feathers whoosh",
+   "seconds": 2.5
+  },
+  "se_bell": {
+   "prompt": "holy bright bell chime with angelic shimmer",
+   "seconds": 3.0
+  }
+ },
+ "mix": {
+  "KeyboardWarrior": {
+   "T": 7.6,
+   "cues": [
+    {
+     "sfx": "kw_bed",
+     "at": 0,
+     "vol": 0.7,
+     "cut_at": 4.45
+    },
+    {
+     "sfx": "riser",
+     "at": 1.0,
+     "vol": 0.55,
+     "cut_at": 5.0
+    },
+    {
+     "sfx": "kw_slam",
+     "at": 4.95,
+     "vol": 1.0,
+     "cut_at": null
+    },
+    {
+     "sfx": "impact",
+     "at": 5.0,
+     "vol": 0.9,
+     "cut_at": null
+    },
+    {
+     "sfx": "sting",
+     "at": 7.6,
+     "vol": 0.8,
+     "cut_at": null
+    }
+   ]
+  },
+  "Phoenix": {
+   "T": 7.4,
+   "cues": [
+    {
+     "sfx": "ph_bed",
+     "at": 0,
+     "vol": 0.75,
+     "cut_at": 3.0
+    },
+    {
+     "sfx": "riser",
+     "at": 0.55,
+     "vol": 0.5,
+     "cut_at": 4.55
+    },
+    {
+     "sfx": "ph_cry",
+     "at": 4.45,
+     "vol": 0.9,
+     "cut_at": null
+    },
+    {
+     "sfx": "impact",
+     "at": 4.55,
+     "vol": 0.9,
+     "cut_at": null
+    },
+    {
+     "sfx": "sting",
+     "at": 7.4,
+     "vol": 0.8,
+     "cut_at": null
+    }
+   ]
+  },
+  "Judas": {
+   "T": 7.5,
+   "cues": [
+    {
+     "sfx": "ju_coins",
+     "at": 0.2,
+     "vol": 0.75,
+     "cut_at": 3.0
+    },
+    {
+     "sfx": "riser",
+     "at": 0.35,
+     "vol": 0.4,
+     "cut_at": 4.35
+    },
+    {
+     "sfx": "ju_crack",
+     "at": 3.75,
+     "vol": 1.0,
+     "cut_at": null
+    },
+    {
+     "sfx": "ju_slash",
+     "at": 4.25,
+     "vol": 1.0,
+     "cut_at": null
+    },
+    {
+     "sfx": "impact",
+     "at": 4.35,
+     "vol": 0.9,
+     "cut_at": null
+    },
+    {
+     "sfx": "sting",
+     "at": 7.5,
+     "vol": 0.8,
+     "cut_at": null
+    }
+   ]
+  },
+  "Berserker": {
+   "T": 10.6,
+   "cues": [
+    {
+     "sfx": "be_heart",
+     "at": 0,
+     "vol": 0.95,
+     "cut_at": 6.6
+    },
+    {
+     "sfx": "riser",
+     "at": 2.6,
+     "vol": 0.5,
+     "cut_at": 6.6
+    },
+    {
+     "sfx": "be_axe",
+     "at": 7.15,
+     "vol": 1.0,
+     "cut_at": null
+    },
+    {
+     "sfx": "impact",
+     "at": 7.2,
+     "vol": 0.9,
+     "cut_at": null
+    },
+    {
+     "sfx": "be_roar",
+     "at": 7.5,
+     "vol": 0.7,
+     "cut_at": null
+    },
+    {
+     "sfx": "sting",
+     "at": 10.6,
+     "vol": 0.8,
+     "cut_at": null
+    }
+   ]
+  },
+  "Infinity": {
+   "T": 10.5,
+   "cues": [
+    {
+     "sfx": "in_tunnel",
+     "at": 0.9,
+     "vol": 0.75,
+     "cut_at": 6.4
+    },
+    {
+     "sfx": "in_implode",
+     "at": 5.1,
+     "vol": 0.9,
+     "cut_at": 6.6
+    },
+    {
+     "sfx": "riser",
+     "at": 3.15,
+     "vol": 0.4,
+     "cut_at": 6.5
+    },
+    {
+     "sfx": "impact",
+     "at": 7.15,
+     "vol": 0.95,
+     "cut_at": null
+    },
+    {
+     "sfx": "sting",
+     "at": 10.5,
+     "vol": 0.8,
+     "cut_at": null
+    }
+   ]
+  },
+  "Necromancer": {
+   "T": 10.8,
+   "cues": [
+    {
+     "sfx": "ne_wind",
+     "at": 0,
+     "vol": 0.75,
+     "cut_at": 6.6
+    },
+    {
+     "sfx": "ne_bones",
+     "at": 3.3,
+     "vol": 0.85,
+     "cut_at": 6.6
+    },
+    {
+     "sfx": "riser",
+     "at": 2.6,
+     "vol": 0.45,
+     "cut_at": 6.6
+    },
+    {
+     "sfx": "impact",
+     "at": 7.2,
+     "vol": 0.95,
+     "cut_at": null
+    },
+    {
+     "sfx": "sting",
+     "at": 10.8,
+     "vol": 0.8,
+     "cut_at": null
+    }
+   ]
+  },
+  "Seraph": {
+   "T": 15.0,
+   "cues": [
+    {
+     "sfx": "se_choir",
+     "at": 0.7,
+     "vol": 0.75,
+     "cut_at": 9.3
+    },
+    {
+     "sfx": "se_wings",
+     "at": 5.4,
+     "vol": 0.8,
+     "cut_at": null
+    },
+    {
+     "sfx": "riser",
+     "at": 6.1,
+     "vol": 0.4,
+     "cut_at": 9.2
+    },
+    {
+     "sfx": "se_bell",
+     "at": 10.05,
+     "vol": 0.9,
+     "cut_at": null
+    },
+    {
+     "sfx": "impact",
+     "at": 10.1,
+     "vol": 0.7,
+     "cut_at": null
+    },
+    {
+     "sfx": "se_bell",
+     "at": 11.0,
+     "vol": 0.5,
+     "cut_at": null
+    },
+    {
+     "sfx": "sting",
+     "at": 15.0,
+     "vol": 0.8,
+     "cut_at": null
+    }
+   ]
+  }
+ }
+}

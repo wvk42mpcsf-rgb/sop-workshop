@@ -3,9 +3,22 @@
 The test place stays **PRIVATE**. Newest first. One entry per published version: the base it was built on, what changed, how it was checked, and what was NOT checked.
 Older history: `docs/SOP-TEST-CHANGELOG.md` (v207 to v499, mixed order), `INSTINCT/LOG/` (v568 to v574) and `shared-memory/decisions.md`.
 
-> **Current: v635 (2026-11-02, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
+> **Current: v641 (2026-11-03, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
 >
 > **Who publishes:** Instinct (main editor, publishes itself) and Tab (blessing avatars only). Every publish so far: PRIVATE, 37 locked scripts byte-identical to the base (list: `docs/LOCKED-SCRIPTS.md`), 0 new compile errors, 17 avatar rigs.
+
+## v641 — 2026-11-03, ~12:17 AM ET (live, PRIVATE) — Tab (cutscenes v2, final)
+- **Base:** v640. Pass-1 fixes from real-client recordings. The scene images now preload before the screen goes black (lead-in ~2.5 s -> ~1 s). The reveal opens out of a white flash instead of a hard cut, with a smaller rig/name and a tinted bubble fill to match the reference reveal screens. Seraph's sky is near-black + gold instead of beige-brown, the Judas crack is brighter, and spaced titles have even letter gaps. Only the 8 cutscene modules changed; 1482 other scripts byte-identical; 17 rigs.
+- **Checked:** all 8 cutscenes + reveals played end to end in the real client (test alt), click closes the reveal. **Not checked:** phone/touch, low graphics.
+
+## v640 — 2026-11-03, ~12:04 AM ET (PRIVATE) — Tab
+- **Base:** v639. Each v2 scene gets `play2D` (v639 played nothing: the shell took its 3D path), plus a sound track per cutscene timed to its beats (7 new audio assets).
+
+## v639 — 2026-11-02, ~11:51 PM ET (PRIVATE) — Tab
+- **Base:** v638. Cutscenes v2: new 2D engine `Neo` + 7 new Legendary+ cutscenes (Keyboard Warrior, Phoenix, Judas, Berserker, Infinity, Necromancer, Seraph). An Anime-Adventures-style reveal follows every Legendary+ cutscene, Chronos included. Infinity now goes through `SOPBlessingCutsceneServer` like the others. Old cutscenes (2D packs, old 3D Infinity LocalScript, pre-change script copies) moved to `ServerStorage.SOPCutscene_Old`, not deleted. Changed scripts: `SOPBlessingCutsceneServer`, `SOPRollCutsceneServer`, `SOPBlessingCutscenes.Chronos` (ending only) + the new modules. See `docs/CUTSCENES.md`.
+
+## v636 to v638
+- Avatar work (Tab's avatar worker); see its own notes.
 
 ## v635 — 2026-11-02, ~9:36 PM ET (live, PRIVATE) — Tab
 - **Base:** v634 (Instinct's). Avatar-only: Chronos's two leg meshes get a flat cap at the cut instead of the tall inner sleeve from v632, so the small dark patches on the front of both shins are gone (rest pose matches v631). Old legs kept as `ServerStorage.SOPAvatarFix_Old.Chronos_Skin_Left Leg_pre_walk2` / `..._Right Leg_pre_walk2`. Every script is byte-identical to v634.
