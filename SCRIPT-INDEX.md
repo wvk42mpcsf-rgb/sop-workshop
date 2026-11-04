@@ -1,5 +1,16 @@
 # Script index (live-v508)
 
+> **2026-11-04: live test place is v677 (PRIVATE).** Scripts added or changed on 2026-11-03/04 (the v661/v662 water changes are not listed here):
+> - `ServerScriptService.ClosingPillars` (Script, new, v676): the Closing Pillars test, off by default. Moves the outer pillars toward the middle at 18/36/54 s of round time, carries bots, keeps PillarCollapse/PillarCrumbling working (keeps each model's WorldPivot at home and the cover's OriginalPos attribute current), adds the extra 5 s item while on, resets at intermission. Disables itself if the arena layout doesn't match.
+> - `StarterPlayer.StarterPlayerScripts.ClosingPillarsClient` (LocalScript, new): renders the slide smoothly and carries the local player along.
+> - `ReplicatedStorage.ClosingPillars` (BoolValue, new, default false): the toggle. Rollback = delete these three.
+> - `ItemHandler`: a one-line cache refresh so Octopus's edge throw works after pillars have moved.
+> - `ItemsView` (new Items GUI, v663-v667): card grid + detail card + 3D part-built bottles. The previous ItemsView is kept in `ServerStorage.SOPovnD_Removed`.
+> - `StarterPlayer.StarterPlayerScripts.RoundResults` (LocalScript, new, v664/v669): end-of-round results card, read-only (no remotes, no data writes). Rollback = delete it.
+> - `SOPPerfStats` (new, test tool): F7 or /perf, creator + test account only; remove before launch (release checklist).
+> - A low-graphics toggle (SOPLowGfx) went in on v665 and was rolled back on v672 (no fps gain); it is kept in `ServerStorage.SOPovnD_Removed`.
+> - Unchanged and locked: RoundSystem (holds the 10 s `ITEM_INTERVAL`), CenterLootSpawner (the 25 s legendary orb), PillarCollapse.
+
 > **2026-11-02: STALE paths below (v508).** The live test place is **v635**. The current source of every live script is in `INSTINCT/scripts/` (synced to v635, with `MANIFEST.csv`), and `INSTINCT/04-SCRIPT-MAP.md` explains what each one does (written at v567; the scripts added since are listed in `INSTINCT/scripts/README.md`). The 37 locked scripts: `docs/LOCKED-SCRIPTS.md`.
 
 > **2026-11-01:** live test place is **v597**. v597 changed avatar meshes/textures only: **every script is byte-identical to v596** (1,367 scripts). Scripts changed between v574 and v596 were made by the AI editors; see their PRs and `INSTINCT/LOG/`. The v567 map in `INSTINCT/04-SCRIPT-MAP.md` is the newest full map.

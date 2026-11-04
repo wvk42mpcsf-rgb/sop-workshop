@@ -16,7 +16,9 @@ One card per blessing: the ability, the avatar, the animations, the effects, and
 | Hot Potato | RARE | `hot-potato.md` |
 | Berserker | MYTHICAL | `berserker.md` |
 | Chronos | CELESTIAL | `chronos.md` |
+| Kangaroo | COMMON | `kangaroo.md` (added 2026-11-04) |
+| Sloth | RARE | `sloth.md` (added 2026-11-04) |
 
-Not carded yet (older avatars, unchanged): Kangaroo, Tank, Sloth, Infinity, Swimmer.
+Not carded here yet (older avatars, unchanged): Tank, Infinity, Swimmer. Their longer cards are in `INSTINCT/blessings/`.
 
 The test place stays private. Nothing here goes to the live game without the owner's OK.
