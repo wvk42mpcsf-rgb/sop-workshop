@@ -41,3 +41,11 @@
 ## Addendum 3 (same unpublished chunk, 6:46 PM ET)
 - KickMeSign overlap refactor: the sign no longer shares Spyglass's SOPMarkedUntil/SOPMarkMult attributes. Dedicated SOPKickUntil/SOPKickMult/SOPKickStrongMin attributes + a separate reader branch in ItemHandler's knock chain; the Spyglass line is restored to exact live text. Simultaneous Spyglass mark + sign on one target now stack independently (weak hit: Spyglass only; strong hit: both amplify, only the sign is consumed) - covered by 5 explicit overlap regression tests. The ItemHandler v148 line is byte-identical to live again.
 - Harness now 65/65.
+
+## PUBLISHED as SOP Test v724 (2026-11-05, ~6:53 PM ET, PRIVATE)
+- The owner authorized publishing ("publish them and lock in", 6:48 PM ET) after disclosure that no real Roblox session tests happened; the earlier runtime-before-publish gate was lifted by the owner.
+- Publish followed the repo safety pipeline: probed live version (723, re-checked immediately before publish), downloaded pre-v723.rbxl (40,334,146 B), patched exactly 4 script Sources in place (ItemHandler, CombatItemsServer, CombatItemsClient, ExtraDefs_Combat), serialized, verified, published, re-downloaded.
+- Pre-publish candidate checks: 18,244 instances / 1,563 scripts both sides; exactly 4 scripts changed, 0 added, 0 removed; textured MeshParts 1,083 and textured decals 9 identical (no texture stripping); every other script byte-identical to live v723 (all 37 locked scripts untouched); secret scan of the 4 changed sources clean; lune compile 0 errors on all 4.
+- Post-publish: v724 download is BYTE-IDENTICAL to the published candidate (sha256 fa8aa58a9ea6a283...), 0 script diffs, 18,244 instances; universe visibility PRIVATE.
+- Rollback: re-publish the v723 file (still downloadable by number) - versions are kept by Roblox.
+- NOT verified: any in-client behavior. Static compile + stub harness (65/65) only.
