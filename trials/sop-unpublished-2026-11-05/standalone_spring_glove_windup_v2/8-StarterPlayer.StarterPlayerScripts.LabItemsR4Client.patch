@@ -1,0 +1,127 @@
+--- client_base.lua	2026-11-05 12:19:00.745115769 -0500
++++ client.lua	2026-11-05 12:21:46.710129493 -0500
+@@ -123,6 +123,7 @@
+ 	local look = flat(api.camLook())
+ 	return look.Magnitude > 0.1 and look.Unit or flat(root.CFrame.LookVector).Unit
+ end
++local gloveCommitted = setmetatable({}, {__mode="k"})
+ local EXT = {}
+ EXT.bubblewand = {
+ 	fire = function(c)
+@@ -179,6 +180,8 @@
+ 		api.send(c.id, { phase = "release", dir = api.camLook() })
+ 	end,
+ 	aim = function(c, root, ok)
++		local pending=gloveCommitted[player.Character]
++		if pending then hideAim() if api.aimHide then api.aimHide() end return end
+ 		-- Nov 2: the glove's reach as the shared thin white outline (AimIndicators "shortfat"), not a red line
+ 		if api.aimDraw and api.aimDraw(c.id, c.def, root, ok) then return end
+ 		local look = aimLook(root)
+@@ -346,7 +349,7 @@
+ end
+ R4.showHeldGlove = showHeldGlove
+ local function easeOutBack(k) local c1 = 1.9 local c3 = c1 + 1 return 1 + c3 * (k - 1) ^ 3 + c1 * (k - 1) ^ 2 end
+-H.punch = function(id, char, from, dir, reach, outT, holdT, backT, wall)
++H.punch = function(id, char, from, dir, reach, outT, holdT, backT, wall, committed, token)
+ 	local tool = api.toolOf(char)
+ 	local col = COL.SpringGlove
+ 	local A = assets()
+@@ -379,7 +382,7 @@
+ 	showHeldGlove(tool, false)
+ 	FX.sound("Boing", from, 0.8, 1.15)
+ 	R4.gloves[m] = { m = m, parts = parts, spring = spring, char = char, tool = tool, from = from, dir = dir.Unit, reach = reach,
+-		t0 = now(), outT = outT, holdT = holdT, backT = backT, wall = wall, bonked = false }
++		committed = committed, token = token, t0 = now(), outT = outT, holdT = holdT, backT = backT, wall = wall, bonked = false }
+ 	Debris:AddItem(m, outT + holdT + backT + 1)
+ end
+ function R4.placeGlove(g, t)
+@@ -390,7 +393,7 @@
+ 	k = math.max(0, k)
+ 	local muzzle = g.from
+ 	local h = g.tool and handleOf(g.tool)
+-	if h and g.tool.Parent then
++	if not g.committed and h and g.tool.Parent then
+ 		for _, p in ipairs(g.tool:GetChildren()) do
+ 			if p:IsA("BasePart") and string.find(p.Name, "_muzzle_", 1, true) then muzzle = p.Position break end
+ 		end
+@@ -407,6 +410,63 @@
+ 	return tip, k
+ end
+ 
++-- OFFLINE CANDIDATE: bounded local built-in compression cue, max 12 reusable slots / 36 Parts.
++local gloveCues = {}
++local function cueClear(s)
++	s.char=nil s.token=nil s.tool=nil
++	if s.parts then for _,p in ipairs(s.parts) do if p.Parent then p.Transparency=1 end end end
++end
++local function cueParts(s)
++	if s.parts and s.parts[1].Parent then return end
++	if s.parts then for _,p in ipairs(s.parts) do p:Destroy() end end
++	s.parts={}
++	for i=1,3 do
++		local p=Instance.new("Part") p.Name="GloveCompression" p.Anchored=true p.CanCollide=false p.CanTouch=false p.CanQuery=false
++		p.Material=Enum.Material.SmoothPlastic p.Color=COL.SpringGlove.hot p.Transparency=1 p.Size=Vector3.new(0.65,0.65,0.12)
++		p.Parent=FX.folder() table.insert(s.parts,p)
++	end
++end
++H.gloveWind=function(id,char,dir,duration,token,tool)
++	if id~="SpringGlove" or not rootOf(char) or typeof(dir)~="Vector3" or dir.Magnitude<0.5 then return end
++	if gloveCommitted[char] and gloveCommitted[char].token>=token then return end
++	gloveCommitted[char]={token=token,t0=now(),tool=tool}
++	if player:GetAttribute("DisableVisualEffects")==true then return end
++	local cam=Workspace.CurrentCamera if cam and (cam.CFrame.Position-rootOf(char).Position).Magnitude>120 then return end
++	local slot
++	for _,s in ipairs(gloveCues) do if s.char==char then slot=s break elseif not s.char and not slot then slot=s end end
++	if not slot and #gloveCues<12 then slot={} table.insert(gloveCues,slot) end
++	if not slot then return end -- hard cap: never evict another user's active warning
++	cueClear(slot) cueParts(slot)
++	slot.char=char slot.dir=dir.Unit slot.t0=now() slot.duration=duration slot.token=token slot.tool=tool
++end
++H.gloveWindEnd=function(id,char,token,cancelled)
++	if gloveCommitted[char] and gloveCommitted[char].token==token then gloveCommitted[char]=nil end
++	for _,s in ipairs(gloveCues) do if s.char==char and s.token==token then cueClear(s) end end
++	if cancelled then for m,g in pairs(R4.gloves) do if g.token==token and g.char==char then
++		R4.gloves[m]=nil if m.Parent then m:Destroy() end showHeldGlove(g.tool,true)
++	end end end
++end
++local function stepGloveCues(t)
++	for ch,p in pairs(gloveCommitted) do local hum=ch:FindFirstChildOfClass("Humanoid") if not ch.Parent or not rootOf(ch) or not hum or hum.Health<=0 or not p.tool or p.tool.Parent~=ch then gloveCommitted[ch]=nil end end
++	for _,s in ipairs(gloveCues) do if s.char then
++		local root=rootOf(s.char) local hum=s.char:FindFirstChildOfClass("Humanoid")
++		if not root or not hum or hum.Health<=0 or not s.tool or s.tool.Parent~=s.char
++			or player:GetAttribute("DisableVisualEffects")==true then cueClear(s)
++		else
++			local k=math.clamp((t-s.t0)/math.max(s.duration,0.01),0,1)
++			local base=root.Position+Vector3.new(0,0.6,0)+flat(s.dir).Unit*1.4
++			local count=lowFx() and 1 or 3
++			for i,p in ipairs(s.parts) do
++				p.Transparency=i<=count and 0.2 or 1
++				local spacing=calm() and 0.3 or (0.8-0.55*k)
++				local pos=base+s.dir*(0.3+(i-1)*spacing)
++				p.CFrame=CFrame.lookAt(pos,pos+s.dir)
++			end
++		end
++	end end
++end
++R4.gloveCues=gloveCues
++
+ -- the R4 items' own impact words / sounds on top of LabItemsClient's shared hit (flash, pop, light, sparks)
+ local baseHit = H.hit
+ H.hit = function(id, model, pos, ownerId, power, tag)
+@@ -431,6 +491,7 @@
+ RunService.Heartbeat:Connect(function(dt)
+ 	dt = math.min(dt, 0.1)
+ 	local t = now()
++	stepGloveCues(t)
+ 	for token, b in pairs(R4.bubbles) do
+ 		if not b.m.Parent then R4.bubbles[token] = nil
+ 		else
+@@ -454,7 +515,7 @@
+ 	end
+ 	for m, g in pairs(R4.gloves) do
+ 		local age = t - g.t0
+-		if not m.Parent or age >= g.outT + g.holdT + g.backT then
++		if not m.Parent or age >= g.outT + g.holdT + g.backT or (g.committed and (not g.char.Parent or not g.tool or g.tool.Parent ~= g.char or not rootOf(g.char))) then
+ 			R4.gloves[m] = nil
+ 			if m.Parent then m:Destroy() end
+ 			showHeldGlove(g.tool, true)
