@@ -459,9 +459,8 @@ local function kickme(char, root, def, a, knocker, ownerId, player, tool, isBot)
 	end
 	local untilT = now() + T.duration
 	local m = best.model
-	m:SetAttribute("SOPMarkedUntil", math.max(m:GetAttribute("SOPMarkedUntil") or 0, untilT))
-	m:SetAttribute("SOPMarkMult", math.max(m:GetAttribute("SOPMarkMult") or 1, T.mult))
-	m:SetAttribute("SOPKickSign", true) -- revamp: the reader amplifies only a strong knock and the first one consumes the sign
+	m:SetAttribute("SOPKickUntil", math.max(m:GetAttribute("SOPKickUntil") or 0, untilT)) -- revamp: dedicated attrs, never touching Spyglass's shared mark
+	m:SetAttribute("SOPKickMult", math.max(m:GetAttribute("SOPKickMult") or 1, T.mult))
 	m:SetAttribute("SOPKickStrongMin", T.strongMin or 30)
 	signs[m] = { untilT = untilT, by = char }
 	consume(tool, def, 0.3)
@@ -474,15 +473,14 @@ function CI.stepSigns()
 	for m, s in pairs(signs) do
 		if not m.Parent or t >= s.untilT then
 			signs[m] = nil
-			if m.Parent and (m:GetAttribute("SOPMarkedUntil") or 0) <= s.untilT + 0.01 then
-				m:SetAttribute("SOPMarkedUntil", nil)
-				m:SetAttribute("SOPMarkMult", nil)
-				m:SetAttribute("SOPKickSign", nil)
+			if m.Parent and (m:GetAttribute("SOPKickUntil") or 0) <= s.untilT + 0.01 then
+				m:SetAttribute("SOPKickUntil", nil)
+				m:SetAttribute("SOPKickMult", nil)
 				m:SetAttribute("SOPKickStrongMin", nil)
 			end
 			fxAll("ckickmeEnd", "KickMeSign", m)
-		elseif (m:GetAttribute("SOPMarkedUntil") or 0) < t then -- cleansed by something else (incl. a strong knock consuming the sign)
-			m:SetAttribute("SOPKickSign", nil)
+		elseif (m:GetAttribute("SOPKickUntil") or 0) < t then -- consumed by a strong knock (or cleansed)
+			m:SetAttribute("SOPKickMult", nil)
 			m:SetAttribute("SOPKickStrongMin", nil)
 			signs[m] = nil
 			fxAll("ckickmeEnd", "KickMeSign", m)
