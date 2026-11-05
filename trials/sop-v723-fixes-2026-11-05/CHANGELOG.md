@@ -27,3 +27,7 @@
   CombatItemsServer, AimCore, ItemsV2Server, LabItemsServer, ItemClient, ItemVFXBoost (= the WIP longbow/fireball/gust file).
 - Tab merge adaptations (differ from any candidate, expected): ItemHandler, ExtraDefs_Movement, MovementItemsServer,
   MovementItemsClient, LabItemsR4Server, LabItemsR4Client.
+
+## Addendum (same unpublished chunk, 6:35 PM ET)
+- StarterPlayerScripts.CombatItemsClient.lua: adds H.cbolaFree (wrap-break cue: ends the bola wrap visual early, "BROKE FREE!" word + star burst + sound - built-in FX only, no new assets). Server side already fired cbolaFree; client now receives it. cbolaBlock needed NO client change: verified live client already has H.cbolaBlock with the exact signature the server calls.
+- Compile check (lune): CombatItemsClient live + candidate both 0 errors. Static only - NOT runtime tested.
