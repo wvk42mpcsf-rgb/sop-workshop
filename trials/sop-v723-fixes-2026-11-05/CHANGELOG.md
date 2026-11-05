@@ -10,7 +10,13 @@
     does not re-grant a charge into the next round.
 - These are handoff "Do next" items 2 and 3. Item 1 (real Studio test with 2+ clients) is NOT done - it cannot be
   done in this environment. Item 4 (roster revamp continuation) is not in this folder.
-- Tested: luau compile 0 errors (live and candidate); 15/15 offline stub tests on the exact extracted blocks.
+  - Roster tranche 1 (from design/, both ItemHandler-local):
+    - Lasso: the leash SNAPS when a solid wall or pillar stands between caster and victim (raycast while the pull
+      is active) - no through-pillar yank. Charge behavior unchanged.
+    - Bolas: the wrap breaks on the first strong knock instead of always running the full clock, and a 1.5 s
+      recovery grace blocks an instant re-tangle. Recovery window, not a helpless combo.
+- Tested: luau compile 0 errors (live and candidate); 30/30 offline stub tests on the exact extracted blocks
+  (swap geometry, refund incl. round-gen guard, lasso wall snap, bolas knock-break and grace).
 - Not tested: anything inside Roblox. No runtime proof exists. Do not publish without the standard gate
   (Studio, 2+ clients, all 17 rigs, Closing Pillars on/off, mobile, water/round/reset).
 
