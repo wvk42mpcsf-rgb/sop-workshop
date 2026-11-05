@@ -1,0 +1,19 @@
+--- base/059.lua	2026-11-05 12:04:53.226639377 -0500
++++ lab.lua	2026-11-05 12:08:30.024516133 -0500
+@@ -96,13 +96,14 @@
+ local function hit(e, dir, power, lift, knocker, ownerId, id, tag)
+ 	local ih = IH()
+ 	if not ih or not ih.push then return false end
++	local ipush = ih.pushItem or ih.push -- CANDIDATE: item path confirms "+knockback"
+ 	if CombatUtil.isProtected(e.model) then
+-		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
++		ipush(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ 		Lab.stats.blocks += 1
+ 		fxAll("block", id, e.model, e.root.Position)
+ 		return false
+ 	end
+-	local ok = ih.push(e.root, dir, power, lift, knocker)
++	local ok = ipush(e.root, dir, power, lift, knocker)
+ 	if ok then
+ 		Lab.stats.hits += 1
+ 		e.model:SetAttribute("LastItemHit", now())

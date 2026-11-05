@@ -1,0 +1,10 @@
+live LuaSourceContainers: 1563 dump segments: 384
+live source == dump: 384 differs: 0 duplicate-path scripts: 1 live compile errors: 51
+replaced 5 scripts
+distinct instance paths base/cand: 17031 17031
+instance-level differences: 5
+   SOURCE: ReplicatedStorage.ItemSystem.AimCore
+   SOURCE: ServerScriptService.ItemHandler
+   SOURCE: ServerScriptService.ItemsV2Server
+   SOURCE: ServerScriptService.LabItemsServer
+   SOURCE: StarterPlayer.StarterPlayerScripts.ItemClient

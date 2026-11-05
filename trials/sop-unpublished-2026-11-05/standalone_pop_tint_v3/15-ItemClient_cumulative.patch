@@ -1,0 +1,227 @@
+--- base/296.lua	2026-11-05 12:04:53.246639561 -0500
++++ c_all.lua	2026-11-05 12:04:42.586542515 -0500
+@@ -261,6 +261,163 @@
+ 		TweenService:Create(h, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
+ 	end
+ end
++-- CANDIDATE (untested): "+knockback" POP. Owner brief section 4: "a hit marker plus a small +knockback pop when you hit someone".
++-- Driven by the server's own confirmation ("knockOK", sent by ItemHandler.push only when a knock lands, to the pusher's client only,
++-- with the victim, a server sequence number and the pusher's UserId). It does not read the "hit" payload or any instance on the victim,
++-- so another attacker's or an older knock cannot trigger it. No magnitude. The existing hit marker is untouched.
++-- Client rules: the confirmation must name ME as the pusher; each sequence number is used once (a bounded window of recently seen
++-- numbers, so reordered or repeated deliveries are fine); one pop per victim per 0.5 s; the pop spawns at the victim's CURRENT position
++-- (delayed delivery) and is dropped if the victim is gone. Pooled: 4 slots (parts + BillboardGui reused, parked off-map); if full the oldest
++-- is reused. One Heartbeat connection only while a pop is live; hard 0.6 s lifetime; a render error drops everything.
++-- Settings (player attributes set by the Settings gui): LowDetailMode or DisableVisualEffects = no pop; ReducedMotion = no rise.
++-- BEGIN-POP-CORE (pure: no Roblox calls, unit-tested)
++local POP_SLOTS, POP_LIFE, POP_GAP, POP_SEQ_WINDOW, POP_SEQ_JUMP = 4, 0.6, 0.5, 32, 1000000
++local POP_TEXT = "+knockback"
++local function popNew()
++	local s = { slots = {}, seen = {}, maxSeq = 0, boot = nil, lastPop = {} }
++	for i = 1, POP_SLOTS do s.slots[i] = { active = false, t0 = 0 } end
++	return s
++end
++local function popActive(s)
++	local n = 0
++	for _, sl in ipairs(s.slots) do if sl.active then n += 1 end end
++	return n
++end
++-- accept(seq, attackerId, myId, boot): is this confirmation for me and new? Records the sequence number when accepted.
++-- `boot` identifies the server script run; if it changes (script restarted, counter back at 1) the window is reset.
++local function popAccept(s, seq, attackerId, myId, boot)
++	if type(seq) ~= "number" or seq ~= seq or seq < 1 or seq % 1 ~= 0 or seq == math.huge then return false end
++	if attackerId == nil or attackerId ~= myId then return false end
++	if type(boot) ~= "number" or boot ~= boot then return false end
++	if s.boot ~= boot then s.boot, s.seen, s.maxSeq = boot, {}, 0 end
++	if seq > s.maxSeq + POP_SEQ_JUMP then return false end -- absurd jump: not a counter we know
++	if s.seen[seq] then return false end
++	if seq <= s.maxSeq - POP_SEQ_WINDOW then return false end -- too old to tell from a replay
++	s.seen[seq] = true
++	if seq > s.maxSeq then
++		s.maxSeq = seq
++		for k in pairs(s.seen) do if k <= s.maxSeq - POP_SEQ_WINDOW then s.seen[k] = nil end end
++	end
++	return true
++end
++-- victim key + current position; returns slot index or nil (per-victim gap)
++local function popShow(s, key, now, pos)
++	if key == nil or pos == nil then return nil end
++	local lp = s.lastPop[key]
++	if lp and now - lp < POP_GAP then return nil end
++	s.lastPop[key] = now
++	local pick = nil
++	for i, sl in ipairs(s.slots) do if not sl.active then pick = i break end end
++	if not pick then
++		local oldest = math.huge
++		for i, sl in ipairs(s.slots) do if sl.t0 < oldest then oldest, pick = sl.t0, i end end
++	end
++	local sl = s.slots[pick]
++	sl.active, sl.t0, sl.pos = true, now, pos
++	return pick
++end
++-- expire slots and trim lastPop; true while anything is live
++local function popStep(s, now)
++	local live = false
++	for _, sl in ipairs(s.slots) do
++		if sl.active then
++			if now - sl.t0 >= POP_LIFE then sl.active, sl.pos = false, nil else live = true end
++		end
++	end
++	for key, t in pairs(s.lastPop) do if now - t >= POP_GAP then s.lastPop[key] = nil end end
++	return live
++end
++-- rise in studs (0 when `still`), text transparency (opaque until 60% of the life, then fades)
++local function popLook(el, still)
++	local k = math.clamp(el / POP_LIFE, 0, 1)
++	local rise = still and 0 or 2.6 * (1 - (1 - k) * (1 - k))
++	local tr = k < 0.6 and 0 or (k - 0.6) / 0.4
++	return k, rise, tr
++end
++-- END-POP-CORE
++local popState = popNew()
++local popVis = {}
++local popConn = nil
++local POP_PARK = CFrame.new(0, -10000, 0)
++local function popBuild(i)
++	local v = popVis[i]
++	if v and v.part.Parent and v.label.Parent then return v end
++	if v then pcall(function() v.part:Destroy() end) end
++	local part = Instance.new("Part")
++	part.Name = "SOPKnockPop"
++	part.Transparency = 1
++	part.Size = Vector3.new(0.2, 0.2, 0.2)
++	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
++	part.CFrame = POP_PARK
++	local bb = Instance.new("BillboardGui")
++	bb.Size = UDim2.fromOffset(160, 44)
++	bb.AlwaysOnTop = true
++	bb.LightInfluence = 0
++	bb.MaxDistance = 140
++	bb.Adornee = part
++	bb.Parent = part
++	local label = Instance.new("TextLabel")
++	label.Size = UDim2.fromScale(1, 1)
++	label.BackgroundTransparency = 1
++	label.Font = Enum.Font.FredokaOne
++	label.TextSize = 26
++	label.TextScaled = false
++	label.TextColor3 = Color3.fromRGB(255, 214, 90)
++	label.TextStrokeColor3 = Color3.fromRGB(30, 20, 40)
++	label.TextStrokeTransparency = 0.2
++	label.Text = POP_TEXT
++	label.TextTransparency = 1
++	label.Parent = bb
++	part.Parent = PFX.folder()
++	v = { part = part, label = label }
++	popVis[i] = v
++	return v
++end
++local function popParkAll()
++	for _, v in pairs(popVis) do
++		if v.part and v.part.Parent then v.part.CFrame = POP_PARK end
++		if v.label and v.label.Parent then v.label.TextTransparency = 1 end
++	end
++end
++local function popRender()
++	local still = player:GetAttribute("ReducedMotion") == true
++	local now = os.clock()
++	local live = popStep(popState, now)
++	for i, sl in ipairs(popState.slots) do
++		local v = popVis[i]
++		if sl.active then
++			v = popBuild(i)
++			local _, rise, tr = popLook(now - sl.t0, still)
++			v.part.CFrame = CFrame.new(sl.pos + Vector3.new(0, 3.2 + rise, 0))
++			v.label.TextTransparency = tr
++			v.label.TextStrokeTransparency = 0.2 + 0.8 * tr
++		elseif v and v.part.Parent then
++			v.part.CFrame = POP_PARK
++			v.label.TextTransparency = 1
++		end
++	end
++	if not live and popConn then popConn:Disconnect() popConn = nil end
++end
++-- the "knockOK" confirmation from ItemHandler.push: (victimModel, seq, pusherUserId, bootId)
++local function knockConfirmed(victim, seq, attackerId, boot)
++	if not popAccept(popState, seq, attackerId, player.UserId, boot) then return end
++	if typeof(victim) ~= "Instance" or victim == player.Character or not victim.Parent then return end
++	if player:GetAttribute("LowDetailMode") == true or player:GetAttribute("DisableVisualEffects") == true then return end
++	local root = victim:FindFirstChild("HumanoidRootPart") or victim.PrimaryPart
++	if not root then return end
++	if not popShow(popState, victim, os.clock(), root.Position) then return end
++	if not popConn then
++		popConn = RunService.Heartbeat:Connect(function()
++			if not pcall(popRender) then -- do not rely on pcall alone: drop everything, park every part, stop
++				for _, sl in ipairs(popState.slots) do sl.active, sl.pos = false, nil end
++				popState.lastPop = {}
++				pcall(popParkAll)
++				if popConn then popConn:Disconnect() popConn = nil end
++			end
++		end)
++	end
++end
++
+ local note = Instance.new("TextLabel")
+ note.AnchorPoint = Vector2.new(0.5, 0)
+ note.Position = UDim2.new(0.5, 0, 0.5, 36)
+@@ -400,6 +557,7 @@
+ do
+ 	local okI, AimInd = pcall(function() return require(ItemSystem:WaitForChild("AimIndicators", 10)) end)
+ 	local showing = false
++	local ringAt, ringState = 0, nil
+ 	local rp = RaycastParams.new()
+ 	rp.FilterType = Enum.RaycastFilterType.Exclude
+ 	if okI and AimInd then
+@@ -418,11 +576,37 @@
+ 				rp.FilterDescendantsInstances = { c.char }
+ 				local hit = Workspace:Raycast(root.Position, Vector3.new(0, -8, 0), rp)
+ 				local ground = hit and hit.Position or (root.Position - Vector3.new(0, 3, 0))
+-				if not ready(c.id) then spec.color = Color3.fromRGB(150, 150, 150) end
++				if not ready(c.id) then spec.color = Color3.fromRGB(150, 150, 150)
++				else
++					-- CANDIDATE (untested): coral when the swing would reach someone (estimate; server decides), light blue when only shielded
++					-- ones are in reach; re-evaluated every 0.1 s from a cached list
++					local t = os.clock()
++					if t - (ringAt or 0) >= 0.1 and c.def.range then
++						ringAt = t
++						local entries = {}
++						local function add(m, p)
++							local r = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
++							local h = m:FindFirstChildOfClass("Humanoid")
++							if r and h and h.Health > 0 then
++								table.insert(entries, { pos = r.Position, protected = m:FindFirstChild("SOPShield") ~= nil or m:GetAttribute("SlothImmune") == true
++									or m:GetAttribute("BellyFlopAir") == true or m:GetAttribute("PhantomPhase") == true or (p and p:GetAttribute("SlothImmune") == true) or false })
++							end
++						end
++						for _, pl in ipairs(Players:GetPlayers()) do
++							if pl ~= player and pl.Character and pl:GetAttribute("InRound") then add(pl.Character, pl) end
++						end
++						local bf = Workspace:FindFirstChild("Bots")
++						if bf then for _, m in ipairs(bf:GetChildren()) do if m:IsA("Model") then add(m, nil) end end end
++						ringState = AimCore.meleeReachState(root.Position, c.def.range, entries)
++					end
++					if ringState == "aligned" then spec.color = Color3.fromRGB(255, 110, 90)
++					elseif ringState == "blocked" then spec.color = Color3.fromRGB(110, 200, 255) end
++				end
+ 				AimInd.draw(spec, { ground = ground + Vector3.new(0, 0.05, 0), look = look })
+ 				showing = true
+ 			elseif showing then
+ 				showing = false
++				ringState = nil
+ 				AimInd.hide()
+ 			end
+ 		end)
+@@ -1184,6 +1368,8 @@
+ 			showHitmarker((power or 0) >= 55)
+ 			sound("HitMarker", nil, 0.7)
+ 		end
++	elseif kind == "knockOK" then -- CANDIDATE (untested): server-confirmed knock by ME -> "+knockback" pop
++		pcall(knockConfirmed, a[1], a[2], a[3], a[4])
+ 	elseif kind == "block" then
+ 		local pos, model = a[1], a[2]
+ 		burst(pos, Color3.fromRGB(120, 210, 255), 12, 14, 0.4)
+@@ -10153,4 +10339,3 @@
+ 		if ownerId == player.UserId and model ~= player.Character then showHitmarker(true) sound("HitMarker", nil, 0.7) confirmHit(itemId, false) end -- v200: not for your own trap (v287: + hit-confirm)
+ 	end
+ end)
+-

@@ -1,0 +1,108 @@
+--- base/004.lua	2026-11-05 12:04:53.218639304 -0500
++++ s3.lua	2026-11-05 12:11:39.579998105 -0500
+@@ -85,7 +85,7 @@
+ end
+ 
+ -- the game's standard push (same numbers as the old knockback(): 0.4 s BodyVelocity, MaxForce 1e5, P 3000)
+-local function push(targetRoot, dir, power, lift, knocker, ignoreShield)
++local function push(targetRoot, dir, power, lift, knocker, ignoreShield, quietKnock)
+ 	if not targetRoot or not targetRoot.Parent then return false end
+ 	local model = targetRoot.Parent
+ 	if knocker and CombatUtil.isSelfKnock(model, knocker) then knocker = nil end -- v200: your own trap/blast got you: no credit, no tag
+@@ -104,7 +104,7 @@
+ 			local away = kr.Position - targetRoot.Position
+ 			away = Vector3.new(away.X, 0, away.Z)
+ 			if away.Magnitude < 0.1 then away = Vector3.new(-dir.X, 0, -dir.Z) end
+-			pcall(push, kr, away, model:GetAttribute("SOPParryKnock") or 40, model:GetAttribute("SOPParryLift") or 0.45, Players:GetPlayerFromCharacter(model) or model)
++			pcall(push, kr, away, model:GetAttribute("SOPParryKnock") or 40, model:GetAttribute("SOPParryLift") or 0.45, Players:GetPlayerFromCharacter(model) or model, nil, true)
+ 			ItemHandler._parrying = false
+ 		end
+ 		if ItemHandler.onParry then pcall(ItemHandler.onParry, model, kc or nil, kr and kr.Position or nil) end
+@@ -118,7 +118,7 @@
+ 			local hr = hc:FindFirstChild("HumanoidRootPart")
+ 			if hr then
+ 				ItemHandler._hexing = true
+-				local ok2 = pcall(push, hr, -dir, power, lift, ItemHandler.hexBy and ItemHandler.hexBy[hc] or nil)
++				local ok2 = pcall(push, hr, -dir, power, lift, ItemHandler.hexBy and ItemHandler.hexBy[hc] or nil, nil, true)
+ 				ItemHandler._hexing = false
+ 				fxEvent:FireAllClients("backfire", hc, hr.Position)
+ 				return false
+@@ -138,7 +138,7 @@
+ 		if kr and (kr.Position - targetRoot.Position).Magnitude <= (model:GetAttribute("SOPSpinRange") or 14) then
+ 			ItemHandler._spinning = true
+ 			local away = kr.Position - targetRoot.Position
+-			pcall(push, kr, Vector3.new(away.X, 0, away.Z), math.abs(power) * (model:GetAttribute("SOPSpinMult") or 1.2), 0.5, Players:GetPlayerFromCharacter(model) or model)
++			pcall(push, kr, Vector3.new(away.X, 0, away.Z), math.abs(power) * (model:GetAttribute("SOPSpinMult") or 1.2), 0.5, Players:GetPlayerFromCharacter(model) or model, nil, true)
+ 			ItemHandler._spinning = false
+ 			fxEvent:FireAllClients("spinCounter", model, kc, kr.Position)
+ 			return false
+@@ -181,7 +181,7 @@
+ 			task.delay(kc:GetAttribute("SOPEchoDelay") or 1.2, function()
+ 				if ItemHandler.roundGen ~= gen or not targetRoot.Parent then return end
+ 				ItemHandler._echoing = true
+-				local okE, landed = pcall(push, targetRoot, dir, power * mult, lift, knocker)
++				local okE, landed = pcall(push, targetRoot, dir, power * mult, lift, knocker, nil, true)
+ 				ItemHandler._echoing = false
+ 				if okE and landed then fxEvent:FireAllClients("echoHit", kc, model, targetRoot.Position) end
+ 			end)
+@@ -365,13 +365,27 @@
+ 	bv.Parent = targetRoot
+ 	Debris:AddItem(bv, 0.4)
+ 	model:SetAttribute("LastItemHit", os.clock())
++	-- CANDIDATE (untested): KNOCK CONFIRMATION (items only: `quietKnock` is true for callers of the exported ItemHandler.push, i.e. blessings; see the exports below). This is the one place a knock really lands (every earlier exit returned false/true
++	-- without a knock: protected, parry, hex, banked, booked, burrowed, ...). Tell ONLY the pusher's client, with the victim and a
++	-- server sequence number, so the "+knockback" pop is attributed to the right attacker and can be de-duplicated. No magnitude is sent.
++	-- `knocker` is already nil here for a self-knock. Bots / non-Player knockers get nothing. Physics and every other event are unchanged.
++	if knocker and not quietKnock and typeof(knocker) == "Instance" and knocker:IsA("Player") then
++		ItemHandler._knockSeq = (ItemHandler._knockSeq or 0) + 1
++		ItemHandler._knockBoot = ItemHandler._knockBoot or os.time() -- changes if this script restarts, so clients can reset their window
++		pcall(function() fxEvent:FireClient(knocker, "knockOK", model, ItemHandler._knockSeq, knocker.UserId, ItemHandler._knockBoot) end)
++	end
+ 	stats.hits += 1
+ 	if ItemHandler.balloonPop and model:GetAttribute("SOPBalloons") then ItemHandler.balloonPop(model) end -- v114: every hit pops a balloon
+ 	if ItemHandler.ghostOff and (model:GetAttribute("SOPGhostUntil") or 0) > 0 then ItemHandler.ghostOff(model) end -- v120: a hit shows a ghost
+ 	if gummed and ItemHandler.gumHit then ItemHandler.gumHit(model) end -- v121: each hit wears the bubble down
+ 	return true
+ end
+-ItemHandler.push = push
++-- CANDIDATE (untested): item scoping for the "+knockback" confirmation. ItemHandler.push (the export blessing modules and other
++-- generic callers use) behaves exactly as before and sends NO confirmation. ItemHandler.pushItem is the same push for the item-owned
++-- servers (LabItemsServer, ItemsV2Server); direct calls made inside this script (the core items) confirm. Every deferred or re-entrant call
++-- (Cuckoo/Stopwatch landing, Gramophone echo, parry, hex, spin, call-forward) passes quiet=true: origin is ambiguous there, so no pop.
++ItemHandler.push = function(root, dir, power, lift, knocker, ignoreShield) return push(root, dir, power, lift, knocker, ignoreShield, true) end
++ItemHandler.pushItem = function(root, dir, power, lift, knocker, ignoreShield) return push(root, dir, power, lift, knocker, ignoreShield, false) end
+ 
+ -- ===== tools / uses =====
+ local function heldTool(model, id)
+@@ -8385,7 +8399,7 @@
+ 				local dir = b.vec.Magnitude > 0.1 and b.vec or (r and (tr.Position - r.Position) or Vector3.new(1, 0, 0))
+ 				local power = math.min(b.power * (def.mult or 1.25), def.maxKnock or 120)
+ 				ItemHandler._cuckooing = true
+-				local ok, landed = pcall(push, tr, dir, power, math.max(b.lift / math.max(b.n, 1), 0.35), b.knocker or knocker)
++				local ok, landed = pcall(push, tr, dir, power, math.max(b.lift / math.max(b.n, 1), 0.35), b.knocker or knocker, nil, true)
+ 				ItemHandler._cuckooing = false
+ 				fxEvent:FireAllClients("cuckooHit", model, tr.Position, b.n, power)
+ 				if ok and landed then fxEvent:FireAllClients("hit", def.id, tr.Position, model, ownerId, power) end
+@@ -10309,7 +10323,7 @@
+ 	local ph = ItemHandler.phoneOf and ItemHandler.phoneOf[model]
+ 	fxEvent:FireAllClients("forwarded", model, best.model, root.Position, best.root.Position, ph and ph.model)
+ 	ItemHandler._forwarding = true
+-	local ok = pcall(push, best.root, dir, power, lift, Players:GetPlayerFromCharacter(model) or model)
++	local ok = pcall(push, best.root, dir, power, lift, Players:GetPlayerFromCharacter(model) or model, nil, true)
+ 	ItemHandler._forwarding = false
+ 	return true
+ end
+@@ -13842,7 +13856,7 @@
+ 				local dir = e.v.Magnitude > 1e-3 and e.v.Unit or Vector3.new(1, 0, 0)
+ 				local pw = math.min(def.cap or 130, e.p * (def.bonus or 1.1))
+ 				ItemHandler._banking = true
+-				local ok, landed = pcall(push, e.root, dir, pw, math.max(e.lift, def.lift or 0.5), e.knocker)
++				local ok, landed = pcall(push, e.root, dir, pw, math.max(e.lift, def.lift or 0.5), e.knocker, nil, true)
+ 				ItemHandler._banking = false
+ 				if ok and landed then
+ 					fxEvent:FireAllClients("bankPay", model, e.root.Position, e.n)
+@@ -15813,4 +15827,3 @@
+ ItemHandler.stats = stats
+ ItemHandler.active = active
+ _G.SOPItemHandler = ItemHandler -- harness / live-smoke handle (read only)
+-

@@ -1,0 +1,13 @@
+instances compared 18244 property comparisons 646052 differing 5
+   ReplicatedStorage.ItemSystem.AimCore.Source
+   ServerScriptService.ItemHandler.Source
+   ServerScriptService.ItemsV2Server.Source
+   ServerScriptService.LabItemsServer.Source
+   StarterPlayer.StarterPlayerScripts.ItemClient.Source
+attribute/tag differences 0 unreadable property pairs 552720 UniqueId excluded (regenerated on deserialize)
+KitRigs children live 17
+KitRigs children cand 17
+instances named *KitRig*: live 3 cand 3
+   Folder:KitRigs
+   StringValue:ServerStorage.KitRigs.Tank.Animate_v346.Source
+   StringValue:ServerStorage.KitRigs.Tank.Animate_v349.Source

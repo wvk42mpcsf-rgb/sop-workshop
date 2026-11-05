@@ -1,0 +1,11 @@
+--- base/057.lua	2026-11-05 12:04:53.226639377 -0500
++++ v2.lua	2026-11-05 12:08:30.024516133 -0500
+@@ -497,7 +497,7 @@
+ 			elseif ih and ih.push then
+ 				local k = math.clamp(f.Magnitude / d.range, 0, 1)
+ 				local power = d.gustMax + (d.gustMin - d.gustMax) * k
+-				if ih.push(e.root, look:Lerp(f.Unit, 0.35), power, d.lift, fa.knocker) then
++				if (ih.pushItem or ih.push)(e.root, look:Lerp(f.Unit, 0.35), power, d.lift, fa.knocker) then -- CANDIDATE: item path confirms "+knockback"
+ 					n += 1
+ 					if not fa.hitOnce[e.model] then
+ 						fa.hitOnce[e.model] = true
