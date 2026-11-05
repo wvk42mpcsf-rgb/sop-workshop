@@ -1,0 +1,75 @@
+--- raw_v721/ServerScriptService.CombatItemsServer
++++ candidate/ServerScriptService.CombatItemsServer
+@@ -541,8 +541,47 @@
+ 	return true
+ end
+ -- the nearest standable floor to the fall: the last spot first (if it still exists), then rings around it, then around you
++-- OFFLINE TRIAL (Life Buoy): a rescue lands only on a SAFE top: not water/terrain, not a pillar that is crumbling or already gone
++-- (the locked PillarCollapse system sets SOPCollapsing / SOPCollapsed on the pillar model; read only here), and never a fighter
++-- (rayParams already excludes characters). Uses the same ray as floorAt, so an unsafe hit counts as "no floor here".
++local function unsafeSurface(inst, material)
++	if material == Enum.Material.Water or (inst and inst:IsA("Terrain")) then return true end
++	local m = inst
++	while m and m ~= Workspace do
++		if m:GetAttribute("SOPCollapsing") or m:GetAttribute("SOPCollapsed") then return true end
++		m = m.Parent
++	end
++	return false
++end
++local function safeFloorAt(p, up, down)
++	local r = Workspace:Raycast(p + Vector3.new(0, up, 0), Vector3.new(0, -(up + down), 0), rayParams(nil))
++	if r and r.Normal.Y > 0.55 and not unsafeSurface(r.Instance, r.Material) then return r.Position end
++	return nil
++end
++CI.safeFloorAt = safeFloorAt
++-- support-local memory of the last spot you stood on: if that pillar moved (Closing Pillars), the rescue aims at where that spot is NOW
++local function lastSpotNow(b)
++	local part = b.lastPart
++	if not part or not part.Parent or not part:IsDescendantOf(Workspace) or not part:IsA("BasePart") or not part.CanCollide or part.CFrame.UpVector.Y < 0.6 then return nil end
++	local w = part.CFrame:PointToWorldSpace(b.lastLocal)
++	if w.X ~= w.X or w.Y ~= w.Y or w.Z ~= w.Z then return nil end
++	return w
++end
++-- destination clearance + occupancy: 5 studs of headroom (the same ray set as floorAt, so fighters are not "ceilings"), and no OTHER fighter standing there
++local function landingClear(g, selfChar)
++	if Workspace:Raycast(g + Vector3.new(0, 1, 0), Vector3.new(0, 5, 0), rayParams(nil)) then return false end
++	for _, e in ipairs(CombatUtil.inRadius(g + Vector3.new(0, 3, 0), selfChar, 3.4)) do
++		if math.abs(e.root.Position.Y - (g.Y + 3)) < 5 then return false end
++	end
++	return true
++end
+ local function rescueSpot(b, pos, T)
+-	local function at(p) return floorAt(p, 30, 60) end
++	local selfChar = b.root and b.root.Parent
++	local function at(p)
++		local g = safeFloorAt(p, 30, 60)
++		if g and landingClear(g, selfChar) then return g end
++		return nil
++	end
+ 	-- a found edge point is moved a little further onto that top (the first floor found from outside is its rim)
+ 	local function inward(g, fromP)
+ 		local d = flat(g - fromP)
+@@ -553,6 +592,11 @@
+ 		end
+ 		return g
+ 	end
++	local nowSpot = lastSpotNow(b) -- the remembered pillar, wherever it is now
++	if nowSpot then
++		local g = at(nowSpot)
++		if g and math.abs(g.Y - nowSpot.Y) < 3 then return inward(g, pos) end
++	end
+ 	if b.last then
+ 		local g = at(b.last)
+ 		if g and math.abs(g.Y - b.last.Y) < 3 then return inward(g, pos) end
+@@ -634,6 +678,11 @@
+ 			local below = Workspace:Raycast(p, Vector3.new(0, -4.2, 0), rayParams(char))
+ 			if below and below.Normal.Y > 0.55 then
+ 				b.last = below.Position
++				if below.Instance and below.Instance:IsA("BasePart") and not unsafeSurface(below.Instance, below.Material) then
++					b.lastPart, b.lastLocal = below.Instance, below.Instance.CFrame:PointToObjectSpace(below.Position)
++				else
++					b.lastPart, b.lastLocal = nil, nil -- standing on water/terrain/a crumbling pillar: don't remember it as a safe home
++				end
+ 			else
+ 				local vy = root.AssemblyLinearVelocity.Y
+ 				local refY = b.last and b.last.Y or (p.Y + 1e6)

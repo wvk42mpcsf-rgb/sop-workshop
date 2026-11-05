@@ -1,0 +1,239 @@
+--- raw_v721/ServerScriptService.MovementItemsServer
++++ candidate/ServerScriptService.MovementItemsServer
+@@ -256,6 +256,39 @@
+ 	end
+ 	return m, deck
+ end
++-- OFFLINE ROUTE REWORK: one shared 10Hz updater, capped one bridge/warp pair per owner.
++local routeBridges={}
++local function endBridge(owner,entry)
++	if routeBridges[owner]~=entry then return end
++	routeBridges[owner]=nil
++	if entry.model.Parent then fxAll("mvBridgeEnd","PlankBridge",entry.model) entry.model:Destroy() end
++end
++local function bridgeRecord(model,a,b,span,T)
++	local cf,len=Core.routeFrame(span.from,span.to,T.maxDist+8,math.max(T.upTol,T.downTol))
++	if not cf then return nil end
++	local e={model=model,a=a,b=b,T=T,initialLen=len,parts={}}
++	for _,p in ipairs(model:GetChildren()) do if p:IsA("BasePart") then
++		local rel=cf:ToObjectSpace(p.CFrame)
++		table.insert(e.parts,{part=p,rel=rel,size=p.Size,stretch=(p.Name=="Deck" or (p.Size.Z>len*.8 and p.Size.X<.3))})
++	end end
++	return e
++end
++local routeRound=0
++local function updateBridge(e)
++	local a,b=Core.resolveSupport(e.a,Workspace),Core.resolveSupport(e.b,Workspace)
++	if not a or not b then return false end
++	local cf,len=Core.routeFrame(a,b,e.T.maxDist+8,math.max(e.T.upTol,e.T.downTol))
++	if not cf then return false end
++	local ratio=len/e.initialLen
++	for _,d in ipairs(e.parts) do if d.part.Parent then
++		local pos=d.rel.Position
++		d.part.CFrame=cf*CFrame.new(pos.X,pos.Y,pos.Z*ratio)*(d.rel-d.rel.Position)
++		if d.stretch then d.part.Size=Vector3.new(d.size.X,d.size.Y,d.size.Z*ratio) end
++	end end
++	return true
++end
++MV.routeBridges=routeBridges
++
+ local function bridge(char, root, def, a, knocker, ownerId, player, tool, isBot)
+ 	local go, ret = preamble(def, a, char, player, isBot)
+ 	if not go then return ret end
+@@ -264,12 +297,21 @@
+ 	local look = Core.unitFlat(dir, lookDir(root, nil))
+ 	local span, why = Core.bridgeSpan(castFn(), base, look, T)
+ 	if not span then return refuse(player, def.id, why == "blocked" and "Something's in the way!" or "Face a gap to lay a bridge!") end
++	if not span.reached then return refuse(player,def.id,"Aim at a pillar within bridge reach!") end
++	local supportA=Core.bindSupport(castFn(),span.from)
++	local supportB=Core.bindSupport(castFn(),span.to)
++	if not supportA or not supportB or not Core.routeFrame(span.from,span.to,T.maxDist+8,math.max(T.upTol,T.downTol)) then return refuse(player,def.id,"Both ends need solid ground!") end
++	-- Binding uses the checked local deck endpoints, retaining overlap onto each support.
++	supportA.localPos=supportA.part.CFrame:PointToObjectSpace(span.from)
++	supportB.localPos=supportB.part.CFrame:PointToObjectSpace(span.to)
+ 	used(char, def, player, tool, 0.5)
++	local previous=routeBridges[char] if previous then endBridge(char,previous) end
+ 	local old = bridges[char]
+ 	if old and old.Parent then fxAll("mvBridgeEnd", def.id, old) old:Destroy() end
+ 	local m = MV.buildBridge(span, T, ownerId)
+ 	m.Parent = folder()
+ 	bridges[char] = m
++	routeBridges[char]=bridgeRecord(m,supportA,supportB,span,T)
+ 	MV.stats.bridges += 1
+ 	fxAll("mvBridge", def.id, char, m, span.from, span.to, T.life, T.warn, span.reached)
+ 	task.delay(T.life, function()
+@@ -362,10 +404,12 @@
+ 		-- RING 1: mark the ground you stand on (no use spent)
+ 		local g = Core.groundAt(castFn(), root.Position, root.Position.Y, T.markTol)
+ 		if not g then return refuse(player, def.id, "Stand on a pillar to ring it!") end
++		local binding=Core.bindSupport(castFn(),g)
++		if not binding then return refuse(player,def.id,"Stand on solid ground!") end
+ 		setCd(char, def.id, T.cooldown, player)
+-		marks[char] = { pos = g, untilT = now() + T.window }
++		marks[char] = { pos = g, support=binding, untilT = now() + T.window, routeGen=routeRound }
+ 		MV.stats.marks += 1
+-		fxAll("mvMark", def.id, char, g, T.window, ownerId)
++		fxAll("mvMark", def.id, char, g, T.window, ownerId, binding.part, binding.localPos)
+ 		local mine = marks[char]
+ 		task.delay(T.window, function()
+ 			if marks[char] == mine and not mine.warping then marks[char] = nil fxAll("mvMarkEnd", def.id, char) end
+@@ -374,7 +418,7 @@
+ 	end
+ 	if m.warping then return false end
+ 	-- RING 2: warp back, if the spot still has ground under it (pillars collapse)
+-	local g = Core.groundAt(castFn(), m.pos + Vector3.new(0, 1, 0), m.pos.Y + 2, 6)
++	local g = Core.resolveSupport(m.support,Workspace)
+ 	if not g then
+ 		marks[char] = nil
+ 		fxAll("mvMarkEnd", def.id, char)
+@@ -396,7 +440,7 @@
+ 			refuse(player, def.id, "Interrupted!")
+ 			return
+ 		end
+-		local g2 = Core.groundAt(castFn(), m.pos + Vector3.new(0, 1, 0), m.pos.Y + 2, 6)
++		local g2 = m.routeGen==routeRound and Core.resolveSupport(m.support,Workspace) or nil
+ 		if not g2 then fxAll("mvMarkEnd", def.id, char) refuse(player, def.id, "Your spot is gone!") return end
+ 		local from = root.Position
+ 		consume(tool, def, 0.4)
+@@ -607,7 +651,17 @@
+ function MV.padStep()
+ 	local t = now()
+ 	for owner, pr in pairs(pads) do
+-		if t > pr.untilT or not pr.model.Parent then
++		local a=Core.resolveSupport(pr.supportA,Workspace) local b=Core.resolveSupport(pr.supportB,Workspace)
++		if a and b and pr.model.Parent then
++			for _,p in ipairs(pr.model:GetChildren()) do if p:IsA("BasePart") then
++				local old,new
++				if p.Name=="PadA" or p.Name=="PadARim" then old,new=pr.A,a else old,new=pr.B,b end
++				p.CFrame=p.CFrame+(new-old)
++			end end
++			pr.A,pr.B=a,b
++		end
++		if not a or not b or t > pr.untilT or not pr.model.Parent then
++			if pr.model.Parent then fxAll("mvWarpPadsEnd",pr.id,pr.model) pr.model:Destroy() end
+ 			pads[owner] = nil
+ 		else
+ 			for _, f in ipairs(fighters()) do
+@@ -646,6 +700,7 @@
+ 	padAcc += dt
+ 	if padAcc < 0.1 then return end
+ 	padAcc = 0
++	for owner,e in pairs(routeBridges) do if not e.model.Parent or not updateBridge(e) then endBridge(owner,e) end end
+ 	if next(pads) == nil then return end
+ 	local ok, err = pcall(MV.padStep)
+ 	if not ok then warn("[MovementItems] pads: " .. tostring(err)) end
+@@ -660,13 +715,15 @@
+ 	if not gA then return refuse(player, def.id, "Stand on a pillar first!") end
+ 	local gB = Core.blinkSpot(castFn(), base, origin, dir, T)
+ 	if not gB or flat(gB - gA).Magnitude < T.minDist then return refuse(player, def.id, "Aim further away!") end
++	local supportA,supportB=Core.bindSupport(castFn(),gA),Core.bindSupport(castFn(),gB)
++	if not supportA or not supportB then return refuse(player,def.id,"Both pads need solid ground!") end
+ 	used(char, def, player, tool, 0.5)
+ 	local old = pads[char]
+ 	if old and old.model.Parent then fxAll("mvWarpPadsEnd", def.id, old.model) old.model:Destroy() end
+ 	local m = MV.buildPads(gA, gB, T, ownerId, def.color or PAD_C)
+ 	m.Parent = folder()
+ 	-- you're standing on pad A: you only warp once you step off it and back on
+-	pads[char] = { model = m, A = gA, B = gB, untilT = now() + T.life, T = T, id = def.id, inside = { [char] = "A" } }
++	pads[char] = { model = m, A = gA, B = gB, untilT = now() + T.life, T = T, id = def.id, supportA=supportA, supportB=supportB, inside = { [char] = "A" } }
+ 	MV.stats.padPairs = (MV.stats.padPairs or 0) + 1
+ 	fxAll("mvWarpPads", def.id, char, m, gA, gB, T.life, T.warn)
+ 	task.delay(T.life, function()
+@@ -1104,7 +1161,7 @@
+ 			local list = trail[ch]
+ 			if not list then list = {} trail[ch] = list end
+ 			local g = Core.groundAt(castFn(), root.Position, root.Position.Y, rideH(ch, root) + 1.4)
+-			if g then table.insert(list, { t = t, pos = g }) end
++			if g then table.insert(list, { t = t, pos = g, support = Core.bindSupport(castFn(), g) }) end -- OFFLINE TRIAL: remember WHICH pillar part, support-local
+ 			while list[1] and t - list[1].t > T.keep do table.remove(list, 1) end
+ 		end
+ 	end
+@@ -1118,6 +1175,42 @@
+ end)
+ -- the spot to go back to: the newest kept spot at least T.back s old; with less history, the oldest one if it is at least
+ -- T.minBack s old. Only a spot that still has ground (pillars collapse).
++-- OFFLINE TRIAL (Rewind Hourglass): a kept spot is bound to its pillar part (support-local), so a pillar that moved is followed and a pillar that
++-- sank, tilted over, was destroyed, or is crumbling/collapsed (attributes set by the locked PillarCollapse system, read only here) is REFUSED, never
++-- replaced by whatever now stands at the old world coordinates. Entries with no binding keep the original world-coordinate behavior.
++local function rwUnsafe(part)
++	local m = part
++	while m and m ~= Workspace do
++		if m:GetAttribute("SOPCollapsing") or m:GetAttribute("SOPCollapsed") then return true end
++		m = m.Parent
++	end
++	return false
++end
++local function rwLanding(g, res, char)
++	if not g then return nil end
++	if res and res.Instance then
++		if rwUnsafe(res.Instance) or res.Material == Enum.Material.Water then return nil end
++	end
++	if castFn()(g + Vector3.new(0, 1, 0), Vector3.new(0, 5, 0)) then return nil end -- headroom
++	for _, f in ipairs(MV.fighters()) do
++		local r = f.char ~= char and f.char:FindFirstChild("HumanoidRootPart")
++		if r and (r.Position - (g + Vector3.new(0, 3, 0))).Magnitude < 3.4 then return nil end -- somebody is standing there
++	end
++	return g
++end
++local function rwResolve(entry, char)
++	local base = entry.pos
++	local viaSupport = false
++	if entry.support then
++		if rwUnsafe(entry.support.part) then return nil end
++		local resolved = Core.resolveSupport(entry.support, Workspace)
++		if resolved then base = resolved viaSupport = true end
++		-- bound support gone/tilted/sunk: the OLD world point may still be used ONLY if it independently finds a safe landing (below)
++	end
++	local g, res = Core.groundAt(castFn(), base + Vector3.new(0, 1, 0), base.Y + 2, 6)
++	return rwLanding(g, res, char)
++end
++MV.rewindResolve = rwResolve
+ function MV.rewindSpot(char, T, t)
+ 	local list = trail[char]
+ 	if not list or #list == 0 then return nil end
+@@ -1129,8 +1222,8 @@
+ 	if not pick and t - list[1].t >= T.minBack then pick = 1 end
+ 	if not pick then return nil end
+ 	for i = pick, 1, -1 do -- that spot gone? an older one that still stands
+-		local g = Core.groundAt(castFn(), list[i].pos + Vector3.new(0, 1, 0), list[i].pos.Y + 2, 6)
+-		if g then return g end
++		local g = rwResolve(list[i], char)
++		if g then return g, list[i] end
+ 	end
+ 	return nil
+ end
+@@ -1140,7 +1233,7 @@
+ 	if not go then return ret end
+ 	if rewinding[char] then return false end
+ 	local T = def.lab
+-	local spot = MV.rewindSpot(char, T)
++	local spot, spotEntry = MV.rewindSpot(char, T)
+ 	if not spot then return refuse(player, def.id, "Nothing to rewind to yet!") end
+ 	rewinding[char] = true
+ 	setCd(char, def.id, T.windup + T.cooldown, player)
+@@ -1153,7 +1246,7 @@
+ 		local hum = char:FindFirstChildOfClass("Humanoid")
+ 		if not char.Parent or not root.Parent or not hum or hum.Health <= 0 then return end
+ 		if knocked then refuse(player, def.id, "Interrupted!") return end
+-		local g2 = Core.groundAt(castFn(), spot + Vector3.new(0, 1, 0), spot.Y + 2, 6)
++		local g2 = MV.rewindResolve(spotEntry, char) -- re-resolved NOW: the pillar may have moved, sunk or crumbled during the whirr
+ 		if not g2 then refuse(player, def.id, "That spot is gone!") return end
+ 		local from = root.Position
+ 		consume(tool, def, 0.4)
+@@ -1324,6 +1417,16 @@
+ for _, p in ipairs(Players:GetPlayers()) do if p.Character then task.spawn(hookChar, p.Character) end p.CharacterAdded:Connect(hookChar) end
+ Players.PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(hookChar) end)
+ 
++local routeEvent=game:GetService("ServerScriptService"):FindFirstChild("RoundStateEvent")
++if routeEvent then routeEvent.Event:Connect(function(state)
++	if state~="RoundStart" and state~="Intermission" then return end
++	routeRound+=1
++	local owners={} for owner in pairs(routeBridges) do table.insert(owners,owner) end
++	for _,owner in ipairs(owners) do endBridge(owner,routeBridges[owner]) end
++	for ch,pr in pairs(pads) do if pr.model.Parent then fxAll("mvWarpPadsEnd",pr.id,pr.model) pr.model:Destroy() end pads[ch]=nil end
++	for ch in pairs(marks) do marks[ch]=nil fxAll("mvMarkEnd","RecallBell",ch) end
++end) end
++
+ _G.SOPMovementItems = MV
+ return nil
+ 

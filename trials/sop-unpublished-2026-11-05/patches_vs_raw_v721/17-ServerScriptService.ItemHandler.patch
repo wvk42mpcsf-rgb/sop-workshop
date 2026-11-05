@@ -1,0 +1,283 @@
+--- raw_v721/ServerScriptService.ItemHandler
++++ candidate/ServerScriptService.ItemHandler
+@@ -463,6 +463,138 @@
+ local nextId = 0
+ local MAX_PER_SHOOTER = 6
+ 
++-- OFFLINE TRIAL (Slam Hammer): a target clearly in the air above its own support when the slam lands is skipped.
++-- Conservative by design: anything uncertain (no support found, steep surface, not in Jumping/Freefall state, standing) stays HITTABLE.
++-- Measured per target at impact from live geometry (5 downward rays over the body footprint); never the attacker's plane.
++local slamAirborne
++do
++local SLAM_FOOT = { {0,0}, {1.1,0}, {-1.1,0}, {0,1.1}, {0,-1.1} }
++slamAirborne = function(e, clearance)
++	local hum, root = e.hum, e.root
++	if not hum or not root or not root.Parent or hum.Health <= 0 then return false end
++	if hum.FloorMaterial ~= Enum.Material.Air then return false end -- standing on something: always hit
++	local st = hum:GetState()
++	if st ~= Enum.HumanoidStateType.Jumping and st ~= Enum.HumanoidStateType.Freefall then return false end -- transient FloorMaterial blips stay hittable
++	local skip = { e.model, projFolder }
++	for _, t in ipairs(CombatUtil.getTargets(nil)) do table.insert(skip, t.model) end -- never treat another fighter as the floor
++	local params = RaycastParams.new()
++	params.FilterType = Enum.RaycastFilterType.Exclude
++	params.FilterDescendantsInstances = skip
++	params.IgnoreWater = true
++	local stand = hum.HipHeight + root.Size.Y / 2
++	local best
++	for _, o in ipairs(SLAM_FOOT) do
++		local r = Workspace:Raycast(root.Position + Vector3.new(o[1], 0, o[2]), Vector3.new(0, -(stand + clearance + 12), 0), params)
++		if r and r.Instance and r.Instance.CanCollide and r.Normal.Y >= 0.5 then
++			if not best or r.Position.Y > best then best = r.Position.Y end -- highest real support under the body
++		end
++	end
++	if not best then return false end -- no usable support under the body: keep original behavior, still hittable
++	return (root.Position.Y - best) > stand + clearance
++end
++
++end
++-- OFFLINE TRIAL (Tide Wave): ONE shared crest manager. At most TIDE_MAX waves; one target query per ~0.05s tick shared by all waves;
++-- the tick loop exists only while a wave is alive (<= ~9 ticks per wave), never a per-item per-frame loop. Wall-clock timing so the crest
++-- radius follows the client ring tween (which also runs on wall time; the client does not pause tweens for Chronos's freeze).
++local tideStart
++do
++local TIDE_MAX = 6
++local tideCrests, tideRunning, tideGen, tideLast = {}, false, 0, nil
++do
++	local ev = game:GetService("ServerScriptService"):FindFirstChild("RoundStateEvent")
++	if ev then ev.Event:Connect(function(s)
++		if s == "RoundStart" or s == "Intermission" then tideGen += 1 table.clear(tideCrests) end
++	end) end
++end
++local function tideRadius(c, t)
++	local x = math.min(t / c.dur, 1)
++	local R = (2 + (c.D1 - 2) * (1 - (1 - x) * (1 - x))) / 2 -- Quad-Out tween of the ring part's diameter, as the client draws it
++	return math.min(R, c.range)
++end
++local function tideTick()
++	local now = os.clock()
++	local dtT = math.max(now - (tideLast or now), 0.05) -- real seconds since last tick (stalls widen the allowed move)
++	tideLast = now
++	local WC = rawget(_G, "SOPWorldClock")
++	local targets = CombatUtil.getTargets(nil) -- the single shared query this tick
++	for i = #tideCrests, 1, -1 do
++		local c = tideCrests[i]
++		local t = now - c.t0 - ((WC and WC.heldSince and WC.heldSince(c.t0)) or 0) -- WORLD time: a Chronos freeze pauses the crest like every other item timer
++		if c.gen ~= tideGen or not c.char.Parent then
++			table.remove(tideCrests, i)
++		else
++			local R = tideRadius(c, t)
++			for _, e in ipairs(targets) do
++				if e.model ~= c.char then
++					local p = e.root.Position
++					local x1, z1 = p.X - c.origin.X, p.Z - c.origin.Z
++					local dist = math.sqrt(x1 * x1 + z1 * z1)
++					local lp = c.last[e.model]
++					c.last[e.model] = { x1, z1 }
++					-- SWEPT test on the straight segment last->now: it reached beyond the previous crest radius at some point and came within the current one
++					-- (so going in and back out inside one tick still counts). A segment longer than 100 studs/s (teleport, warp, swap) is not a crossing.
++					local ok = false
++					if lp then
++						local dx, dz = x1 - lp[1], z1 - lp[2]
++						local len2 = dx * dx + dz * dz
++						local u = len2 > 0 and math.clamp(-(lp[1] * dx + lp[2] * dz) / len2, 0, 1) or 0
++						local cx, cz = lp[1] + dx * u, lp[2] + dz * u
++						local dmin = math.sqrt(cx * cx + cz * cz)
++						local dmax = math.max(dist, math.sqrt(lp[1] * lp[1] + lp[2] * lp[2]))
++						ok = dmax > c.Rprev and dmin <= R and math.sqrt(len2) <= 100 * dtT + 1
++					end
++					if ok and not c.done[e.model] and c.nT < c.max and e.hum.Health > 0 and math.abs(p.Y - c.origin.Y) <= 7 then
++						c.done[e.model] = true
++						local hitPos = p + Vector3.new(0, 0.5, 0)
++						if c.def.groundOnly and slamAirborne(e, c.def.airClear or 2.5) then -- hopped the crest: no slot used
++						elseif CombatUtil.isProtected(e.model) then
++							c.nT += 1
++							if CombatUtil.onShieldBlock then pcall(CombatUtil.onShieldBlock, e.model, c.knocker, c.def.knock, c.def.heavy == true) end
++							fxEvent:FireAllClients("block", hitPos, e.model)
++						else
++							c.nT += 1
++							push(e.root, dist > 0.1 and Vector3.new(x1, 0, z1) or c.look, c.def.knock, c.def.lift, c.knocker)
++							fxEvent:FireAllClients("hit", c.id, hitPos, e.model, c.userId, c.def.knock)
++						end
++					end
++				end
++			end
++			c.Rprev = R
++			if t >= c.dur or c.nT >= c.max then table.remove(tideCrests, i) end
++		end
++	end
++end
++local tidePending = 0
++ItemHandler.tideReserve = function() -- called at swing start, BEFORE cooldown/consumption: refuse cleanly when the wave budget is full
++	if #tideCrests + tidePending >= TIDE_MAX then return false end
++	tidePending += 1
++	return true
++end
++ItemHandler.tideRelease = function() tidePending = math.max(0, tidePending - 1) end
++tideStart = function(def, char, origin, look, id, knocker, userId)
++	local c = { def = def, char = char, origin = origin, look = look, id = id, knocker = knocker, userId = userId, t0 = os.clock(), dur = def.travelDur or 0.45,
++		D1 = def.range * 2.2, range = def.range, max = def.maxTargets or 1, nT = 0, Rprev = 0, done = {}, last = {}, gen = tideGen }
++	for _, e in ipairs(CombatUtil.getTargets(char)) do
++		local p = e.root.Position
++		c.last[e.model] = { p.X - origin.X, p.Z - origin.Z }
++	end
++	table.insert(tideCrests, c)
++	if not tideRunning then
++		tideRunning = true tideLast = os.clock()
++		task.spawn(function()
++			local acc = 0
++			while #tideCrests > 0 do
++				acc += RunService.Heartbeat:Wait()
++				if acc >= 0.05 then acc = 0 local ok, err = pcall(tideTick) if not ok then warn("[ItemHandler] tide: " .. tostring(err)) table.clear(tideCrests) end end
++			end
++			tideRunning = false
++		end)
++	end
++	return true
++end
++
++end
+ local function castParams(shooter)
+ 	local p = RaycastParams.new()
+ 	p.FilterType = Enum.RaycastFilterType.Exclude
+@@ -536,7 +668,31 @@
+ -- or right up next to a person it hooked). A hit on you mid-reel (or a bubble) takes over, like the Jump Pad.
+ local grapples = {} -- [char] = { bv, dest, untilT, speed }
+ ItemHandler.grapples = grapples
+-local function grappleTo(pr, pos, normal, hitModel)
++-- OFFLINE TRIAL (Hookshot): the reel anchors to the pillar part it bit (support-local), follows it while it sinks/tilts, lets go if it crumbles away
++ItemHandler.hookAnchorBad = function(part)
++	local m = part
++	while m and m ~= Workspace do
++		if m:GetAttribute("SOPCollapsed") then return true end -- already gone: the hook slips off (a merely CRUMBLING pillar still holds)
++		m = m.Parent
++	end
++	return false
++end
++-- OFFLINE TRIAL (Swap Blaster): a swap only happens if BOTH landing spots are dry and have headroom. A refused swap simply does not swap (the shot is spent, as before).
++do
++	local swapParams = RaycastParams.new()
++	swapParams.RespectCanCollide = true
++	function ItemHandler.swapSafe(myChar, theirChar, myPos, theirPos)
++		local function ok(p)
++			if p.Y < WATER_Y + 3 then return false end -- nobody is swapped into or under the water
++			swapParams.FilterType = Enum.RaycastFilterType.Exclude
++			swapParams.FilterDescendantsInstances = { myChar, theirChar }
++			local up = Workspace:Raycast(p + Vector3.new(0, 3, 0), Vector3.new(0, 5, 0), swapParams)
++			return up == nil -- 5 studs of headroom above the landing point (the +3 lift the swap already uses)
++		end
++		return ok(myPos) and ok(theirPos)
++	end
++end
++local function grappleTo(pr, pos, normal, hitModel, hitPart)
+ 	local char = pr.shooter
+ 	if not (char and char.Parent and isFighter(char)) then return false end
+ 	local root = char:FindFirstChild("HumanoidRootPart")
+@@ -563,6 +719,11 @@
+ 		else dest = pos + n * 2.5 + Vector3.new(0, 1, 0) end
+ 	end
+ 	if dest.Y < WATER_Y + 3 then return false end
++	local anchor, anchorLocal
++	if not hitModel and hitPart and hitPart:IsA("BasePart") and not hitPart:IsDescendantOf(char) then
++		if ItemHandler.hookAnchorBad(hitPart) then return false end
++		anchor, anchorLocal = hitPart, hitPart.CFrame:PointToObjectSpace(dest)
++	end
+ 	for _, nm in ipairs({ "SOPGrapple", "SOPBubble", "SOPItemKnock" }) do -- reeling in beats a knock or a bubble already on you
+ 		local old = root:FindFirstChild(nm)
+ 		if old then old:Destroy() end
+@@ -575,7 +736,7 @@
+ 	bv.Velocity = (dest - root.Position).Unit * speed
+ 	bv.Parent = root
+ 	local dur = math.min((dest - root.Position).Magnitude / speed + 0.25, p.pullMax or 1.4)
+-	grapples[char] = { bv = bv, dest = dest, untilT = os.clock() + dur, speed = speed }
++	grapples[char] = { bv = bv, dest = dest, untilT = os.clock() + dur, speed = speed, anchor = anchor, anchorLocal = anchorLocal }
+ 	fxEvent:FireAllClients("grapple", char, dest, pos, dur)
+ 	return true
+ end
+@@ -585,8 +746,21 @@
+ 	local now = os.clock()
+ 	for char, g in pairs(grapples) do
+ 		local root = char.Parent and char:FindFirstChild("HumanoidRootPart")
++		local lostAnchor = false
++		local hum = char.Parent and char:FindFirstChildOfClass("Humanoid")
++		if hum and hum.Health <= 0 then lostAnchor = true end -- a downed player is not dragged on by the hook
++		if root and g.anchor and not lostAnchor then -- follow the pillar it bit; let go if that pillar is gone, tilted over, or the new anchor point is in the water
++			local pt = g.anchor
++			if pt.Parent and pt:IsDescendantOf(Workspace) and pt.CFrame.UpVector.Y > 0.5 and not ItemHandler.hookAnchorBad(pt) then
++				local nd = pt.CFrame:PointToWorldSpace(g.anchorLocal)
++				if nd.Y >= WATER_Y + 3 and nd.X == nd.X and nd.Y == nd.Y and nd.Z == nd.Z then g.dest = nd else lostAnchor = true end
++			else lostAnchor = true end
++		end
+ 		local to = root and (g.dest - root.Position)
+-		if not root or not g.bv.Parent or now > g.untilT or to.Magnitude < 2.5 then
++		if lostAnchor then
++			if g.bv.Parent then g.bv:Destroy() end -- hook lets go: no hop, no teleport; you simply stop being pulled
++			grapples[char] = nil
++		elseif not root or not g.bv.Parent or now > g.untilT or to.Magnitude < 2.5 then
+ 			if g.bv.Parent then
+ 				g.bv:Destroy()
+ 				-- arrive gently (a small hop onto the rim) instead of flying on past it
+@@ -1219,6 +1393,7 @@
+ 		if r.Position.Y - myRoot.Position.Y < -10 and r.AssemblyLinearVelocity.Y < -20 then return end
+ 		local myCF, theirCF = myRoot.CFrame, r.CFrame
+ 		local myPos, theirPos = myCF.Position, theirCF.Position
++		if not ItemHandler.swapSafe(me, model, myPos, theirPos) then fxEvent:FireAllClients("block", r.Position, model) return end
+ 		myRoot.CFrame = CFrame.new(theirPos + Vector3.new(0, 3, 0)) * myCF.Rotation
+ 		r.CFrame = CFrame.new(myPos + Vector3.new(0, 3, 0)) * theirCF.Rotation
+ 		myRoot.AssemblyLinearVelocity = Vector3.zero
+@@ -1333,7 +1508,7 @@
+ 		return
+ 	elseif onHit == "grapple" then -- v111 Grappling Hook (a hooked person isn't pushed: you fly to them)
+ 		fxEvent:FireAllClients("projEnd", pr.id, pos, result.Normal, "world", result.Instance)
+-		grappleTo(pr, pos, result.Normal, hitChar and model or nil)
++		grappleTo(pr, pos, result.Normal, hitChar and model or nil, result.Instance)
+ 		return
+ 	end
+ 	if hitChar then
+@@ -14707,6 +14882,7 @@
+ 		if isBot then botAnim(char, def.anims.fire, def.anims.charge) task.delay(0.4, function() if char.Parent and tool.Parent == char then botAnim(char, def.anims.idle) end end) end
+ 	elseif phase == "swing" then
+ 		if def.kind ~= "melee" then return false end
++		if def.travel and not ItemHandler.tideReserve() then return false end -- wave budget full: nothing starts, nothing is spent
+ 		startCooldown(key, id, def, player)
+ 		swingCount[key] = (swingCount[key] or 0) + 1
+ 		local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+@@ -14734,6 +14910,10 @@
+ 		end
+ 		if def.consumeOnSwing then consume(tool, def, 0.3 + (def.windup or 0)) end
+ 		local function doHits()
++			if def.travel then ItemHandler.tideRelease() tideStart(def, char, root.Position, look, id, knocker, player and player.UserId or 0) -- OFFLINE TRIAL (Tide Wave): see crest manager
++				if def.slam then fxEvent:FireAllClients("slam", id, root.Position - Vector3.new(0, 2.6, 0), def.range, char) end
++				return
++			end
+ 			local cands = CombatUtil.inRadius(root.Position, char, def.range + 2.5)
+ 			table.sort(cands, function(x, y) return (x.root.Position - root.Position).Magnitude < (y.root.Position - root.Position).Magnitude end)
+ 			local n = 0
+@@ -14743,7 +14923,7 @@
+ 				local to = e.root.Position - root.Position
+ 				local flat = Vector3.new(to.X, 0, to.Z)
+ 				local inFront = flat.Magnitude < 1.2 or flat.Unit:Dot(look) >= def.arcDot
+-				if inFront and math.abs(to.Y) <= 7 then
++				if inFront and math.abs(to.Y) <= 7 and not (def.groundOnly and slamAirborne(e, def.airClear or 2.5)) then
+ 					local hitPos = e.root.Position:Lerp(root.Position, 0.3) + Vector3.new(0, 0.5, 0)
+ 					if def.breaksShield and e.model:FindFirstChild(CombatUtil.SHIELD_NAME) then -- v116 Wrecking Ball: smash through
+ 						e.model:FindFirstChild(CombatUtil.SHIELD_NAME):Destroy()
+@@ -14807,6 +14987,8 @@
+ 				if char.Parent and hum.Health > 0 and tool.Parent == char then
+ 					local ok, err = pcall(doHits)
+ 					if not ok then warn("[ItemHandler] swing " .. id .. ": " .. tostring(err)) end
++				elseif def.travel then
++					ItemHandler.tideRelease() -- died / dropped it during the windup: give the reserved wave slot back
+ 				end
+ 			end)
+ 		else
+@@ -15520,6 +15702,10 @@
+ 			if isBot then botAnim(char, def.anims.use, def.anims.idle) end
+ 			local myCF, theirCF = root.CFrame, e.root.CFrame
+ 			local myPos, theirPos = myCF.Position, theirCF.Position
++			if not ItemHandler.swapSafe(char, e.model, myPos, theirPos) then
++				fxEvent:FireAllClients("block", e.root.Position, e.model)
++				return false -- (cooldown already started above, as for a shielded target)
++			end
+ 			root.CFrame = CFrame.new(theirPos + Vector3.new(0, 3, 0)) * myCF.Rotation
+ 			e.root.CFrame = CFrame.new(myPos + Vector3.new(0, 3, 0)) * theirCF.Rotation
+ 			root.AssemblyLinearVelocity = Vector3.zero

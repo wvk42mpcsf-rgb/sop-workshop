@@ -1,0 +1,46 @@
+--- raw_v721/StarterPlayer.StarterPlayerScripts.MovementItemsClient
++++ candidate/StarterPlayer.StarterPlayerScripts.MovementItemsClient
+@@ -1097,7 +1097,7 @@
+ 		local root = myRoot()
+ 		if not root then return end
+ 		local r = spotFor(c, root)
+-		if not r or not r.span then return noGo(c, (r and r.why == "blocked") and "Something's in the way!" or "Face a gap to lay a bridge!") end
++		if not r or not r.span or not r.span.reached then return noGo(c, (r and r.why == "blocked") and "Something's in the way!" or "Face a gap to lay a bridge!") end
+ 		api.playSwing(c)
+ 		send(c)
+ 	end,
+@@ -1591,7 +1591,25 @@
+ 	beacons[char] = nil
+ 	if b and b.Parent then b:Destroy() end
+ end
+-H.mvMark = function(id, char, pos, window, ownerId)
++-- OFFLINE ROUTE REWORK: beacon follows support-local mark, same destination the server resolves.
++local movingBeacons=setmetatable({}, {__mode="k"})
++local beaconAcc=0
++RunService.Heartbeat:Connect(function(dt)
++	beaconAcc+=dt if beaconAcc<0.05 then return end beaconAcc=0
++	for char,b in pairs(movingBeacons) do
++		local m=beacons[char]
++		if not m or not m.Parent or not b.part.Parent then
++			movingBeacons[char]=nil if m then clearBeacon(char) end
++		else
++			local pos=b.part.CFrame:PointToWorldSpace(b.localPos)
++			local shift=pos-b.pos
++			for _,p in ipairs(m:GetChildren()) do if p:IsA("BasePart") then p.CFrame=p.CFrame+shift end end
++			b.pos=pos
++		end
++	end
++end)
++
++H.mvMark = function(id, char, pos, window, ownerId, support, localPos)
+ 	clearBeacon(char)
+ 	local col = colorOf(id)
+ 	local m = Instance.new("Model")
+@@ -1610,6 +1628,7 @@
+ 	ring.Parent = m
+ 	m.Parent = workspace
+ 	beacons[char] = m
++	if typeof(support)=="Instance" and support:IsA("BasePart") and typeof(localPos)=="Vector3" then movingBeacons[char]={part=support,localPos=localPos,pos=pos} end
+ 	E.ring(pos, 3.5, col)
+ 	E.sound("PowerUp", pos, 0.6, 1.4)
+ 	task.delay(window or 15, function() if beacons[char] == m then clearBeacon(char) end end)
