@@ -1,0 +1,54 @@
+--- a/ServerScriptService.CombatItemsServer.lua
++++ b/ServerScriptService.CombatItemsServer.lua
+@@ -1234,11 +1234,18 @@
+ 		fxAll("cbolaMiss", id, char, o, d, T.range)
+ 		return true
+ 	end
++	local e = best
++	-- OFFLINE TRIAL (roster: Bola): a target still scrambling from the last wrap REFUSES the throw: no charge
++	-- spent, only the short miss cooldown, blocked feedback. Recovery window, not a helpless combo.
++	if (e.model:GetAttribute("SOPBolasRecovUntil") or 0) > os.clock() then
++		setCd(char, id, T.missCd, player)
++		fxAll("cbolaBlock", id, char, e.model, e.root.Position, 0)
++		return true
++	end
+ 	setCd(char, id, T.cooldown, player)
+ 	Lab.stats.swings += 1
+ 	CI.stats.bolas = (CI.stats.bolas or 0) + 1
+ 	consume(tool, def, 0.4)
+-	local e = best
+ 	local fly = bt / T.speed
+ 	if CombatUtil.isProtected(e.model) or parrying(e.model) then
+ 		hit(e, flat(d), 0, 0, knocker, ownerId, id, "bola")
+@@ -1252,6 +1259,31 @@
+ 	hit(e, fd.Magnitude > 0.1 and fd.Unit or lookDir(root, a), T.knock, T.lift, knocker, ownerId, id, "bola")
+ 	CI.stats.tangled = (CI.stats.tangled or 0) + 1
+ 	fxAll("cbola", id, char, e.model, fly, T.hold)
++	-- OFFLINE TRIAL (roster: Bola): the wrap breaks on the first NEW strong knock after it lands (the landing
++	-- knock itself, already on the root when this watcher starts, does not count). Either way, once the wrap
++	-- ends a 1.5 s recovery grace refuses an instant re-wrap (handled above, before the charge is spent).
++	if ok and hum then
++		local eroot = e.root
++		local model = e.model
++		local preKnock = eroot:FindFirstChild("SOPItemKnock")
++		task.spawn(function()
++			local t0 = os.clock()
++			local broke = false
++			while os.clock() - t0 < T.hold + fly do
++				if not (hum.Parent and eroot.Parent) then break end
++				local k2 = eroot:FindFirstChild("SOPItemKnock")
++				if k2 and k2 ~= preKnock then broke = true break end
++				task.wait(0.1)
++			end
++			if broke and hum.Parent then
++				pcall(CombatUtil.clearMod, hum, "citem_bola")
++				fxAll("cbolaFree", id, char, model)
++			end
++			if model.Parent then
++				model:SetAttribute("SOPBolasRecovUntil", os.clock() + 1.5)
++			end
++		end)
++	end
+ 	return true
+ end
+ 
