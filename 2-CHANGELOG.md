@@ -1,0 +1,18 @@
+# CHANGELOG - Instinct trial work, 2026-11-05 (nothing here is published)
+
+## candidate "v723fix" (UNPUBLISHED, built on live v723, PRIVATE place)
+- ServerScriptService.ItemHandler only:
+  - Hookshot: refused shot (bad anchor / water destination / shooter down) refunds the charge. Misses still spend it.
+  - Swap Blaster: swapSafe now requires the whole body to fit at both landing spots (box overlap, was water + headroom raycast).
+    No room = swap cancelled and charge refunded.
+  - consume() gained a destroy-cancel token (SOPConsumeTok) so refunds beat the 0.25 s used-up destroy.
+- Tested: luau compile 0 errors (live and candidate); 15/15 offline stub tests on the exact extracted blocks.
+- Not tested: anything inside Roblox. No runtime proof exists. Do not publish without the standard gate
+  (Studio, 2+ clients, all 17 rigs, Closing Pillars on/off, mobile, water/round/reset).
+
+## live verification notes (2026-11-05 ~5:50 PM ET)
+- Live place is exactly v723 (724+ do not exist yet; Luau tasks run on versions/723; universe still PRIVATE).
+- Live v723 vs PR #3 branch: byte-identical to candidates - ExtraDefs_Combat, ItemDefs, MovementCore,
+  CombatItemsServer, AimCore, ItemsV2Server, LabItemsServer, ItemClient, ItemVFXBoost (= the WIP longbow/fireball/gust file).
+- Tab merge adaptations (differ from any candidate, expected): ItemHandler, ExtraDefs_Movement, MovementItemsServer,
+  MovementItemsClient, LabItemsR4Server, LabItemsR4Client.
