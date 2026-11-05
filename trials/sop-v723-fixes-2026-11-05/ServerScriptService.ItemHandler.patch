@@ -38,7 +38,36 @@
  		end
  		return ok(myPos) and ok(theirPos)
  	end
-@@ -1410,7 +1414,11 @@
+@@ -1135,6 +1139,15 @@
+ -- dragged back toward you (so walk away and they come with you). Any hit on either end doesn't cut it; the clock does.
+ local lassos = {} -- [victim] = { caster, untilT, L, knocker, bv }
+ ItemHandler.lassos = lassos
++-- OFFLINE TRIAL (roster: Lasso): true when a solid wall or pillar stands between caster and victim, so the leash
++-- snaps instead of yanking someone through it. Called only while the pull is active (one raycast per pull beat).
++local lassoParams = RaycastParams.new()
++lassoParams.FilterType = Enum.RaycastFilterType.Exclude
++lassoParams.IgnoreWater = true
++local function lassoBlocked(casterChar, victimChar, cr, vr)
++	lassoParams.FilterDescendantsInstances = { casterChar, victimChar, projFolder }
++	return Workspace:Raycast(cr.Position, vr.Position - cr.Position, lassoParams) ~= nil
++end
+ local function lassoOn(pr, victim)
+ 	local caster = pr.shooter
+ 	if not (caster and caster.Parent) then return false end
+@@ -1162,6 +1175,12 @@
+ 			local d = cr.Position - vr.Position
+ 			local f = Vector3.new(d.X, 0, d.Z)
+ 			if f.Magnitude > l.L and not vr:FindFirstChild("SOPItemKnock") then
++				if lassoBlocked(l.caster, victim, cr, vr) then
++					if l.bv and l.bv.Parent then l.bv:Destroy() end
++					lassos[victim] = nil
++					fxEvent:FireAllClients("lassoEnd", l.caster, victim)
++					continue
++				end
+ 				if not (l.bv and l.bv.Parent) then
+ 					l.bv = Instance.new("BodyVelocity")
+ 					l.bv.Name = "SOPLasso"
+@@ -1410,7 +1429,11 @@
  		if r.Position.Y - myRoot.Position.Y < -10 and r.AssemblyLinearVelocity.Y < -20 then return end
  		local myCF, theirCF = myRoot.CFrame, r.CFrame
  		local myPos, theirPos = myCF.Position, theirCF.Position
@@ -51,7 +80,7 @@
  		myRoot.CFrame = CFrame.new(theirPos + Vector3.new(0, 3, 0)) * myCF.Rotation
  		r.CFrame = CFrame.new(myPos + Vector3.new(0, 3, 0)) * theirCF.Rotation
  		myRoot.AssemblyLinearVelocity = Vector3.zero
-@@ -1525,7 +1533,9 @@
+@@ -1525,7 +1548,9 @@
  		return
  	elseif onHit == "grapple" then -- v111 Grappling Hook (a hooked person isn't pushed: you fly to them)
  		fxEvent:FireAllClients("projEnd", pr.id, pos, result.Normal, "world", result.Instance)
@@ -62,7 +91,7 @@
  		return
  	end
  	if hitChar then
-@@ -1899,7 +1909,7 @@
+@@ -1899,7 +1924,7 @@
  	local v0 = dir.Unit * speed
  	local pr = { id = nextId, def = def, shooter = shooter, knocker = knocker, ownerId = ownerId, origin = origin, v0 = v0,
  		charge = charge, t0 = os.clock(), prev = origin, params = castParams(shooter), t = 0,
@@ -71,7 +100,45 @@
  	active[nextId] = pr
  	stats.projectiles += 1
  	fxEvent:FireAllClients("proj", nextId, def.id, origin, v0, def.proj.gravity, shooter, ownerId, nonce or 0)
-@@ -6887,6 +6897,43 @@
+@@ -5397,6 +5422,7 @@
+ function bolasOn(model, root, def)
+ 	local hum = model:FindFirstChildOfClass("Humanoid")
+ 	if not hum then return end
++	if (model:GetAttribute("SOPBolasRecovUntil") or 0) > os.clock() then return end -- OFFLINE TRIAL (roster: Bolas): recovery grace - no instant re-tangle
+ 	local tok = {}
+ 	tangles[model] = tok
+ 	local dur = def.proj.tangleTime or 1.4
+@@ -5432,14 +5458,27 @@
+ 	end
+ 	hum.PlatformStand = true
+ 	fxEvent:FireAllClients("tangled", model, dur)
+-	task.delay(dur, function()
++	-- OFFLINE TRIAL (roster: Bolas): the wrap breaks on the first strong knock (SOPItemKnock) instead of always
++	-- running the full clock, so a follow-up hit frees them early - recovery window, not a helpless combo.
++	task.spawn(function()
++		local t0 = os.clock()
++		while os.clock() - t0 < dur do
++			if tangles[model] ~= tok then return end
++			if root.Parent and root:FindFirstChild("SOPItemKnock") then break end
++			task.wait(0.1)
++		end
+ 		if tangles[model] ~= tok then return end
+ 		tangles[model] = nil
+ 		if hum.Parent then
+ 			hum.PlatformStand = false
+ 			pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+ 		end
+-		if model.Parent then model:SetAttribute("SOPTangledUntil", nil) end
++		if model.Parent then
++			model:SetAttribute("SOPTangledUntil", nil)
++			model:SetAttribute("SOPBolasRecovUntil", os.clock() + 1.5)
++		end
++		local w = model.Parent and model:FindFirstChild("SOPBolasWrap")
++		if w then w:Destroy() end
+ 	end)
+ end
+ 
+@@ -6887,6 +6926,43 @@
  	end)
  end
  
