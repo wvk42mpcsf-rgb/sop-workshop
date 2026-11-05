@@ -6,6 +6,10 @@
   - Swap Blaster: swapSafe now requires the whole body to fit at both landing spots (box overlap, was water + headroom raycast).
     No room = swap cancelled and charge refunded.
   - consume() gained a destroy-cancel token (SOPConsumeTok) so refunds beat the 0.25 s used-up destroy.
+  - Round guard: projectiles carry ItemHandler.roundGen from launch; a refusal resolving after a round turn-over
+    does not re-grant a charge into the next round.
+- These are handoff "Do next" items 2 and 3. Item 1 (real Studio test with 2+ clients) is NOT done - it cannot be
+  done in this environment. Item 4 (roster revamp continuation) is not in this folder.
 - Tested: luau compile 0 errors (live and candidate); 15/15 offline stub tests on the exact extracted blocks.
 - Not tested: anything inside Roblox. No runtime proof exists. Do not publish without the standard gate
   (Studio, 2+ clients, all 17 rigs, Closing Pillars on/off, mobile, water/round/reset).
