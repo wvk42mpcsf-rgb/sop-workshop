@@ -1,0 +1,24 @@
+--- /tmp/rb/ExtraDefs_Combat.lua	2026-11-05 18:20:40.921965617 -0500
++++ ExtraDefs_Combat_v723fix.lua	2026-11-05 18:38:18.551063130 -0500
+@@ -67,10 +67,10 @@
+ 			tool = "Kick Me Sign", icon = "rbxassetid://97536619099157", kind = "lab", v2 = true, uses = 1, cooldown = 1.0,
+ 			action = "act_sword", ui = { action = "act_sword", rarity = "Rare", verb = "slap it on someone: they fly 1.5x as far" },
+ 			color = C(230, 190, 120),
+-			desc = "Slap the sign on whoever is right in front of you. For 7 seconds every hit on them sends them 1.5x as far. Everyone can see it. Miss and you keep the sign.",
++			desc = "Slap the sign on whoever is right in front of you. For 7 seconds their first BIG hit sends them 1.5x as far and knocks the sign off. Everyone can see it. Miss and you keep the sign.",
+ 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "LabSwordSlash" } },
+ 			sounds = { equip = "Equip" },
+-			lab = { mech = "ckickme", reach = 9, width = 3, cone = 0.45, tap = 8, duration = 7, mult = 1.5, missCd = 0.5, cooldown = 1.0 },
++			lab = { mech = "ckickme", reach = 9, width = 3, cone = 0.45, tap = 8, duration = 7, mult = 1.5, strongMin = 30, missCd = 0.5, cooldown = 1.0 },
+ 			bot = { use = "melee", range = 8 },
+ 		},
+ 		-- IRON ANCHOR (Rare, r2): drop anchor: for 6 s you are HEAVY. Knockback on you x0.4 (ItemHandler's SOPKnockResist
+@@ -356,7 +356,7 @@
+ 			tool = "Gull Call", icon = "rbxassetid://81016430120716", kind = "lab", v2 = true, uses = 2, cooldown = 2.5,
+ 			action = "act_throw", ui = { action = "act_throw", rarity = "Epic", verb = "call a gull: it dive-bombs the nearest enemy" },
+ 			color = C(240, 244, 250),
+-			desc = "Cry out: a seagull swoops in and DIVE-BOMBS the nearest enemy within 30 studs, knocking them the way it's diving. Nobody close enough? It just circles home and you keep the call. 2 calls.",
++			desc = "Cry out: a seagull locks onto the nearest enemy within 30 studs, circles, then DIVE-BOMBS the spot it locked. See the ring? Sidestep before it dives! Nobody close enough? It just circles home and you keep the call. 2 calls.",
+ 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "RvThrowRelease" } },
+ 			sounds = { equip = "Equip" },
+ 			lab = { mech = "cgull", range = 30, warn = 0.9, diveTime = 0.5, radius = 4, knock = 32, lift = 0.4, cooldown = 2.5 },
