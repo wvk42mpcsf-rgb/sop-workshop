@@ -31,3 +31,9 @@
 ## Addendum (same unpublished chunk, 6:35 PM ET)
 - StarterPlayerScripts.CombatItemsClient.lua: adds H.cbolaFree (wrap-break cue: ends the bola wrap visual early, "BROKE FREE!" word + star burst + sound - built-in FX only, no new assets). Server side already fired cbolaFree; client now receives it. cbolaBlock needed NO client change: verified live client already has H.cbolaBlock with the exact signature the server calls.
 - Compile check (lune): CombatItemsClient live + candidate both 0 errors. Static only - NOT runtime tested.
+
+## Addendum 2 (same unpublished chunk, 6:42 PM ET)
+- KickMeSign REWORKED: the sign now amplifies only a STRONG knock (>= 30 strength at the knock reader in ItemHandler), and the first strong knock consumes the sign (mark + attributes cleared, ckickmeEnd fires via the existing stepSigns cleansed-path). Weak taps no longer get 1.5x. Spyglass (shared SOPMarkedUntil/SOPMarkMult attributes, no SOPKickSign) is byte-preserved in behavior - every hit still amplified. New def field strongMin = 30; desc + ui text updated to match. Consume site grounded at the actual reader: ItemHandler knock chain (line ~262), not proposals.
+- GullCall REWORKED: the dive target is locked at CALL time (the ring + SQUAWK beat telegraphs the committed spot); the dive no longer re-reads the target's live position after the warn. Strafing during warn + dive dodges. Desc updated.
+- ExtraDefs_Combat.lua added to the chunk (strongMin field + the two desc updates; nothing else touched).
+- Proofs: lune compile 0 errors on all live + candidate files; static harness now 60/60 (10 new kickme reader cases incl. Spyglass regression + threshold edge, 5 new gull lock cases with mid-warn target strafe). Static only - NOT runtime tested.
