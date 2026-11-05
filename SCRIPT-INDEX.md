@@ -1,3 +1,12 @@
+> **2026-11-05: live test place is v721 (PRIVATE).** Overnight item work v714-v721 (Instinct). Every publish byte-verified after propagation; rollback place files v712-v721 retained outside the repo. **UNTESTED at runtime** (no Studio access): every behavioral claim below is source-verified only until the revamp brief's section-6 multiplayer pass runs.
+> - Changed scripts (10): `ReplicatedStorage.ItemSystem.AimCore`, `ReplicatedStorage.ItemSystem.AimCrosshair`, `ReplicatedStorage.ItemSystem.ExtraDefs_Combat`, `ReplicatedStorage.ItemSystem.ExtraDefs_Movement`, `ServerScriptService.CombatItemsServer`, `ServerScriptService.MovementItemsServer`, `StarterPlayer.StarterPlayerScripts.CombatItemsClient`, `StarterPlayer.StarterPlayerScripts.MovementItemsClient`, `StarterPlayer.StarterPlayerScripts.ItemClient`, `StarterPlayer.StarterPlayerScripts.LabItemsClient`. +26 instances (3 Tools + FX), 0 removed. Compile parity 51=51 (0 new errors).
+> - New items (3): Tide Wave (melee AoE slam, 14-stud ring aim), Pillar Pop (temporary pillar, `mv_pillar`), Gull Call (nearest-enemy dive-bomb, 30-stud ring). Their Tools joined `ServerStorage.Items` (76 -> 79): RoundSystem's and CenterLootSpawner's uniform gives now include them; picking logic untouched.
+> - Icons: 32 new image asset ids now referenced in defs (3 new-item icons, 23 glossy restyles, 6 dark-slot rim fixes). Uploaded Nov 4 BEFORE the owner's Nov 5 07:35 ET zero-upload rule; no uploads since. One more uploaded id (Iron Anchor rim-fix) is superseded and unreferenced.
+> - Aim previews added: Tide Wave ring via `AimCore.INDICATORS` (radius = its real def.range 14); Snow Plow `PlowLane` charge-lane dots; Gull Call `GullRange` 30-stud ring (both `CombatItemsClient` EXT; white ready / grey cooling - cooldown-state, not target-based).
+> - Crosshair + use-feedback revamp (v714): reticle states, hit-confirm markers, use pulses (`AimCore`, `AimCrosshair`, `ItemClient`). No aim assist: the Nov 2 no-assist code paths stand.
+> - Locked scripts verified byte-identical v713 -> v721 (programmatic compare incl. FontEnforcer, RoundSystem, CenterLootSpawner, PillarCollapse, Water*, cutscene modules); all 17 KitRigs present; place PRIVATE.
+> - Rollback: restore from the retained v713 place file (pre-night) or any per-step v714-v720 file.
+
 # Script index (live-v508)
 
 > **2026-11-04: live test place is v677 (PRIVATE).** Scripts added or changed on 2026-11-03/04 (the v661/v662 water changes are not listed here):
