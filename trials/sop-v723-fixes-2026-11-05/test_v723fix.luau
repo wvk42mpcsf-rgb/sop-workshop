@@ -523,4 +523,123 @@ do
   check("cbola: break sets grace", (tgt.model.attrs.SOPBolasRecovUntil or 0) > os.clock())
 end
 
+
+-- ===== KickMeSign mark reader (exact block from ItemHandler_v723fix knock chain) =====
+do
+  local function mkModel(attrs)
+    return { attrs = attrs or {}, GetAttribute = function(self, k) return self.attrs[k] end,
+      SetAttribute = function(self, k, v) self.attrs[k] = v end }
+  end
+  -- extracted verbatim from the candidate (model + s in scope)
+  local function applyMark(model, s)
+	if (model:GetAttribute("SOPMarkedUntil") or 0) > os.clock() then -- v148 Spyglass
+		if model:GetAttribute("SOPKickSign") then -- KickMeSign revamp: only a strong knock is amplified, and the first one consumes the sign
+			if s >= (model:GetAttribute("SOPKickStrongMin") or 30) then
+				s *= math.clamp(model:GetAttribute("SOPMarkMult") or 1.4, 1, 2)
+				model:SetAttribute("SOPMarkedUntil", nil)
+				model:SetAttribute("SOPMarkMult", nil)
+				model:SetAttribute("SOPKickSign", nil)
+				model:SetAttribute("SOPKickStrongMin", nil)
+			end
+		else
+			s *= math.clamp(model:GetAttribute("SOPMarkMult") or 1.4, 1, 2)
+		end
+	end
+	return s
+  end
+  local future = os.clock() + 5
+  local km = mkModel({ SOPMarkedUntil = future, SOPMarkMult = 1.5, SOPKickSign = true, SOPKickStrongMin = 30 })
+  check("kick sign: weak knock not amplified", applyMark(km, 8) == 8)
+  check("kick sign: weak knock keeps mark", km.attrs.SOPMarkedUntil ~= nil)
+  check("kick sign: strong knock amplified", applyMark(km, 40) == 60)
+  check("kick sign: strong knock consumes mark", km.attrs.SOPMarkedUntil == nil and km.attrs.SOPKickSign == nil)
+  check("kick sign: next hit unamplified", applyMark(km, 40) == 40)
+  local sp = mkModel({ SOPMarkedUntil = future, SOPMarkMult = 1.4 })
+  check("spyglass: weak knock still amplified", math.abs(applyMark(sp, 8) - 11.2) < 1e-9)
+  check("spyglass: mark survives weak hit", sp.attrs.SOPMarkedUntil ~= nil)
+  check("spyglass: strong knock amplified, kept", math.abs(applyMark(sp, 40) - 56) < 1e-9 and sp.attrs.SOPMarkedUntil ~= nil)
+  local edge = mkModel({ SOPMarkedUntil = future, SOPMarkMult = 1.5, SOPKickSign = true })
+  check("kick sign: default threshold 30 (29.9 no)", applyMark(edge, 29.9) == 29.9)
+  check("kick sign: default threshold 30 (30 yes)", applyMark(edge, 30) == 45)
+end
+
+-- ===== GullCall lock-at-call (extracted handler, stubs) =====
+do
+  local fxLog = {}
+  local function fxAll(name, ...) fxLog[#fxLog+1] = { name = name, args = { ... } } end
+  local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+  local delays = {}
+  local task = { delay = function(t, f) delays[#delays+1] = f end }
+  local gullTarget
+  local CombatUtil = { inRadius = function(pos, char, r) return { gullTarget } end }
+  local function now() return os.clock() end
+  local function isRelease(a) return a.phase == "release" end
+  local function onCd() return false end
+  local function setCd() end
+  local consumed = 0
+  local function consume() consumed += 1 end
+  local hitLog = {}
+  local function hit(e, dir, knock, lift, ...) hitLog[#hitLog+1] = { e = e, dir = dir } end
+  local CI = { stats = {} }
+  local function lookDir(root) return Vector3.new(0, 0, -1) end
+
+  -- extracted verbatim from CombatItemsServer_v723fix (gullcall body)
+  local function gullcall(char, root, def, a, knocker, ownerId, player, tool, isBot)
+	local id, T = def.id, def.lab
+	if not isRelease(a) then return a.phase == "start" or a.phase == "cancel" end
+	if onCd(char, id) then return false end
+	-- the nearest enemy in range (nobody close: no call spent, a beat of cooldown so it can't be spammed)
+	local best, bd = nil, T.range
+	for _, e in ipairs(CombatUtil.inRadius(root.Position, char, T.range)) do
+		local d = (e.root.Position - root.Position).Magnitude
+		if d < bd then best, bd = e, d end
+	end
+	if not best then
+		setCd(char, id, 0.8, player)
+		fxAll("cgullNone", id, char, root.Position)
+		return true
+	end
+	setCd(char, id, T.cooldown, player)
+	consume(tool, def, 0.4)
+	CI.stats.gulls = (CI.stats.gulls or 0) + 1
+	local lockTo = best.root.Position + Vector3.new(0, 1, 0) -- revamp: commit to the last seen spot NOW; the dive does not track
+	fxAll("cgull", id, char, T.warn) -- every client orbits its own gull over the owner for the warn beat
+	fxAll("cgullMark", id, best.model, T.warn) -- the target sees the ring + SQUAWK
+	task.delay(T.warn or 0.9, function()
+		if not char.Parent then return end
+		local ang = (T.warn or 0.9) * 5 -- matches the client orbit, so the dive starts where the bird is drawn
+		local from = root.Position + Vector3.new(math.cos(ang) * 3, 10, math.sin(ang) * 3)
+		local to = lockTo -- committed at the call; strafing during the warn + dive beats it
+		fxAll("cgullDive", id, char, from, to, T.diveTime)
+		task.delay((T.diveTime or 0.5) + 0.05, function()
+			if not char.Parent then return end
+			local divedir = flat(to - from)
+			for _, e in ipairs(CombatUtil.inRadius(to, char, T.radius or 4)) do
+				local f = flat(e.root.Position - from)
+				hit(e, f.Magnitude > 0.2 and f.Unit or (divedir.Magnitude > 0.1 and divedir.Unit or Vector3.new(1, 0, 0)), T.knock, T.lift, knocker, ownerId, id, "gull")
+			end
+			fxAll("cgullHit", id, char, to)
+		end)
+	end)
+	return true
+  end
+
+  local casterRoot = { Position = Vector3.new(0, 5, 0), CFrame = CFrame.new(0, 5, 0) }
+  local caster = { Parent = {}, Position = Vector3.new(0, 5, 0) }
+  local lockPos = Vector3.new(10, 5, 0)
+  gullTarget = { model = { Parent = {} }, root = { Position = lockPos } }
+  local gdef = { id = "GullCall", lab = { mech = "cgull", range = 30, warn = 0.9, diveTime = 0.5, radius = 4, knock = 32, lift = 0.4, cooldown = 2.5 } }
+  check("gull: call accepted", gullcall(caster, casterRoot, gdef, { phase = "release" }, nil, 1, nil, nil, false) == true)
+  check("gull: call spent on lock", consumed == 1)
+  gullTarget.root.Position = Vector3.new(10, 5, 25) -- target strafes 25 studs sideways during the warn beat
+  delays[1]() -- warn elapses, dive starts
+  local dive = fxLog[#fxLog]
+  check("gull: dive fires", dive.name == "cgullDive")
+  local to = dive.args[4]
+  check("gull: dive committed to lock spot, not live position", to.X == lockPos.X and to.Z == lockPos.Z)
+  delays[2]() -- dive lands
+  local hitAt = fxLog[#fxLog]
+  check("gull: hit lands at lock spot", hitAt.name == "cgullHit" and hitAt.args[3].Z == lockPos.Z)
+end
+
 print(string.format("TESTS: %d pass, %d fail", pass, fail))
