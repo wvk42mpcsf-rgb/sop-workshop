@@ -37,12 +37,26 @@ One replacement Source only: `ServerScriptService.ItemHandler.lua` (the whole fi
 - Client side: no LocalScript ever writes `Uses`/`UsedUp` (whole-place scan confirmed: only ItemHandler,
   ItemsV2Server and LabItemsServer write them). Attributes replicate from the server, so no client patch is needed.
 
+## Roster tranche 1 (handoff item 4, first items)
+
+- **Lasso - REWORKED (offline, untested).** The leash used to drag the victim toward the caster no matter what stood
+  between them. Now a raycast runs while the pull is active and the leash snaps if a solid wall or pillar separates
+  them (excludes both characters, ignores water). No through-pillar yank. Charge still spends on a landed throw;
+  the existing "a miss keeps the rope" behavior is unchanged.
+- **Bolas - REWORKED (offline, untested).** The wrap used to hold for the full clock no matter what. Now the first
+  strong knock (the standard SOPItemKnock push) breaks it early, the victim scrambles up, and a 1.5 s recovery grace
+  stops an instant re-tangle. A follow-up bola during the grace does nothing extra (the shot still spends).
+
+Crosshairs: unchanged in this folder (per-item-type reticles are a separate, client-side piece of work).
+Wrinkles: the lasso snap shows the normal lassoEnd cue, no special "snapped" effect; bola re-hits during the grace
+spend the attacker's shot with no effect - both flagged for the owner's review.
+
 ## Checked vs not checked
 
 - luau.compile (lune 0.10.4): live v723 ItemHandler and the candidate both compile clean, 0 errors.
-- 15/15 stub tests pass (`test_v723fix.luau`): exact `swapSafe` and `refundUse` blocks extracted from the candidate
-  and run against stubs - clear/wall/floor/ceiling/water/self-exclusion geometry, refund restore/cap/re-grant/
-  dead-player/parentless cases. Stubs, not a Roblox server.
+- 30/30 stub tests pass (`test_v723fix.luau`): exact `swapSafe`, `refundUse`, `lassoBlocked` and `bolasOn` blocks
+  extracted from the candidate and run against stubs - swap geometry, refund restore/cap/re-grant/dead/parentless/
+  round-gen cases, lasso wall snap, bolas full-clock/knock-break/recovery-grace cases. Stubs, not a Roblox server.
 - NOT checked: any real Roblox runtime behavior, actual overlap outcomes against real pillar geometry, latency,
   bots, round transitions mid-refund, mobile. Needs the standard gate: Studio, 2+ clients, Closing Pillars on/off.
 
