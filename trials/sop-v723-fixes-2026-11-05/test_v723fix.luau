@@ -9,7 +9,12 @@ end
 
 Vector3 = {}
 Vector3.__index = Vector3
-function Vector3.new(x, y, z) return setmetatable({X=x, Y=y, Z=z}, Vector3) end
+function Vector3.new(x, y, z)
+  local m = math.sqrt(x*x+y*y+z*z)
+  local u = m > 0 and {X=x/m, Y=y/m, Z=z/m} or {X=0, Y=0, Z=0}
+  setmetatable(u, Vector3) u.Magnitude = 1 u.Unit = u -- self-consistent enough for tests
+  return setmetatable({X=x, Y=y, Z=z, Magnitude=m, Unit=u}, Vector3)
+end
 function Vector3.__add(a, b) return Vector3.new(a.X+b.X, a.Y+b.Y, a.Z+b.Z) end
 function Vector3.__sub(a, b) return Vector3.new(a.X-b.X, a.Y-b.Y, a.Z-b.Z) end
 CFrame = {}
@@ -273,9 +278,10 @@ local tangles = setmetatable({}, { __mode = "k" })
 function bolasOn(model, root, def)
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
-	if (model:GetAttribute("SOPBolasRecovUntil") or 0) > os.clock() then return end -- OFFLINE TRIAL (roster: Bolas): recovery grace - no instant re-tangle
+	if (model:GetAttribute("SOPBolasRecovUntil") or 0) > os.clock() then return false end -- OFFLINE TRIAL (roster: Bolas): recovery grace - no instant re-tangle (the call site refuses and refunds first; this is the backstop)
 	local tok = {}
 	tangles[model] = tok
+	local preKnock = root:FindFirstChild("SOPItemKnock") -- the impact knock that started this tangle does not count
 	local dur = def.proj.tangleTime or 1.4
 	model:SetAttribute("SOPTangledUntil", os.clock() + dur)
 	local old = model:FindFirstChild("SOPBolasWrap")
@@ -315,7 +321,8 @@ function bolasOn(model, root, def)
 		local t0 = os.clock()
 		while os.clock() - t0 < dur do
 			if tangles[model] ~= tok then return end
-			if root.Parent and root:FindFirstChild("SOPItemKnock") then break end
+			local k = root.Parent and root:FindFirstChild("SOPItemKnock")
+			if k and k ~= preKnock then break end -- a NEW strong knock frees them early
 			task.wait(0.1)
 		end
 		if tangles[model] ~= tok then return end
@@ -331,6 +338,7 @@ function bolasOn(model, root, def)
 		local w = model.Parent and model:FindFirstChild("SOPBolasWrap")
 		if w then w:Destroy() end
 	end)
+	return true
 end
 
 -- ===== bolas tests =====
@@ -345,18 +353,174 @@ do
   check("tangle ends: standing again", f1.hum.PlatformStand == false and f1.hum.gotUp == true)
   check("tangle ends: attr cleared", f1.attrs.SOPTangledUntil == nil)
   check("recovery grace set", (f1.attrs.SOPBolasRecovUntil or 0) > os.clock())
-  -- b) recovery grace refuses an instant re-tangle
-  bolasOn(f1, f1.root, bdef)
+  -- b) recovery grace refuses an instant re-tangle (call site refunds; bolasOn is the backstop)
+  check("grace: bolasOn refused", bolasOn(f1, f1.root, bdef) == false)
   check("grace: no instant re-tangle", f1.hum.PlatformStand == false and f1.attrs.SOPTangledUntil == nil)
   -- c) strong knock breaks the wrap early
   task.wait(1.2) -- let the grace expire
   local f2 = mkFighter()
-  bolasOn(f2, f2.root, bdef)
+  check("fresh tangle applies", bolasOn(f2, f2.root, bdef) == true)
   check("second tangle applies", f2.hum.PlatformStand == true)
-  f2.root.kids["SOPItemKnock"] = {}
+  f2.root.kids["SOPItemKnock"] = {} -- a NEW knock instance frees them
   task.wait(0.25)
-  check("knock breaks tangle early", f2.hum.PlatformStand == false and f2.attrs.SOPTangledUntil == nil)
+  check("new knock breaks tangle early", f2.hum.PlatformStand == false and f2.attrs.SOPTangledUntil == nil)
   check("knock break starts recovery", (f2.attrs.SOPBolasRecovUntil or 0) > os.clock())
+  -- d) the impact knock that STARTED the tangle does not break it (identity check, matches the call-site order)
+  task.wait(1.2)
+  local f3 = mkFighter()
+  local impactKnock = {}
+  f3.root.kids["SOPItemKnock"] = impactKnock -- the hit's own push, already on the root when the wrap starts
+  check("tangle with impact knock applies", bolasOn(f3, f3.root, bdef) == true)
+  task.wait(0.15)
+  check("impact knock does not self-break", f3.hum.PlatformStand == true)
+  f3.root.kids["SOPItemKnock"] = {} -- a NEW knock instance frees them
+  task.wait(0.25)
+  check("fresh knock after start breaks tangle", f3.hum.PlatformStand == false)
+end
+
+
+-- ===== cbola (live CombatItemsServer path) stubs =====
+local calls
+local tgt
+isRelease = function(a) return a and a.phase == "release" end
+onCd = function() return false end
+finite = function(v) return v ~= nil end
+lookDir = function() return Vector3.new(1,0,0) end
+flat = function(v) return Vector3.new(v.X, 0, v.Z) end
+rayDist = function(o, d, p) return 0, 10 end
+rayParams = function() return {} end
+setCd = function(ch, id, cd, pl) calls.setCd = cd end
+fxAll = function(...) end
+Lab = { stats = { swings = 0 } }
+CI = { stats = {} }
+consume = function(...) calls.consumed = (calls.consumed or 0) + 1 end
+KnockTag = nil
+parrying = function() return false end
+hit = function(e, dir, k, l, ...) calls.hit = true if (k or 0) > 0 then e.root.kids["SOPItemKnock"] = {} end end
+CombatUtil = {
+  inRadius = function(o, ch, r) return { tgt } end,
+  isProtected = function() return false end,
+  setMod = function(hum, id, spec, dur) calls.setMod = { id = id, dur = dur } return true end,
+  clearMod = function(hum, id) calls.cleared = id return true end,
+}
+local function mkTarget()
+  local m = { attrs = {}, Parent = {} }
+  function m:GetAttribute(k) return self.attrs[k] end
+  function m:SetAttribute(k, v) self.attrs[k] = v end
+  local hum = { Health = 100, Parent = m }
+  local rt = { Parent = m, kids = {}, Position = P(12, 3, 0) }
+  function rt:FindFirstChild(n) return self.kids[n] end
+  function m:FindFirstChildOfClass(c) if c == "Humanoid" then return hum end return nil end
+  return { model = m, root = rt, hum = hum }
+end
+
+local function bola(char, root, def, a, knocker, ownerId, player, tool, isBot)
+	local id, T = def.id, def.lab
+	if not isRelease(a) then return a.phase == "start" or a.phase == "cancel" end
+	if onCd(char, id) then return false end
+	local o = root.Position + Vector3.new(0, 1.2, 0)
+	local d = nil
+	if typeof(a.dir) == "Vector3" and finite(a.dir) and a.dir.Magnitude > 0.1 then d = a.dir.Unit end
+	if finite(a.pos) and (a.pos - o).Magnitude > 2 then d = (a.pos - o).Unit end
+	if not d then d = lookDir(root, a) end
+	if d.Y > 0.6 or d.Y < -0.8 then d = Vector3.new(d.X, math.clamp(d.Y, -0.8, 0.6), d.Z).Unit end
+	local best, bt = nil, math.huge
+	for _, e in ipairs(CombatUtil.inRadius(o, char, T.range + 2)) do
+		local dist, tt = rayDist(o, d, e.root.Position)
+		local slack = T.width + (isBot and 3 or 0)
+		if tt > 1 and tt <= T.range and dist <= slack and tt < bt then best, bt = e, tt end
+	end
+	if best then
+		local hitW = Workspace:Raycast(o, best.root.Position - o, rayParams(char))
+		if hitW and not (hitW.Instance and hitW.Instance:IsDescendantOf(best.model)) then best = nil end
+	end
+	if not best then
+		setCd(char, id, T.missCd, player)
+		fxAll("cbolaMiss", id, char, o, d, T.range)
+		return true
+	end
+	local e = best
+	-- OFFLINE TRIAL (roster: Bola): a target still scrambling from the last wrap REFUSES the throw: no charge
+	-- spent, only the short miss cooldown, blocked feedback. Recovery window, not a helpless combo.
+	if (e.model:GetAttribute("SOPBolasRecovUntil") or 0) > os.clock() then
+		setCd(char, id, T.missCd, player)
+		fxAll("cbolaBlock", id, char, e.model, e.root.Position, 0)
+		return true
+	end
+	setCd(char, id, T.cooldown, player)
+	Lab.stats.swings += 1
+	CI.stats.bolas = (CI.stats.bolas or 0) + 1
+	consume(tool, def, 0.4)
+	local fly = bt / T.speed
+	if CombatUtil.isProtected(e.model) or parrying(e.model) then
+		hit(e, flat(d), 0, 0, knocker, ownerId, id, "bola")
+		fxAll("cbolaBlock", id, char, e.model, e.root.Position, fly)
+		return true
+	end
+	local hum = e.model:FindFirstChildOfClass("Humanoid")
+	local ok = hum and pcall(CombatUtil.setMod, hum, "citem_bola", { mult = T.slow, noJump = true }, T.hold + fly)
+	if KnockTag and knocker then pcall(function() KnockTag:tag(e.model, knocker) end) end
+	local fd = flat(d)
+	hit(e, fd.Magnitude > 0.1 and fd.Unit or lookDir(root, a), T.knock, T.lift, knocker, ownerId, id, "bola")
+	CI.stats.tangled = (CI.stats.tangled or 0) + 1
+	fxAll("cbola", id, char, e.model, fly, T.hold)
+	-- OFFLINE TRIAL (roster: Bola): the wrap breaks on the first NEW strong knock after it lands (the landing
+	-- knock itself, already on the root when this watcher starts, does not count). Either way, once the wrap
+	-- ends a 1.5 s recovery grace refuses an instant re-wrap (handled above, before the charge is spent).
+	if ok and hum then
+		local eroot = e.root
+		local model = e.model
+		local preKnock = eroot:FindFirstChild("SOPItemKnock")
+		task.spawn(function()
+			local t0 = os.clock()
+			local broke = false
+			while os.clock() - t0 < T.hold + fly do
+				if not (hum.Parent and eroot.Parent) then break end
+				local k2 = eroot:FindFirstChild("SOPItemKnock")
+				if k2 and k2 ~= preKnock then broke = true break end
+				task.wait(0.1)
+			end
+			if broke and hum.Parent then
+				pcall(CombatUtil.clearMod, hum, "citem_bola")
+				fxAll("cbolaFree", id, char, model)
+			end
+			if model.Parent then
+				model:SetAttribute("SOPBolasRecovUntil", os.clock() + 1.5)
+			end
+		end)
+	end
+	return true
+end
+
+-- ===== cbola tests =====
+do
+  local bdefC = { id = "Bola", lab = { range = 30, width = 2.4, speed = 70, slow = 0.5, hold = 0.3, knock = 8, lift = 0.1, missCd = 0.8, cooldown = 1.2 } }
+  local casterRoot = { Position = P(0, 3, 0) }
+  local caster = mkChar({})
+  local act = { phase = "release", pos = Vector3.new(10, 3, 0) }
+  -- a) clean throw: charge spent, wrap mod applied, landing knock ignored by the watcher, grace after natural end
+  calls = {}
+  tgt = mkTarget()
+  check("cbola: throw accepted", bola(caster, casterRoot, bdefC, act, nil, 1, nil, nil, false) == true)
+  check("cbola: charge spent", calls.consumed == 1)
+  check("cbola: wrap mod applied", calls.setMod ~= nil and calls.setMod.id == "citem_bola")
+  task.wait(0.7) -- hold 0.3 + fly ~0.14
+  check("cbola: landing knock does not self-break", calls.cleared == nil)
+  check("cbola: grace set after wrap ends", (tgt.model.attrs.SOPBolasRecovUntil or 0) > os.clock())
+  -- b) grace refuses: no charge spent, miss cooldown only
+  calls = {}
+  check("cbola: grace refusal accepted", bola(caster, casterRoot, bdefC, act, nil, 1, nil, nil, false) == true)
+  check("cbola: grace keeps the charge", calls.consumed == nil)
+  check("cbola: grace uses miss cooldown", calls.setCd == 0.8)
+  -- c) a NEW strong knock breaks the wrap early
+  calls = {}
+  tgt = mkTarget()
+  bola(caster, casterRoot, bdefC, act, nil, 1, nil, nil, false)
+  task.wait(0.15)
+  tgt.root.kids["SOPItemKnock"] = {} -- a fresh knock, not the landing one
+  task.wait(0.25)
+  check("cbola: fresh knock breaks wrap early", calls.cleared == "citem_bola")
+  check("cbola: break sets grace", (tgt.model.attrs.SOPBolasRecovUntil or 0) > os.clock())
 end
 
 print(string.format("TESTS: %d pass, %d fail", pass, fail))
