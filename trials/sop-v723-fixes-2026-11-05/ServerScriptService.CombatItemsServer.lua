@@ -461,6 +461,8 @@ local function kickme(char, root, def, a, knocker, ownerId, player, tool, isBot)
 	local m = best.model
 	m:SetAttribute("SOPMarkedUntil", math.max(m:GetAttribute("SOPMarkedUntil") or 0, untilT))
 	m:SetAttribute("SOPMarkMult", math.max(m:GetAttribute("SOPMarkMult") or 1, T.mult))
+	m:SetAttribute("SOPKickSign", true) -- revamp: the reader amplifies only a strong knock and the first one consumes the sign
+	m:SetAttribute("SOPKickStrongMin", T.strongMin or 30)
 	signs[m] = { untilT = untilT, by = char }
 	consume(tool, def, 0.3)
 	CI.stats.signs = (CI.stats.signs or 0) + 1
@@ -475,9 +477,13 @@ function CI.stepSigns()
 			if m.Parent and (m:GetAttribute("SOPMarkedUntil") or 0) <= s.untilT + 0.01 then
 				m:SetAttribute("SOPMarkedUntil", nil)
 				m:SetAttribute("SOPMarkMult", nil)
+				m:SetAttribute("SOPKickSign", nil)
+				m:SetAttribute("SOPKickStrongMin", nil)
 			end
 			fxAll("ckickmeEnd", "KickMeSign", m)
-		elseif (m:GetAttribute("SOPMarkedUntil") or 0) < t then -- cleansed by something else
+		elseif (m:GetAttribute("SOPMarkedUntil") or 0) < t then -- cleansed by something else (incl. a strong knock consuming the sign)
+			m:SetAttribute("SOPKickSign", nil)
+			m:SetAttribute("SOPKickStrongMin", nil)
 			signs[m] = nil
 			fxAll("ckickmeEnd", "KickMeSign", m)
 		end
@@ -1933,14 +1939,14 @@ local function gullcall(char, root, def, a, knocker, ownerId, player, tool, isBo
 	setCd(char, id, T.cooldown, player)
 	consume(tool, def, 0.4)
 	CI.stats.gulls = (CI.stats.gulls or 0) + 1
+	local lockTo = best.root.Position + Vector3.new(0, 1, 0) -- revamp: commit to the last seen spot NOW; the dive does not track
 	fxAll("cgull", id, char, T.warn) -- every client orbits its own gull over the owner for the warn beat
 	fxAll("cgullMark", id, best.model, T.warn) -- the target sees the ring + SQUAWK
 	task.delay(T.warn or 0.9, function()
 		if not char.Parent then return end
-		local targetRoot = best.model.Parent and best.model:FindFirstChild("HumanoidRootPart")
 		local ang = (T.warn or 0.9) * 5 -- matches the client orbit, so the dive starts where the bird is drawn
 		local from = root.Position + Vector3.new(math.cos(ang) * 3, 10, math.sin(ang) * 3)
-		local to = targetRoot and (targetRoot.Position + Vector3.new(0, 1, 0)) or (root.Position + root.CFrame.LookVector * 10)
+		local to = lockTo -- committed at the call; strafing during the warn + dive beats it
 		fxAll("cgullDive", id, char, from, to, T.diveTime)
 		task.delay((T.diveTime or 0.5) + 0.05, function()
 			if not char.Parent then return end
