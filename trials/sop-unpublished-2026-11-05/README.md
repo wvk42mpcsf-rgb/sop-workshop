@@ -1,6 +1,6 @@
 # SOP item revamp: UNPUBLISHED offline trial handoff (2026-11-05)
 
-> **File names:** this folder was uploaded through the GitHub web uploader, which prepends an upload counter ("3-", "10-", ...) to every file name. Strip that leading `N-` to get the real name (for example `8-ServerScriptService.ItemHandler.lua` is the replacement Source for the instance `ServerScriptService.ItemHandler`). This file is `README.md`; `1-HANDOFF.md` is an identical earlier copy. Branch: `instinct/unpublished-trials-2026-11-05` (not merged to main; main was not touched).
+> Branch: `instinct/unpublished-trials-2026-11-05` (not merged to main; main was not touched). File names are the real names (no prefixes).
 
 Status: **OFFLINE, UNPUBLISHED, UNTESTED IN ROBLOX.** Nothing here is in the live game. The whole-roster revamp (79 items) is NOT done. This repo drop holds the candidates prepared so far, the tests that were run, and what is still open. Written to let Tab continue.
 
@@ -36,9 +36,9 @@ Whole-place check (`tests/combined_9_whole_parity.luau`, run with Lune on the v7
 - **Fireball landing marker**: while the ball is in flight, a faint 2-ring ground zone (edge shove = blastRadius, bright core = 40%) at the predicted landing, max 3 markers (1 in low detail), Debris cleanup, cleared on projEnd. Prediction only. Stub test `tests/fireball_marker_wip_t.luau` 9/9. Uses the origin/v0/gravity the server already sends.
 - **Gust Fan pulse bands**: the live Gust Fan path is ItemsV2Server fanOn/fanPulse (not ItemHandler.gust). The client only drew one steady stream, so the 0.45 s pulse gaps were invisible. The WIP rolls two thin bands out per pulse along the fan's facing, wall-clock timed. Visual only, no test, not tied to the server pulse instant (drift expected).
 
-## Standalone, separate, NOT combined with the above (`standalone_bundles/`)
-- `sop_spring_glove_windup_v2`: Spring Glove 0.25 s committed windup (2 Sources in LabItemsR4Server/Client). Its manifest claims 77 offline stub tests pass; not re-run by me and not part of the 9-Source parity.
-- `sop_cumulative_v3_clean`: pop/tint candidate from an earlier worker (see its MANIFEST.md); not re-verified or combined by me.
+## Standalone bundles (NOT in this repo, NOT combined with the above)
+- Spring Glove 0.25 s committed windup v2 (2 Sources in LabItemsR4Server/Client) and the pop/tint cumulative v3 candidate came from an earlier worker as .tgz archives. The web upload cannot keep archive names intact, so they were left out of the repo. Neither is part of the 9-Source parity or re-verified by me. Their claim (77 offline stub tests for Spring Glove) is unverified.
+
 
 ## Retracted or corrected claims
 - Earlier "freeze-synced Tide visuals": withdrawn, desync is unresolved.
@@ -61,4 +61,4 @@ Two real clients; mobile and phone readability; 17 R6 blessing rigs; moving/tilt
 5. Continue the rest of the roster from `design/sop_whole_roster_direction-87c19a5b.csv` (a design map of PROPOSED, not coded, directions; not evidence). Remaining: other committed attackers, control tricks, recovery items, new-item designs.
 6. Only after runtime evidence: publish through the normal approved route.
 
-`SHA256SUMS.txt` lists every file here.
+`SHA256SUMS.txt` lists the files in `candidates/`, `patches_vs_raw_v721/`, `wip_untested/`, `tests/` and `design/`; entries for the two omitted archives can be ignored.
