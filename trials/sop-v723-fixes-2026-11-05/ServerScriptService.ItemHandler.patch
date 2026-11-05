@@ -1,5 +1,5 @@
---- ItemHandler_live_v723.lua	2026-11-05 17:55:18.640807649 -0500
-+++ ItemHandler_v723fix.lua	2026-11-05 17:56:12.073257287 -0500
+--- a/ServerScriptService.ItemHandler.lua
++++ b/ServerScriptService.ItemHandler.lua
 @@ -401,7 +401,9 @@
  	tool:SetAttribute("Uses", math.max(0, left))
  	if left <= 0 then
@@ -45,7 +45,7 @@
 -		if not ItemHandler.swapSafe(me, model, myPos, theirPos) then fxEvent:FireAllClients("block", r.Position, model) return end
 +		if not ItemHandler.swapSafe(me, model, myPos, theirPos) then
 +			fxEvent:FireAllClients("block", r.Position, model)
-+			ItemHandler.refundUse(me, pr.def, "No room there - shot saved!") -- OFFLINE TRIAL: a cancelled swap keeps its charge
++			ItemHandler.refundUse(me, pr.def, "No room there - shot saved!", pr.gen) -- OFFLINE TRIAL: a cancelled swap keeps its charge
 +			return
 +		end
  		myRoot.CFrame = CFrame.new(theirPos + Vector3.new(0, 3, 0)) * myCF.Rotation
@@ -57,12 +57,21 @@
  		fxEvent:FireAllClients("projEnd", pr.id, pos, result.Normal, "world", result.Instance)
 -		grappleTo(pr, pos, result.Normal, hitChar and model or nil, result.Instance)
 +		if grappleTo(pr, pos, result.Normal, hitChar and model or nil, result.Instance) == false and pr.def.id == "Hookshot" then
-+			ItemHandler.refundUse(pr.shooter, pr.def, "No anchor - shot saved!") -- OFFLINE TRIAL: a refused Hookshot shot keeps its charge
++			ItemHandler.refundUse(pr.shooter, pr.def, "No anchor - shot saved!", pr.gen) -- OFFLINE TRIAL: a refused Hookshot shot keeps its charge
 +		end
  		return
  	end
  	if hitChar then
-@@ -6887,6 +6897,42 @@
+@@ -1899,7 +1909,7 @@
+ 	local v0 = dir.Unit * speed
+ 	local pr = { id = nextId, def = def, shooter = shooter, knocker = knocker, ownerId = ownerId, origin = origin, v0 = v0,
+ 		charge = charge, t0 = os.clock(), prev = origin, params = castParams(shooter), t = 0,
+-		life = Ballistics.pathLife(def.proj, v0) } -- v107: a boomerang's flight ends when it is back
++		life = Ballistics.pathLife(def.proj, v0), gen = ItemHandler.roundGen } -- v107: a boomerang's flight ends when it is back; OFFLINE TRIAL: gen stamps the round so a late refusal cannot refund into the next round
+ 	active[nextId] = pr
+ 	stats.projectiles += 1
+ 	fxEvent:FireAllClients("proj", nextId, def.id, origin, v0, def.proj.gravity, shooter, ownerId, nonce or 0)
+@@ -6887,6 +6897,43 @@
  	end)
  end
  
@@ -70,7 +79,8 @@
 +-- Same give-back model as frisbeeReturn, but immediate: bump the pending-destroy token so a used-up tool is not destroyed,
 +-- hand the use back on the live tool, or re-grant a fresh 1-use copy if the tool is already gone (the 0.25 s destroy beat
 +-- the refusal, which lands when the shot does, up to ~1 s after the fire).
-+ItemHandler.refundUse = function(shooter, def, why)
++ItemHandler.refundUse = function(shooter, def, why, gen)
++	if gen ~= nil and gen ~= ItemHandler.roundGen then return end -- OFFLINE TRIAL: round turned over since the shot - no re-grant into a new round
 +	if not (shooter and shooter.Parent) then return end
 +	if not def or (def.uses or 0) <= 0 then return end
 +	local hum = shooter:FindFirstChildOfClass("Humanoid")
