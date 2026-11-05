@@ -8,7 +8,7 @@ Live v723 ItemHandler SHA-256: `36a1e84b8e4c474a8c5246c04a969ad41d00f903562b88e4
 One replacement Source only: `ServerScriptService.ItemHandler.lua` (the whole file, v723 + this fix).
 `ServerScriptService.ItemHandler.patch` is the exact unified diff against live v723.
 
-## What it fixes (the two open items from the v723 handoff)
+## What it fixes (handoff "Do next" items 2 and 3 - the two open items from the v723 handoff; item 1 is the Studio test gate, item 4 is the roster revamp)
 
 1. **Hookshot: a refused shot no longer uses up a charge.**
    `grappleTo` already returns `false` when the claw is refused (bad/gone anchor, destination in the water, shooter
@@ -23,10 +23,15 @@ One replacement Source only: `ServerScriptService.ItemHandler.lua` (the whole fi
 
 ## How the refund works
 
-- New `ItemHandler.refundUse(shooter, def, why)`: bumps a new `SOPConsumeTok` attribute so `consume()`'s pending
-  used-up destroy is cancelled, clears `UsedUp`, hands one use back (capped at `def.uses`), or re-grants a fresh
-  1-use Tool clone from ServerStorage.Items if the tool is already gone (refusals land up to ~1 s after the fire;
-  the used-up destroy fires after 0.25 s). Same give-back model as the existing `frisbeeReturn`.
+- New `ItemHandler.refundUse(shooter, def, why, gen)`: bumps a new `SOPConsumeTok` attribute so `consume()`'s
+  pending used-up destroy is cancelled, clears `UsedUp`, hands one use back (capped at `def.uses`), or re-grants a
+  fresh 1-use Tool clone from ServerStorage.Items if the tool is already gone (refusals land up to ~1 s after the
+  fire; the used-up destroy fires after 0.25 s). Same give-back model as the existing `frisbeeReturn`.
+- Round-boundary guard: every projectile now carries `gen = ItemHandler.roundGen` (stamped at launch, the existing
+  round-generation counter the rest of the script already uses). If the round turns over before a refusal lands,
+  the refund is skipped - no charge re-grants into the next round's backpack before RoundSystem clears tools.
+  This closes the exposure `frisbeeReturn` still has (a caught frisbee returning across a round boundary); that
+  older path was left untouched because it is live behavior outside this fix's scope.
 - `consume()` gained the token guard only; nothing else about it changed.
 - The shooter (if a player) gets the existing `miss` flash: "No anchor - shot saved!" / "No room there - shot saved!".
 - Client side: no LocalScript ever writes `Uses`/`UsedUp` (whole-place scan confirmed: only ItemHandler,
@@ -48,8 +53,8 @@ One replacement Source only: `ServerScriptService.ItemHandler.lua` (the whole fi
   watcher; left alone deliberately.
 - A re-granted tool goes to the backpack, not the hand.
 - Cooldowns are not reset on a refund (1.2 s Hookshot / 0.5 s Swap Blaster).
-- Refund has no round-generation guard; a refusal resolving across a round boundary could re-grant into the next
-  round's backpack before RoundSystem clears tools. Mirrors frisbeeReturn's exposure.
+- Round transitions mid-refund are guarded (the `gen` check above), but the guard is static analysis plus stub
+  tests only - confirm a fire-just-before-round-end case in the real test pass.
 
 ## Rules kept
 
