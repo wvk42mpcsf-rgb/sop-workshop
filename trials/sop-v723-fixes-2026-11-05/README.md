@@ -5,8 +5,9 @@ Status: **OFFLINE, UNPUBLISHED, UNTESTED IN ROBLOX.** Not in the live game. Buil
 (assetdelivery place downloads currently return 401; the Luau route verifies by SHA-256 instead).
 Live v723 ItemHandler SHA-256: `36a1e84b8e4c474a8c5246c04a969ad41d00f903562b88e495032da57715440a`.
 
-One replacement Source only: `ServerScriptService.ItemHandler.lua` (the whole file, v723 + this fix).
-`ServerScriptService.ItemHandler.patch` is the exact unified diff against live v723.
+Replacement Sources: `ServerScriptService.ItemHandler.lua` (Hookshot refund + Swap clearance + round guard) and
+`ServerScriptService.CombatItemsServer.lua` (Bolas rework) - whole files, v723 + these fixes, with matching `.patch`
+unified diffs against live v723 (CombatItemsServer is byte-identical to the branch's earlier candidate, hash-verified).
 
 ## What it fixes (handoff "Do next" items 2 and 3 - the two open items from the v723 handoff; item 1 is the Studio test gate, item 4 is the roster revamp)
 
@@ -39,24 +40,32 @@ One replacement Source only: `ServerScriptService.ItemHandler.lua` (the whole fi
 
 ## Roster tranche 1 (handoff item 4, first items)
 
-- **Lasso - REWORKED (offline, untested).** The leash used to drag the victim toward the caster no matter what stood
-  between them. Now a raycast runs while the pull is active and the leash snaps if a solid wall or pillar separates
-  them (excludes both characters, ignores water). No through-pillar yank. Charge still spends on a landed throw;
-  the existing "a miss keeps the rope" behavior is unchanged.
-- **Bolas - REWORKED (offline, untested).** The wrap used to hold for the full clock no matter what. Now the first
-  strong knock (the standard SOPItemKnock push) breaks it early, the victim scrambles up, and a 1.5 s recovery grace
-  stops an instant re-tangle. A follow-up bola during the grace does nothing extra (the shot still spends).
+Path check first: the live Bolas/Lasso items are `kind = "lab"` (ExtraDefs_Combat), performed by LabItemsServer into
+CombatItemsServer's `cbola`/`classo` handlers. ItemHandler's older `bolasOn`/leash code has no live item routed to it
+in v723, so nothing there was changed (an earlier draft of this tranche touched that dead path; reverted, byte-level).
 
-Crosshairs: unchanged in this folder (per-item-type reticles are a separate, client-side piece of work).
-Wrinkles: the lasso snap shows the normal lassoEnd cue, no special "snapped" effect; bola re-hits during the grace
-spend the attacker's shot with no effect - both flagged for the owner's review.
+- **Lasso - VERIFIED ALREADY SATISFIED, unchanged.** The design asks for a bounded pull and no through-pillar yank.
+  The live `classo` handler already: raycasts for a wall at targeting (the loop catches on the wall instead),
+  bounds the pull to `T.pull` (8 studs) and stops short (`stopShort`). The yank window is <= ~0.25 s, so a
+  mid-yank wall check adds nothing real. No code change; marked unchanged deliberately.
+- **Bolas - REWORKED (offline, untested), in `ServerScriptService.CombatItemsServer.lua` (cbola handler).**
+  - Recovery grace: a target still scrambling (`SOPBolasRecovUntil`, 1.5 s after any wrap ends) REFUSES the throw
+    before the charge is spent - no consume, only the short miss cooldown, blocked feedback. The attacker's shot is
+    never eaten by the grace.
+  - Knock-break: a watcher starts after the landing knock; the first NEW strong knock (`SOPItemKnock` identity
+    change) clears the wrap early via `CombatUtil.clearMod` and fires `cbolaFree`. The landing knock does not count.
+  - Note: `cbolaFree` is a new FX event name; clients without a handler just ignore it (no client change required;
+    wire a visual later if the owner wants one).
+
+Crosshairs: unchanged in this folder (per-item-type reticles are separate, client-side work).
+Impact / VFX / mobile: no new assets, no GUI changes; behavior-only tranche.
 
 ## Checked vs not checked
 
 - luau.compile (lune 0.10.4): live v723 ItemHandler and the candidate both compile clean, 0 errors.
-- 30/30 stub tests pass (`test_v723fix.luau`): exact `swapSafe`, `refundUse`, `lassoBlocked` and `bolasOn` blocks
-  extracted from the candidate and run against stubs - swap geometry, refund restore/cap/re-grant/dead/parentless/
-  round-gen cases, lasso wall snap, bolas full-clock/knock-break/recovery-grace cases. Stubs, not a Roblox server.
+- 45/45 stub tests pass (`test_v723fix.luau`): exact `swapSafe`, `refundUse` and `bola` (cbola) blocks extracted
+  from the candidates and run against stubs - swap geometry, refund restore/cap/re-grant/dead/parentless/round-gen
+  cases, cbola clean-throw/grace-refusal/knock-break cases. Stubs, not a Roblox server.
 - NOT checked: any real Roblox runtime behavior, actual overlap outcomes against real pillar geometry, latency,
   bots, round transitions mid-refund, mobile. Needs the standard gate: Studio, 2+ clients, Closing Pillars on/off.
 
