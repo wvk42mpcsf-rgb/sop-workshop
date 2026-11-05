@@ -37,3 +37,7 @@
 - GullCall REWORKED: the dive target is locked at CALL time (the ring + SQUAWK beat telegraphs the committed spot); the dive no longer re-reads the target's live position after the warn. Strafing during warn + dive dodges. Desc updated.
 - ExtraDefs_Combat.lua added to the chunk (strongMin field + the two desc updates; nothing else touched).
 - Proofs: lune compile 0 errors on all live + candidate files; static harness now 60/60 (10 new kickme reader cases incl. Spyglass regression + threshold edge, 5 new gull lock cases with mid-warn target strafe). Static only - NOT runtime tested.
+
+## Addendum 3 (same unpublished chunk, 6:46 PM ET)
+- KickMeSign overlap refactor: the sign no longer shares Spyglass's SOPMarkedUntil/SOPMarkMult attributes. Dedicated SOPKickUntil/SOPKickMult/SOPKickStrongMin attributes + a separate reader branch in ItemHandler's knock chain; the Spyglass line is restored to exact live text. Simultaneous Spyglass mark + sign on one target now stack independently (weak hit: Spyglass only; strong hit: both amplify, only the sign is consumed) - covered by 5 explicit overlap regression tests. The ItemHandler v148 line is byte-identical to live again.
+- Harness now 65/65.
