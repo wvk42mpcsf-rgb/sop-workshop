@@ -78,7 +78,11 @@
 
 ## STAGED, NOT LIVE (pending owner direction approval on the preview): Longbow free-3D aim path
 - ReplicatedStorage.ItemSystem.AimCore.lua (+ .patch) on this branch: INDICATORS.Longbow { type = "crosshair" } -> { type = "arc", radius = 0.8 }. While drawing, AimController.update() already samples the real ballistic path every frame from the owner's camera aim (aimOrigin + Ballistics.aimDir toward the crosshair point + speedFor(charge) + gravity 12) and type "arc" simply shows those points + a small landing marker - the same dotted style Fireball already uses live. Free up/down/left/right aim per the owner's BedWars reference. No target reading, snapping or leading.
-- KNOWN DIVERGENCES from the true flown path (documented, not an accuracy claim): server clamps dir to +/-85 deg; server re-derives charge from its own clock (drawn charge can exceed granted charge under latency); server re-anchors the origin to the head when the sent origin is >8 studs away or wall-blocked; frame latency between the last draw and release.
+- KNOWN DIVERGENCES from the true flown path (documented, not an accuracy claim), status per the aimsnap candidate + analysis:
+  - server re-anchors the origin to the head when the sent origin is >8 studs away or wall-blocked: MIRRORED by the staged aimsnap candidate below (preview starts where the server will fly it).
+  - server clamps dir to +/-85 deg: PROVEN UNREACHABLE - client dir.Y is bounded by sin(1.45 rad) = 0.9927 (Ballistics.aimDir elevation clamp) and sin(80 deg) = 0.9848 (camera pitch limit), both under the server's 0.9962 threshold (harness aimsnap/aim85 checks).
+  - server re-derives charge from its own clock: bounded by the server's +0.2 charge slack; only latency jitter above 0.2 x chargeTime can clamp, and v731's reseed corrects the resulting live visual. Not fixable in the preview itself.
+  - frame latency between the last draw and release: inherent.
 - Parked exactly like the v725 reticle shapes: branch-only until the owner approves the direction preview.
 
 ## STAGED, NOT LIVE (candidate, unpublished): preview muzzle-snap origin parity
