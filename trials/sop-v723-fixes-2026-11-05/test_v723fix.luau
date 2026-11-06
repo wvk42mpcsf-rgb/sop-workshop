@@ -826,4 +826,51 @@ do
   check("tornado: broken spin sets no grace", b.model.attrs.CTornadoGraceUntil == nil)
 end
 
+-- ===== SlamHammer airborne-attacker whiff (extracted guard, stubs) =====
+do
+  local refunded, fizzled, proceeded = 0, 0, 0
+  local airborneNow = false
+  local function slamAirborne(e, clearance) return airborneNow end
+  local ItemHandler = {
+    roundGen = 4,
+    refundUse = function(shooter, def, why, gen) refunded += 1 end,
+    tideRelease = function() end,
+  }
+  local fxEvent = { FireAllClients = function(self, name, ...) if name == "slamFizzle" then fizzled += 1 end end }
+  local char = { Parent = {}, FindFirstChildOfClass = function() return { Health = 100 } end }
+  local root = { Position = Vector3.new(0, 5, 0) }
+  local id = "SlamHammer"
+  local function tideStart() proceeded += 100 end -- must never run on a whiff
+
+  -- extracted verbatim from the candidate (doHits guard head)
+  local function doHitsGuard(def)
+			-- revamp (Slam Hammer, Nov 5): the ATTACKER's feet must be down when the slam lands - jump during the windup and it whiffs:
+			-- no ring, no hits, the charge comes back (same refund as a refused Hookshot/Swap shot). Covers every slam+groundOnly def (Slam Hammer, Tide Wave).
+			if def.slam and def.groundOnly and slamAirborne({ hum = char:FindFirstChildOfClass("Humanoid"), root = root, model = char }, def.airClear or 2.5) then
+				if def.travel then ItemHandler.tideRelease() end -- give the reserved wave slot back too
+				ItemHandler.refundUse(char, def, "Whiffed in the air - slam saved!", ItemHandler.roundGen)
+				fxEvent:FireAllClients("slamFizzle", id, char)
+				return
+			end
+			proceeded += 1
+  end
+
+  local slamDef = { slam = true, groundOnly = true, airClear = 2.5, uses = 3, id = "SlamHammer" }
+  airborneNow = false
+  doHitsGuard(slamDef)
+  check("slam: grounded attacker slams normally", proceeded == 1 and refunded == 0 and fizzled == 0)
+  airborneNow = true
+  doHitsGuard(slamDef)
+  check("slam: airborne attacker whiffs, no hits", proceeded == 1 and fizzled == 1)
+  check("slam: whiff refunds the charge", refunded == 1)
+  local swordDef = { slam = false, groundOnly = false, uses = 5 }
+  airborneNow = true
+  doHitsGuard(swordDef)
+  check("slam: non-slam items unaffected even airborne", proceeded == 2 and refunded == 1)
+  local tideDef = { slam = true, groundOnly = true, travel = true, airClear = 2.5, uses = 2, id = "TideWave" }
+  airborneNow = false
+  doHitsGuard(tideDef)
+  check("slam: grounded TideWave unaffected", proceeded == 3)
+end
+
 print(string.format("TESTS: %d pass, %d fail", pass, fail))
