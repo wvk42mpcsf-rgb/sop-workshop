@@ -1,85 +1,33 @@
-# SOP v723 fixes: Hookshot charge refund + Swap Blaster full-body clearance (UNPUBLISHED, UNTESTED in Roblox)
+# SOP roster revamp fixes - trials folder (SOP Test place, PRIVATE)
 
-Status: **OFFLINE, UNPUBLISHED, UNTESTED IN ROBLOX.** Not in the live game. Built on the live **v723** private SOP Test place
-(place 124238640493920 / universe 10770059892), read 2026-11-05 ~5:55 PM ET through the Open Cloud Luau execution API
-(assetdelivery place downloads currently return 401; the Luau route verifies by SHA-256 instead).
-Live v723 ItemHandler SHA-256: `36a1e84b8e4c474a8c5246c04a969ad41d00f903562b88e495032da57715440a`.
+Live private SOP Test place 124238640493920 / universe 10770059892. All published work below landed in that PRIVATE test place only. Player data, gamepasses, economy, and the locked systems listed in INSTINCT_ITEM_REVAMP.md were never touched.
 
-Replacement Sources: `ServerScriptService.ItemHandler.lua` (Hookshot refund + Swap clearance + round guard) and
-`ServerScriptService.CombatItemsServer.lua` (Bolas rework) - whole files, v723 + these fixes, with matching `.patch`
-unified diffs against live v723 (CombatItemsServer is byte-identical to the branch's earlier candidate, hash-verified).
+## !! TWO FULL SOURCE FILES ARE PRE-v731 - READ FIRST !!
 
-## What it fixes (handoff "Do next" items 2 and 3 - the two open items from the v723 handoff; item 1 is the Studio test gate, item 4 is the roster revamp)
+These two whole-file sources on this branch are the latest versions that fit GitHub's web editor and are intentionally NOT the v731 content:
 
-1. **Hookshot: a refused shot no longer uses up a charge.**
-   `grappleTo` already returns `false` when the claw is refused (bad/gone anchor, destination in the water, shooter
-   down). The fire path ignored that. Now: `grappleTo(...) == false` on a Hookshot shot calls `ItemHandler.refundUse`
-   and the shooter keeps the charge. A plain miss (the claw expires mid-air) or a water splash still spends the shot -
-   that is a miss, not a refusal; change that only if the owner wants it.
-2. **Swap Blaster: whole-body landing clearance, cancel + refund.**
-   `swapSafe` used to check only "above water" plus a 5-stud headroom raycast. Now it checks a character-sized box
-   (2.2 x 5.35 x 2.2, feet to just above the head, `GetPartBoundsInBox`, `RespectCanCollide`, both characters
-   excluded) at BOTH landing spots. If there isn't room, the swap is cancelled and the shooter keeps the charge.
-   A shielded target still blocks the shot and spends the charge (unchanged); flip that only on the owner's call.
+| File | Content on branch | Base | Patch to apply | Resulting SHA-256 (= published v731 bytes) |
+|---|---|---|---|---|
+| `ServerScriptService.ItemHandler.lua` | v730 content | sha `55fe16142d8e...` | `ServerScriptService.ItemHandler.patch` (1 hunk, +1 line) | `262e52d2b00a8b71377158eb255d192c5b4f40ec8fe6e22bd80b4954c9c869a0` |
+| `StarterPlayerScripts.ItemClient.lua` | pre-v731 content (unchanged since v729) | sha `7b7df8b6a04f...` | `StarterPlayerScripts.ItemClient.patch` (1 hunk, +9 lines) | `7a8a21ca8547634f83b1cf543466e66e4c56b8915321b774237923495136f46f` |
 
-## How the refund works
+Apply order: one patch per file, no ordering dependency between them. Verified: `patch <file> < <patch>` on the exact branch copies reconstructs the published v731 bytes bit-for-bit (SHA-256 match against the post-publish downloaded live files, 2026-11-05 8:29 PM ET). `ReplicatedStorage.ItemSystem.ProjectileFX.lua` on the branch IS the complete v731 file (no patch needed).
 
-- New `ItemHandler.refundUse(shooter, def, why, gen)`: bumps a new `SOPConsumeTok` attribute so `consume()`'s
-  pending used-up destroy is cancelled, clears `UsedUp`, hands one use back (capped at `def.uses`), or re-grants a
-  fresh 1-use Tool clone from ServerStorage.Items if the tool is already gone (refusals land up to ~1 s after the
-  fire; the used-up destroy fires after 0.25 s). Same give-back model as the existing `frisbeeReturn`.
-- Round-boundary guard: every projectile now carries `gen = ItemHandler.roundGen` (stamped at launch, the existing
-  round-generation counter the rest of the script already uses). If the round turns over before a refusal lands,
-  the refund is skipped - no charge re-grants into the next round's backpack before RoundSystem clears tools.
-  This closes the exposure `frisbeeReturn` still has (a caught frisbee returning across a round boundary); that
-  older path was left untouched because it is live behavior outside this fix's scope.
-- `consume()` gained the token guard only; nothing else about it changed.
-- The shooter (if a player) gets the existing `miss` flash: "No anchor - shot saved!" / "No room there - shot saved!".
-- Client side: no LocalScript ever writes `Uses`/`UsedUp` (whole-place scan confirmed: only ItemHandler,
-  ItemsV2Server and LabItemsServer write them). Attributes replicate from the server, so no client patch is needed.
+Latest live source truth: the private SOP Test place itself, currently v731 (Roblox-assigned versionNumber 731). Download route: `GET apis.roblox.com/asset-delivery-api/v1/assetId/124238640493920[/version/N]` with the owner's Open Cloud key, then the returned location URL (response may be gzip).
 
-## Roster tranche 1 (handoff item 4, first items)
+`SHA256SUMS.txt` hashes the ACTUAL file content on this branch (so the two files above carry their pre-v731 hashes there). Do not read branch full-source files as v731 parity without applying the two patches.
 
-Path check first: the live Bolas/Lasso items are `kind = "lab"` (ExtraDefs_Combat), performed by LabItemsServer into
-CombatItemsServer's `cbola`/`classo` handlers. ItemHandler's older `bolasOn`/leash code has no live item routed to it
-in v723, so nothing there was changed (an earlier draft of this tranche touched that dead path; reverted, byte-level).
+## Published versions (all PRIVATE)
 
-- **Lasso - VERIFIED ALREADY SATISFIED, unchanged.** The design asks for a bounded pull and no through-pillar yank.
-  The live `classo` handler already: raycasts for a wall at targeting (the loop catches on the wall instead),
-  bounds the pull to `T.pull` (8 studs) and stops short (`stopShort`). The yank window is <= ~0.25 s, so a
-  mid-yank wall check adds nothing real. No code change; marked unchanged deliberately.
-- **Bolas - REWORKED (offline, untested), in `ServerScriptService.CombatItemsServer.lua` (cbola handler).**
-  - Recovery grace: a target still scrambling (`SOPBolasRecovUntil`, 1.5 s after any wrap ends) REFUSES the throw
-    before the charge is spent - no consume, only the short miss cooldown, blocked feedback. The attacker's shot is
-    never eaten by the grace.
-  - Knock-break: a watcher starts after the landing knock; the first NEW strong knock (`SOPItemKnock` identity
-    change) clears the wrap early via `CombatUtil.clearMod` and fires `cbolaFree`. The landing knock does not count.
-  - Note: `cbolaFree` is a new FX event name; clients without a handler just ignore it (no client change required;
-    wire a visual later if the owner wants one).
+- **v731** - Projectile visual/server sync: server stamps each projectile broadcast with `Workspace:GetServerTimeNow()`; the client reseeds its predicted visuals to the authoritative launch position/velocity (bounded elapsed clamp 0..2s, NaN-safe, bounce/boomerang/lifetime safe). Divergence up to ~17.5 studs by t=1.2s (fast projectiles) collapses to zero when parameters match. Numeric harness result, not a runtime guarantee. 3 scripts changed (see table above + ProjectileFX).
+- **v730** - 9 nonvisual scripts: FreezeRay, RubberBall, MirrorDecoy, SnowPlow, support-follow (Ladder/Stairs/Vent, Zipline, rope rider), BounceHelmet, CloudBottle, BubbleWand; BearTrap mechanics-only partial.
+- **v729** - Glue tiny-hops.
+- **v728** - AimCrosshair revert (supersedes v725 reticle shapes).
+- **v727** - SlamHammer. **v726** - TornadoJar. **v725** - reticle shapes (superseded).
+- **v724** - Hookshot charge refund on refused shot; Swap Blaster full-body landing clearance with cancel+refund; Bolas grace-refuse + knock-break; KickMeSign; GullCall.
 
-Crosshairs: unchanged in this folder (per-item-type reticles are separate, client-side work).
-Impact / VFX / mobile: no new assets, no GUI changes; behavior-only tranche.
+Per-version detail: `CHANGELOG.md`. Item-by-item status: `ROSTER.md` (55 unchanged items are mechanically verified only; VFX/mobile/runtime dimensions remain open). Parked (staged, bannered, NOT live) visuals are listed in the CHANGELOG and carry `.staged-visual` markers.
 
-## Checked vs not checked
+## Verification
 
-- luau.compile (lune 0.10.4): live v723 ItemHandler and the candidate both compile clean, 0 errors.
-- 45/45 stub tests pass (`test_v723fix.luau`): exact `swapSafe`, `refundUse` and `bola` (cbola) blocks extracted
-  from the candidates and run against stubs - swap geometry, refund restore/cap/re-grant/dead/parentless/round-gen
-  cases, cbola clean-throw/grace-refusal/knock-break cases. Stubs, not a Roblox server.
-- NOT checked: any real Roblox runtime behavior, actual overlap outcomes against real pillar geometry, latency,
-  bots, round transitions mid-refund, mobile. Needs the standard gate: Studio, 2+ clients, Closing Pillars on/off.
-
-## Known wrinkles to review in a real test
-
-- On a refused LAST charge, ItemsV2Server's `UsedUp` watcher fires the "usedUp" break FX before the refund clears
-  it a beat later (the tool visibly "breaks" then comes back). Suppressing that means touching ItemsV2Server's
-  watcher; left alone deliberately.
-- A re-granted tool goes to the backpack, not the hand.
-- Cooldowns are not reset on a refund (1.2 s Hookshot / 0.5 s Swap Blaster).
-- Round transitions mid-refund are guarded (the `gen` check above), but the guard is static analysis plus stub
-  tests only - confirm a fire-just-before-round-end case in the real test pass.
-
-## Rules kept
-
-No publishes, no asset uploads, no other scripts touched, locked systems untouched, SOP Test stays PRIVATE.
-Written by Instinct for the owner's crew; "the owner", no personal info.
+Every publish was verified by re-downloading the new version and comparing all 1,563 script sources byte-for-byte against the staged candidate, plus instance counts and a locked-pattern scan. Harness `test_v723fix.luau`: 156/156 source-level checks on the exact staged bytes. No runtime (in-game) testing has been performed - the two-Client runtime gate from the v723 handoff is still open and owned outside this work.
