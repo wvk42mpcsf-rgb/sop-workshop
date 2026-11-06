@@ -1,0 +1,16 @@
+--- allsrc/StarterPlayer.StarterPlayerScripts.ItemClient|LocalScript.lua	2026-11-05 18:54:49.544031273 -0500
++++ stage/StarterPlayerScripts.ItemClient.lua	2026-11-05 19:11:03.892424247 -0500
+@@ -1522,6 +1522,13 @@
+ 			local dist = (r.Position - pos).Magnitude
+ 			if dist < 30 then shake(1.6 * (1 - dist / 30) + 0.3, 0.25) end
+ 		end
++	elseif kind == "slamFizzle" then -- Nov 5 revamp: the slammer jumped in the windup, so the slam whiffed - a little sad puff, no ring, no shake, no hit
++		local itemId, model = a[1], a[2]
++		local r = model and model:FindFirstChild("HumanoidRootPart")
++		if r then
++			burst(r.Position + Vector3.new(0, 0.4, 0), Color3.fromRGB(205, 205, 210), 10, 8, 0.5, "rbxasset://textures/particles/smoke_main.dds")
++			sound("Whoosh", r.Position, 0.5)
++		end
+ 	elseif kind == "smoke" then -- v104 Smoke Bomb cloud
+ 		local pos, radius, dur = a[1], a[2] or 14, a[3] or 6
+ 		local cloud = Instance.new("Part")
