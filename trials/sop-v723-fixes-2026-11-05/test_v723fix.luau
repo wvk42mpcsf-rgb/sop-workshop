@@ -17,6 +17,8 @@ function Vector3.new(x, y, z)
 end
 function Vector3.__add(a, b) return Vector3.new(a.X+b.X, a.Y+b.Y, a.Z+b.Z) end
 function Vector3.__sub(a, b) return Vector3.new(a.X-b.X, a.Y-b.Y, a.Z-b.Z) end
+function Vector3.__mul(a, b) return Vector3.new(a.X*b, a.Y*b, a.Z*b) end
+Vector3.zero = setmetatable({X=0, Y=0, Z=0, Magnitude=0}, Vector3)
 CFrame = {}
 function CFrame.new(p) return {p = p} end
 Enum = { RaycastFilterType = { Exclude = "Exclude" } }
@@ -703,6 +705,125 @@ do
   check("reticle aim: back to default shape", u.ticks[1].f.Size.w == 3 and u.ticks[1].f.Rotation == 0 and u.ticks[1].f.corner.CornerRadius[1] == 1)
   styleTicks(u, "unknown-kind")
   check("reticle: unknown kind falls back to default", u.ticks[1].f.Size.w == 3 and u.ticks[1].f.Size.h == 10)
+end
+
+-- ===== TornadoJar recapture grace + limited capture (extracted catch/release, stubs) =====
+do
+  local clock = 100
+  local function now() return clock end
+  local spinning = setmetatable({}, { __mode = "k" })
+  local fxLog, hitLog = {}, {}
+  local function fxAll(name, ...) fxLog[#fxLog+1] = name end
+  local function hit(e, dir, knock, lift, ...) hitLog[#hitLog+1] = e end
+  local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+  local CombatUtil = { isProtected = function() return false end }
+  local function parrying() return false end
+  local KnockTag = nil
+  local CI = { stats = {} }
+  local Instance = { new = function(class)
+    return { Name = "", MaxForce = nil, P = nil, Velocity = nil, Parent = nil, Destroy = function(self) self.dead = true end }
+  end }
+
+  local function mkModel(attrs)
+    return { attrs = attrs or {}, Parent = {},
+      GetAttribute = function(self, k) return self.attrs[k] end,
+      SetAttribute = function(self, k, v) self.attrs[k] = v end,
+      FindFirstChildOfClass = function() return nil end }
+  end
+  local function mkTarget(x)
+    local model = mkModel()
+    local root = { Position = Vector3.new(x, 5, 0), Parent = {}, FindFirstChild = function() return nil end }
+    return { model = model, root = root }
+  end
+
+  -- extracted verbatim from the candidate (catch body)
+  local function catch(tor, e)
+	local T = tor.T
+	if (e.model:GetAttribute("CTornadoGraceUntil") or 0) > now() then return end -- flung a blink ago: grace, not caught (no charge involved - catching is the tornado's, not the target's)
+	local held = 0
+	for _, sp in pairs(spinning) do if sp.tor == tor then held += 1 end end
+	if held >= (T.maxCaught or 3) then return end -- limited capture: the funnel is full
+	tor.caught[e.model] = true
+	if CombatUtil.isProtected(e.model) or parrying(e.model) then -- a Shield / protection / parry: the wind bounces off (block FX + the Shield's meter cost)
+		hit(e, tor.dir, T.knock, T.lift, tor.knocker, tor.ownerId, tor.id, "fling")
+		return
+	end
+	if spinning[e.model] then return end
+	local root = e.root
+	for _, nm in ipairs({ "SOPItemKnock", "LabBubbleBV", "LabLeapBV", "CTornadoBV" }) do
+		local o = root:FindFirstChild(nm)
+		if o then o:Destroy() end
+	end
+	if KnockTag and tor.knocker then pcall(function() KnockTag:tag(e.model, tor.knocker) end) end
+	local bv = Instance.new("BodyVelocity")
+	bv.Name = "CTornadoBV"
+	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+	bv.P = 3000
+	bv.Velocity = Vector3.new(0, T.rise / T.spinTime, 0)
+	bv.Parent = root
+	local off = flat(root.Position - tor.pos)
+	local sp = { bv = bv, root = root, e = e, tor = tor, t0 = now(), ang = math.atan2(off.Z, off.X), y0 = root.Position.Y }
+	spinning[e.model] = sp
+	e.model:SetAttribute("CTornadoCaught", true)
+	e.model:SetAttribute("LastItemHit", now())
+	CI.stats.caught += 1
+	fxAll("ctornadoCatch", tor.id, e.model, tor.token, T.spinTime, tor.ownerId)
+  end
+  -- extracted verbatim from the candidate (release body)
+  local function release(model, sp, fling)
+	if spinning[model] ~= sp then return end
+	spinning[model] = nil
+	if sp.bv.Parent then sp.bv:Destroy() end
+	if model.Parent then model:SetAttribute("CTornadoCaught", nil) end
+	if fling and sp.root.Parent then
+		local T = sp.tor.T
+		local out = flat(sp.root.Position - sp.tor.pos)
+		local dir = sp.tor.dir + (out.Magnitude > 0.2 and out.Unit * 0.6 or Vector3.zero)
+		dir = flat(dir).Magnitude > 0.1 and flat(dir).Unit or sp.tor.dir
+		CI.stats.flung += 1
+		hit(sp.e, dir, T.knock, T.lift, sp.tor.knocker, sp.tor.ownerId, sp.tor.id, "fling")
+		fxAll("ctornadoFling", sp.tor.id, model, sp.root.Position, dir)
+		-- recapture grace: a just-flung rival can't be vacuumed straight back in (any tornado, not just this one)
+		model:SetAttribute("CTornadoGraceUntil", now() + (T.grace or 1.6))
+	end
+  end
+
+  CI.stats.caught, CI.stats.flung = 0, 0
+  local T = { spinTime = 0.9, rise = 8, knock = 34, lift = 0.5, grace = 1.6, maxCaught = 3 }
+  local tor = { T = T, caught = {}, dir = Vector3.new(0, 0, -1), pos = Vector3.new(0, 5, 0), id = "TornadoJar", token = 1, ownerId = 7, knocker = nil }
+
+  -- baseline catch works
+  local a = mkTarget(2)
+  catch(tor, a)
+  check("tornado: first catch spins", spinning[a.model] ~= nil and tor.caught[a.model] == true)
+  -- fling sets grace
+  release(a.model, spinning[a.model], true)
+  check("tornado: fling sets recapture grace", math.abs((a.model.attrs.CTornadoGraceUntil or 0) - (100 + 1.6)) < 1e-9)
+  check("tornado: fling frees the slot", spinning[a.model] == nil)
+  -- during grace any tornado (even a fresh one) refuses
+  local tor2 = { T = T, caught = {}, dir = Vector3.new(0, 0, -1), pos = Vector3.new(0, 5, 0), id = "TornadoJar", token = 2, ownerId = 7 }
+  clock = 100.5
+  catch(tor2, a)
+  check("tornado: grace refuses recapture by another tornado", spinning[a.model] == nil and tor2.caught[a.model] == nil)
+  -- after grace, a fresh tornado may catch
+  clock = 102.0
+  catch(tor2, a)
+  check("tornado: after grace a fresh tornado can catch", spinning[a.model] ~= nil)
+  -- limited capture: cap at maxCaught concurrent
+  spinning[a.model] = nil
+  local held3 = {}
+  for i = 1, 3 do
+    local t = mkTarget(10 + i)
+    catch(tor2, t)
+    held3[i] = t
+  end
+  local extra = mkTarget(50)
+  catch(tor2, extra)
+  check("tornado: 4th simultaneous target refused at maxCaught", spinning[extra.model] == nil and tor2.caught[extra.model] == nil)
+  -- release without fling (spin broken) sets no grace
+  local b = held3[1]
+  release(b.model, spinning[b.model], false)
+  check("tornado: broken spin sets no grace", b.model.attrs.CTornadoGraceUntil == nil)
 end
 
 print(string.format("TESTS: %d pass, %d fail", pass, fail))
