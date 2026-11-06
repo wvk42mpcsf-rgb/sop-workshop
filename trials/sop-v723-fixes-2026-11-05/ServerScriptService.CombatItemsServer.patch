@@ -1,6 +1,24 @@
---- livecheck_ServerScriptService_CombatItemsServer.lua	2026-11-05 18:52:26.586785888 -0500
-+++ CombatItemsServer_v723fix.lua	2026-11-05 18:45:32.679202418 -0500
-@@ -459,8 +459,9 @@
+--- allsrc/ServerScriptService.CombatItemsServer|Script.lua	2026-11-05 18:54:49.532031168 -0500
++++ stage/ServerScriptService.CombatItemsServer.lua	2026-11-05 19:04:27.277033469 -0500
+@@ -276,11 +276,17 @@
+ 		CI.stats.flung += 1
+ 		hit(sp.e, dir, T.knock, T.lift, sp.tor.knocker, sp.tor.ownerId, sp.tor.id, "fling")
+ 		fxAll("ctornadoFling", sp.tor.id, model, sp.root.Position, dir)
++		-- recapture grace: a just-flung rival can't be vacuumed straight back in (any tornado, not just this one)
++		model:SetAttribute("CTornadoGraceUntil", now() + (T.grace or 1.6))
+ 	end
+ end
+ CI.release = release
+ local function catch(tor, e)
+ 	local T = tor.T
++	if (e.model:GetAttribute("CTornadoGraceUntil") or 0) > now() then return end -- flung a blink ago: grace, not caught (no charge involved - catching is the tornado's, not the target's)
++	local held = 0
++	for _, sp in pairs(spinning) do if sp.tor == tor then held += 1 end end
++	if held >= (T.maxCaught or 3) then return end -- limited capture: the funnel is full
+ 	tor.caught[e.model] = true
+ 	if CombatUtil.isProtected(e.model) or parrying(e.model) then -- a Shield / protection / parry: the wind bounces off (block FX + the Shield's meter cost)
+ 		hit(e, tor.dir, T.knock, T.lift, tor.knocker, tor.ownerId, tor.id, "fling")
+@@ -459,8 +465,9 @@
  	end
  	local untilT = now() + T.duration
  	local m = best.model
@@ -12,7 +30,7 @@
  	signs[m] = { untilT = untilT, by = char }
  	consume(tool, def, 0.3)
  	CI.stats.signs = (CI.stats.signs or 0) + 1
-@@ -472,12 +473,15 @@
+@@ -472,12 +479,15 @@
  	for m, s in pairs(signs) do
  		if not m.Parent or t >= s.untilT then
  			signs[m] = nil
@@ -32,7 +50,7 @@
  			signs[m] = nil
  			fxAll("ckickmeEnd", "KickMeSign", m)
  		end
-@@ -1234,11 +1238,18 @@
+@@ -1234,11 +1244,18 @@
  		fxAll("cbolaMiss", id, char, o, d, T.range)
  		return true
  	end
@@ -52,7 +70,7 @@
  	local fly = bt / T.speed
  	if CombatUtil.isProtected(e.model) or parrying(e.model) then
  		hit(e, flat(d), 0, 0, knocker, ownerId, id, "bola")
-@@ -1252,6 +1263,31 @@
+@@ -1252,6 +1269,31 @@
  	hit(e, fd.Magnitude > 0.1 and fd.Unit or lookDir(root, a), T.knock, T.lift, knocker, ownerId, id, "bola")
  	CI.stats.tangled = (CI.stats.tangled or 0) + 1
  	fxAll("cbola", id, char, e.model, fly, T.hold)
@@ -84,7 +102,7 @@
  	return true
  end
  
-@@ -1901,14 +1937,14 @@
+@@ -1901,14 +1943,14 @@
  	setCd(char, id, T.cooldown, player)
  	consume(tool, def, 0.4)
  	CI.stats.gulls = (CI.stats.gulls or 0) + 1
