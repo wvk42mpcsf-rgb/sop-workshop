@@ -1,25 +1,24 @@
---- allsrc/StarterPlayer.StarterPlayerScripts.ItemClient|LocalScript.lua	2026-11-05 18:54:49.544031273 -0500
-+++ stage/StarterPlayerScripts.ItemClient.lua	2026-11-05 19:24:00.918210866 -0500
-@@ -1522,6 +1522,13 @@
- 			local dist = (r.Position - pos).Magnitude
- 			if dist < 30 then shake(1.6 * (1 - dist / 30) + 0.3, 0.25) end
- 		end
-+	elseif kind == "slamFizzle" then -- Nov 5 revamp: the slammer jumped in the windup, so the slam whiffed - a little sad puff, no ring, no shake, no hit
-+		local itemId, model = a[1], a[2]
-+		local r = model and model:FindFirstChild("HumanoidRootPart")
-+		if r then
-+			burst(r.Position + Vector3.new(0, 0.4, 0), Color3.fromRGB(205, 205, 210), 10, 8, 0.5, "rbxasset://textures/particles/smoke_main.dds")
-+			sound("Whoosh", r.Position, 0.5)
+--- live/StarterPlayerScripts.ItemClient.lua (v731)
++++ stage/StarterPlayerScripts.ItemClient.lua (v731)
+@@ -1317,12 +1317,21 @@
+ 	local a = table.pack(...)
+ 	if kind == "proj" then
+ 		local sid, itemId, origin, v0, g, shooter, ownerId, nonce = a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]
++		local serverT0 = a[9] -- v731: the server's flight-start clock (GetServerTimeNow is shared across server + clients)
++		-- v731: NaN-safe, bounded: a missing/stale/future stamp falls back to no clock shift (reseed still fixes path)
++		local elapsed = 0
++		if type(serverT0) == "number" and serverT0 == serverT0 then
++			elapsed = math.clamp(Workspace:GetServerTimeNow() - serverT0, 0, 2)
 +		end
- 	elseif kind == "smoke" then -- v104 Smoke Bomb cloud
- 		local pos, radius, dur = a[1], a[2] or 14, a[3] or 6
- 		local cloud = Instance.new("Part")
-@@ -1939,7 +1946,7 @@
- 				local r = ch and ch:FindFirstChild("HumanoidRootPart")
- 				if r and (Vector3.new(r.Position.X - pos.X, 0, r.Position.Z - pos.Z)).Magnitude <= radius and math.abs(r.Position.Y - pos.Y) < 4.5 then
- 					said = true
--					flashNote("GLUED! slow, no jumping")
-+					flashNote("GLUED! slow, tiny hops")
- 				end
- 				task.wait(0.2)
- 			end
+ 		local def = Defs.Items[itemId]
+ 		local key = (ownerId == player.UserId and nonce ~= 0) and PFX.keyForNonce(nonce) or nil
+ 		if not key then
+ 			key = PFX.spawn(itemId, origin, v0, g, def and def.proj and def.proj.life or 3, shooter)
+ 			if def then isound(itemId, "swing", def.sounds.fire, origin, 0.9) end
+ 		end
++		-- v731: align the visual with the server's true shot: re-seed your predicted shot when the server clamped the
++		-- charge or snapped the muzzle, and back-date every visual by the trip time so hits line up with what you see
++		pcall(PFX.reseed, key, origin, v0, g, elapsed)
+ 		PFX.linkServer(sid, key)
+ 	elseif kind == "projEnd" then
+ 		local sid, pos, normal, how = a[1], a[2], a[3], a[4]
