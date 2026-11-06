@@ -126,15 +126,15 @@ return function(Defs)
 			bot = { use = "melee", range = 24 },
 		},
 		-- GLUE BOTTLE (Common, r3): lob it at a spot (crosshair, 30 studs): a sticky puddle (6 studs) for 8 s. Anyone standing
-		-- in it walks at 45 % and can't jump (gone 0.4 s after they step out). Zoning: block a bridge spot, pin someone at an edge.
+		-- in it walks at 45 % and can only make tiny hops (gone 0.4 s after they step out). Zoning: block a bridge spot, slow someone near an edge.
 		GlueBottle = {
 			tool = "Glue Bottle", icon = "rbxassetid://76137088057735", kind = "lab", v2 = true, uses = 2, cooldown = 1.2,
-			action = "act_throw", ui = { action = "act_throw", rarity = "Common", verb = "lob a sticky glue puddle: slow, no jumping" },
+			action = "act_throw", ui = { action = "act_throw", rarity = "Common", verb = "lob a sticky glue puddle: slow, tiny hops" },
 			color = C(240, 220, 90),
-			desc = "Lob it at a spot: it splats into a sticky glue puddle for 8 seconds. Anyone standing in it walks super slowly and can't jump. Glue the edge, then knock them off! 2 bottles.",
+			desc = "Lob it at a spot: it splats into a sticky glue puddle for 8 seconds. Anyone standing in it walks super slowly and can only make tiny hops. Glue the edge, then knock them off! 2 bottles.",
 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "ThrowRelease" } },
 			sounds = { equip = "Equip" },
-			lab = { mech = "cglue", range = 30, flight = 0.4, radius = 6, height = 6, life = 8, slow = 0.45, hold = 0.4, cooldown = 1.2 },
+			lab = { mech = "cglue", range = 30, flight = 0.4, radius = 6, height = 6, life = 8, slow = 0.45, jumpMult = 0.4, hold = 0.4, cooldown = 1.2 },
 			bot = { use = "melee", range = 26 },
 		},
 		-- STICKY BOMB (Rare, itemsC2): lob it at the crosshair spot (34 studs). It STICKS to whoever it lands next to (3.5
