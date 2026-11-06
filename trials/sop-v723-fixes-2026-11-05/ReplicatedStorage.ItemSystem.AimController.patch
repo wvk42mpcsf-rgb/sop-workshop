@@ -1,0 +1,42 @@
+--- live/ReplicatedStorage.ItemSystem.AimController.lua
++++ stage/ReplicatedStorage.ItemSystem.AimController.lua
+@@ -1,3 +1,4 @@
++-- [!] STAGED CANDIDATE - NOT LIVE. Unpublished preview/server origin-parity correction (muzzle snap mirror). The live game runs the stock version of this file; see README.md.
+ -- AimController (Tab, v96 item overhaul; REAL AIM rework, overnight Nov 2 2026): the ONE aiming system every ranged / throwable item
+ -- shares, built the way the Bow aims. Nguyen (Nov 1, 10:56 PM): "every crosshair and aiming system should be like the bow system with
+ -- some exceptions for like example the firework launcher or other shi where u throw it ... fix it so its much more smooth and doesn't
+@@ -280,11 +281,31 @@
+ 		else yaw = math.atan2(-flat.X, -flat.Z) end
+ 		root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+ 	end
+-	local origin = self.getOrigin()
++	local muzzle = self.getOrigin()
++	local origin = muzzle
++	do -- staged (unpublished): preview the path the SERVER will fly. ItemHandler's fire handler snaps a muzzle that is
++		-- >8 studs from the head or wall-occluded to the head, but keeps the client-sent direction. Mirror exactly that:
++		-- origin snaps the same way (same constants, same order, same raycast rule: Exclude {char, SOPProjectiles},
++		-- IgnoreWater) while the direction below still comes from the real muzzle, so the launch state is byte-for-byte
++		-- what the server would compute today. release() sends the snapped origin; the server would snap it anyway.
++		local head = char:FindFirstChild("Head") or root
++		if (origin - head.Position).Magnitude > 8 then origin = head.Position end
++		if (origin - head.Position).Magnitude > 0.05 then
++			local sp = RaycastParams.new()
++			sp.FilterType = Enum.RaycastFilterType.Exclude
++			local sfx = { char }
++			local pj = Workspace:FindFirstChild("SOPProjectiles")
++			if pj then table.insert(sfx, pj) end
++			sp.FilterDescendantsInstances = sfx
++			sp.IgnoreWater = true
++			if Workspace:Raycast(head.Position, origin - head.Position, sp) then origin = head.Position end
++		end
++	end
+ 	local charge = math.max(self.charge, def.minCharge or 0)
+ 	local speed = Ballistics.speedFor(def.proj, charge)
+-	-- the launch solves for the crosshair point (straight items land ON it; throws keep their lob, proj.assist)
+-	local dir = (target - origin).Magnitude >= 1 and Ballistics.aimDir(def.proj, origin, target, speed, override and override.assist) or look
++	-- the launch solves for the crosshair point (straight items land ON it; throws keep their lob, proj.assist).
++	-- The direction still solves from the real muzzle, exactly as the live game computes and sends it.
++	local dir = (target - muzzle).Magnitude >= 1 and Ballistics.aimDir(def.proj, muzzle, target, speed, override and override.assist) or look
+ 	dir = (dir or look).Unit
+ 	local v0 = dir * speed
+ 	local spec = self.spec or AimCore.indicatorFor(self.id or def.id, def)
