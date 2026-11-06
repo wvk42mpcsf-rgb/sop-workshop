@@ -1181,4 +1181,13 @@ do -- staged-aimsnap (UNPUBLISHED candidate): the drawn preview mirrors the serv
   check("aimsnap replica: <=0.05-stud muzzle never raycasts/snaps", (rule(head + Vector3.new(0.01, 0, 0), head, true) - (head + Vector3.new(0.01, 0, 0))).Magnitude < 1e-9)
 end
 
+do -- analytic closure: the server's +/-85-degree dir clamp is unreachable from client aim
+  local fs = require("@lune/fs")
+  local bal = fs.readFile("allsrc/ReplicatedStorage.ItemSystem.Ballistics|ModuleScript.lua")
+  local acore = fs.readFile("stage/ReplicatedStorage.ItemSystem.AimCore.lua")
+  check("aim85: Ballistics.aimDir elevation clamp is 1.45 rad", string.find(bal, "math.clamp(e, -1.45, 1.45)", 1, true) ~= nil)
+  check("aim85: AimCore camera pitch limit is 80 deg", string.find(acore, "pitchLimit = 80", 1, true) ~= nil)
+  check("aim85: sin(1.45 rad) = 0.9927 < 0.9962 (server clamp can never trigger)", math.sin(1.45) < 0.9962 and math.sin(math.rad(80)) < 0.9962)
+end
+
 print(string.format("TESTS: %d pass, %d fail", pass, fail))
