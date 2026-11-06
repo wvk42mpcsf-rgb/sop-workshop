@@ -1,5 +1,6 @@
 # SOP roster revamp - per-item status (as of v730, 2026-11-05 ~8 PM ET)
 
+> **Note:** `ServerScriptService.ItemHandler.lua` and `StarterPlayerScripts.ItemClient.lua` full sources on this branch are PRE-v731 (see README's first section for base versions, patches, and expected v731 hashes). ItemHandler v731 change touches the shared projectile broadcast only; the per-item statuses below are unaffected.
 Legend:
 - PUBLISHED REWORK: reworked and live in SOP Test (private). Version noted.
 - UNCHANGED: audited against the design roster; live mechanics already match. VFX-quality and mobile/runtime fit NOT verified (no live session possible).
