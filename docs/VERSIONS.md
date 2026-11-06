@@ -3,9 +3,19 @@
 The test place stays **PRIVATE**. Newest first. One entry per published version: the base it was built on, what changed, how it was checked, and what was NOT checked.
 Older history: `docs/SOP-TEST-CHANGELOG.md` (v207 to v499, mixed order), `INSTINCT/LOG/` (v568 to v574) and `shared-memory/decisions.md`.
 
-> **Current: v648 (2026-11-03, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
+> **Current: v733 (2026-11-06, PRIVATE).** Always start from the latest published version: download the exact highest version number before any edit, and re-check it right before you publish. Never publish over a version newer than the one you built on (two editors publish now: Instinct for the game, Tab for avatars). Re-publishing an older version wipes everything after it. The `place/` folder holds a very old v508 copy: never build from it.
 >
 > **Who publishes:** Instinct (main editor, publishes itself) and Tab (blessing avatars only). Every publish so far: PRIVATE, 37 locked scripts byte-identical to the base (list: `docs/LOCKED-SCRIPTS.md`), 0 new compile errors, 17 avatar rigs.
+
+## v733 — 2026-11-06, ~1:21 AM ET (live, PRIVATE) — Tab (lobby polish + Hookshot/Swap Blaster fixes)
+- **Base:** v732. Lobby: added the plinth top signs and the four corner pillars (the decor is now ~360 parts). `ServerScriptService.ItemHandler`: a **Hookshot** miss (out of range, into the water, or a projectile error) keeps its charge. **Swap Blaster** `swapSafe` now checks for full-body room (a 4.2 x 5.35 x 2.2 box turned to the arriving player's facing), uses the live water line (Arena.WaterController.KillPlane) and requires ground under the spot within 60 studs. A failed check cancels the swap and refunds the charge.
+- **Checked:** md5 by version 555475d7; glass `MainPlatform` Size, CFrame and Material (plus color, transparency and collide) identical to the base; 268 locked/protected scripts identical; compile errors 51 -> 51; 17 rigs; secret scan clean.
+- **Not checked:** no real-client play of any of this.
+
+## v732 — 2026-11-06, ~1:06 AM ET (PRIVATE) — Tab (lobby revamp)
+- **Base:** v731. New `Workspace.LobbyHub.LobbyDecor` (Blade Ball-style lobby, built only from parts, built-in materials, built-in particles and SurfaceGui FredokaOne text; no uploads): neon edge glow, spawn ring pad, leaderboard ring pads, dashed guide strips, Hall of Fame slab with #1 MOST WINS / MOST ROLLS plinths, floating title, east/west pillar gardens, Pillar Falls (fountain, channel, waterfall off the south edge). New client script `StarterPlayerScripts.SOPLobbyDecorFX` (~12 Hz, lobby only). No Lighting changes. The glass platform is untouched.
+- **Checked:** md5 by version d81a8d94; glass identical; locks identical; compile 51 -> 51; 17 rigs.
+- **Not checked:** no real-client play. The preview images were made with an offline renderer, not Roblox.
 
 ## v648 — 2026-11-03, ~8:54 AM ET (live, PRIVATE) — Tab (cutscenes v4, final)
 - **Base:** v647. Pass-2 fixes: Seraph's pupil dive shows a ring tunnel; Berserker's RAGE meter fits narrow screens and the crack overlay is lighter; Infinity and Necromancer openings are brighter. Only these 4 modules changed. v643 -> v648 overall: 8 cutscene modules changed (Neo + 7 scenes), Chronos and 1482 other scripts byte-identical, 116 locked/sensitive scripts identical, 17 rigs, 0 compile errors.
