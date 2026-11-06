@@ -1,5 +1,5 @@
---- ItemHandler_live_v723.lua	2026-11-05 17:55:18.640807649 -0500
-+++ ItemHandler_v723fix.lua	2026-11-05 18:45:32.679202418 -0500
+--- allsrc/ServerScriptService.ItemHandler|Script.lua	2026-11-05 18:54:49.540031238 -0500
++++ stage/ServerScriptService.ItemHandler.lua	2026-11-05 19:11:03.880424144 -0500
 @@ -260,6 +260,14 @@
  	if (model:GetAttribute("SOPPreyUntil") or 0) > os.clock() then s *= math.clamp(model:GetAttribute("SOPPreyMult") or 1.6, 1, 2) end -- v152 Pumpkin: the hunter's hits
  	if (model:GetAttribute("SOPFlatUntil") or 0) > os.clock() then s *= math.clamp(model:GetAttribute("SOPFlatMult") or 1.7, 1, 2) end -- v152 Paint Roller: flat and light
@@ -130,3 +130,18 @@
  -- Slime: rides their head and makes them hop around at random
  local slimeTok = setmetatable({}, { __mode = "k" })
  function ItemHandler.slimeOn(model, root, def, knocker)
+@@ -14927,6 +14982,14 @@
+ 		end
+ 		if def.consumeOnSwing then consume(tool, def, 0.3 + (def.windup or 0)) end
+ 		local function doHits()
++			-- revamp (Slam Hammer, Nov 5): the ATTACKER's feet must be down when the slam lands - jump during the windup and it whiffs:
++			-- no ring, no hits, the charge comes back (same refund as a refused Hookshot/Swap shot). Covers every slam+groundOnly def (Slam Hammer, Tide Wave).
++			if def.slam and def.groundOnly and slamAirborne({ hum = char:FindFirstChildOfClass("Humanoid"), root = root, model = char }, def.airClear or 2.5) then
++				if def.travel then ItemHandler.tideRelease() end -- give the reserved wave slot back too
++				ItemHandler.refundUse(char, def, "Whiffed in the air - slam saved!", ItemHandler.roundGen)
++				fxEvent:FireAllClients("slamFizzle", id, char)
++				return
++			end
+ 			if def.travel then ItemHandler.tideRelease() tideStart(def, char, root.Position, look, id, knocker, player and player.UserId or 0) -- OFFLINE TRIAL (Tide Wave): see crest manager
+ 				if def.slam then fxEvent:FireAllClients("slam", id, root.Position - Vector3.new(0, 2.6, 0), def.range, char) end
+ 				return
