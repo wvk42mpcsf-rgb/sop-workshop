@@ -891,7 +891,7 @@ function CI.stepPuddles()
 				if off.Magnitude <= T.radius and dy > 0 and dy < T.height and not CombatUtil.isProtected(e.model) then
 					local hum = e.model:FindFirstChildOfClass("Humanoid")
 					if hum then
-						local ok = pcall(CombatUtil.setMod, hum, "citem_glue", { mult = T.slow, noJump = true }, T.hold)
+						local ok = pcall(CombatUtil.setMod, hum, "citem_glue", { mult = T.slow, jumpMult = T.jumpMult or 0.4 }, T.hold) -- v729: glue keeps a small hop (was noJump: a corner trap)
 						if ok and not P.stuck[e.model] then
 							P.stuck[e.model] = true
 							CI.stats.glued = (CI.stats.glued or 0) + 1
