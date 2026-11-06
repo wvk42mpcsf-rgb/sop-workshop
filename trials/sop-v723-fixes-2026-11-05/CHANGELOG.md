@@ -49,3 +49,9 @@
 - Post-publish: v724 download is BYTE-IDENTICAL to the published candidate (sha256 fa8aa58a9ea6a283...), 0 script diffs, 18,244 instances; universe visibility PRIVATE.
 - Rollback: re-publish the v723 file (still downloadable by number) - versions are kept by Roblox.
 - NOT verified: any in-client behavior. Static compile + stub harness (65/65) only.
+
+## PUBLISHED as SOP Test v725 (2026-11-05, ~6:56 PM ET, PRIVATE)
+- Crosshair revamp (design doc section 4): the shared reticle now changes SHAPE per item type, resolved from the equipped tool's def action (no caller changes needed; optional setKind(key, kind) API added): throw = four soft diagonal dots (a lob), melee (sword/slam) = a 45-degree X of slashes, place/trap = four little squares, aimed/charge items keep the classic cross + charge ring. Shape only: position, colour and ring never change with kind, so the reticle still gives no assist tells. Same offset sizes on touch/controller/shift-lock (mobile-first: no new inputs, same GUI primitives, zero new assets). Falls back to the default cross for unknown kinds and non-mapped actions (grapple, use, shield, dash...).
+- One script changed: ReplicatedStorage.ItemSystem.AimCrosshair (NOT locked; KitAbilityUI/SOPActionHUD untouched). Verified live base hash before patching; candidate: 18,244 instances / 1,563 scripts, exactly 1 script changed; textured MeshParts 1,083 + decals 9 identical; secret scan clean; lune compile 0 errors; stub harness 75/75 (11 new reticle styling cases).
+- Publish pipeline identical to v724: probed v724 live (725 absent) immediately before, published, re-downloaded v725 BYTE-IDENTICAL to candidate (sha256 24c3aa3bf08f2198...), visibility PRIVATE. Rollback = re-publish v723 or v724 by number.
+- NOT verified: in-client appearance of the new reticle shapes. Static compile + stubs only.
