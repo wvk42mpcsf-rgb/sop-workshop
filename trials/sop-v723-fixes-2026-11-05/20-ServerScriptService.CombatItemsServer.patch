@@ -1,0 +1,66 @@
+--- /tmp/v729src/ServerScriptService.CombatItemsServer.lua	2026-11-05 19:56:08.938609827 -0500
++++ stage/ServerScriptService.CombatItemsServer.lua	2026-11-05 19:49:29.095204934 -0500
+@@ -1091,6 +1091,7 @@
+ 					CI.stats.snaps = (CI.stats.snaps or 0) + 1
+ 					if KnockTag and P.knocker then pcall(function() KnockTag:tag(e.model, P.knocker) end) end
+ 					fxAll("ctrapSnap", P.id, tok, e.model, P.spot, T.hold)
++					fxAll("ctrapCount", P.id, e.model, T.hold) -- v730: the visible escape countdown
+ 				end
+ 			end
+ 		end
+@@ -1775,11 +1776,28 @@
+ -- ============================================================================================================
+ local plows = {}
+ CI.plows = plows
++local bladeHits -- v731: snowplow calls it for the early release, so forward-declare
+ local function snowplow(char, root, def, a, knocker, ownerId, player, tool, isBot)
+ 	local id, T = def.id, def.lab
+ 	if not isRelease(a) then return a.phase == "start" or a.phase == "cancel" end
+-	if onCd(char, id) then return false end
+-	if plows[char] then return false end
++	if onCd(char, id) or plows[char] then
++		-- v731 (design CSV SnowPlow: "give voluntary early release"): pressing again while the plow is still out
++		-- ends the charge right now with the final heave. No extra use is spent.
++		local P = plows[char]
++		if P and isRelease(a) then
++			plows[char] = nil
++			char:SetAttribute("SOPPlowUntil", nil)
++			local hum2 = char:FindFirstChildOfClass("Humanoid")
++			if hum2 then pcall(CombatUtil.clearMod, hum2, "citem_plow") end -- the speed boost ends with the plow
++			local es, look = bladeHits(P, char)
++			for _, e in ipairs(es) do
++				hit(e, look, P.T.final, P.T.finalLift, P.knocker, P.ownerId, P.id, "plow")
++				CI.stats.heaves = (CI.stats.heaves or 0) + 1
++			end
++			fxAll("cplowEnd", P.id, char, #es > 0)
++		end
++		return false
++	end
+ 	setCd(char, id, T.cooldown, player)
+ 	Lab.stats.swings += 1
+ 	CI.stats.plows = (CI.stats.plows or 0) + 1
+@@ -1787,10 +1805,11 @@
+ 	local hum = char:FindFirstChildOfClass("Humanoid")
+ 	if hum then pcall(CombatUtil.setMod, hum, "citem_plow", { mult = T.speed }, T.time) end
+ 	plows[char] = { id = id, T = T, root = root, knocker = knocker, ownerId = ownerId, t1 = now() + T.time, last = {}, shoved = 0 }
++	char:SetAttribute("SOPPlowUntil", now() + T.time) -- v731: the owner's client lets an early-release press through while this is set
+ 	fxAll("cplow", id, char, T.time)
+ 	return true
+ end
+-local function bladeHits(P, char)
++bladeHits = function(P, char)
+ 	local look = flat(P.root.CFrame.LookVector)
+ 	look = look.Magnitude > 0.1 and look.Unit or Vector3.new(0, 0, -1)
+ 	local out = {}
+@@ -1810,9 +1829,11 @@
+ 		local hum = char:FindFirstChildOfClass("Humanoid")
+ 		if not char.Parent or not P.root.Parent or not hum or hum.Health <= 0 then
+ 			plows[char] = nil
++			if char.Parent then char:SetAttribute("SOPPlowUntil", nil) end
+ 			fxAll("cplowEnd", P.id, char)
+ 		elseif t >= P.t1 then
+ 			plows[char] = nil
++			char:SetAttribute("SOPPlowUntil", nil)
+ 			local es, look = bladeHits(P, char)
+ 			for _, e in ipairs(es) do
+ 				hit(e, look, T.final, T.finalLift, P.knocker, P.ownerId, P.id, "plow")

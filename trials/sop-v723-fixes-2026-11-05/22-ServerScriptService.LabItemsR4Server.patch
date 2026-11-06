@@ -1,0 +1,18 @@
+--- /tmp/v729src/ServerScriptService.LabItemsR4Server.lua	2026-11-05 19:56:08.942609861 -0500
++++ stage/ServerScriptService.LabItemsR4Server.lua	2026-11-05 19:53:20.109173370 -0500
+@@ -168,9 +168,12 @@
+ 			releaseTrap(model, tr, false) -- someone else's hit landed (or the bubble was removed): it bursts early, no extra push
+ 		elseif age >= T.trapTime then
+ 			releaseTrap(model, tr, true)
+-		elseif not tr.risen and age >= T.riseTime then
+-			tr.risen = true
+-			tr.bv.Velocity = tr.drift * T.drift + Vector3.new(0, 0.6, 0)
++		else
++			if not tr.risen and age >= T.riseTime then tr.risen = true end
++			-- v733: the trapped fighter can lean against the drift (their MoveDirection * escape): a steerable escape, not a free ride
++			local md = hum.MoveDirection
++			local steer = Vector3.new(md.X, 0, md.Z) * (T.escape or 0)
++			tr.bv.Velocity = tr.drift * T.drift + steer + Vector3.new(0, tr.risen and 0.6 or T.rise, 0)
+ 		end
+ 	end
+ end

@@ -1,0 +1,207 @@
+--- /tmp/v729src/ServerScriptService.MovementItemsServer.lua	2026-11-05 19:56:08.938609827 -0500
++++ stage/ServerScriptService.MovementItemsServer.lua	2026-11-05 19:50:10.487558448 -0500
+@@ -197,12 +197,16 @@
+ 		local old = table.remove(list, 1)
+ 		if old and old.Parent then fxAll("mvCloudEnd", def.id, old) old:Destroy() end
+ 	end
++	-- v732 (design CSV CloudBottle: "distinct short rescue lifetime versus placed lifetime"): a cloud popped right under
++	-- your feet is a quick save, not a platform: it fades sooner than an aimed, placed one.
++	local life = under and (T.lifeRescue or math.min(T.life, 3.5)) or T.life
++	p:SetAttribute("MvLife", life)
+ 	MV.stats.clouds += 1
+-	fxAll("mvCloud", def.id, char, p, top, T.size, T.life, T.warn, under)
+-	task.delay(T.life, function()
++	fxAll("mvCloud", def.id, char, p, top, T.size, life, math.min(T.warn, life - 0.5), under)
++	task.delay(life, function()
+ 		if p.Parent then fxAll("mvCloudEnd", def.id, p) p:Destroy() end
+ 	end)
+-	Debris:AddItem(p, T.life + 2)
++	Debris:AddItem(p, life + 2)
+ 	return true
+ end
+ 
+@@ -261,7 +265,7 @@
+ local function endBridge(owner,entry)
+ 	if routeBridges[owner]~=entry then return end
+ 	routeBridges[owner]=nil
+-	if entry.model.Parent then fxAll("mvBridgeEnd","PlankBridge",entry.model) entry.model:Destroy() end
++	if entry.model.Parent then fxAll(entry.endKind or "mvBridgeEnd", entry.id or "PlankBridge", entry.model) entry.model:Destroy() end
+ end
+ local function bridgeRecord(model,a,b,span,T)
+ 	local cf,len=Core.routeFrame(span.from,span.to,T.maxDist+8,math.max(T.upTol,T.downTol))
+@@ -277,6 +281,7 @@
+ local function updateBridge(e)
+ 	local a,b=Core.resolveSupport(e.a,Workspace),Core.resolveSupport(e.b,Workspace)
+ 	if not a or not b then return false end
++	e.lastA, e.lastB = a, b
+ 	local cf,len=Core.routeFrame(a,b,e.T.maxDist+8,math.max(e.T.upTol,e.T.downTol))
+ 	if not cf then return false end
+ 	local ratio=len/e.initialLen
+@@ -289,6 +294,62 @@
+ end
+ MV.routeBridges=routeBridges
+ 
++-- v732 (design CSV: Zipline "route follows moving endpoints", Rope Ladder "anchor to moving pillar side", Sky Stairs
++-- "attach staircase base to supporting pillar", Updraft Vent "support-follow when placed on pillar"): a placed structure
++-- rides the support it stands on. Rigid reframe off ONE anchor support at 10 Hz; a support that is destroyed, crumbling
++-- or collapsed (the locked PillarCollapse system's attributes, read only here) ends the structure with its normal End FX.
++-- Zip: anchored on the START support; the far support is only VALIDATED (if it goes, the zip ends). Placements with no
++-- support under them (a vent floating over the gap) stay exactly as they were: static. No placement or cost rules change.
++MV.routeFollow = {}
++local function followUnsafe(inst)
++	local m = inst
++	while m and m ~= Workspace do
++		if m:GetAttribute("SOPCollapsing") or m:GetAttribute("SOPCollapsed") then return true end
++		m = m.Parent
++	end
++	return false
++end
++local function followStart(model, anchorBinding, refCF, endId, endKind, watchBinding, attrPoints)
++	-- attrPoints: { { attr = "VentPos", at = Vector3 } ... } - world points re-expressed each tick so client-side
++	-- attribute readers (the vent column, the zip grab check) follow the structure too.
++	local attrs = nil
++	if attrPoints then
++		attrs = {}
++		for _, ap in ipairs(attrPoints) do table.insert(attrs, { attr = ap.attr, rel = refCF:PointToObjectSpace(ap.at) }) end
++	end
++	local e = { model = model, part = anchorBinding.part, refOff = anchorBinding.part.CFrame:ToObjectSpace(refCF),
++		watch = watchBinding and watchBinding.part or nil, id = endId, kind = endKind, parts = {}, attrs = attrs }
++	for _, q in ipairs(model:GetChildren()) do
++		if q:IsA("BasePart") then table.insert(e.parts, { part = q, rel = refCF:ToObjectSpace(q.CFrame) }) end
++	end
++	MV.routeFollow[model] = e
++end
++MV.followStart = followStart
++local function updateFollow(e)
++	local sp = e.part
++	if not sp or not sp.Parent or followUnsafe(sp) then return false end
++	if e.watch and (not e.watch.Parent or followUnsafe(e.watch)) then return false end
++	local refCF = sp.CFrame * e.refOff
++	for _, d in ipairs(e.parts) do
++		if d.part.Parent then d.part.CFrame = refCF * d.rel end
++	end
++	if e.attrs then
++		for _, ap in ipairs(e.attrs) do e.model:SetAttribute(ap.attr, refCF:PointToWorldSpace(ap.rel)) end
++	end
++	return true
++end
++local function stepFollow()
++	for model, e in pairs(MV.routeFollow) do
++		if not model.Parent then
++			MV.routeFollow[model] = nil -- expired/cleaned up normally: its own End FX already fired
++		elseif not updateFollow(e) then
++			MV.routeFollow[model] = nil
++			if model.Parent then fxAll(e.kind, e.id, model) model:Destroy() end
++		end
++	end
++end
++MV.stepFollow = stepFollow
++
+ local function bridge(char, root, def, a, knocker, ownerId, player, tool, isBot)
+ 	local go, ret = preamble(def, a, char, player, isBot)
+ 	if not go then return ret end
+@@ -537,6 +598,12 @@
+ 	local m = MV.buildStairs(plan, T, ownerId, def.color or Color3.fromRGB(110, 200, 255))
+ 	m.Parent = folder()
+ 	stairs[char] = m
++	-- v732: the staircase stands on its pillar; it follows the pillar and goes when the pillar goes
++	do
++		local b = Core.bindSupport(castFn(), base)
++		local refp = m:FindFirstChild("Step1") or m.PrimaryPart
++		if b and refp then followStart(m, b, refp.CFrame, def.id, "mvStairsEnd") end
++	end
+ 	MV.stats.stairs = (MV.stats.stairs or 0) + 1
+ 	fxAll("mvStairs", def.id, char, m, plan.n, T.life, T.warn)
+ 	task.delay(T.life, function()
+@@ -596,10 +663,27 @@
+ 	end
+ 	local old = zips[char]
+ 	if old and old.Parent then fxAll("mvZipEnd", def.id, old) old:Destroy() end
++	routeBridges[{ char, "zip" }] = nil -- a replaced zip's route record goes with it (the new one is bound below)
+ 	local m = MV.buildZip(plan, T, ownerId, def.color or Color3.fromRGB(255, 215, 70))
+ 	m:SetAttribute("ZipUntil", Workspace:GetServerTimeNow() + T.life)
+ 	m.Parent = folder()
+ 	zips[char] = m
++	-- v732: BOTH endpoints ride their own pillars (they can move independently): the zip reframes and stretches between
++	-- the resolved endpoints every route tick, updates ZipA/ZipB for the client grab, and ends with mvZipEnd if either
++	-- support sinks or crumbles. A zip that cannot bind both ends keeps the old static behavior.
++	do
++		local bA = plan.groundA and Core.bindSupport(castFn(), plan.groundA)
++		local bB = plan.groundB and Core.bindSupport(castFn(), plan.groundB)
++		if bA and bB then
++			bA.localPos = bA.part.CFrame:PointToObjectSpace(plan.a)
++			bB.localPos = bB.part.CFrame:PointToObjectSpace(plan.b)
++			local rec = bridgeRecord(m, bA, bB, { from = plan.a, to = plan.b }, { maxDist = T.maxDist, upTol = T.upTol, downTol = T.downTol })
++			if rec then
++				rec.id, rec.endKind = def.id, "mvZipEnd"
++				routeBridges[{ char, "zip" }] = rec -- table key: never collides with the owner's one real bridge
++			end
++		end
++	end
+ 	MV.stats.zips = (MV.stats.zips or 0) + 1
+ 	fxAll("mvZip", def.id, char, m, plan.a, plan.b, T.life, T.warn)
+ 	task.delay(T.life, function()
+@@ -706,7 +790,17 @@
+ 	padAcc += dt
+ 	if padAcc < 0.1 then return end
+ 	padAcc = 0
+-	for owner,e in pairs(routeBridges) do if not e.model.Parent or not updateBridge(e) then endBridge(owner,e) end end
++	for owner,e in pairs(routeBridges) do
++		if not e.model.Parent then
++			routeBridges[owner]=nil -- expired/replaced: its own End FX already fired
++		elseif not updateBridge(e) then
++			endBridge(owner,e)
++		elseif e.endKind == "mvZipEnd" and e.lastA then
++			e.model:SetAttribute("ZipA", e.lastA) e.model:SetAttribute("ZipB", e.lastB) -- client grab follows the moved ends
++		end
++	end
++	local okF, errF = pcall(stepFollow)
++	if not okF then warn("[MovementItems] follow: " .. tostring(errF)) end
+ 	if next(pads) == nil then return end
+ 	local ok, err = pcall(MV.padStep)
+ 	if not ok then warn("[MovementItems] pads: " .. tostring(err)) end
+@@ -789,6 +883,11 @@
+ 	m:SetAttribute("VentUntil", Workspace:GetServerTimeNow() + T.life)
+ 	m.Parent = folder()
+ 	vents[char] = m
++	-- v732: a vent placed on a pillar rides it (a vent floating over the gap stays put, as before); updates VentPos too
++	do
++		local b = Core.bindSupport(castFn(), spot)
++		if b then followStart(m, b, CFrame.new(spot), def.id, "mvVentEnd", nil, { { attr = "VentPos", at = spot } }) end
++	end
+ 	MV.stats.vents = (MV.stats.vents or 0) + 1
+ 	fxAll("mvVent", def.id, char, m, spot, T.life, T.warn)
+ 	task.delay(T.life, function()
+@@ -935,6 +1034,11 @@
+ 	local m = MV.buildLadder(plan, T, ownerId)
+ 	m.Parent = folder()
+ 	ladders[char] = m
++	-- v732: the ladder hangs off its pillar's side; it follows the pillar and goes when the pillar goes
++	do
++		local b = plan.edgeP and Core.bindSupport(castFn(), plan.edgeP)
++		if b and m.PrimaryPart then followStart(m, b, m.PrimaryPart.CFrame, def.id, "mvLadderEnd") end
++	end
+ 	MV.stats.ladders = (MV.stats.ladders or 0) + 1
+ 	fxAll("mvLadder", def.id, char, m, plan.edgeP, plan.n, plan.len, T.life, T.warn)
+ 	task.delay(T.life, function()
+@@ -1320,7 +1424,7 @@
+ 	local go, ret = preamble(def, a, char, player, isBot)
+ 	if not go then return ret end
+ 	local T = def.lab
+-	helmets[char] = { untilT = now() + T.time, last = 0, knocker = knocker, ownerId = ownerId, def = def, n = 0 }
++	helmets[char] = { untilT = now() + T.time, last = 0, lastT = {}, knocker = knocker, ownerId = ownerId, def = def, n = 0 }
+ 	MV.stats.helmets = (MV.stats.helmets or 0) + 1
+ 	return fly(char, root, def, player, tool, { time = T.time, bounce = T.bounce, catchR = T.catchR }, "helmet")
+ end
+@@ -1348,7 +1452,11 @@
+ 	if not e then return false, "notfighter" end
+ 	local ok, why = MV.bonkOk(T, root.Position, e.root.Position, now() - h.last)
+ 	if not ok then return false, why end
++	-- v732 (design CSV BounceHelmet: "same-target cooldown prevents farming infinite bounce"): the same head can only
++	-- feed you a bounce every againEach seconds; fresh heads keep the chain quick.
++	if now() - (h.lastT[target] or -99) < (T.againEach or 1.2) then return false, "samehead" end
+ 	h.last = now()
++	h.lastT[target] = now()
+ 	h.n += 1
+ 	local dir = Core.unitFlat(e.root.Position - root.Position, lookDir(root, nil))
+ 	local okH = Lab.hit and pcall(Lab.hit, e, dir, T.knock, T.lift, h.knocker, h.ownerId, h.def.id, "bonk")

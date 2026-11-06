@@ -1,0 +1,20 @@
+--- /tmp/v729src/ReplicatedStorage.ItemSystem.ExtraDefs_Combat.lua	2026-11-05 19:56:08.942609861 -0500
++++ stage/ReplicatedStorage.ItemSystem.ExtraDefs_Combat.lua	2026-11-05 19:42:39.647723906 -0500
+@@ -172,7 +172,7 @@
+ 			tool = "Bear Trap", icon = "rbxassetid://137988004135864", kind = "lab", v2 = true, uses = 2, cooldown = 1.0,
+ 			action = "act_place", ui = { action = "act_place", rarity = "Rare", verb = "set a trap: whoever steps in is stuck" },
+ 			color = C(170, 175, 185),
+-			desc = "Set a trap where you aim. The first enemy who steps on it gets SNAPPED and can't move or jump for 1.4 seconds. Then knock them off! 2 traps.",
++			desc = "Set a trap where you aim. The first enemy who steps on it gets SNAPPED and can't move or jump for 1.4 seconds - but a solid hit knocks them free early! 2 traps.",
+ 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "RvPlace" } },
+ 			sounds = { equip = "Equip" },
+ 			lab = { mech = "cbeartrap", range = 12, arm = 0.6, life = 25, radius = 2.3, height = 3, hold = 1.4, maxAlive = 2, missCd = 0.4,
+@@ -331,7 +331,7 @@
+ 			tool = "Snow Plow", icon = "rbxassetid://83493619909403", kind = "lab", v2 = true, uses = 2, cooldown = 1.5,
+ 			action = "act_place", ui = { action = "act_place", rarity = "Rare", verb = "charge and SHOVE everyone ahead" },
+ 			color = C(255, 170, 40),
+-			desc = "Charge forward behind a big plow for 3 seconds: everyone in front of you gets shoved along ahead of you, then HEAVED at the end. Plow them right off the edge! 2 charges.",
++			desc = "Charge forward behind a big plow for 3 seconds: everyone in front of you gets shoved along ahead of you, then HEAVED at the end - or press again to heave early! Plow them right off the edge! 2 charges.",
+ 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "HammerSlam" } },
+ 			sounds = { equip = "Equip" },
+ 			lab = { mech = "cplow", time = 3, speed = 1.3, reach = 3.4, halfWidth = 2.8, every = 0.2, tick = 16, tickLift = 0.05,
