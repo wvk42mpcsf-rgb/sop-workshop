@@ -81,26 +81,11 @@
 - KNOWN DIVERGENCES from the true flown path (documented, not an accuracy claim): server clamps dir to +/-85 deg; server re-derives charge from its own clock (drawn charge can exceed granted charge under latency); server re-anchors the origin to the head when the sent origin is >8 studs away or wall-blocked; frame latency between the last draw and release.
 - Parked exactly like the v725 reticle shapes: branch-only until the owner approves the direction preview.
 
-## PUBLISHED as SOP Test v731 (2026-11-05, ~8:29 PM ET, PRIVATE) - projectile visual/server sync (nonvisual correctness)
-- ReplicatedStorage.ItemSystem.ProjectileFX, ServerScriptService.ItemHandler, StarterPlayer.StarterPlayerScripts.ItemClient only:
-  - The "proj" broadcast now stamps the server's flight-start clock (Workspace:GetServerTimeNow(), one trailing arg;
-    older handlers ignore it). The stamp is taken in launch() the same instant the simulated projectile is created.
-  - New ProjectileFX.reseed(key, origin, v0, gravity, elapsed): a flying visual whose predicted origin/v0 differs from
-    the server's by >0.05 studs (a quick draw the server clamped, or a muzzle the server snapped to the head) is snapped
-    onto the server's real path from the next frame; boomerang path life is recomputed on reseed. Every visual's clock
-    is back-dated by the trip time (NaN-safe, clamped 0..2 s; missing/future stamp = no clock shift). Ended/expired
-    visuals are never resurrected (reseed returns on missing/ended entries; keys are monotonic both sides).
-- Why: the server clamps charge by ITS received-start clock (+0.2 slack) and can snap the muzzle; a predicted local
-  shot then showed a different path than the server's real one (measured: up to 17.5 studs drift on a clamped full
-  draw, ~9.7 studs position lag on a 120 ms trip). Hits themselves were always server-correct; this aligns what you
-  SEE with what the server flies. No aim behavior, hit detection, timing or economy changed.
-- Verified: fresh live head re-downloaded and byte-matched to v730 (sha 088969a0921d24ff; transport began serving
-  gzip - content identical after inflate) minutes before publish; candidate 18,244 instances / 1,563 scripts, exactly
-  3 changed (the three files above, +1/+9/+15 lines); locked-scan clean; all 3 exact split sources compile clean;
-  stub harness 156/156 incl. numeric before/after on the clamp and trip cases. Published v731, re-downloaded with
-  ZERO script diffs vs candidate (all 1,563 scripts byte-identical), universe PRIVATE.
-- Not claimed: runtime testing inside Roblox (still none), exact hit-position guarantees, or any change for the
-  held visual candidates (line/arc/countdown/telegraph) - those remain parked for the owner's preview verdict.
+## STAGED, NOT LIVE (candidate, unpublished): preview muzzle-snap origin parity
+- ReplicatedStorage.ItemSystem.AimController.lua (+ .patch) on this branch, header-bannered STAGED CANDIDATE - NOT LIVE. While drawing, the preview (arc dots / hit dot) now starts from the origin the SERVER will actually use: ItemHandler's fire handler snaps a muzzle >8 studs from the head or wall-occluded to the head, and the preview mirrors that rule exactly (same constants, same order, same raycast rule: Exclude {char, SOPProjectiles}, IgnoreWater).
+- ZERO behavior change by construction: the direction still solves from the real muzzle exactly as the live game computes and sends it (the server has always used the client-sent direction as-is); release() merely sends the already-snapped origin the server would snap to anyway. Only the PREVIEW's start point corrects in those edge cases.
+- Deliberately NOT done (would be a real aim behavior change, needs its own decision): solving the direction from the snapped head origin instead - that would move where shots land in snap cases (up to roughly the muzzle-head offset). Documented as an open option, not implemented.
+- Harness 168/168 (12 aimsnap checks: mirrored-rule source assertions, exact-exclusion assertions, muzzle-direction assertions, synthetic-case replica). Compiles clean. No runtime test (Studio gate unchanged).
 
 ## PUBLISHED as SOP Test v730 (2026-11-05, ~7:57 PM ET, PRIVATE) - mechanics chunk A (nonvisual)
 - Ten item reworks, mechanics + description text only (every new visual cue stays staged for the owner's preview verdict):
