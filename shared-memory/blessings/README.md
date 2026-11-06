@@ -18,7 +18,10 @@ One card per blessing: the ability, the avatar, the animations, the effects, and
 | Chronos | CELESTIAL | `chronos.md` |
 | Kangaroo | COMMON | `kangaroo.md` (added 2026-11-04) |
 | Sloth | RARE | `sloth.md` (added 2026-11-04) |
+| Tank | COMMON | `tank.md` (added 2026-11-06) |
+| Swimmer | RARE | `swimmer.md` (added 2026-11-06) |
+| Infinity | MYTHICAL | `infinity.md` (added 2026-11-06) |
 
-Not carded here yet (older avatars, unchanged): Tank, Infinity, Swimmer. Their longer cards are in `INSTINCT/blessings/`.
+All 17 blessings have a card here (set completed 2026-11-06). Longer cards are in `INSTINCT/blessings/`.
 
 The test place stays private. Nothing here goes to the live game without the owner's OK.
