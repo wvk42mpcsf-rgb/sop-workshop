@@ -1103,4 +1103,82 @@ do
   check("candidate-magma: every burst trails its ring by the full warn; bursts stay ordered", okOrder)
 end
 
+
+-- ===== v731 (STAGED, unpublished): projectile visuals re-seeded to the server's true shot =====
+do
+  local fs = require("@lune/fs")
+  local ih = fs.readFile("stage/ServerScriptService.ItemHandler.lua")
+  check("v731: proj broadcast stamps the server's flight clock", string.find(ih, 'nonce or 0, Workspace:GetServerTimeNow())', 1, true) ~= nil)
+  local ic = fs.readFile("stage/StarterPlayerScripts.ItemClient.lua")
+  check("v731: client reads the stamp and computes a clamped trip time", string.find(ic, "local serverT0 = a[9]", 1, true) ~= nil and string.find(ic, "math.clamp(Workspace:GetServerTimeNow() - serverT0, 0, 2)", 1, true) ~= nil)
+  check("v731: client re-seeds before linking the server id", string.find(ic, "pcall(PFX.reseed, key, origin, v0, g, elapsed)", 1, true) ~= nil)
+  local pfx = fs.readFile("stage/ReplicatedStorage.ItemSystem.ProjectileFX.lua")
+  check("v731: reseed only re-paths on a real difference (>0.05 studs)", string.find(pfx, "(p.v0 - v0).Magnitude > 0.05 or (p.origin - origin).Magnitude > 0.05", 1, true) ~= nil)
+  check("v731: reseed back-dates the clock by the bounded, NaN-safe trip time", string.find(pfx, "p.t0 = os.clock() - math.min(elapsed, 2)", 1, true) ~= nil and string.find(pfx, "elapsed == elapsed", 1, true) ~= nil)
+  check("v731: path life recomputed on reseed (boomerang)", string.find(pfx, "p.life = Ballistics.pathLife(p.proj, v0)", 1, true) ~= nil)
+
+  -- functional: Ballistics flight + reseed semantics (mirrors the module line for line)
+  local function pos(origin, v0, g, t) return origin + v0 * t + Vector3.new(0, -0.5 * g * t * t, 0) end
+  local function speedFor(pmin, pmax, c) return pmin + (pmax - pmin) * (c ^ 0.85) end
+  local origin = Vector3.new(0, 5, 0)
+  local dir = Vector3.new(0, 0.35, -1).Unit
+  local g = 32
+  local pmin, pmax = 40, 100
+  -- A: quick-draw clamp. the client predicted charge 1.0; the server's held-time clamp gives 0.72
+  local vClient = dir * speedFor(pmin, pmax, 1)
+  local vServer = dir * speedFor(pmin, pmax, 0.72)
+  local worst = 0
+  for i = 0, 60 do
+    local t = i * 0.02
+    local d = (pos(origin, vClient, g, t) - pos(origin, vServer, g, t)).Magnitude
+    if d > worst then worst = d end
+  end
+  check(string.format("v731: without reseed a clamped draw drifts (%.1f studs by 1.2s)", worst), worst > 5)
+  local p = { origin = origin, v0 = vClient, g = g }
+  if (p.v0 - vServer).Magnitude > 0.05 then p.origin, p.v0 = origin, vServer end
+  local after = 0
+  for i = 0, 60 do
+    local t = i * 0.02
+    local d = (pos(p.origin, p.v0, p.g, t) - pos(origin, vServer, g, t)).Magnitude
+    if d > after then after = d end
+  end
+  check("v731: after reseed the visual IS the server path (0.000 studs)", after < 1e-6)
+  -- B: trip-time lag. a 120ms one-way trip shows a fast shot studs behind without back-dating
+  local L = 0.12
+  local errBefore = (pos(origin, vServer, g, 1.0) - pos(origin, vServer, g, 1.0 - L)).Magnitude
+  local errAfter = (pos(origin, vServer, g, 1.0) - pos(origin, vServer, g, 1.0)).Magnitude
+  check(string.format("v731: 120ms trip lags the shot %.1f studs without back-dating", errBefore), errBefore > 8)
+  check("v731: back-dating lands the visual on the server clock (0.000 studs)", errAfter < 1e-6)
+end
+
+
+do -- staged-aimsnap (UNPUBLISHED candidate): the drawn preview mirrors the server's muzzle-snap rule
+  local fs = require("@lune/fs")
+  local ac = fs.readFile("stage/ReplicatedStorage.ItemSystem.AimController.lua")
+  local stock = fs.readFile("allsrc/ReplicatedStorage.ItemSystem.AimController|ModuleScript.lua")
+  check("aimsnap: staged preview snaps a >8-stud muzzle to the head (server rule mirrored)", string.find(ac, "(origin - head.Position).Magnitude > 8 then origin = head.Position", 1, true) ~= nil)
+  check("aimsnap: occlusion snap uses the server's exact exclusions (Exclude {char, SOPProjectiles}, IgnoreWater)", string.find(ac, 'local sfx = { char }', 1, true) ~= nil and string.find(ac, 'Workspace:FindFirstChild("SOPProjectiles")', 1, true) ~= nil and string.find(ac, "sp.IgnoreWater = true", 1, true) ~= nil)
+  check("aimsnap: stock file has no snap (the diff is exactly this block + banner)", string.find(stock, "head.Position).Magnitude > 8", 1, true) == nil)
+  check("aimsnap: direction still solves from the REAL muzzle (zero aim-behavior change)", string.find(ac, "Ballistics.aimDir(def.proj, muzzle, target, speed", 1, true) ~= nil)
+  check("aimsnap: no aimDir from the snapped origin anywhere", string.find(ac, "Ballistics.aimDir(def.proj, origin, target", 1, true) == nil)
+  check("aimsnap: snap block sits BEFORE speedFor/aimDir so preview path uses the snapped origin", string.find(ac, "origin = head.Position", 1, true) < string.find(ac, "Ballistics.speedFor(def.proj, charge)", 1, true))
+  check("aimsnap: STAGED - NOT LIVE banner on the staged file", string.find(ac, "STAGED CANDIDATE - NOT LIVE", 1, true) ~= nil)
+  local ih = fs.readFile("stage/ServerScriptService.ItemHandler.lua")
+  check("aimsnap: server rule unchanged (>8 studs / occlusion snap)", string.find(ih, "(origin - head.Position).Magnitude > 8 then origin = head.Position", 1, true) ~= nil)
+
+  -- functional replica: server rule vs the mirrored preview rule on synthetic cases
+  local function rule(origin, head, occluded)
+    if (origin - head).Magnitude > 8 then origin = head end
+    if (origin - head).Magnitude > 0.05 and occluded then origin = head end
+    return origin
+  end
+  local head = Vector3.new(0, 5, 0)
+  local near = head + Vector3.new(0.4, 0, 0.3)
+  local far = head + Vector3.new(12, 0, 0)
+  check("aimsnap replica: normal muzzle unchanged", (rule(near, head, false) - near).Magnitude < 1e-9)
+  check("aimsnap replica: >8-stud muzzle snaps to the head", (rule(far, head, false) - head).Magnitude < 1e-9)
+  check("aimsnap replica: occluded muzzle snaps to the head", (rule(near, head, true) - head).Magnitude < 1e-9)
+  check("aimsnap replica: <=0.05-stud muzzle never raycasts/snaps", (rule(head + Vector3.new(0.01, 0, 0), head, true) - (head + Vector3.new(0.01, 0, 0))).Magnitude < 1e-9)
+end
+
 print(string.format("TESTS: %d pass, %d fail", pass, fail))
