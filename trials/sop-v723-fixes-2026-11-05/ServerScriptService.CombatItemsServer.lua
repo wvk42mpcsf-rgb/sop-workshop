@@ -276,11 +276,17 @@ local function release(model, sp, fling)
 		CI.stats.flung += 1
 		hit(sp.e, dir, T.knock, T.lift, sp.tor.knocker, sp.tor.ownerId, sp.tor.id, "fling")
 		fxAll("ctornadoFling", sp.tor.id, model, sp.root.Position, dir)
+		-- recapture grace: a just-flung rival can't be vacuumed straight back in (any tornado, not just this one)
+		model:SetAttribute("CTornadoGraceUntil", now() + (T.grace or 1.6))
 	end
 end
 CI.release = release
 local function catch(tor, e)
 	local T = tor.T
+	if (e.model:GetAttribute("CTornadoGraceUntil") or 0) > now() then return end -- flung a blink ago: grace, not caught (no charge involved - catching is the tornado's, not the target's)
+	local held = 0
+	for _, sp in pairs(spinning) do if sp.tor == tor then held += 1 end end
+	if held >= (T.maxCaught or 3) then return end -- limited capture: the funnel is full
 	tor.caught[e.model] = true
 	if CombatUtil.isProtected(e.model) or parrying(e.model) then -- a Shield / protection / parry: the wind bounces off (block FX + the Shield's meter cost)
 		hit(e, tor.dir, T.knock, T.lift, tor.knocker, tor.ownerId, tor.id, "fling")
