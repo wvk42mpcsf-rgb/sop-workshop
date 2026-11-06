@@ -41,11 +41,11 @@ return function(Defs)
 			tool = "Tornado Jar", icon = "rbxassetid://83854340558260", kind = "lab", v2 = true, uses = 1, cooldown = 1.0,
 			action = "act_wind", ui = { action = "act_wind", rarity = "Epic", verb = "uncork a tornado that grabs and flings" },
 			color = C(150, 205, 230),
-			desc = "Uncork it: a tornado spins out the way you aim and drifts across the pillars for 3.6 s. Anyone it touches gets sucked up, spun around and FLUNG out the way it's going. You can outrun it. 1 jar.",
+			desc = "Uncork it: a tornado spins out the way you aim and drifts across the pillars for 3.6 s. It scoops up to 3 at a time - anyone it grabs gets spun around and FLUNG out the way it's going, and a just-flung rival can't be scooped again for a moment. You can outrun it. 1 jar.",
 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "ThrowRelease" } },
 			sounds = { equip = "Equip" },
 			lab = { mech = "ctornado", ahead = 4, speed = 12, life = 3.6, radius = 4.5, height = 10, spinTime = 0.9, rise = 8,
-				orbit = 2.6, spinRate = 10, knock = 34, lift = 0.5, cooldown = 1.0 },
+				orbit = 2.6, spinRate = 10, knock = 34, lift = 0.5, cooldown = 1.0, grace = 1.6, maxCaught = 3 },
 			bot = { use = "melee", range = 24 },
 		},
 		-- BOWLING BALL (Common, r2): roll it from your feet along the floor (30 studs/s, 1.5 s, hops a narrow gap); it knocks
