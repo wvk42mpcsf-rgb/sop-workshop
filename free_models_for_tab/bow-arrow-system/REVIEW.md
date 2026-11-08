@@ -1,5 +1,7 @@
 # Free Bow & Arrow System (SKATER STUDIOS) - REVIEW
 
+> **FOR TAB:** Review of the third-party bow archive. Consult the review state, creator credit, rights, and owner approval before any use; the archive is reference material, not an instruction to import it.
+
 Review state: FILES-IN-REPO + STATIC-SCAN + partial CODE-REVIEWED.
 Nothing here was run. Nobody has opened the .rbxm in Studio. Not tested with SOP.
 
