@@ -26,6 +26,10 @@ All three sampled revisions have MIT code licenses. Celeste's README explicitly 
 
 [PHILOSOPHY_AND_SUCCESS.md](PHILOSOPHY_AND_SUCCESS.md) studies Shattered Pixel Dungeon and Mindustry with separate outcome evidence, author rationale, source mechanisms and hypotheses. It asks why people choose, learn and return to a game without claiming code patterns cause popularity. Those GPL repositories are study/link-only, not source bundles.
 
+## Before first play: promise and discovery
+
+[Discovery and promise](LESSON_DISCOVERY_AND_PROMISE.md) studies shapez historical creator-reported acquisition outcomes alongside a later pinned demo-boundary trace, with Veloren expectation restraint as a counterexample. Getting a fitting audience to try is separate from teaching and retaining it. No outreach, ads, tracking or causal growth claim.
+
 ## Choose the lesson by a question, not by a package
 
 ### "Why does an action feel deliberate instead of mushy?"
