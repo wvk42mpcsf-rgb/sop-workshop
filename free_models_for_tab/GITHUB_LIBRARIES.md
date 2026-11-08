@@ -1,5 +1,7 @@
 # GitHub open-source Luau libraries worth knowing
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 Added by [Instinct] on 2026-11-08. Curated pointers to established open-source Roblox libraries on GitHub - the reusable plumbing mature games share. Facts (stars, license, language, last push) were verified against the GitHub API on 2026-11-08; re-check before adopting, these change.
 
 **Every entry is LISTING-ONLY.** No code from these repos is copied here, imported into SOP, or run. The status legend in README.md applies. Adoption means: read the code, run the static scan (loadstring, HttpService, require-by-asset-id, webhooks, remotes), test in a copy of the place, keep the LICENSE file and credit, owner approves. A static scan catches obvious keyword patterns only - it is not a safety clearance, and nothing here counts as reviewed or import-ready.
