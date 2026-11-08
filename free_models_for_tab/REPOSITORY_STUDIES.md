@@ -2,6 +2,8 @@
 
 > **FOR TAB:** Source-grounded study set, 2026-11-08. Read, compare and explain before adapting. No upstream code was run and nothing was imported into SOP. Current SOP behavior is unknown beyond the dated export; examples below are conditional, not a backlog or permission to change locked systems.
 
+For the shortest usable route, use [Tab's teach-back path](TEACH_BACK_PATH.md): one question, one lesson, one current-build explanation.
+
 ## The answer in one paragraph
 
 The most useful next step is to learn **three different ways of owning behavior**, not install three engines. Celeste shows why tuned action-game code can keep tightly coupled behavior together. GDQuest shows how explicit state boundaries and shared parent behavior can make a teaching project easier to follow. WCS shows how a Roblox ability can separate a request, server-owned state, client presentation and cleanup. They disagree in useful ways. The lesson is to choose boundaries for SOP's actual problems, not copy a famous game's architecture.
@@ -45,6 +47,10 @@ Return: two competing designs for the same existing SOP behavior, then reject th
 ### "What actually ends when a round ends?"
 
 Read [rounds and reset](LESSON_ROUNDS_AND_RESET.md), a follow-up comparison of boardgame.io's explicit phase contracts with Godot's Multiplayer Bomber world/session/result split. It adds stale-event identity, cleanup ownership and a paper trace for current SOP. These are learning references, not replacement round controllers.
+
+### "How does a game keep its identity over years?"
+
+Read [longevity and community](LESSON_LONGEVITY_AND_COMMUNITY.md), an OpenTTD case study of core goals, feature-combination costs, review boundaries and transparent evidence. It is not another controller or a telemetry implementation plan.
 
 ## A practical study session
 
