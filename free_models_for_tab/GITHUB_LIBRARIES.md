@@ -1,0 +1,32 @@
+# GitHub open-source Luau libraries worth knowing
+
+Added by [Instinct] on 2026-11-08. Curated pointers to established open-source Roblox libraries on GitHub - the reusable plumbing mature games share. Facts (stars, license, language, last push) were verified against the GitHub API on 2026-11-08; re-check before adopting, these change.
+
+**Every entry is LISTING-ONLY.** No code from these repos is copied here, imported into SOP, or run. The status legend in README.md applies. Adoption means: read the code, run the static scan (loadstring, HttpService, require-by-asset-id, webhooks, remotes), test in a copy of the place, keep the LICENSE file and credit, owner approves.
+
+| Library | License | Stars | Language | Last push (checked 2026-11-08) |
+|---|---|---|---|---|
+| [Sleitnick/RbxUtil](https://github.com/Sleitnick/RbxUtil) | MIT | 473 | Luau | 2026-08-11 |
+| [howmanysmall/Janitor](https://github.com/howmanysmall/Janitor) | MIT | 152 | Luau | 2026-07-28 |
+| [MadStudioRoblox/ProfileStore](https://github.com/MadStudioRoblox/ProfileStore) | Apache-2.0 | 351 | Luau | 2025-07-31 |
+| [1ForeverHD/ZonePlus](https://github.com/1ForeverHD/ZonePlus) | MIT | 101 | Lua | 2024-07-04 |
+| [stravant/goodsignal](https://github.com/stravant/goodsignal) | MIT | 74 | Lua | 2025-08-28 |
+| FastCast ("FastCast: Redux") | unverified | - | - | no canonical repo, see notes |
+
+## Notes per library
+
+**Sleitnick/RbxUtil** - a collection of utility modules (docs: https://sleitnick.github.io/RbxUtil/). The most relevant one is **Trove**: you hand it connections, instances and callbacks, and one Destroy() cleans up all of it. That directly answers the worst server memory leak Roblox's own performance docs describe (connections to Player objects surviving after players leave). Actively maintained.
+
+**howmanysmall/Janitor** - the older, equally standard take on the same cleanup pattern (docs: https://docs.howmanysmall.com/Janitor/). Trove vs Janitor is taste; read one of them even if you adopt neither - the pattern itself is the lesson.
+
+**MadStudioRoblox/ProfileStore** - session-locked, periodic-save DataStore wrapper (docs: https://madstudioroblox.github.io/ProfileStore/). The community-standard answer to "players lose data when servers crash or they rejoin fast." **SOP caveat: DataSaveCore and DataManager are locked scripts.** This is here as reading material on how mature data layers handle session locking and autosaves - not as a swap candidate. Nothing touches the data layer without the owner.
+
+**1ForeverHD/ZonePlus** - spatial zones (players/parts inside an area) built on region checking, raycasting and CanTouch (DevForum thread: https://devforum.roblox.com/t/zoneplus-v320-construct-dynamic-zones-and-effectively-determine-players-and-parts-within-their-boundaries/1017701). The canonical pattern for "did someone enter this region" without Touched-event flakiness. Maintenance caveat: last push 2024-07, and the author has said on the DevForum that updates are planned to modernize it - read the code and open issues before relying on it.
+
+**stravant/goodsignal** - a Signal implementation with full RBXScriptSignal behavioral parity. The lesson is decoupled event code without BindableEvent overhead; the repo is tiny, so it is a fast, instructive read.
+
+**FastCast ("FastCast: Redux")** - the standard projectile-simulation module for combat games: hitscan and projectile trajectories without physics-replication lag. There is **no canonical GitHub repo**; its homes are the DevForum release thread (https://devforum.roblox.com/t/making-a-combat-game-with-ranged-weapons-fastcast-may-be-the-module-for-you/133474), the API docs wiki (https://github.com/EtiTheSpirit/FastCastAPIDocs) and the Creator Store asset (https://create.roblox.com/store/asset/4453855787/FastCast-Redux). License terms are unverified from here - confirm on the release thread before any use, and no new asset uploads without the owner regardless. Relevant because SOP's item system is projectile-heavy (the bow system in this repo already ships its own projectile code - read that first).
+
+## Why these five [instinct]
+
+They map onto the weak points the performance doc (../knowledge_for_tab/08-PERFORMANCE-AND-DEVICES.md) flags for a round game like SOP: connection/memory hygiene (Trove, Janitor), data safety (ProfileStore, reading only), zone logic without polling (ZonePlus), event plumbing (GoodSignal) and projectile cost (FastCast). None of them are gameplay content; they are the difference between code that survives 500-player days and code that leaks.
