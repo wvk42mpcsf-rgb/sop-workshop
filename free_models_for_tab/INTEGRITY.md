@@ -21,10 +21,16 @@ After upload the file sizes on the GitHub blob pages were compared with the loca
 
 The Hooksystem commit is the repo HEAD when fetched, 2026-11-08. The filtered snapshot was made by me, so it does not match any upstream zip hash.
 
+## Later batches have separate manifests
+
+This page's archive table and first-pass review coverage refer to the original seven-package batch and bow, not every later addition. For the five-package/14-GLB batch, use the manifest and provenance inside [MORE_FOR_TAB_FILES.zip](4-MORE_FOR_TAB_FILES.zip), explained in [MORE_FOR_TAB.md](MORE_FOR_TAB.md). For Signal/Trove, use [SIGNAL_TROVE_SOURCE.zip](1-SIGNAL_TROVE_SOURCE.zip) and [its review](DEPENDENCIES_AND_ZONES.md). For BezierPath, use [CURVE_SOURCE.zip](2-CURVE_SOURCE.zip) and [its review](CURVES_AND_HITBOX_REVIEW.md). Each later ZIP has its own payload manifest and original-source provenance. None is tested/import-ready.
+
+ShapecastHitbox review scope also expanded after this page's first-pass scan: [the follow-up](CURVES_AND_HITBOX_REVIEW.md) records a read of all 14 Luau files and concrete findings. Do not interpret the older coverage list below as the latest review state.
+
 ## Vendor zips (creator downloads, not upstream repos)
 | Archive | Kind | Source | Bytes | SHA-256 of uploaded file |
 |---|---|---|---|---|
-| 1-Free Bow & Arrow System SKATER STUDIOS.zip | vendor zip, complete and unmodified | BuiltByBit listing 91392, downloaded manually by Nguyen 2026-11-08 and sent via iMessage | 1136387 | 4774dbd57f6e307ad3a5868302453952e66e589a4ff617b31c2720444c5e6cac |
+| 1-Free Bow & Arrow System SKATER STUDIOS.zip | vendor zip, complete and unmodified | BuiltByBit listing 91392, downloaded manually by the owner and provided on 2026-11-08 | 1136387 | 4774dbd57f6e307ad3a5868302453952e66e589a4ff617b31c2720444c5e6cac |
 
 The numeric prefix on the file name was added by the upload tool, same as the upstream archives. Original name: "Free Bow & Arrow System SKATER STUDIOS.zip". Contents verified by parsing the .rbxm structure (3,016 instances, 54 scripts) and reading the core scripts. See bow-arrow-system/REVIEW.md. A byte-for-byte re-download comparison was not possible; the hash above is of the exact file uploaded.
 
@@ -43,7 +49,7 @@ The numeric prefix on the file name was added by the upload tool, same as the up
 | EasyBullet | yes | EasyBullet.rbxmx (31 KB, XML model of the module) | none |
 | gun-system | yes | none | spring and FastCastRedux modules, the author's tool template |
 
-No package here gives a finished, ready-to-drop model or item. They are source patterns. The only model files are the three named above and nobody has opened them in Studio.
+No package here gives a finished, ready-to-drop model or item. They are source patterns. The original batch's model files are the three named above. Later batches add the bow and 14 offline-only GLBs; see their separate review scopes. None was tested in Studio here.
 
 ## Review limits
 - Text search for loadstring, require by asset id, getfenv, webhook strings, HttpService, remotes and services, over the Lua files and the rbxmx text. The only HttpService hits were GenerateGUID in Secure-Cast and EasyBullet, Chassis code that was not added, and the Studio-only dev tuning file in Hooksystem.
