@@ -1,13 +1,15 @@
 # Best for Tab (shortlist)
 
-Sections 1-6 are SKATER STUDIOS listings (LISTING-ONLY, no files yet). Section 0 has real files.
+Section 0 has real files. Sections 1-6 are SKATER STUDIOS listings (LISTING-ONLY, files not downloaded yet).
 
 Order = most direct mechanic first. All facts are from the creator's listing pages (fetched 2026-11-08), not from reading the files. "Candidate use" is an idea to evaluate, not a claim that it fits or works with SOP's moving pillars. That is unverified for every entry.
 
-## 0. Files you can read right now (FILES-IN-REPO, MIT)
-- open_source/secure-cast (https://github.com/1Axen/Secure-Cast): server-side projectile arc simulation. What it does: simulates bullets with gravity and modifiers on the server. Why it is worth reading: arrow flight is a falling projectile, and this is a worked example. Candidate use: the flight half of a bow. Partial copy, will not run alone. Untested.
-- open_source/gun-system (https://github.com/JonathanKwak/gun-system): client/server weapon split with server-side hit validation, hitscan or projectile via FastCast (not included). Candidate use: where to put the hit check for any ranged tool. Author says it is not drop-and-go. Untested.
-Details: OPEN_SOURCE.md. Fit with SOP and moving pillars is unverified for both.
+## 0. Real files you can read right now (MIT, pinned archives in open_source/upstream_archives/)
+Static review of each is in MECHANICS_REVIEW.md. All untested. SOP and moving-pillar fit is unverified.
+- Hooksystem (Ecliptorhizes): dual grappling hooks with rope swing, reel, boost and a gas resource. Why it matters: a traversal mechanic, a candidate for crossing between pillars. Filtered source snapshot. Needs Knit via Wally. Dev tuning file uses HTTP but is Studio-only.
+- ShapecastHitbox (Team Swordphin): melee hit detection through shapecasts. Candidate hit layer for a sword or tool.
+- Knockback-Module (Ic35k): tiny knockback pattern for a hit.
+- Projectile code for a bow's arrow flight: Secure-Cast (excerpts plus full archive), Projectile-Replication, EasyBullet, gun-system. See OPEN_SOURCE.md.
 
 ## 1. Free Bow & Arrow System (R6) - LISTING-ONLY
 - Source: https://builtbybit.com/resources/free-bow-arrow-system.91392/ (1.1 MB, 2,065 downloads, published 2026-01-26)
