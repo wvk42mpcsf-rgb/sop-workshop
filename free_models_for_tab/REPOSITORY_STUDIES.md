@@ -38,6 +38,10 @@ Read [state boundaries](LESSON_STATE_BOUNDARIES.md). Compare Celeste's intention
 
 Return: two competing designs for the same existing SOP behavior, then reject the one that hides its important ordering.
 
+### "What actually ends when a round ends?"
+
+Read [rounds and reset](LESSON_ROUNDS_AND_RESET.md), a follow-up comparison of boardgame.io's explicit phase contracts with Godot's Multiplayer Bomber world/session/result split. It adds stale-event identity, cleanup ownership and a paper trace for current SOP. These are learning references, not replacement round controllers.
+
 ## A practical study session
 
 Timing below is an optional reading budget, not a scheduled task or a claim about Tab's availability.
