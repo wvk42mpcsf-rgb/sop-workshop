@@ -2,7 +2,7 @@
 
 Added by [Instinct] on 2026-11-08. Curated pointers to established open-source Roblox libraries on GitHub - the reusable plumbing mature games share. Facts (stars, license, language, last push) were verified against the GitHub API on 2026-11-08; re-check before adopting, these change.
 
-**Every entry is LISTING-ONLY.** No code from these repos is copied here, imported into SOP, or run. The status legend in README.md applies. Adoption means: read the code, run the static scan (loadstring, HttpService, require-by-asset-id, webhooks, remotes), test in a copy of the place, keep the LICENSE file and credit, owner approves.
+**Every entry is LISTING-ONLY.** No code from these repos is copied here, imported into SOP, or run. The status legend in README.md applies. Adoption means: read the code, run the static scan (loadstring, HttpService, require-by-asset-id, webhooks, remotes), test in a copy of the place, keep the LICENSE file and credit, owner approves. A static scan catches obvious keyword patterns only - it is not a safety clearance, and nothing here counts as reviewed or import-ready.
 
 | Library | License | Stars | Language | Last push (checked 2026-11-08) |
 |---|---|---|---|---|
@@ -11,7 +11,7 @@ Added by [Instinct] on 2026-11-08. Curated pointers to established open-source R
 | [MadStudioRoblox/ProfileStore](https://github.com/MadStudioRoblox/ProfileStore) | Apache-2.0 | 351 | Luau | 2025-07-31 |
 | [1ForeverHD/ZonePlus](https://github.com/1ForeverHD/ZonePlus) | MIT | 101 | Lua | 2024-07-04 |
 | [stravant/goodsignal](https://github.com/stravant/goodsignal) | MIT | 74 | Lua | 2025-08-28 |
-| FastCast ("FastCast: Redux") | unverified | - | - | no canonical repo, see notes |
+| FastCast ("FastCast: Redux") | unverified | - | - | canonical repo not verified, see notes |
 
 ## Notes per library
 
@@ -25,7 +25,7 @@ Added by [Instinct] on 2026-11-08. Curated pointers to established open-source R
 
 **stravant/goodsignal** - a Signal implementation with full RBXScriptSignal behavioral parity. The lesson is decoupled event code without BindableEvent overhead; the repo is tiny, so it is a fast, instructive read.
 
-**FastCast ("FastCast: Redux")** - the standard projectile-simulation module for combat games: hitscan and projectile trajectories without physics-replication lag. There is **no canonical GitHub repo**; its homes are the DevForum release thread (https://devforum.roblox.com/t/making-a-combat-game-with-ranged-weapons-fastcast-may-be-the-module-for-you/133474), the API docs wiki (https://github.com/EtiTheSpirit/FastCastAPIDocs) and the Creator Store asset (https://create.roblox.com/store/asset/4453855787/FastCast-Redux). License terms are unverified from here - confirm on the release thread before any use, and no new asset uploads without the owner regardless. Relevant because SOP's item system is projectile-heavy (the bow system in this repo already ships its own projectile code - read that first).
+**FastCast ("FastCast: Redux")** - the standard projectile-simulation module for combat games: hitscan and projectile trajectories without physics-replication lag. A canonical GitHub repo was not found or verified from here (the repos that surface in search are tiny forks); the verified distribution points are the DevForum release thread (https://devforum.roblox.com/t/making-a-combat-game-with-ranged-weapons-fastcast-may-be-the-module-for-you/133474), the API docs wiki (https://github.com/EtiTheSpirit/FastCastAPIDocs) and the Creator Store asset (https://create.roblox.com/store/asset/4453855787/FastCast-Redux). License terms are unverified from here - confirm on the release thread before any use, and no new asset uploads without the owner regardless. Relevant because SOP's item system is projectile-heavy (the bow system in this repo already ships its own projectile code - read that first).
 
 ## Why these five [instinct]
 
