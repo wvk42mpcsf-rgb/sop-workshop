@@ -7,7 +7,7 @@ Nothing here was run. Nobody has opened the .rbxm in Studio. Not tested with SOP
 The actual BuiltByBit resource "Free Bow & Arrow System" (listing 91392), R6 rig.
 the original zip sits next to this file, exactly as downloaded.
 
-- Original file name: Free Bow & Arrow System SKATER STUDIOS.zip
+- Original file name: Free Bow & Arrow System SKATER STUDIOS.zip (stored in this repo as "1-Free Bow & Arrow System SKATER STUDIOS.zip" - the upload tool adds the numeric prefix, bytes are identical)
 - Size: 1,136,387 bytes
 - SHA-256: 4774dbd57f6e307ad3a5868302453952e66e589a4ff617b31c2720444c5e6cac
 - Source: https://builtbybit.com/resources/free-bow-arrow-system.91392/
