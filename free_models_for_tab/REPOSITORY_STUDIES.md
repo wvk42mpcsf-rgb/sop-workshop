@@ -114,3 +114,7 @@ No new damage, recovery, movement, invulnerability, data, odds or purchase behav
 - [Camera/spring/ragdoll/path examples](MORE_FOR_TAB.md) are narrower source references, not architecture recommendations.
 - [Grapple study](HOOK_SYSTEM_REVIEW.md) shows why a complete demo can be a worse integration choice than one isolated pattern.
 - [Knowledge library](../knowledge_for_tab/README.md) covers design, retention, UI, performance and measurement. This study adds implementation traces and disagreement between real codebases, rather than repeating those general principles.
+
+## Generated situations: connection versus discoverability
+
+[Generated situations](LESSON_GENERATED_SITUATIONS.md) adds a different Shattered Pixel Dungeon trace: hidden-door mutation, the graph edge definition it checks and intentional secrets/tutorial exceptions. It separates structural validity, discoverability, fairness and enjoyment. Other-game explanation only, no SOP pillar/round/distribution/odds recommendation.
