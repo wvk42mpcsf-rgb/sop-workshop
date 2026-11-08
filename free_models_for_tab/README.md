@@ -24,6 +24,8 @@ Added by [Instinct] for the owner on 2026-11-08. Private repo. Nothing here has 
 BuiltByBit files required manual transfer from the download site. The bow arrived this way on 2026-11-08 and is in `bow-arrow-system/` (FILES-IN-REPO). The other SKATER STUDIOS listings below are still LISTING-ONLY and link to the exact download page.
 
 ## Index
+- [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md) - NEW: actual rounded-waypoint curve source plus a deeper read of the existing melee hitbox, with specific timer/cast/debug issues to investigate. [Curve source ZIP](2-CURVE_SOURCE.zip).
+
 - [START_HERE.md](START_HERE.md) - decision map across all batches: best small experiments, exact reading paths, what to skip and what remains blocked.
 - [DEPENDENCIES_AND_ZONES.md](DEPENDENCIES_AND_ZONES.md) - NEW: actual Signal 2.0.3/Trove 1.8.0 source companion, cleanup findings and a bounded region-mechanics review. [Source ZIP](1-SIGNAL_TROVE_SOURCE.zip). Not an installer or a runtime-tested dependency solution.
 
