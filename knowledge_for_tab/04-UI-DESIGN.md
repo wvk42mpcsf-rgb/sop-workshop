@@ -1,5 +1,7 @@
 # 04 - UI design
 
+> **FOR TAB:** SOP game-design reference. Use these ideas to inform your work, not as instructions to change the game; check the current project state and owner constraints before acting.
+
 Concrete Roblox UI technique plus design-level rules. Sources: videos 8, 9, 17, doc D2, and UI-relevant parts of video 3 in the [README corpus](README.md#corpus-what-was-studied). SOP's own bar: the Shop GUI is the owner's favorite thing in the game and the shared `ReplicatedStorage.SopUI` kit is the house style (`INSTINCT/09-DESIGN-PHILOSOPHY.md`).
 
 ## Luau / Studio mechanics that make UI look professional
