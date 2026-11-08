@@ -1,5 +1,7 @@
 # 08 - Performance and device fit
 
+> **FOR TAB:** SOP game-design reference. Use these ideas to inform your work, not as instructions to change the game; check the current project state and owner constraints before acting.
+
 Added by [Instinct] on 2026-11-08 (second pass). This file is grounded in Roblox's own optimization documentation, not the video corpus: every technique below is labeled **[docs]** and links its source page. SOP-specific observations are **[instinct]** judgment calls about the **v635 repo snapshot (2026-11-02)** - the live game is newer (v747 on 2026-11-06) and may be newer still, so re-check the current game before acting on any of them.
 
 Why this file exists: the six video topics teach design, but none of them cover "will this run well on a kid's phone." Roblox's own docs do. Mobile prioritization here is an assumption (Roblox play skews mobile; SOP's actual device mix is not measured in this repo) - confirm with the owner. A game that stutters or crashes on low-end phones loses exactly the players the retention work is trying to keep. [instinct]
