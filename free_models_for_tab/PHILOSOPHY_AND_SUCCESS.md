@@ -65,7 +65,7 @@ Read [TechTree.java](https://github.com/Anuken/Mindustry/blob/1a22b880576d2f8f97
 
 This makes a design dependency inspectable: a capability has a reason to become available at a particular point. It also creates a maintenance burden. Gates can become confusing, over-restrictive or tedious; more prerequisites are not automatically more depth.
 
-Selected `Control.java` paths connect unlock/capture events to checking availability and presenting notices. That is a link between the actual transition and its explanation. This study did not trace the full production/combat simulation or prove that all progression gates work as intended.
+Selected [Control.java](https://github.com/Anuken/Mindustry/blob/1a22b880576d2f8f97550280f76bfdd0d0069543/core/src/mindustry/core/Control.java) paths (`UnlockEvent`, `SectorCaptureEvent`, and requirement-checking around lines 160-180 and 349-357) connect unlock/capture events to checking availability and presenting notices. That is a link between the actual transition and its explanation. This study did not trace the full production/combat simulation or prove that all progression gates work as intended.
 
 ### What Tab can learn without adding a tech tree
 
