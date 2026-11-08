@@ -1,5 +1,7 @@
-# Resource records
+# Original SKATER STUDIOS listing records
 > **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
+These are the original creator-listing records, not the index of every later source packet or game study. Use [START_HERE.md](START_HERE.md) for reference routes or [TEACH_BACK_PATH.md](TEACH_BACK_PATH.md) for learning. Wallrun remains owner-rejected; its row is historical, not a recommendation.
 
 Retrieved 2026-11-08 from each listing page. State for all: LISTING-ONLY, except the bow, which is FILES-IN-REPO (see bow-arrow-system/REVIEW.md).
 
