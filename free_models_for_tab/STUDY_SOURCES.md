@@ -99,3 +99,7 @@ The comparison is authored analysis. It does not establish SOP's current round s
 ## Onboarding and returning-player discovery
 
 [Unciv lesson](LESSON_ONBOARDING_AND_RETURN.md) carries exact revision/paths/coverage, historical report dates, present-source reconciliation and rights. MPL-2.0 source with exceptions and separately credited media; original notes/links only. Community reports are individual experiences, not current population-level evidence or a growth-causation result.
+
+## Signals, viewers and attention
+
+[OpenRA beacon lesson](LESSON_SIGNALS_AND_AUDIENCES.md) carries revision/paths/coverage. Full four-file beacon/order/radar trace plus sampled relationship/draw consumers; official guide, dated release explanation and historical request. Presentation policy is not a transmission/security guarantee. GPL3-or-later source remains links/analysis only. No team mode or spectator feature is assumed for last-one-standing SOP.
