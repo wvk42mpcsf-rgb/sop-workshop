@@ -13,7 +13,7 @@ Read these short files first. No third-party Python packages, package manager or
 
 A local ZIP with one **root** `MANIFEST.csv`, containing unique `path`, `bytes` and `sha256` columns. Every non-directory member except the manifest itself must have a row. Nested original ZIPs are hashed as opaque bytes, not unpacked or executed. Extra CSV columns are ignored; duplicate columns/paths and malformed required values are rejected.
 
-Demonstrated on the new Signal/Trove and curve source packets only. The original seven upstream archives and bow ZIP do not become supported just because they are in this library. Other manifest layouts, including nested manifests, need their own format check. This tool does not fetch anything from GitHub.
+Demonstrated on the Signal/Trove, curve and grapple-metadata packets only. The original seven upstream archives and bow ZIP do not become supported just because they are in this library. Other manifest layouts, including nested manifests, need their own format check. This tool does not fetch anything from GitHub.
 
 Example local commands, after saving the script and chosen ZIP:
 
