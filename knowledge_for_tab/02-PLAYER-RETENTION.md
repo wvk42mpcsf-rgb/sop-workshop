@@ -1,6 +1,6 @@
 # 02 - Player retention
 
-Why players come back. Sources: videos 5-6 and docs 14, 16 in the [README corpus](README.md#corpus-what-was-studied).
+Why players come back. Sources: videos 5, 6, 11, 14, 20 and docs D1, D3 in the [README corpus](README.md#corpus-what-was-studied).
 
 ## The metrics and what "good" looks like
 
