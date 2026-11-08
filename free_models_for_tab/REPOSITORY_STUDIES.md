@@ -6,9 +6,11 @@ For the shortest usable route, use [Tab's teach-back path](TEACH_BACK_PATH.md): 
 
 ## The answer in one paragraph
 
-The most useful next step is to learn **three different ways of owning behavior**, not install three engines. Celeste shows why tuned action-game code can keep tightly coupled behavior together. GDQuest shows how explicit state boundaries and shared parent behavior can make a teaching project easier to follow. WCS shows how a Roblox ability can separate a request, server-owned state, client presentation and cleanup. They disagree in useful ways. The lesson is to choose boundaries for SOP's actual problems, not copy a famous game's architecture.
+This library has two connected questions: **how behavior is owned** and **why a game remains worth playing**. The initial Celeste, GDQuest and WCS comparisons trace feel, state boundaries and ability lifetime; the round/reset comparison adds phase and session ownership. Shattered Pixel Dungeon, Mindustry and OpenTTD then connect selected implementation and author rationale with player promise, understandable choices and long-term coherence. Their audience evidence stays dated and separate from causal hypotheses. Choose one question for the current SOP build, not a famous game's architecture or a feature list.
 
 ## Why these, and what "best" means here
+
+The table below describes the initial implementation trio. Later full-game and round/reset studies have their own coverage and rights notes; the MIT statement below does not apply to the GPL full-game cases.
 
 This is a selected learning set, **not an objective ranking of all GitHub games**. Selection uses visible source, explanation of decisions, a small traceable behavior, clear license scope and a relevant contrast. Popularity, screenshots and promises of "production ready" did not decide it.
 
