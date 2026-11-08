@@ -43,6 +43,25 @@ Old commit dates are deliberate context, not a claim these projects have current
 - [Author's Roblox forum thread](https://devforum.roblox.com/t/25-wcs-a-combat-system-framework/2843521): community-facing positioning and tutorial context. It is not independent proof of safety, performance or suitability. The source, not promotional claims, supports the lesson.
 - Networking handlers/serializer, all dependencies, generated release artifacts, mobile integration and SOP compatibility remain unverified. No WCS source copied into SOP.
 
+## Quick source-trace routine
+
+Use this when explaining a lesson, rather than browsing an entire repository:
+
+1. Open the lesson's pinned file and find its named method/data entry. Line ranges are navigation aids, not proof of complete-file review.
+2. Read the call/condition before the claimed behavior and the completion/cleanup after it. If either is outside sampled coverage, keep it an open question.
+3. Record separately what the implementation shows, what an author says, and what this library infers.
+4. Read the explicit gaps before transferring a pattern. A successful file fetch is not a verified behavior, security audit or runtime test.
+
+A 2026-11-08 source-trail check re-fetched the **34 unique pinned file URLs** that existed across the seven substantive lesson files and this ledger before the citation additions below. All were retrievable as UTF-8 text and byte-matched the corresponding local source files used for the studies. This checks file identity, not every claim, all external articles, moving repository homepages, UI layout, engine behavior or source authorship. The later added links were separately opened and read.
+
+Citation improvements from that pass:
+
+- Mindustry's [Control.java](https://github.com/Anuken/Mindustry/blob/1a22b880576d2f8f97550280f76bfdd0d0069543/core/src/mindustry/core/Control.java): named UnlockEvent/SectorCaptureEvent handlers around 160-180 and requirement-checking around 349-357, now linked in the philosophy lesson rather than only named in coverage prose.
+- GDQuest's [Fire.gd](https://github.com/gdquest-demos/godot-platformer-2d/blob/0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef/game/src/Player/Hook/States/Fire.gd): bounded enter/cooldown callback, now linked at the claim. Stagger's timer question also links directly to its pinned file.
+- Unciv's [GameSettings.kt](https://github.com/yairm210/Unciv/blob/92915aeca560c1d51d04f74ee579bfff295ca620/core/src/com/unciv/models/metadata/GameSettings.kt): selected tutorial fields and completion method now directly linked for the shown-vs-task distinction; the rest of the settings class is not thereby reviewed.
+
+These are source-navigation improvements, not newly discovered game features or evidence that SOP requires them.
+
 ## Cross-checking the ideas
 
 Robert Nystrom's [State chapter](https://gameprogrammingpatterns.com/state.html) was checked for invalid boolean combinations, entry/exit, concurrent dimensions and hierarchy. Relevant sections of [Event Queue](https://gameprogrammingpatterns.com/event-queue.html) were checked for delayed-world-state and complexity tradeoffs. These are explanatory sources, not evidence that SOP needs a global event bus. No book text/code bundle was republished.
