@@ -58,6 +58,10 @@ What was actually done, step by step:
 
 Everything labeled "verified in repo" was checked against the **sop-workshop repo snapshot at v635 (2026-11-02)**. The live private test place was at **v747 as of 2026-11-06** (owner's own publish) and may be newer now. The repo is therefore *older* than the game: treat every "SOP currently has X" as "SOP had X at v635", and every recommendation as conditional on re-checking the current game. Nothing here claims a feature is missing from the current game.
 
+## Repository implementation studies
+
+The [source-grounded repository study path](../free_models_for_tab/REPOSITORY_STUDIES.md) adds three code-based lessons to the video/design library: Celeste for feel and ordered behavior, GDQuest for state boundaries and scope, and WCS for ability lifetimes. It includes pinned source paths, why the designs differ, counterexamples and paper exercises for current SOP. Read [coverage and limits](../free_models_for_tab/STUDY_SOURCES.md) before treating a source as a template. No game, dependency or framework was run/imported.
+
 ## Index
 
 - [01-ROBLOX-DEV-AND-DESIGN.md](01-ROBLOX-DEV-AND-DESIGN.md) - how successful solo Roblox devs actually build: prototyping, playtesting, launch, iteration
