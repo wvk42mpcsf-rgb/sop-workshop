@@ -72,3 +72,7 @@ The comparison is authored analysis. It does not establish SOP's current round s
 ## Full-game philosophy and success
 
 [PHILOSOPHY_AND_SUCCESS.md](PHILOSOPHY_AND_SUCCESS.md) includes its own claim-to-source links, exact revisions/coverage and dated outcome-evidence table. Shattered Pixel Dungeon's historical developer-reported downloads/sales are not current active players; Mindustry's observed Steam English/recent review categories are not sales. Author rationale and source implementation are separated from success hypotheses. Both repositories are GPL-3.0 and remain reading/link-only, not redistributed with the earlier MIT packets. No tests/builds/games executed.
+
+## Longevity/community and navigation synthesis
+
+[OpenTTD lesson](LESSON_LONGEVITY_AND_COMMUNITY.md) includes pinned paths/coverage and historical audience/survey measures with denominators and opt-in caveats. Reading-only GPLv2 core with third-party exceptions, no code or data collection copied. [Teach-back path](TEACH_BACK_PATH.md) is original synthesis/navigation across the studies, not additional experimental evidence or an implementation backlog.
