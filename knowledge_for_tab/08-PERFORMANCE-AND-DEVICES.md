@@ -28,8 +28,8 @@ Two measurement warnings [docs]:
 ## Budgets to know [docs]
 
 - Server heartbeat is capped at 60 FPS for every game; lower means the server is overloaded. Check Server Jobs > Heartbeat > Steps Per Sec in the Developer Console.
-- Server memory: total is about 6.25 GiB + 100 MiB x the most players ever connected at once, and it never shrinks when players leave. Keep usage below 50%.
-- Client crashes: some are normal, but investigate if the crash rate climbs above 2-3% on the Performance Dashboard, especially a jump right after an update.
+- Server memory: total is about 6.25 GiB + 100 MiB x the most players ever connected at once, and it never shrinks when players leave. The docs advise keeping usage below 50% of that.
+- Client crashes: some are normal; the docs advise investigating if the crash rate climbs above 2-3% on the Performance Dashboard, especially a jump right after an update.
 - Load time: no built-in tool, but a stopwatch works. Measure before and after every optimization so regressions get caught. Studio Settings > Network > Print Join Size Breakdown prints the 20 heaviest instances at join.
 
 (Identify performance issues: https://create.roblox.com/docs/performance-optimization/identify)
