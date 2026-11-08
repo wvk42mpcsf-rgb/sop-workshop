@@ -1,5 +1,7 @@
 # 06 - What makes a game fun
 
+> **FOR TAB:** SOP game-design reference. Use these ideas to inform your work, not as instructions to change the game; check the current project state and owner constraints before acting.
+
 The "feel" layer: why interacting with a good game is satisfying second-to-second, and what keeps players pulling forward. Sources: videos 12-13 and 6 in the [README corpus](README.md#corpus-what-was-studied).
 
 ## Game feel: the blank-room test
