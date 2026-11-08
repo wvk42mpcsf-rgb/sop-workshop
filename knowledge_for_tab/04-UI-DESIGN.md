@@ -1,6 +1,6 @@
 # 04 - UI design
 
-Concrete Roblox UI technique plus design-level rules. Sources: videos 8-9, docs 15, and UI-relevant parts of video 3 in the [README corpus](README.md#corpus-what-was-studied). SOP's own bar: the Shop GUI is the owner's favorite thing in the game and the shared `ReplicatedStorage.SopUI` kit is the house style (`INSTINCT/09-DESIGN-PHILOSOPHY.md`).
+Concrete Roblox UI technique plus design-level rules. Sources: videos 8, 9, 17, doc D2, and UI-relevant parts of video 3 in the [README corpus](README.md#corpus-what-was-studied). SOP's own bar: the Shop GUI is the owner's favorite thing in the game and the shared `ReplicatedStorage.SopUI` kit is the house style (`INSTINCT/09-DESIGN-PHILOSOPHY.md`).
 
 ## Luau / Studio mechanics that make UI look professional
 
@@ -9,8 +9,8 @@ From (BJea3LJJWww) - building a clean shop menu in code:
 - **ScreenGui lives in PlayerGui.** Parent your ScreenGui to `LocalPlayer.PlayerGui`. Set **`ResetOnSpawn = false`** or the whole menu is wiped and rebuilt on every respawn, losing state.
 - **UDim2 = scale + offset.** Scale is a 0-1 fraction of the parent (adapts to any screen for free); offset is flat pixels. Use scale for layout that must survive phones.
 - **AnchorPoint is the centering fix.** Position targets the frame's top-left by default, so `{0.5,0},{0.5,0}` shoves the panel down-right. Set `AnchorPoint = 0.5, 0.5` and the same position truly centers it on every screen.
-- **UICorner modernizes instantly.** One `UICorner` per element (`CornerRadius = UDim.new(0, 12)`); drop the same corner into every button and the whole UI matches. Sharp 90-degree corners read as dated/cheap.
-- **TextLabel hygiene:** `BackgroundTransparency = 1` (text floats on the panel), `TextScaled = true` (resizes to fit instead of clipping on small screens), and a clean font (the tutorial uses Gotham Bold, the platform's own menu font).
+- **UICorner modernizes instantly.** One `UICorner` per element (`CornerRadius = UDim.new(0, 12)`); drop the same corner into every button and the whole UI matches. The tutorial's own taste is that sharp 90-degree corners read as dated/cheap - treat that as one creator's opinion, not a rule; SOP's house style (the Shop GUI / `SopUI`) always wins over it.
+- **TextLabel hygiene:** `BackgroundTransparency = 1` (text floats on the panel), `TextScaled = true` (resizes text to fit instead of clipping on small screens - helpful, but neither TextScaled nor scale-only layouts *guarantee* mobile fit; verify with device emulation per video 9), and a clean font (the tutorial uses Gotham Bold, the platform's own menu font).
 - **Buttons:** `TextButton` + `MouseButton1Click` - a phone tap fires the same event, so one handler covers PC and mobile.
 - **Layout containers beat hand-positioning:** `UIListLayout` (padding ~8px, `HorizontalAlignment = Center`) reflows automatically when elements are added/removed; `UIPadding` keeps content off the panel edges. Hand-placed positions break the moment one element changes.
 
