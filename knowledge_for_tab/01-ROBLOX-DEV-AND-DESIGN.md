@@ -1,5 +1,7 @@
 # 01 - Roblox development and game design
 
+> **FOR TAB:** SOP game-design reference. Use these ideas to inform your work, not as instructions to change the game; check the current project state and owner constraints before acting.
+
 How successful (mostly solo) Roblox developers actually take a game from idea to a growing playerbase. Sources: videos 1-4 in the [README corpus](README.md#corpus-what-was-studied).
 
 ## Start from a mechanic that is already fun
