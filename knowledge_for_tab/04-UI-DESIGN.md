@@ -14,7 +14,7 @@ From (BJea3LJJWww) - building a clean shop menu in code:
 - **Buttons:** `TextButton` + `MouseButton1Click` - a phone tap fires the same event, so one handler covers PC and mobile.
 - **Layout containers beat hand-positioning:** `UIListLayout` (padding ~8px, `HorizontalAlignment = Center`) reflows automatically when elements are added/removed; `UIPadding` keeps content off the panel edges. Hand-placed positions break the moment one element changes.
 
-From (1B46XsUvi2E) - scaling existing UI across devices:
+From (1B46XsUvi2E, channel: Kingkade 3D - verified on the video page) - scaling existing UI across devices. **[visual-verified]** frame at ~3:33 shows Studio's device-emulation view rendering the same shop/settings/gears UI at multiple screen sizes side by side, plus a UI tooling panel with "Scale to Offset"/"Offset to Scale" conversion buttons - the workflow below is confirmed as-shown:
 
 - Test with Studio's **device emulator** (phone presets) - "if it works on one it will mostly work on the others", but check at least one phone preset every time.
 - The **UI Plus plugin (free, by Stux)** converts a whole UI tree in one click: select the parent, mode "with children", toggle aspect-ratio constraint, then offset-to-scale. Doing this per-element by hand (constraint + unit conversion on every frame/image/text/button) is the slow way it replaces.
