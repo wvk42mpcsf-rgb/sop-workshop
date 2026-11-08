@@ -1,6 +1,6 @@
 # 05 - Monetization
 
-Economy design and earning without breaking player trust. Sources: videos 10-11, monetization sections of videos 3-4, and doc "Monetize your experiences" in the [README corpus](README.md#corpus-what-was-studied).
+Economy design and earning without breaking player trust. Sources: videos 10-11 and the monetization sections of videos 3-4 in the [README corpus](README.md#corpus-what-was-studied).
 
 ## Economy fundamentals (RDC 2019, Roblox DevRel systems designer)
 
@@ -26,6 +26,6 @@ Economy design and earning without breaking player trust. Sources: videos 10-11,
 - **[creator]** Creator rewards (engagement-based payouts) were ~15% of his total. Economy health compounds: updates he shipped while live drove his biggest earning days.
 - **[instinct]** His numbers (11M Robux/28 days from ~2-15k CCU) are an outlier case study, not a benchmark. The transferable lessons are the event-notification loop and the stats discipline, not the revenue figure.
 
-## SOP's current economy (verified, LOCKED - read-only context)
+## SOP's economy at the v635 repo snapshot (2026-11-02; the live game is newer - re-check before relying on this) - LOCKED, read-only context
 
 Coins per win (100, x2 Double Coins pass, x1.5 VIP), Battle Pass XP per win (250), Rolls as the gacha currency, potions as a shop-only item (earnable potions were rejected by the owner), Shop + Game Passes (launch pricing is the owner's alone), Free Rolls panel, pity at 100/250. The Shop, DataManager/DataSaveCore, purchase logic and Battle Pass are among the 37 locked scripts. Nothing in this file authorizes touching them; it exists so proposals (to the owner) can be economically literate. See `07-SOP-APPLICATIONS.md`.
