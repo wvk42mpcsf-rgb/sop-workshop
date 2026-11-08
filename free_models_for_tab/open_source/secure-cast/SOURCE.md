@@ -1,4 +1,6 @@
 # Secure-Cast (1Axen) - REFERENCE EXCERPTS (partial) + full pinned archive
+> **FOR TAB:** Provenance note for bundled third-party reference files. This does not approve running or importing them; use the companion review and verify rights and owner approval first.
+
 - Source: https://github.com/1Axen/Secure-Cast (default branch main, last push 2024-10-21)
 - License: MIT, Copyright (c) 2023 Axen. Full text in LICENSE next to this file. Keep it with any copy.
 - Retrieved 2026-11-08 as the repo zip. Copied byte-for-byte: LICENSE, README.md, src/init.lua, src/Settings.lua, src/Simulation/init.lua, src/Simulation/Bullet.lua, src/Utility/Physics.lua. Not copied: docs, example, Draw/Voxels/Snapshots/Benchmark utilities, Dispatcher. Get them from the source URL if needed.
