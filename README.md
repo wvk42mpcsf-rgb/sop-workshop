@@ -26,8 +26,8 @@ It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-p
 - `cutscenes/` - cutscene Lua and notes
 - `ui/` - UI notes and mockup sources
 - `docs/` - design docs, changelogs, bug hunts, item and avatar rules
-- `knowledge_for_tab/` - **game-design knowledge library for Tab** (start at [`knowledge_for_tab/README.md`](knowledge_for_tab/README.md)): 20 studied videos across Roblox dev, retention, gameplay loops, UI, monetization and fun, with labeled claims and conditional SOP applications, plus performance/device-fit and analytics/playtesting guides (docs 08-09)
-- `free_models_for_tab/` - free-model resource library and reviews for Tab
+- `knowledge_for_tab/` - **FOR TAB: game-design knowledge library** (start at [`knowledge_for_tab/README.md`](knowledge_for_tab/README.md)): 20 studied videos across Roblox dev, retention, gameplay loops, UI, monetization and fun, with labeled claims and conditional SOP applications, plus performance/device-fit and analytics/playtesting guides (docs 08-09)
+- `free_models_for_tab/` - **FOR TAB: free-model resource index, archives, and reviews**
 
 ## Privacy redactions (2026-11-01)
 
