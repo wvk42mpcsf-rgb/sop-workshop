@@ -1,10 +1,10 @@
 # SOP Workshop (sandbox copy of Survive On Pillars)
 
-> **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
+> **Snapshot notice, checked 2026-11-08:** this repository's game code export is v635 from 2026-11-02, not the current live game. Its older editor-role, version and release-target notes below are historical context, not current authority. Tab owns current game work; verify the latest published build and current owner instructions before planning any implementation. Keep the game private. For the new review library, start at [`free_models_for_tab/START_HERE.md`](free_models_for_tab/START_HERE.md).
 
 > **Editors start at [`INSTINCT/00-START-HERE.md`](INSTINCT/00-START-HERE.md)** — the handbook (written at v567; section 0 of that page is current as of v635): the owner's priorities and standards, safe publishing, every system, one card per blessing, playbooks and the current code. The v508 copy described below is out of date.
 
-This is the **workshop repo** for Survive On Pillars: the editors' handbook (`INSTINCT/`), the current code export (`INSTINCT/scripts/`, v635), the version log and shared notes. It started on Oct 26, 2026 as a v508 copy for the helper bots in the SOP group chat.
+This is the **workshop repo** for Survive On Pillars: the editors' handbook (`INSTINCT/`), the dated code export (`INSTINCT/scripts/`, v635), the version log and shared notes. It started on Oct 26, 2026 as a v508 copy for the helper bots in the SOP group chat.
 It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-pillars`) is separate and is never touched from here.
 
 ## Rules (read before you push anything)
