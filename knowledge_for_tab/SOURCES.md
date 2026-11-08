@@ -70,12 +70,14 @@ Docs 08 (performance) and 09 (measurement/playtest) are grounded in documentatio
 | Identify performance issues - Roblox Creator Docs | https://create.roblox.com/docs/performance-optimization/identify | 08 |
 | Design for performance - Roblox Creator Docs | https://create.roblox.com/docs/performance-optimization/design | 08 |
 | Instance streaming - Roblox Creator Docs | https://create.roblox.com/docs/workspace/streaming | 08 |
-| Event types / Custom events / Funnel events - Roblox Creator Docs | https://create.roblox.com/docs/production/analytics/event-types (+ /custom-events, /funnel-events) | 09 |
+| Event types - Roblox Creator Docs | https://create.roblox.com/docs/production/analytics/event-types | 09 |
+| Custom events - Roblox Creator Docs | https://create.roblox.com/docs/production/analytics/custom-events | 09 |
+| Funnel events - Roblox Creator Docs | https://create.roblox.com/docs/production/analytics/funnel-events | 09 |
 | AnalyticsService reference - Roblox Creator Docs | https://create.roblox.com/docs/reference/engine/classes/AnalyticsService | 09 |
 | Studio testing modes - Roblox Creator Docs | https://create.roblox.com/docs/studio/testing-modes | 09 |
 | How to playtest your Roblox game with real players - BloxTest (2026-10-21; itself cites Roblox's beta-testing guide and the DevForum Experience Betas post, so its Experience-Betas claim is secondhand) | https://bloxtest.com/guides/how-to-playtest-a-roblox-game | 09 |
 
-All fetched 2026-11-08. `free_models_for_tab/GITHUB_LIBRARIES.md` facts (stars, licenses, push dates) were verified against the GitHub API the same day; FastCast has no canonical GitHub repo and its license is unverified - see that entry.
+All fetched 2026-11-08. `free_models_for_tab/GITHUB_LIBRARIES.md` facts (stars, licenses, push dates) were verified against the GitHub API the same day; a canonical GitHub repo for FastCast was not found or verified, and its license is unverified - see that entry.
 
 ## Open follow-ups
 
