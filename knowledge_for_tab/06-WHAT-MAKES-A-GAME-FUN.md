@@ -18,7 +18,7 @@ Concrete, crib-able techniques (GMTK, stolen from Vlambeer talks):
 - **Camera as a tool**: frame the action and nearby threats, not just follow the player.
 - **Exaggerate**: oversized bullets, mini-nuke explosions, big effects (Nuclear Throne, Super Time Force).
 - **Permanence**: aftermath that sticks around (Hotline Miami's bodies) gives short-term nostalgia and makes fights feel consequential.
-- **[creator]** The meta-rule: juice is "doubling down on whatever your game is about." A shooting game juices guns; a platformer juices jumping. A knockout game juices **knockouts**.
+- **[creator]** The meta-rule: juice is "doubling down on whatever your game is about." A shooting game juices guns; a platformer juices jumping. A knockout game juices **knockouts**. **[visual-verified]** frame at ~3:00 shows the Luftrausers combat demo at the "make those impacts more impactful" line - explosion flash, debris, big score pop - the video demonstrates juice live rather than just describing it.
 
 ## Pacing and variety
 
