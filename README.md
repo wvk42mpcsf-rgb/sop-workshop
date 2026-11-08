@@ -18,7 +18,7 @@ It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-p
 ## Folder layout
 
 - `place/` - a note only: the old v508 place file was removed for privacy (see below)
-- `INSTINCT/scripts/` - **the current game code**: every live script, exported read-only from v635 (2026-11-02), one file per script, with `MANIFEST.csv`
+- `INSTINCT/scripts/` - **dated repository snapshot of the game code at v635 (2026-11-02)** - not the current live state; the live test place was v747 on 2026-11-06 and may be newer. Every script from that snapshot, exported read-only, one file per script, with `MANIFEST.csv`
 - `scripts/` - STALE: old scratch working copies and patch modules from October (`scripts/work/rbx/...`, `scripts/night/...`); they do not match the live code
 - `live-v508/` - STALE: the v508 code export from Oct 26; kept for history only
 - `tools/` - helper scripts (Python/JS/shell) used to build, patch and test the place
