@@ -1,0 +1,45 @@
+# Check a reference ZIP without running its code
+
+> **FOR TAB:** Local byte-integrity helper, 2026-11-08. This reads ZIP members as data. It never extracts files, imports upstream modules, runs their tests/build hooks, opens Roblox or contacts the network. A passing hash check is not a safety, licensing, compatibility or import-readiness verdict.
+
+## Files
+
+- [check_reference_bundle.py](check_reference_bundle.py): standard-library Python reader.
+- [test_reference_bundle_checker.py](test_reference_bundle_checker.py): synthetic local tests for this reader, not game tests.
+
+Read these short files first. No third-party Python packages, package manager or build step is needed. Keep both files in the same local folder if you choose to run the synthetic tests.
+
+## Supported format
+
+A local ZIP with one **root** `MANIFEST.csv`, containing unique `path`, `bytes` and `sha256` columns. Every non-directory member except the manifest itself must have a row. Nested original ZIPs are hashed as opaque bytes, not unpacked or executed. Extra CSV columns are ignored; duplicate columns/paths and malformed required values are rejected.
+
+Demonstrated on the new Signal/Trove and curve source packets only. The original seven upstream archives and bow ZIP do not become supported just because they are in this library. Other manifest layouts, including nested manifests, need their own format check. This tool does not fetch anything from GitHub.
+
+Example local commands, after saving the script and chosen ZIP:
+
+```text
+python3 check_reference_bundle.py 1-SIGNAL_TROVE_SOURCE.zip
+python3 check_reference_bundle.py 2-CURVE_SOURCE.zip
+python3 -m unittest -v test_reference_bundle_checker.py
+```
+
+The reader prints JSON and returns exit code 0 for byte agreement, 1 for a failed check, and the normal argument-parser error for invalid command syntax. Default limits: 5,000 members, 128 MiB declared uncompressed data, 2 MiB manifest. You can lower the first two with `--max-members` and `--max-mib`. Do not increase them casually for an unfamiliar archive.
+
+## Demonstrated checks
+
+Executed only the newly authored reader/tests and standard-library operations over inert data, not any upstream script, test or build tool.
+
+- **28 synthetic tests passed.** They cover ordinary agreement, changed same-size/different-size payload, missing/extra files, duplicate archive entries/manifest rows/headers, invalid hashes/sizes, traversal/absolute/backslash/non-canonical paths, symbolic links, byte/member limits, nested/absent manifests, directory entries, empty-manifest behavior and opaque nested-ZIP handling.
+- **Signal/Trove source packet:** 17 payload files, 438,098 payload bytes match its included manifest.
+- **Curve source packet:** 8 payload files, 17,989 payload bytes match its included manifest.
+- Both uploaded ZIPs were separately read back and hashed against the local originals before this guide was written. The checker does not authenticate a remote source itself.
+
+An empty ZIP with a valid header-only manifest can report `PASS` with **0 payload files**. Look at the counts, not only the word PASS.
+
+## What it rejects and what remains untested
+
+The reader rejects traversal/non-portable paths, symlink entries, encrypted entries, duplicate members, missing coverage and hash/size disagreement. It streams payload hashing within its configured budget. It does not repair or rewrite a file and never follows a member path onto the filesystem.
+
+Encryption rejection, compressed-data corruption variants, unsupported compression methods, very large archives and cross-version Python/OS behavior were **not exhaustively tested**. The synthetic tests are not a parser security audit. ZIP metadata is still untrusted input; use reasonable size limits and an isolated local review workflow for unfamiliar files.
+
+A malicious archive can include a self-consistent malicious manifest. Hashes cannot prove who authored the content, that code is safe, that licensing is complete or that SOP should adopt it. Keep original credits/licenses and the review scope. No command here approves game changes, imports, asset uploads or running third-party scripts.
