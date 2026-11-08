@@ -31,6 +31,8 @@ This page's archive table and first-pass review coverage refer to the original s
 
 ShapecastHitbox review scope also expanded after this page's first-pass scan: [the follow-up](CURVES_AND_HITBOX_REVIEW.md) records a read of all 14 Luau files and concrete findings. Do not interpret the older coverage list below as the latest review state.
 
+Grapple follow-up: [HOOK_SYSTEM_REVIEW.md](HOOK_SYSTEM_REVIEW.md) records the deeper source-read scope and unchanged original archive readback. [3-HOOK_DEPENDENCY_METADATA.zip](3-HOOK_DEPENDENCY_METADATA.zip) is **4,462 bytes**, SHA-256 `3977bead74611be2c3bd1e1e9d780b95d0f13fc528f8ea63645e4fd4a2d2fdd5`. It contains six manifest-covered payload files, 12,733 uncompressed bytes. Original Wally declarations/lockfile/license plus authored map/provenance/guide only. No dependency implementation is included or installed. The local checker passed this packet; PASS has only its stated byte-identity scope.
+
 ## Vendor zips (creator downloads, not upstream repos)
 | Archive | Kind | Source | Bytes | SHA-256 of uploaded file |
 |---|---|---|---|---|
@@ -45,7 +47,7 @@ The numeric prefix on the file name was added by the upload tool, same as the up
 ## What each one gives Tab
 | Package | Source patterns | Ready-made models | Missing to run |
 |---|---|---|---|
-| Hooksystem | yes, full grapple system | none | Knit and maid (Wally), game-specific lobby, round, map and spawn services |
+| Hooksystem | yes, grapple demo source, not a standalone module | none | Knit/Maid/Promise/ReactRoblox and transitive packages; original metadata is preserved separately, not installed; game-specific demo services must not replace SOP systems |
 | ShapecastHitbox | yes | none | nothing outside the repo, wally install per its toml |
 | Knockback-Module | yes, one file | none | nothing, but needs server context |
 | Secure-Cast | yes | Bullet.rbxm (2.5 KB) and an example Simulate.rbxm, unopened | wally dependencies per wally.toml |
