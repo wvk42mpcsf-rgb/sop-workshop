@@ -1,5 +1,7 @@
 # Best for Tab (shortlist)
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 Section 0 has real files. Sections 1-6 are SKATER STUDIOS listings (LISTING-ONLY, files not downloaded yet).
 
 Order = most direct mechanic first. All facts are from the creator's listing pages (fetched 2026-11-08), not from reading the files. "Candidate use" is an idea to evaluate, not a claim that it fits or works with SOP's moving pillars. That is unverified for every entry.
