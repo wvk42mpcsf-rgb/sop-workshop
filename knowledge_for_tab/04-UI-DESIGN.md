@@ -28,6 +28,16 @@ From (1B46XsUvi2E) - scaling existing UI across devices:
 - **[docs]** (Roblox UI/UX doc) Design for the worst screen first (small phone), keep touch targets large, and keep the HUD out of the way of the core action; test on real device aspect ratios.
 - **[instinct]** Consistency is the cheapest polish: one corner radius, one font family, one palette, one panel-open behavior. SOP already enforces this through `SopUI` + `PanelHud` - new panels should reuse both rather than restyle.
 
+
+## The power (and cost) of HUD information (4Bv45aPMGyI)
+
+- **[creator]** How much information you show *changes player behavior*, not just their knowledge. Reigns: exact stat numbers made players ignore the story and play a spreadsheet; vague bars put them back into the fiction. Precision is a dial: exact number, meter, or vague splodge - pick based on what decision the info supports.
+- **[creator]** Information can *be* the difficulty curve: racing lines on easy mode; Peggle's aim line stops at the first bounce (you internalize the rest - a fuller preview is sold as a power-up); Mark of the Ninja shows exact throw outcomes.
+- **[creator]** Clarity beats cool ideas. Into the Breach cut enemies and weapons that were too hard to *show* ("we would sacrifice cool ideas for the sake of clarity every time" - co-designer Justin Ma). Hearthstone's 7-minion board exists because that's what fits on screen. If a mechanic can't be made readable, simplify the mechanic - UI is not a band-aid. Design HUD in tandem with mechanics, not at the end.
+- **[creator]** Diegetic options: Wreckfest shows damage on the car itself; Mario's size is his health bar. Sometimes the world is the best HUD. **[visual-verified]** Frames checked: Dead Space's in-world holographic store UI (~9:39, "put the same information inside the game world itself"), Peggle's first-bounce-only aim line (~13:26), and Into the Breach's dense but fully-readable attack web (~14:58, on the "too hard to show" line).
+- **[instinct]** SOP reads well against this (v635 snapshot): pillar-hit icons with literal red/green/blue state colors on the pillar model are a diegetic HUD - keep that instinct. Where it cuts both ways: keep numbers readable but not spreadsheet-dense; if a blessing can't be communicated through its avatar + one-line card, that is a signal to simplify the blessing, not to add tooltip paragraphs.
+
+
 ## SOP-specific standing rules (from the repo, not negotiable from this library)
 
 - The **Shop GUI itself never changes**; new panels copy its look via `SopUI`.
