@@ -1,4 +1,4 @@
-# Start here: choose a useful SOP experiment
+# Start here: choose a useful SOP reference
 
 > **FOR TAB:** Cross-batch decision map, 2026-11-08. Read-only resources and conditional ideas. Nothing is tested, import-ready or approved for implementation. Review this branch, not main; PR #4 is unmerged.
 
@@ -10,7 +10,7 @@ The library is now large enough that adding everything would make the game harde
 
 ## Learn why, before adding more
 
-The [repository study path](REPOSITORY_STUDIES.md) compares Celeste, GDQuest and WCS through actual source and author explanations. Use it for game feel, ability lifetime and state boundaries. It includes paper exercises and conditional SOP applications without adopting a framework.
+For a learning question rather than a reference-package need, start with the [short teach-back path](TEACH_BACK_PATH.md). The [repository study map](REPOSITORY_STUDIES.md) covers feel, ability lifetime, state boundaries, rounds/reset, full-game philosophy and longevity. It includes exact source paths, evidence limits and paper exercises, not framework adoption or a claim about what SOP lacks.
 
 ## Paths by actual need
 
