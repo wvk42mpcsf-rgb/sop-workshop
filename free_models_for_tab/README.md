@@ -25,6 +25,7 @@ BuiltByBit downloads: the cloud browser could not export downloaded files, so Ng
 - [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md) - the actual SKATER STUDIOS bow (zip + full static review). The only complete game-ready system with files in the repo so far.
 - [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) - START HERE for real files: the picks (grappling hook, melee hitbox, knockback, projectiles), static review findings, and what was rejected and why.
 - [OPEN_SOURCE.md](OPEN_SOURCE.md) - the projectile and gun packages under `open_source/`.
+- [GITHUB_LIBRARIES.md](GITHUB_LIBRARIES.md) - curated open-source Luau libraries on GitHub (Trove/RbxUtil, Janitor, ProfileStore, ZonePlus, GoodSignal, FastCast pointers) with API-verified licenses and adoption rules. All LISTING-ONLY.
 - [BEST_FOR_TAB.md](BEST_FOR_TAB.md) - shortlist, ordered by what is most likely to add a real mechanic, with why / what it does / how it could help.
 - [RESOURCES.md](RESOURCES.md) - one record per resource: source, creator, size, claims, reviews, dependencies, open questions.
 - [LICENSES.md](LICENSES.md) - the Free EULA terms and the credit line to keep.
