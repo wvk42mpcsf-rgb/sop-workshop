@@ -46,10 +46,12 @@ Secure-Cast (excerpts plus full archive), gun-system (whole repo, needs outside 
 | OpenChassis, A-Chassis, B-Chassis | Vehicle chassis. Not a SOP priority. A-Chassis and B-Chassis are MPL-2.0, which needs its own review. |
 | SPEARHEAD | GPL-3.0. Not mixed into this repo on purpose. |
 | FastCast2 | License not stated on GitHub (NOASSERTION). |
-| Bow-specific repos (Napiophelios/basic_bow, LoadingL0n3ly/Bow_Game, jakebball/ultimatearrowsimulator) | No license stated, or tiny and old. No bow with a clear redistribution license was found on GitHub. The SKATER bow stays the main candidate and is still not downloaded. |
+| Bow-specific repos (Napiophelios/basic_bow, LoadingL0n3ly/Bow_Game, jakebball/ultimatearrowsimulator) | No license stated, or tiny and old. No bow with a clear redistribution license was found on GitHub. The SKATER bow is now in `bow-arrow-system/`; see its partial source review and static scan there. No bow is import-ready. |
 | Vetra, WCS | MIT, but large frameworks. Not read yet. Parked. |
 
-## Still missing
-- The SKATER STUDIOS bow file and the other BuiltByBit files (download cannot leave the cloud browser).
-- A bow with a clear license that can be copied.
-- Visual previews of the mechanics (only the creators' demo links so far).
+## Current gaps (reconciled 2026-11-08)
+- The SKATER bow file is present and partially reviewed; its remaining bundled scripts, server validation, controls and current-game fit are not fully reviewed or tested. See [bow review](bow-arrow-system/REVIEW.md).
+- Other BuiltByBit systems remain listing-only. They are not dependencies or work promised for implementation.
+- No runtime mechanics preview or SOP compatibility test was completed. The Kenney geometry sheet in [MORE_FOR_TAB.md](MORE_FOR_TAB.md) is a neutral offline shape preview, not a mechanics test.
+- The separate [Signal/Trove source companion](DEPENDENCIES_AND_ZONES.md) improves ragdoll reading coverage but does not resolve its server-authority concern or make it install-ready.
+- Use [START_HERE.md](START_HERE.md) for cross-batch priorities rather than treating this first-batch order as the whole library.
