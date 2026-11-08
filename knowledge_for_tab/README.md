@@ -13,7 +13,7 @@ Nguyen sent this TikTok and asked for its method to be followed: ["Make Claude L
 What was actually done, step by step:
 
 1. **Tooling research** - GitHub repos for pulling YouTube transcripts/captions are listed in `SOURCES.md` (section "Tools for studying videos"). They are documented for reference only; none were installed or run here, per repo rules on unvetted code.
-2. **Video study** - 15 videos across the six topics were actually read (full caption transcripts, working copies only - transcripts are *not* committed here for copyright reasons). The corpus table is below. Three planned videos could not be transcribed (YouTube bot-wall for datacenter fetches) and are listed as gaps in `SOURCES.md`.
+2. **Video study** - 20 videos across the six topics were actually read (full caption transcripts, working copies only - transcripts are *not* committed here for copyright reasons), plus 3 Roblox Creator Docs as supplements. The corpus table is below. **Coverage label:** study was caption-based; where a video's teaching depends on shown gameplay/UI frames, that is marked in the topic file and those frames have not all been visually inspected yet (visual pass is logged as open follow-up in SOURCES.md). Three more candidate videos could not be transcribed (mirror/bot-wall limits) and are listed as gaps in `SOURCES.md`.
 3. **Distillation** - each topic file lists the techniques with their source. Claims are labeled: **[creator]** = what the video says (their experience, not proven fact), **[docs]** = Roblox's own documentation, **[instinct]** = my judgment applying it.
 4. **Application** - `07-SOP-APPLICATIONS.md` maps the strongest techniques onto SOP's real, current state (verified against `INSTINCT/00-START-HERE.md`, `02-GAME-OVERVIEW.md`, `09-DESIGN-PHILOSOPHY.md`, `10-ROADMAP.md` at v635). Existing features are named as existing; nothing is pitched as missing without checking.
 
@@ -41,9 +41,20 @@ What was actually done, step by step:
 | 11 | Monetization | How I Made $10M Robux in 30 Days | (solo dev) | https://www.youtube.com/watch?v=xqHXDYbuF2w |
 | 12 | Fun | Secrets of Game Feel and Juice | Game Maker's Toolkit | https://www.youtube.com/watch?v=216_5nu4aVQ |
 | 13 | Fun | What Makes a Game Feel Mysterious? | Game Maker's Toolkit | https://www.youtube.com/watch?v=ilnq1ZNmhoM |
-| 14 | Retention (docs) | Retention analytics | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/analytics/retention |
-| 15 | UI (docs) | UI and UX design | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/game-design/ui-ux-design |
-| 16 | Design (docs) | Design for Roblox | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/game-design/design-for-roblox |
+| 14 | Retention | What are retention metrics on Roblox? | Roblox (official) | https://www.youtube.com/watch?v=LpAU6TheAZ4 |
+| 15 | Gameplay loops | What are loops in game design? | Game Design Theory | https://www.youtube.com/watch?v=PMj8Q4ViKzs |
+| 16 | Gameplay loops | What We Can Learn From DOOM | Game Maker's Toolkit | https://www.youtube.com/watch?v=yuOObGjCA7Q |
+| 17 | UI design | The Power of Video Game HUDs | Game Maker's Toolkit | https://www.youtube.com/watch?v=4Bv45aPMGyI |
+| 18 | Onboarding/design | Can we Improve Tutorials for Complex Games? | Game Maker's Toolkit | https://www.youtube.com/watch?v=-GV814cWiAw |
+| 19 | Design/feel | Sequelitis - Mega Man Classic vs. Mega Man X | Egoraptor | https://www.youtube.com/watch?v=8FpigqfcvlM |
+| 20 | Roblox dev & design | How I made a FRONT PAGE game in 30 Days! | (solo dev) | https://www.youtube.com/watch?v=4-ge-E9WvM4 |
+| D1 | Retention (docs) | Retention analytics | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/analytics/retention |
+| D2 | UI (docs) | UI and UX design | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/game-design/ui-ux-design |
+| D3 | Design (docs) | Design for Roblox | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/game-design/design-for-roblox |
+
+## Version snapshot warning
+
+Everything labeled "verified in repo" was checked against the **sop-workshop repo snapshot at v635 (2026-11-02)**. The live private test place was at **v747 as of 2026-11-06** (owner's own publish) and may be newer now. The repo is therefore *older* than the game: treat every "SOP currently has X" as "SOP had X at v635", and every recommendation as conditional on re-checking the current game. Nothing here claims a feature is missing from the current game.
 
 ## Index
 
