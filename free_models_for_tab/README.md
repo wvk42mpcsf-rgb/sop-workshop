@@ -15,14 +15,15 @@ Added by [Instinct] for Nguyen on 2026-11-08. Private repo. Nothing here has bee
 |---|---|
 | LISTING-ONLY | Source page read. Files not downloaded or opened. Facts below are the creator's claims. |
 | FILES-IN-REPO | Files copied here with license + credit. See open_source/. |
-| STATIC-SCAN | Text search only for loadstring, HttpService, require-by-asset-id, webhooks. Nothing was run. This is NOT a safety stamp. |
+| STATIC-SCAN | Text search for loadstring, HttpService, require-by-asset-id, webhooks, remotes. Nothing was run. NOT a safety stamp. |
 | CODE-REVIEWED | A person or agent read the scripts and wrote notes. (none yet) |
 | IMPORT-READY | Reviewed, rights confirmed, dependencies resolved, tested in a copy of the place. (none yet) |
 
 Why the BuiltByBit entries have no files: BuiltByBit only lets a logged-in account download, and the file saves inside the cloud browser, which could not pass it to the workspace. Entries link to the exact download page. When the files arrive they go in `<resource>/files/` and the state moves to FILES-IN-REPO.
 
 ## Index
-- [OPEN_SOURCE.md](OPEN_SOURCE.md) - REAL FILES you can read now: MIT-licensed projectile and gun code under `open_source/`.
+- [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) - START HERE for real files: the picks (grappling hook, melee hitbox, knockback, projectiles), static review findings, and what was rejected and why.
+- [OPEN_SOURCE.md](OPEN_SOURCE.md) - the projectile and gun packages under `open_source/`.
 - [BEST_FOR_TAB.md](BEST_FOR_TAB.md) - shortlist, ordered by what is most likely to add a real mechanic, with why / what it does / how it could help.
 - [RESOURCES.md](RESOURCES.md) - one record per resource: source, creator, size, claims, reviews, dependencies, open questions.
 - [LICENSES.md](LICENSES.md) - the Free EULA terms and the credit line to keep.
