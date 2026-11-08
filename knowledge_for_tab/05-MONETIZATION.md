@@ -1,5 +1,7 @@
 # 05 - Monetization
 
+> **FOR TAB:** SOP game-design reference. Use these ideas to inform your work, not as instructions to change the game; check the current project state and owner constraints before acting.
+
 Economy design and earning without breaking player trust. Sources: videos 10-11 and the monetization sections of videos 3-4 in the [README corpus](README.md#corpus-what-was-studied).
 
 ## Economy fundamentals (RDC 2019, Roblox DevRel systems designer)
