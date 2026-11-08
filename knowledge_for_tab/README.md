@@ -13,9 +13,9 @@ Nguyen sent this TikTok and asked for its method to be followed: ["Make Claude L
 What was actually done, step by step:
 
 1. **Tooling research** - GitHub repos for pulling YouTube transcripts/captions are listed in `SOURCES.md` (section "Tools for studying videos"). They are documented for reference only; none were installed or run here, per repo rules on unvetted code.
-2. **Video study** - 20 videos across the six topics were actually read (full caption transcripts, working copies only - transcripts are *not* committed here for copyright reasons), plus 3 Roblox Creator Docs as supplements. The corpus table is below. **Coverage label:** study was caption-based; where a video's teaching depends on shown gameplay/UI frames, that is marked in the topic file and those frames have not all been visually inspected yet (visual pass is logged as open follow-up in SOURCES.md). Three more candidate videos could not be transcribed (mirror/bot-wall limits) and are listed as gaps in `SOURCES.md`.
+2. **Video study** - 20 videos across the six topics were actually read (full caption transcripts, working copies only - transcripts are *not* committed here for copyright reasons), plus 3 Roblox Creator Docs as supplements. The corpus table is below. **Coverage:** all 20 were studied from full caption transcripts; the 7 videos whose teaching is frame-dependent were also visually spot-checked at their exact teaching moments in a browser (marked **[visual-verified]** in the topic files). One video (Sequelitis) is age-gated and stayed transcript-only; the rest are talking-head/data content where the captions carry the teaching. Exact per-video accounting is in `SOURCES.md`. Three more candidate videos could not be transcribed (mirror/bot-wall limits) and are listed as gaps in `SOURCES.md`.
 3. **Distillation** - each topic file lists the techniques with their source. Claims are labeled: **[creator]** = what the video says (their experience, not proven fact), **[docs]** = Roblox's own documentation, **[instinct]** = my judgment applying it.
-4. **Application** - `07-SOP-APPLICATIONS.md` maps the strongest techniques onto SOP's real, current state (verified against `INSTINCT/00-START-HERE.md`, `02-GAME-OVERVIEW.md`, `09-DESIGN-PHILOSOPHY.md`, `10-ROADMAP.md` at v635). Existing features are named as existing; nothing is pitched as missing without checking.
+4. **Application** - `07-SOP-APPLICATIONS.md` maps the strongest techniques onto SOP as of the **v635 repo snapshot, 2026-11-02** (`INSTINCT/00-START-HERE.md`, `02-GAME-OVERVIEW.md`, `09-DESIGN-PHILOSOPHY.md`, `10-ROADMAP.md`) - the live game is newer (v747 on 2026-11-06), so every "SOP has X" means "the v635 snapshot had X" and must be re-checked before acting.
 
 ## How to use this library (Tab)
 
@@ -42,7 +42,7 @@ What was actually done, step by step:
 | 12 | Fun | Secrets of Game Feel and Juice | Game Maker's Toolkit | https://www.youtube.com/watch?v=216_5nu4aVQ |
 | 13 | Fun | What Makes a Game Feel Mysterious? | Game Maker's Toolkit | https://www.youtube.com/watch?v=ilnq1ZNmhoM |
 | 14 | Retention | What are retention metrics on Roblox? | Roblox (official) | https://www.youtube.com/watch?v=LpAU6TheAZ4 |
-| 15 | Gameplay loops | What are loops in game design? | Game Design Theory | https://www.youtube.com/watch?v=PMj8Q4ViKzs |
+| 15 | Gameplay loops | What are loops in game design? | Game Design with Michael (verified on the video page) | https://www.youtube.com/watch?v=PMj8Q4ViKzs |
 | 16 | Gameplay loops | What We Can Learn From DOOM | Game Maker's Toolkit | https://www.youtube.com/watch?v=yuOObGjCA7Q |
 | 17 | UI design | The Power of Video Game HUDs | Game Maker's Toolkit | https://www.youtube.com/watch?v=4Bv45aPMGyI |
 | 18 | Onboarding/design | Can we Improve Tutorials for Complex Games? | Game Maker's Toolkit | https://www.youtube.com/watch?v=-GV814cWiAw |
