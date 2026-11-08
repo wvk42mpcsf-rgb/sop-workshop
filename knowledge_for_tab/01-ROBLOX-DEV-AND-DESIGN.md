@@ -43,6 +43,14 @@ How successful (mostly solo) Roblox developers actually take a game from idea to
 - Player joins after the round started
 - First minute clear; mobile playable; data saving, rewards and purchases tested; no serious console errors; no stolen assets; no misleading thumbnail; private-server test done
 
+## Tutorials and onboarding lessons (GV814cWiAw, 8FpigqfcvlM, 4-ge-E9WvM4)
+
+- **[creator]** GMTK (tutorials for complex games): speed up the feedback cycle so players see consequences of choices themselves; advisor characters can recommend/warn instead of forcing. **[visual-verified]** Frames checked: Total War: Troy's UI that expands as you play (progressive disclosure, ~5:55), and Total War: Three Kingdoms' opening choice "I am new to Total War / I have played Total War before" (~19:26) - the game adapts how much advice it gives based on the player's answer. Worth copying: ask once, then tune onboarding depth.
+- **[creator]** Leverage what players already know - spikes hurt, ice is slippery, bucket-on-head zombie is tougher than cone-head; copy everyday app conventions (Tinder swipes, map icons, red=bad/green=good, funnel=filter) instead of inventing UI language.
+- **[creator]** Don't assume genre literacy: Total War: Troy's hourglass "end turn" button read as "loading" to new players (one tester spent 40 minutes stuck on turn 1) - swapped for an arrow before launch. **Playtest your tutorial with fresh players, a lot.**
+- **[creator]** Egoraptor (Mega Man X Sequelitis): teach through play, not cutscenes - the X intro stage communicates threat, goals, and mechanics with zero text, and makes you *feel* the fantasy (helpless vs Vile now, destined to surpass Zero later) instead of telling it. Keep tight legacy controls ("why fix what isn't broken") and let movement abilities reshape level design rather than the reverse. Note: SOP's owner already rejected a wall-run ability - this video informs teaching-by-level-design, not movement proposals. **[access gap]** Visual study blocked: the video is age-gated on YouTube and the research browser session is signed out, so frames could not be inspected; the lessons here are transcript-only.
+- **[creator]** Front-page solo dev (4-ge-E9WvM4): CCU crashed to ~zero when ads stopped; the win condition was *not quitting* - daily improvements (bug fixes, content, features), player feedback, metrics and revenue work, until organic growth compounded. "Game development is a marathon, not a sprint."
+
 ## Launch is the start of measurement, not the finish line
 
 - **[creator]** (RIWPfMJyVhQ) Ads seeded ~50 CCU with bad metrics and an insulting dislike ratio; daily improvements continued; two more small ad campaigns; then he turned ads off and organic metrics climbed week over week to 5-7k CCU. Early ad traffic always looks worse - those players don't know the game.
