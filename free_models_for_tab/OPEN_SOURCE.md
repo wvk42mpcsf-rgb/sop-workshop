@@ -9,6 +9,16 @@ Both are MIT licensed. License text and source URL sit beside the code (`SOURCE.
 
 Full pinned upstream archives: open_source/upstream_archives/ (Secure-Cast at fe3c585, gun-system at e36c6dc). The numeric prefix on the zip names is an upload artifact. The loose secure-cast files are excerpts for reading, not a runnable package. Use the archive.
 
+## Added: two more full upstream archives (STATIC-SCAN only, not run)
+Both are in open_source/upstream_archives/ (numeric prefix on the zip names is an upload artifact). Each zip is the complete upstream repo at the pinned commit.
+
+| Archive | Commit | License | What it is | Notes |
+|---|---|---|---|---|
+| Projectile-Replication-c6066b0.zip | c6066b047a0d9fecb19170dcf6cbe79f041af2c5 | MIT, Copyright (c) 2022 Innovation Inc Thermal Power Plant | Client and server projectile replication with mouse, touch and gamepad input, weapon state, crosshair UI, update loop. Includes Rojo project files for a demo place. | Source https://github.com/IITPP-Roblox/Projectile-Replication . Needs Rojo and Wally to build, per its README. 29 Lua files. Text scan clean (no loadstring, HttpService, asset-id require, webhooks). Candidate use: how to keep projectiles in sync between client and server. Untested. |
+| EasyBullet-64eae1e.zip | 64eae1e5def640d764205c1803da741ae415e7ab | MIT, Copyright (c) 2023 Zach Curtis | Small bullet handler that accounts for network desync. | Source https://github.com/ZachCurtis/EasyBullet . 5 Lua files plus a docs site. Only HttpService use is GenerateGUID for ids. Candidate use: a compact reference for lag-aware projectiles. Untested. |
+
+Skipped on purpose: SPEARHEAD (GPL-3.0), FastCast2 (license not stated on GitHub).
+
 ## How these could help SOP (candidate ideas, none tested)
 - Bow: secure-cast shows how to simulate a falling projectile on the server. gun-system's client/server split shows where the hit check goes. Together they cover the two halves of a bow. How they behave with moving pillars is unverified.
 - Anti-exploit: gun-system validates damage on the server instead of trusting the client.
