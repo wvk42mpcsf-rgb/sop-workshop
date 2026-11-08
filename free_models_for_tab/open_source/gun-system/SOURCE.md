@@ -1,4 +1,6 @@
 # gun-system (JonathanKwak) - FILES-IN-REPO (all 5 upstream files) + pinned archive
+> **FOR TAB:** Provenance note for bundled third-party reference files. This does not approve running or importing them; use the companion review and verify rights and owner approval first.
+
 - Source: https://github.com/JonathanKwak/gun-system (default branch main, last push 2025-06-28)
 - License: MIT, Copyright (c) 2025 JonathanKwak. Full text in LICENSE next to this file. Keep it with any copy.
 - Retrieved 2026-11-08 as the repo zip. Files here are byte-for-byte copies: config.lua, gun_client.lua, gun_server.lua, README.md (upstream), LICENSE.
