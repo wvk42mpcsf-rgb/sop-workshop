@@ -1,5 +1,7 @@
 # Open-source code you can read now (FILES-IN-REPO)
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 Both are MIT licensed. License text and source URL sit beside the code (`SOURCE.md`, `LICENSE`). Nothing was run. A text scan found no loadstring, no require-by-asset-id, no webhooks. That is not a safety review, so read before you adapt.
 
 | Folder | What it gives Tab | Source | Not included |
