@@ -30,7 +30,7 @@ Return: server-owned eligibility, duration and recovery, plus tests for water/de
 
 ### A melee tool needs a hit-detection comparison
 
-Read [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md), ShapecastHitbox. Preserve the local module tree. It supplies no networking policy. Read its unreviewed solvers before judging it. Knockback-Module is a small impulse example, not an eligibility/cooldown system.
+Read [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md), ShapecastHitbox follow-up, then the original [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md). The deeper source read found timer, blockcast-state and debug-bookkeeping concerns; do not adopt it from the old shortlist alone. Preserve the local module tree. It supplies no networking policy. Read its unreviewed solvers before judging it. Knockback-Module is a small impulse example, not an eligibility/cooldown system.
 
 Return: current hitbox behavior, smallest candidate replacement, server checks and repeat-hit policy. Do not assume moving-pillar compatibility.
 
@@ -45,6 +45,10 @@ Return: a demonstrated current problem and why the existing implementation canno
 Read the bounded ZonePlus review in [DEPENDENCIES_AND_ZONES.md](DEPENDENCIES_AND_ZONES.md). It is a pointer, not a shipped source package. Its collision groups, rotation updates, relocation behavior and embedded-source ancestry need checking. Compare with a native spatial query before adding a library.
 
 Return: exact overlap semantics, server ownership, boundary/reset tests and evidence that a library is needed. No new reward, damage or invulnerability rule is approved by this route.
+
+### A cosmetic path needs rounded corners
+
+Read [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md), BezierPath. Actual source is in [CURVE_SOURCE.zip](2-CURVE_SOURCE.zip). It rounds waypoint paths, not ballistic flight or navigation. Endpoint orientation, degenerate paths, lookup cost and debug cleanup need checking. Keep real collision and authority in the current mechanic. This is a math reference, not a ready-made new item.
 
 ### Bots or ambient lobby motion are a real priority
 
