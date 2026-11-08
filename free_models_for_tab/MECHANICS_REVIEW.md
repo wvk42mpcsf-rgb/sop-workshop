@@ -1,0 +1,52 @@
+# Mechanics review (static, nothing run)
+
+Method: archives were unpacked and searched as text for loadstring, require-by-asset-id, getfenv, webhooks, HttpService network calls, RemoteEvent/Function use, DataStore/Marketplace/Teleport services, and rbxassetid references. Read-through of the READMEs and entry points. NOTHING WAS EXECUTED, no place was opened, no Studio. A clean scan is not a safety stamp. Every pick is UNTESTED, and compatibility with SOP and its moving pillars is UNVERIFIED.
+
+## Picks, in order of how directly they add a mechanic
+
+### 1. Hooksystem (Ecliptorhizes) - grappling hook movement
+- Archive: open_source/upstream_archives/10-Hooksystem-src-4e679e9.zip (names get a numeric prefix from the upload tool)
+- Source: https://github.com/Ecliptorhizes/Hooksystem at commit 4e679e9bb10fe717bebcbb94f23b1121c7b10a47. MIT, Copyright (c) 2026 Ecliptorhize.
+- IMPORTANT: this is a FILTERED SNAPSHOT, not the full repo. Left out: node_modules (about 3,000 files), docs gameplay video and gif, package-lock and sourcemap. Included: LICENSE, README, default.project.json, all of src/ (23 Luau files, 117 KB) and docs/DEV_TUNING.md. The full repo is at the source URL.
+- What it does (per README and file names): shoot dual grappling hooks (Q and E), rope constraints and pendulum swing, reel in or out, boost on SPACE, a gas resource that drains and regenerates, optional live tuning.
+- Why it is on the list: it is a complete traversal mechanic (HookProjectile, HookPhysics, HookConstraints, HookGas, HookVisual, client HookController). A candidate for moving between pillars. Whether it works with moving pillars is unverified.
+- Static review findings:
+  - Network: HttpService GetAsync/RequestAsync only in src/server/DevTuningServer.luau, which returns immediately unless RunService:IsStudio(). Default URL is http://localhost:34873. Plus MessagingService there. Review before reuse and do not ship that file.
+  - Dependencies NOT included and needed: Knit (Packages.Knit) and devsparkle maid through Wally (Packages/_Index). Also lobby, round, map and spawn services that are game-specific (src/server/services). Expect to strip those.
+  - No loadstring, no require by asset id, no rbxassetid references, no DataStore, Marketplace or Teleport use. Hook remotes go through Knit, so there are no raw RemoteEvent names to check.
+  - README says the project is uncopylocked, which supports reuse alongside the MIT license.
+
+### 2. ShapecastHitbox (Team Swordphin) - melee hit detection
+- Archive: open_source/upstream_archives/11-shapecasthitbox-ac5c0e0.zip. Full repo (20 files, 16 KB).
+- Source: https://github.com/teamswordphin/shapecasthitbox at commit ac5c0e0a9fe74682b79c93b2e54417181d2ac436. MIT, Copyright (c) 2024 Team Swordphin.
+- What it does: shapecast based melee hitboxes with raycast, spherecast, blockcast and attachment solvers. Successor to RaycastHitbox. README install section says "To do".
+- Why: a hitbox layer for any melee weapon. Candidate for a sword or tool.
+- Static review: only RunService. No remotes, no network, no asset ids, no loadstring. Requires are local solver modules.
+
+### 3. Knockback-Module (Ic35k)
+- Archive: open_source/upstream_archives/12-Knockback-Module-8ff73ba.zip. Full repo (3 files).
+- Source: https://github.com/Ic35k/Knockback-Module at commit 8ff73ba5fe991bb876b13a357b4f229071fc5d94. MIT, Copyright (c) 2022 Ic35k.
+- What it does: ApplyKnockBack.new(enemyCharacter, character, range, height):Construct() pushes a target away.
+- Why: tiny, readable knockback example for a melee or ranged hit. Very small, so treat as a pattern, not a framework.
+- Static review: no services, no remotes, no network, no asset ids.
+
+### 4-7. Projectile and weapon code (see OPEN_SOURCE.md)
+Secure-Cast (excerpts plus full archive), gun-system (whole repo, needs outside modules), Projectile-Replication (full), EasyBullet (full). Same scan method.
+
+## Evaluated and NOT added
+| Candidate | Why not |
+|---|---|
+| JimmyHelp/EZMount | MIT, but it is a Minecraft Figura mod (custom mount models for Minecraft entities), not Roblox. |
+| frosteen/Roblox_LUA_Weapon_Scripts | MIT, but 2012-era Roblox scripts that the author says may no longer work; they rewrite the character joints. Poor fit. |
+| maemreyo/ruthless-rbx-move-system | Repo says it was extracted from LettuceDev's movement system and bundles third-party modules (CameraShaker, FastCastRedux, RaycastHitboxV4). MIT is claimed by the repo owner, but the rights to the extracted work are unresolved. Parked. |
+| easy-games/chickynoid | MIT, 14 MB character controller (server-authoritative). Heavy and a networking replacement, not a drop-in feature. Parked for a later pass. |
+| OpenChassis, A-Chassis, B-Chassis | Vehicle chassis. Not a SOP priority. A-Chassis and B-Chassis are MPL-2.0, which needs its own review. |
+| SPEARHEAD | GPL-3.0. Not mixed into this repo on purpose. |
+| FastCast2 | License not stated on GitHub (NOASSERTION). |
+| Bow-specific repos (Napiophelios/basic_bow, LoadingL0n3ly/Bow_Game, jakebball/ultimatearrowsimulator) | No license stated, or tiny and old. No bow with a clear redistribution license was found on GitHub. The SKATER bow stays the main candidate and is still not downloaded. |
+| Vetra, WCS | MIT, but large frameworks. Not read yet. Parked. |
+
+## Still missing
+- The SKATER STUDIOS bow file and the other BuiltByBit files (download cannot leave the cloud browser).
+- A bow with a clear license that can be copied.
+- Visual previews of the mechanics (only the creators' demo links so far).
