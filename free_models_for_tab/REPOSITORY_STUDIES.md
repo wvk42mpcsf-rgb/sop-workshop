@@ -18,6 +18,10 @@ This is a selected learning set, **not an objective ranking of all GitHub games*
 
 All three sampled revisions have MIT code licenses. Celeste's README explicitly excludes commercial game/assets from that grant. This set publishes original teaching notes and links, **not copied games, assets or framework bundles**. Do not assume a repository-level license clears every external dependency/media file. See [evidence and coverage](STUDY_SOURCES.md).
 
+## Full games: philosophy and audience success
+
+[PHILOSOPHY_AND_SUCCESS.md](PHILOSOPHY_AND_SUCCESS.md) studies Shattered Pixel Dungeon and Mindustry with separate outcome evidence, author rationale, source mechanisms and hypotheses. It asks why people choose, learn and return to a game without claiming code patterns cause popularity. Those GPL repositories are study/link-only, not source bundles.
+
 ## Choose the lesson by a question, not by a package
 
 ### "Why does an action feel deliberate instead of mushy?"
