@@ -1,0 +1,42 @@
+# Best for Tab (shortlist)
+
+Order = most direct mechanic first. All facts are from the creator's listing pages (fetched 2026-11-08), not from reading the files. "Candidate use" is an idea to evaluate, not a claim that it fits or works with SOP's moving pillars. That is unverified for every entry.
+
+## 1. Free Bow & Arrow System (R6) - LISTING-ONLY
+- Source: https://builtbybit.com/resources/free-bow-arrow-system.91392/ (1.1 MB, 2,065 downloads, published 2026-01-26)
+- Demo: https://youtu.be/1He8pOUybGg
+- What it does (creator claims): left-click fires arrows, right-click aim-down-sights, damage arrows with configurable falloff, arrow drop-off physics, draw and run animations, camera FOV sliders, VFX and SFX.
+- Why it's worth reading: it is a complete ranged-weapon loop (input, projectile arc, damage, camera) in one module. Good for learning how to structure a projectile weapon.
+- Candidate use for SOP: a ranged weapon or tool with arc physics.
+- Cautions: R6 only per listing. Reviews: 6, all 4 or 5 stars. One reviewer said it did not work for them (a setup question, unanswered) and one wished it were an item. So it may be a StarterPlayer system, not a Tool. Check how it is wired before assuming.
+
+## 2. Advanced Wall Run System (R6) - LISTING-ONLY
+- Source: https://builtbybit.com/resources/advanced-wall-run-system.127676/ (101 KB, 323 downloads) Demo: https://youtu.be/Kg1O1IOMuXQ
+- What it does (claims): hold jump near any wall or part to attach and run along it, release to leap off diagonally. PID-based wall physics, spring movement, camera tilt and shake, keyboard, controller and mobile through Roblox's Input Action System. One settings module.
+- Dependency: built on Sleitnick's RbxUtil packages (Trove, Signal, Spring, PID, Shake, Log). Those are separate licensed packages. Check their licenses before reuse.
+- Reviews: one 5-star, one 1-star ("doesn't work", no detail).
+- Candidate use: traversal between pillars. Behavior on moving parts is unverified.
+- Flags on page: open source, DRM-free, unobfuscated.
+
+## 3. FREE Hoverboard System - LISTING-ONLY
+- Source: https://builtbybit.com/resources/free-hoverboard-system.118328/ (181 KB, 437 downloads, published 2026-07-28) Demo: https://youtu.be/GsBUYz-43WU
+- Claims: slope physics, smooth floating and movement, model, animations, mobile support, setup video. (Includes a UI. The UI is not why it is here.)
+- Candidate use: a movement vehicle. Its slope handling could be worth reading for ground-following logic.
+
+## 4. FREE Mounting & Riding System - LISTING-ONLY
+- Source: https://builtbybit.com/resources/free-mounting-riding-system.118327/ (409 KB, 329 downloads, published 2026-07-28) Demo: https://youtu.be/695oy_eA7Z4
+- Claims: mount and ride system with wolf models and animations, walk, run and jump, VFX, mobile support.
+- Candidate use: rideable creature or mount mechanic. Not an R15 vs R6 statement on the page, so check.
+
+## 5. FREE R15 & R6 Revolver & Knife System - LISTING-ONLY
+- Source: https://builtbybit.com/resources/free-r15-r6-revolver-knife-system.118324/ (233 KB, 357 downloads, published 2026-07-28) Demo: https://youtu.be/o_IytCgbLcg is the creator's gun showcase, check it matches.
+- Claims: R6 and R15, shooting, reload, knife stab, knife throw, animations, mobile.
+- Candidate use: melee and thrown-weapon patterns (the knife throw is a projectile arc too).
+
+## 6. Advanced Flight System (R15 only) - LISTING-ONLY
+- Source: https://builtbybit.com/resources/advanced-flight-system.127671/ (395 downloads) Demo: https://youtu.be/YiMBFe3mdJo
+- Claims: spring-based flight with momentum, dive and climb, boost, air brake, barrel roll, auto-land, wall-hit knockoff, speed-based camera FOV and shake, limb trails, replicated effects.
+- Separate R15 bucket. SOP's rig type is not checked here.
+
+## Not downloaded yet, found on the creator's Discord (listing pages not checked)
+Swimming, car driving, fishing, mining, first-person gun, first-person fist combat, wheel spin with data saving, wallstick, slime RNG upgrade tree, murder mystery. Demo videos are listed in RESOURCES.md.
