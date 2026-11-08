@@ -1,4 +1,6 @@
 # Licenses and credit
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 Per-listing page, "Free EULA" (read 2026-11-08 on the five listings named in RESOURCES.md).
 Allowed: hosting, commercial use, modification, redistribution under the same terms, unlimited projects.
 Not allowed: removing attribution, credit or watermark; relicensing.
