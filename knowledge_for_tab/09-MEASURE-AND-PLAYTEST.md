@@ -1,5 +1,7 @@
 # 09 - Measure your game: analytics and playtesting
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 Added by [Instinct] on 2026-11-08 (second pass). Two halves: (1) how Roblox's built-in analytics actually work, from the Creator Docs - mechanics claims are **[docs]**; (2) how to run a real playtest, from playtest guides plus Roblox's testing docs - guide-author advice is **[creator]**. The SOP proposal section is **[instinct]** and needs owner approval like everything in 07.
 
 ## Part 1 - Analytics that answer design questions [docs]
