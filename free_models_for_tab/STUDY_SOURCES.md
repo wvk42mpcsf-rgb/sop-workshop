@@ -1,0 +1,61 @@
+# Repository-study evidence and limits
+
+> **FOR TAB:** Evidence ledger for [the learning set](REPOSITORY_STUDIES.md), checked 2026-11-08. Source reading only. No game, upstream tests, package manager, build hooks or external developer tools were executed. This is not a ranking by stars or a framework-adoption audit.
+
+## Revision pinning
+
+Public GitHub repository/commit/tree metadata was read, then selected files were fetched from those exact revisions as text. Important source pages were also fetched as readable pages to verify their identities and links. This avoids mixing a current tutorial with an unidentified historical source file. It does not prove upstream authorship beyond the observed repository, security, compatibility or reproducible builds.
+
+| Repository | Observed selected revision | Commit date returned by GitHub | Code license read | Use here |
+|---|---|---|---|---|
+| [NoelFB/Celeste](https://github.com/NoelFB/Celeste) | `1b0ce45c75e05649ae91b44a8bb6b196684e4352` | 2021-08-05 | MIT; README excludes commercial game/assets | Commentary and selected player-code regions |
+| [gdquest-demos/godot-platformer-2d](https://github.com/gdquest-demos/godot-platformer-2d/) | `0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef` | 2021-02-23 | MIT | Educational scope and selected state/character/hook files |
+| [wad4444/WCS](https://github.com/wad4444/wcs) | `091a53e2e82be74fa8792f1023dab73d650ff597` | 2025-11-12 | MIT | Skill lifetime, holdable variant, selected character/status behavior and docs/tests |
+
+Old commit dates are deliberate context, not a claim these projects have current engine compatibility, active support or no newer releases elsewhere. WCS is studied at the returned repository revision; release packaging/generated Luau equivalence was not checked. Celeste and GDQuest are valuable historical teaching material, not automatically current platform recipes.
+
+## Claim-to-source map
+
+### Celeste: order, intent and the cost of splitting behavior
+
+- [Repository README](https://github.com/NoelFB/Celeste): learning excerpt and explicit commercial-asset license boundary. Read in full.
+- [Authors' Player commentary](https://github.com/NoelFB/Celeste/blob/1b0ce45c75e05649ae91b44a8bb6b196684e4352/Source/Player/Readme.md): intentional sequential player logic, shared components, animation/cutscene refactor regrets, context-specific testing choices. Read in full. These are author explanations, not this study's guesses about their motives.
+- [Player.cs](https://github.com/NoelFB/Celeste/blob/1b0ce45c75e05649ae91b44a8bb6b196684e4352/Source/Player/Player.cs): constants 20-135; registration 305-348; timer update 690-760; Jump around 1659-1692; NormalUpdate around 2784-3016; dash begin/update/coroutine around 3442-3632. Selected regions were read; not the whole file. Jump-grace constant, consume/reset behavior, variable jump and staged dash feedback support the lesson.
+- PICO-8 README was read to distinguish Classic from commercial-game excerpts. Classic.cs was downloaded as text but **not fully studied** and no design claim relies on a full review of it. No claim that either source folder is a complete standalone game.
+
+### GDQuest: explicit states and bounded educational scope
+
+- [Pinned README.org](https://github.com/gdquest-demos/godot-platformer-2d/blob/0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef/README.org): mission, education before breadth, control quality and small scope. Read in full. Its old build instructions were treated as data, not followed.
+- [StateMachine.gd](https://github.com/gdquest-demos/godot-platformer-2d/blob/0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef/game/src/Main/StateMachine/StateMachine.gd): callback forwarding and exit/assignment/enter transition order. Read in full.
+- [State.gd](https://github.com/gdquest-demos/godot-platformer-2d/blob/0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef/game/src/Main/StateMachine/State.gd): parent lookup, interface and explicit parent-delegation comment. Read in full.
+- [Move.gd](https://github.com/gdquest-demos/godot-platformer-2d/blob/0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef/game/src/Player/States/Move.gd): shared movement and matching signal connect/disconnect ownership. Read in full, along with Player.gd, Idle.gd, Run.gd, Air.gd, Skin.gd and Hook.gd/Aim.gd/Fire.gd at the same revision.
+- [Stagger.gd](https://github.com/gdquest-demos/godot-platformer-2d/blob/0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef/game/src/Player/States/Stagger.gd): timer/yield/transition path prompts an async ownership question. Read in full. No reproduced stale callback or complete scene-lifetime audit claimed.
+- Other AI states, level systems, scene resources, native heatmap extension and engine internals were not fully reviewed. No Godot build or import.
+
+### WCS: an ability's lifecycle, not a promise of safe combat
+
+- [skill.ts](https://github.com/wad4444/WCS/blob/091a53e2e82be74fa8792f1023dab73d650ff597/src/source/skill.ts): lines 1-420 and 480-642 read, including two cleanup lifetimes, Start policy gates, ordinary callback completion/End, thread cancellation, Destroy, cooldown and state replication hooks. Metadata/damage helper middle section and registration tail were not fully studied. No claim all skill code was audited.
+- [holdableSkill.ts](https://github.com/wad4444/WCS/blob/091a53e2e82be74fa8792f1023dab73d650ff597/src/source/holdableSkill.ts): read in full. Separate hold timer, callback and end behavior support the ordinary-vs-holdable contrast.
+- [character.ts](https://github.com/wad4444/WCS/blob/091a53e2e82be74fa8792f1023dab73d650ff597/src/source/character.ts): selected damage/status subscription region around 280-340 and property application 765-823 read, plus ownership searches. Not the full character class. Initial 160 lines of statusEffect.ts read for data/ownership shape, not its full behavior.
+- [Skill tests](https://github.com/wad4444/WCS/blob/091a53e2e82be74fa8792f1023dab73d650ff597/src/tests/skill.spec.ts): read in full as examples of contract questions. No tests executed; presence of a test does not prove it passes or covers networking races.
+- [Replication tutorial](https://github.com/wad4444/WCS/blob/091a53e2e82be74fa8792f1023dab73d650ff597/docs/docs/tutorial/skills/replication-explained.md): server-start/request distinction. Read in full, along with same-revision behavior, ability-state, holdable, client/server setup and argument-validation tutorials.
+- [Humanoid-data tutorial](https://github.com/wad4444/WCS/blob/091a53e2e82be74fa8792f1023dab73d650ff597/docs/docs/tutorial/statuses/humanoid-data.md): intended Set/Increment/priority semantics. Read in full and compared with sampled calculateAppliedProps. Documentation intent is not silently substituted for implementation; mixed ordering/ties remain questions, not verified outcomes.
+- [Author's Roblox forum thread](https://devforum.roblox.com/t/25-wcs-a-combat-system-framework/2843521): community-facing positioning and tutorial context. It is not independent proof of safety, performance or suitability. The source, not promotional claims, supports the lesson.
+- Networking handlers/serializer, all dependencies, generated release artifacts, mobile integration and SOP compatibility remain unverified. No WCS source copied into SOP.
+
+## Cross-checking the ideas
+
+Robert Nystrom's [State chapter](https://gameprogrammingpatterns.com/state.html) was checked for invalid boolean combinations, entry/exit, concurrent dimensions and hierarchy. Relevant sections of [Event Queue](https://gameprogrammingpatterns.com/event-queue.html) were checked for delayed-world-state and complexity tradeoffs. These are explanatory sources, not evidence that SOP needs a global event bus. No book text/code bundle was republished.
+
+This set combines actual implementation, author decision commentary/tutorials and community context. There is no independent benchmark of these three against all alternatives. "Best" here means the selected set is especially useful for the stated learning questions, with evidence and limits exposed.
+
+## What is interpretation rather than source fact?
+
+The proposed SOP exercises, lesson order, selection criteria and transfer questions are authored analysis. No source establishes that current SOP has a weak action, conflicting statuses or poor state organization. Those hypotheses must be checked against Tab's current build. No retention/revenue/performance increase is predicted.
+
+## What would change the recommendation?
+
+- Current SOP already has clear lifecycle/order/presentation ownership: explain and preserve it, rather than replacing it.
+- A proposed adaptation touches a locked system: keep it as a study exercise until separately authorized.
+- A source revision/license changes: re-read the affected source and preserve the existing audience/credits before copying anything.
+- A trial would require new uploads, external dependencies or controller/data/round migration: treat it as a different proposal, not a consequence of reading this set.
