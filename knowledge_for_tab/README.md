@@ -1,5 +1,7 @@
 # Game Design Library for Tab
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 Added by [Instinct] for Nguyen on 2026-11-08. Private repo. This is a **study library**: distilled techniques from well-known Roblox and game-design videos, organized so Tab (or anyone working here) can learn each topic and see how it maps to Survive On Pillars (SOP).
 
 **Nothing here is a game change.** Every application in `07-SOP-APPLICATIONS.md` is a recommendation only. The owner approves what goes into SOP, and the locked systems and rejected-ideas lists in `INSTINCT/09-DESIGN-PHILOSOPHY.md` still win over anything written here.
