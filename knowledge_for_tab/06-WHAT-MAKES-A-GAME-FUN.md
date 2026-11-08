@@ -40,4 +40,4 @@ Concrete, crib-able techniques (GMTK, stolen from Vlambeer talks):
 
 ## SOP note
 
-SOP's strongest existing fun assets (verified): the water-rising endgame (built-in intensity ramp - GMTK pacing, enforced by design), the random-item cadence (novelty every 10 s), cinematic roll cutscenes for rare blessings (anticipation + spectacle - the owner approves these one by one), and the Index (collection long-term goal). Proposals built from this file are in `07-SOP-APPLICATIONS.md`.
+SOP's strongest existing fun assets (verified at the v635 repo snapshot, 2026-11-02 - live game newer): the water-rising endgame (built-in intensity ramp - GMTK pacing, enforced by design), the random-item cadence (novelty every 10 s), cinematic roll cutscenes for rare blessings (anticipation + spectacle - the owner approves these one by one), and the Index (collection long-term goal). Proposals built from this file are in `07-SOP-APPLICATIONS.md`.
