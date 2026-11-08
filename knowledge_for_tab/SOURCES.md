@@ -20,7 +20,7 @@ All videos were studied from their full caption transcripts on 2026-11-08. Claim
 | Secrets of Game Feel and Juice | Game Maker's Toolkit | https://www.youtube.com/watch?v=216_5nu4aVQ | 06 |
 | What Makes a Game Feel Mysterious? | Game Maker's Toolkit | https://www.youtube.com/watch?v=ilnq1ZNmhoM | 06 |
 | What are retention metrics on Roblox? | Roblox (official) | https://www.youtube.com/watch?v=LpAU6TheAZ4 | 02 |
-| What are loops in game design? | Game Design Theory | https://www.youtube.com/watch?v=PMj8Q4ViKzs | 03 |
+| What are loops in game design? | Game Design with Michael (verified on the video page) | https://www.youtube.com/watch?v=PMj8Q4ViKzs | 03 |
 | What We Can Learn From DOOM | Game Maker's Toolkit | https://www.youtube.com/watch?v=yuOObGjCA7Q | 03, 06 |
 | The Power of Video Game HUDs | Game Maker's Toolkit | https://www.youtube.com/watch?v=4Bv45aPMGyI | 04 |
 | Can we Improve Tutorials for Complex Games? | Game Maker's Toolkit | https://www.youtube.com/watch?v=-GV814cWiAw | 01 |
@@ -50,7 +50,7 @@ Found by searching GitHub for YouTube-transcript tooling. **None were installed 
 
 What was actually used this run: transcript-mirror websites read through a web fetcher (no code execution), plus the Roblox Creator Docs fetched directly. Datacenter YouTube fetches hit a bot wall.
 
-**Coverage label:** all 20 videos were studied from full caption transcripts, and material frames were then visually inspected in a browser for the videos whose teaching is visual. Verified visually (frame captures at the exact teaching moments): 4Bv45aPMGyI (Dead Space diegetic UI, Peggle aim line, Into the Breach attack web), yuOObGjCA7Q (the damage/speed enemy quadrant chart), BJea3LJJWww (the four-step clean-GUI build card: ScreenGui > Frame+UDim2/AnchorPoint > UICorner+TextLabel > Button+UIListLayout). Also verified visually: -GV814cWiAw (Troy progressive UI, Three Kingdoms experience-level onboarding choice). Still caption-only: 1B46XsUvi2E (UI scaling tutorial), 216_5nu4aVQ (game feel demos), PMj8Q4ViKzs (loop diagrams). Blocked: 8FpigqfcvlM (Sequelitis) is age-gated and the research session is signed out - genuine access gap, transcript-only. Concrete UI steps from caption-only videos should be re-verified by watching before copying them into Studio.
+**Coverage label:** all 20 videos were studied from full caption transcripts, and material frames were then visually inspected in a browser for the videos whose teaching is visual. Verified visually (frame captures at the exact teaching moments): 4Bv45aPMGyI (Dead Space diegetic UI, Peggle aim line, Into the Breach attack web), yuOObGjCA7Q (the damage/speed enemy quadrant chart), BJea3LJJWww (the four-step clean-GUI build card: ScreenGui > Frame+UDim2/AnchorPoint > UICorner+TextLabel > Button+UIListLayout). Also verified visually: -GV814cWiAw (Troy progressive UI, Three Kingdoms experience-level onboarding choice). Also verified visually: 1B46XsUvi2E (Studio device-emulation + scale/offset conversion tooling), 216_5nu4aVQ (Luftrausers impact-juice demo), PMj8Q4ViKzs (Hidden Folks GDC feedback clip). Only 8FpigqfcvlM (Sequelitis) remains caption-only - age-gated. Blocked: 8FpigqfcvlM (Sequelitis) is age-gated and the research session is signed out - genuine access gap, transcript-only. Concrete UI steps from caption-only videos should be re-verified by watching before copying them into Studio.
 
 ## Study gaps (not yet covered)
 
@@ -62,6 +62,6 @@ Remaining candidates that could not be transcribed this run (mirror rate limits 
 
 ## Open follow-ups
 
-1. **Visual pass (partially done):** frames verified for 4Bv45aPMGyI, yuOObGjCA7Q, BJea3LJJWww (see Coverage label). Remaining: 1B46XsUvi2E, 216_5nu4aVQ, PMj8Q4ViKzs; Sequelitis blocked by age gate.
+1. **Visual pass (done):** frames verified for all visual-teaching videos except Sequelitis (age-gated; would need a signed-in YouTube session). See Coverage label.
 2. **Deeper corpus:** the video's method says "top 20 per topic" - this library is 20 videos total across the six topics plus 3 docs. Scaling per-topic is straightforward with the tools table above.
 3. **Re-verify against the live game:** repo facts here are the v635 snapshot (2026-11-02); the live private place was v747 on 2026-11-06. Before acting on any proposal, re-check the current game.
