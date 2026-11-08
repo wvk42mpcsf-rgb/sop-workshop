@@ -43,3 +43,7 @@ The reader rejects traversal/non-portable paths, symlink entries, encrypted entr
 Encryption rejection, compressed-data corruption variants, unsupported compression methods, very large archives and cross-version Python/OS behavior were **not exhaustively tested**. The synthetic tests are not a parser security audit. ZIP metadata is still untrusted input; use reasonable size limits and an isolated local review workflow for unfamiliar files.
 
 A malicious archive can include a self-consistent malicious manifest. Hashes cannot prove who authored the content, that code is safe, that licensing is complete or that SOP should adopt it. Keep original credits/licenses and the review scope. No command here approves game changes, imports, asset uploads or running third-party scripts.
+
+## Additional demonstrated packet
+
+The same checker also passed the grapple metadata companion: six payload files, 12,733 payload bytes. This adds a metadata-only example, not an upstream runtime test. No original source archive was modified. See [HOOK_SYSTEM_REVIEW.md](HOOK_SYSTEM_REVIEW.md).
