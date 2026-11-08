@@ -1,7 +1,8 @@
-# gun-system (JonathanKwak) - FILES-IN-REPO, STATIC-REVIEWED (light)
+# gun-system (JonathanKwak) - FILES-IN-REPO (all 5 upstream files) + pinned archive
 - Source: https://github.com/JonathanKwak/gun-system (default branch main, last push 2025-06-28)
 - License: MIT, Copyright (c) 2025 JonathanKwak. Full text in LICENSE next to this file. Keep it with any copy.
 - Retrieved 2026-11-08 as the repo zip. Files here are byte-for-byte copies: config.lua, gun_client.lua, gun_server.lua, README.md (upstream), LICENSE.
+- COMPLETE UPSTREAM: ../upstream_archives/7-gun-system-e36c6dc.zip, repo at commit e36c6dcca687b8b00d0e9b4a9ef4b4f32ddfb004 (numeric prefix is an upload artifact). The loose files here are the whole upstream repo, so nothing in the repo itself is missing. What is missing is outside it: the Template tool, the spring module and FastCastRedux, which the code requires from game.ReplicatedStorage.Modules. It will not run without them.
 - What it is: configurable hitscan and projectile gun kit, R6 and R15, mobile input, server-side damage validation.
 - Dependency NOT included: FastCast (third party, used for projectile mode). Check its license before use.
 - Author's own caveats (from upstream README): older code, "not a drop-and-go system", designed for Roblox Studio and the author's kit (Sensei's Gun Kit on the Creator Store, rights not checked here).
