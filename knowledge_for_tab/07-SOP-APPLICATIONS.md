@@ -1,6 +1,6 @@
 # 07 - Applications for SOP (proposals only)
 
-The point of the library: what the research suggests for Survive On Pillars specifically. **Every item here is a proposal for the owner, not a change.** Current features were verified against the repo at v635 (`INSTINCT/00-START-HERE.md`, `02-GAME-OVERVIEW.md`, `09-DESIGN-PHILOSOPHY.md`, `10-ROADMAP.md`). The owner's rejected-ideas list and the 37 locked scripts override anything below. Release target: November 14, 2026 - sequencing respects that.
+The point of the library: what the research suggests for Survive On Pillars specifically. **Every item here is a proposal for the owner, not a change.** Current features were verified against the repo at v635 (`INSTINCT/00-START-HERE.md`, `02-GAME-OVERVIEW.md`, `09-DESIGN-PHILOSOPHY.md`, `10-ROADMAP.md`). The owner's rejected-ideas list and the 37 locked scripts override anything below. The v635 roadmap (2026-11-02) listed a November 14, 2026 release target - that date is snapshot information, not verified as current; confirm the actual target with the owner before sequencing anything around it.
 
 **Snapshot warning:** v635 is *older* than the live game (owner's last known private publish: v747, 2026-11-06). Anything below phrased as "SOP has X" means "the v635 repo snapshot had X". Proposals that say "SOP lacks Y" mean "Y was not in the v635 snapshot" - check the current game before treating Y as actually missing.
 
@@ -25,7 +25,7 @@ Verified in the repo; the studied videos explain *why* they work. This guards ag
 
 ### B2. First-session clarity pass (02, first minute) - pairs with release
 - **What:** watch 2-3 genuinely new players (or the owner's circle) play session one with zero explanation; log where they hesitate (roll vs play, what items do, what the water does). Fix only clarity - signposting, a first reward arriving in the first minute, prompts that teach by doing.
-- **Why:** every retention source puts D1 in the first minute; SOP's public launch (Nov 14 target) gets one first impression per player. The RDC panel's warning: FTUE degrades silently as features pile up, and SOP has piled up many since October.
+- **Why:** every retention source puts D1 in the first minute; SOP's public launch (whenever the owner sets it - the v635 roadmap said Nov 14, not verified current) gets one first impression per player. The RDC panel's warning: FTUE degrades silently as features pile up, and SOP has piled up many since October.
 - **Careful with:** observation and a report first; any UI/flow change still gets pitched with mock-ups (Priority 5 rules).
 
 ### B3. Anticipation hooks for the blessing system (06, mystery/foreshadowing)
