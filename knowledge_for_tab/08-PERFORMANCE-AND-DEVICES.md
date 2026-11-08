@@ -2,7 +2,7 @@
 
 Added by [Instinct] on 2026-11-08 (second pass). This file is grounded in Roblox's own optimization documentation, not the video corpus: every technique below is labeled **[docs]** and links its source page. SOP-specific observations are **[instinct]** judgment calls about the **v635 repo snapshot (2026-11-02)** - the live game is newer (v747 on 2026-11-06) and may be newer still, so re-check the current game before acting on any of them.
 
-Why this file exists: the six video topics teach design, but none of them cover "will this run well on a kid's phone." Roblox's own docs do, and SOP's audience is mobile-heavy. A game that stutters or crashes on low-end phones loses exactly the players the retention work is trying to keep. [instinct]
+Why this file exists: the six video topics teach design, but none of them cover "will this run well on a kid's phone." Roblox's own docs do. Mobile prioritization here is an assumption (Roblox play skews mobile; SOP's actual device mix is not measured in this repo) - confirm with the owner. A game that stutters or crashes on low-end phones loses exactly the players the retention work is trying to keep. [instinct]
 
 ## The 16.67 ms rule [docs]
 
@@ -73,7 +73,7 @@ All from Improve performance (https://create.roblox.com/docs/performance-optimiz
 ### Networking
 
 - Replicate on change, not per frame. Throttle input-driven remotes.
-- Never tween on the server: it replicates every frame to every client and looks jittery anyway. Tween on the client.
+- Don't tween cosmetic motion on the server: it replicates every frame to every client and looks jittery anyway. Tween visuals on the client. Server-authoritative gameplay movement still belongs on the server - this guidance is about visual tweens only.
 - VFX (explosions, splash bursts, spell blasts): the server only needs the location and the outcome; let each client build the visuals locally.
 - Creating or destroying big instance trees at runtime (maps, complex rigs) is expensive replication; chunk it across frames.
 
@@ -93,8 +93,8 @@ All conditional on the v635 snapshot; verify each in the current game first. Non
 2. **Pillars and water.** Collapsing pillars are moving physics assemblies; water effects are particles plus transparency over water - the two things the docs call out for draw calls and overdraw. Worth one MicroProfiler pass on a busy round (closing pillars active, many players) on a low-end phone.
 3. **Morphs.** Blessing morphs are exactly the "frequent avatar instantiation/modification" pattern the docs flag for FastCluster rebuilds. Check whether morphs pool or rebuild per round.
 4. **Per-round remote traffic.** Random items every 10 seconds, kill feed, timers: confirm remotes fire on change rather than per frame, and that tweens/VFX are client-side.
-5. **ReplicatedStorage audit.** The repo has accumulated UI, assets and free-model experiments since October; a lean audit plus a join-size breakdown print is cheap.
-6. **Baseline device run.** One real low-end phone, one full session, Shift+F5 and F9 open: note worst-area draw calls, triangles and memory, and write the numbers down as the budget for new content.
+5. **ReplicatedStorage audit.** Run a lean audit plus a join-size breakdown print on the current game; the docs flag free models as a classic silent source of bulk. (Nothing from this workshop repo has been imported into the game - the libraries here are reference copies.)
+6. **Baseline device run.** One real low-end phone, one full session: enable the Performance Stats view and the Developer Console from the in-experience settings menu (the Shift+F5 / F9 shortcuts are desktop-only). Note worst-area frame rate and memory, and write the numbers down as the budget for new content.
 7. **Load-time stopwatch.** Time Play -> playable before and after the next few updates; investigate any jump.
 
 ## Sources
