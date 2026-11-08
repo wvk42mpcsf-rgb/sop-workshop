@@ -11,13 +11,12 @@ Static review of each is in MECHANICS_REVIEW.md. All untested. SOP and moving-pi
 - Knockback-Module (Ic35k): tiny knockback pattern for a hit.
 - Projectile code for a bow's arrow flight: Secure-Cast (excerpts plus full archive), Projectile-Replication, EasyBullet, gun-system. See OPEN_SOURCE.md.
 
-## 1. Free Bow & Arrow System (R6) - LISTING-ONLY
-- Source: https://builtbybit.com/resources/free-bow-arrow-system.91392/ (1.1 MB, 2,065 downloads, published 2026-01-26)
-- Demo: https://youtu.be/1He8pOUybGg
-- What it does (creator claims): left-click fires arrows, right-click aim-down-sights, damage arrows with configurable falloff, arrow drop-off physics, draw and run animations, camera FOV sliders, VFX and SFX.
-- Why it's worth reading: it is a complete ranged-weapon loop (input, projectile arc, damage, camera) in one module. Good for learning how to structure a projectile weapon.
-- Candidate use for SOP: a ranged weapon or tool with arc physics.
-- Cautions: R6 only per listing. Reviews: 6, all 4 or 5 stars. One reviewer said it did not work for them (a setup question, unanswered) and one wished it were an item. So it may be a StarterPlayer system, not a Tool. Check how it is wired before assuming.
+## 1. Free Bow & Arrow System (R6) - FILES-IN-REPO
+- Files + full review: [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md). Source: https://builtbybit.com/resources/free-bow-arrow-system.91392/ (1.1 MB, 2,065 downloads, published 2026-01-26). Demo: https://youtu.be/1He8pOUybGg
+- What it does (confirmed from the actual scripts): right mouse holds aim (FOV zoom, slow walk), release fires an arcing arrow; left mouse is a fast shot with a 1s cooldown. Server-side arrow physics (speed 90, gravity arc), 15 damage on hit. Aim/draw animations, SFX included.
+- Why it's worth reading: it is a complete ranged-weapon loop (input, projectile arc, damage, camera feel) in a small, readable client-server split.
+- Candidate use for SOP: a ranged weapon with arc physics.
+- Cautions: R6 only, mouse-only input, and 6 fix-first items in the review (no server rate limit on firing, hits any humanoid, client-sent direction, Touched hit detection). It is an always-equipped system, not a Tool item.
 
 ## 2. Advanced Wall Run System (R6) - LISTING-ONLY
 - Source: https://builtbybit.com/resources/advanced-wall-run-system.127676/ (101 KB, 323 downloads) Demo: https://youtu.be/Kg1O1IOMuXQ
