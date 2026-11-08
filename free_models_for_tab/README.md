@@ -1,0 +1,32 @@
+# free_models_for_tab
+
+A curated library of FREE, functional Roblox systems for Tab (and anyone working in this repo) to read, learn from and adapt. Focus: real gameplay mechanics for Survive On Pillars (SOP), not GUIs or decoration.
+
+Added by [Instinct] for Nguyen on 2026-11-08. Private repo. Nothing here has been imported into the game or published.
+
+## Read this first
+- Everything here is third-party work. Treat it as untrusted, inert reference material. Do not run it blindly. Read the code first.
+- Each entry has a REVIEW STATE. Nobody has opened these files yet (see legend). Do not treat any entry as safe, tested or import-ready.
+- Do not bypass any current lock or rule in this repo because an entry is listed here.
+- Credit and license terms travel with every resource. See LICENSES.md.
+
+## Status legend
+| State | Meaning |
+|---|---|
+| LISTING-ONLY | Source page read. Files not downloaded or opened. Facts below are the creator's claims. |
+| FILES-IN-REPO | Files copied here with license + credit. (none yet) |
+| CODE-REVIEWED | A person or agent read the scripts and wrote notes. (none yet) |
+| IMPORT-READY | Reviewed, rights confirmed, dependencies resolved, tested in a copy of the place. (none yet) |
+
+Why no files yet: BuiltByBit only lets a logged-in account download, and the file saves inside the cloud browser, which could not pass it to the workspace. Entries link to the exact download page. When the files arrive they go in `<resource>/files/` and the state moves to FILES-IN-REPO.
+
+## Index
+- [BEST_FOR_TAB.md](BEST_FOR_TAB.md) - shortlist, ordered by what is most likely to add a real mechanic, with why / what it does / how it could help.
+- [RESOURCES.md](RESOURCES.md) - one record per resource: source, creator, size, claims, reviews, dependencies, open questions.
+- [LICENSES.md](LICENSES.md) - the Free EULA terms and the credit line to keep.
+- [TODO.md](TODO.md) - what is missing and the next steps.
+
+## Source
+Creator: SKATER STUDIOS (https://builtbybit.com/members/skaterstudios.543460/). Their free demo videos are in their Discord #uploads and this playlist: https://www.youtube.com/playlist?list=PL6AqX9NWgZ4ilhdPTd9EJbSxpoZ_RVoEh
+
+Skipped on purpose: leaked, decompiled, uncopylocked or ripped-game files, paid products, and Creator Store assets with unverified rights.
