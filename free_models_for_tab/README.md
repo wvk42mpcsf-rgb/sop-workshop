@@ -1,5 +1,7 @@
 # free_models_for_tab
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 A curated library of FREE, functional Roblox systems for Tab (and anyone working in this repo) to read, learn from and adapt. Focus: real gameplay mechanics for Survive On Pillars (SOP), not GUIs or decoration.
 
 Added by [Instinct] for Nguyen on 2026-11-08. Private repo. Nothing here has been imported into the game or published.
