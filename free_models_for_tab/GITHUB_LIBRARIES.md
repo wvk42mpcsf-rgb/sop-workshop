@@ -4,7 +4,7 @@
 
 Added by [Instinct] on 2026-11-08. Curated pointers to established open-source Roblox libraries on GitHub - the reusable plumbing mature games share. Facts (stars, license, language, last push) were verified against the GitHub API on 2026-11-08; re-check before adopting, these change.
 
-**Every entry is LISTING-ONLY.** No code from these repos is copied here, imported into SOP, or run. The status legend in README.md applies. Adoption means: read the code, run the static scan (loadstring, HttpService, require-by-asset-id, webhooks, remotes), test in a copy of the place, keep the LICENSE file and credit, owner approves. A static scan catches obvious keyword patterns only - it is not a safety clearance, and nothing here counts as reviewed or import-ready.
+**Original pointer list, with a 2026-11-08 follow-up:** Signal 2.0.3/Trove 1.8.0 source revisions are now copied in the separate [source companion](DEPENDENCIES_AND_ZONES.md). ZonePlus received a partial source review there but was not bundled. Other entries remain listing-only. Nothing is imported into SOP or run. The status legend in README.md applies. Adoption means: read the code, run the static scan (loadstring, HttpService, require-by-asset-id, webhooks, remotes), test in a copy of the place, keep the LICENSE file and credit, owner approves. A static scan catches obvious keyword patterns only - it is not a safety clearance, and nothing here counts as reviewed or import-ready.
 
 | Library | License | Stars | Language | Last push (checked 2026-11-08) |
 |---|---|---|---|---|
@@ -31,4 +31,4 @@ Added by [Instinct] on 2026-11-08. Curated pointers to established open-source R
 
 ## Why these libraries [instinct]
 
-They map onto the weak points the performance doc (../knowledge_for_tab/08-PERFORMANCE-AND-DEVICES.md) flags for a round game like SOP: connection/memory hygiene (Trove, Janitor), data safety (ProfileStore, reading only), zone logic without polling (ZonePlus), event plumbing (GoodSignal) and projectile cost (FastCast). None of them are gameplay content; they address plumbing problems that Roblox's own docs and long-running community projects keep running into.
+They map onto the weak points the performance doc (../knowledge_for_tab/08-PERFORMANCE-AND-DEVICES.md) flags for a round game like SOP: connection/memory hygiene (Trove, Janitor), data safety (ProfileStore, reading only), coordinated spatial-zone checks (ZonePlus, which still uses heartbeat polling), event plumbing (GoodSignal) and projectile cost (FastCast). None of them are gameplay content; they address plumbing problems that Roblox's own docs and long-running community projects keep running into.
