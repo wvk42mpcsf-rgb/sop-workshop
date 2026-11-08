@@ -13,12 +13,19 @@ All videos were studied from their full caption transcripts on 2026-11-08. Claim
 | The Retention Playbook: Turning Players into Fans - RDC 2025 | Roblox (panel: devs of Jailbreak, Bee Swarm Simulator, Evade, Gunfight Arena) | https://www.youtube.com/watch?v=YgyfcMfxQcI | 01, 02 |
 | How to Keep Players Engaged (Without Being Evil) | Game Maker's Toolkit | https://www.youtube.com/watch?v=hbzGO_Qonu0 | 02, 03, 06 |
 | How Games Use Feedback Loops | Game Maker's Toolkit | https://www.youtube.com/watch?v=H4kbJObhcHw | 03 |
-| Roblox UI Tutorial: Clean GUI Menu in Luau | tutorial (channel name not verified) | https://www.youtube.com/watch?v=BJea3LJJWww | 04 |
+| Roblox UI Tutorial: Clean GUI Menu in Luau | Generalist Programmer (verified on the video page) | https://www.youtube.com/watch?v=BJea3LJJWww | 04 |
 | How To Scale UI Across Devices In Roblox Studio | tutorial (channel name not verified) | https://www.youtube.com/watch?v=1B46XsUvi2E | 04 |
 | Design a Fun and Sustainable Game Economy - RDC 2019 | Roblox (DevRel systems designer) | https://www.youtube.com/watch?v=OSgIQSLRwtQ | 01, 05 |
 | How I Made $10M Robux in 30 Days | solo dev (channel name not verified) | https://www.youtube.com/watch?v=xqHXDYbuF2w | 02, 05 |
 | Secrets of Game Feel and Juice | Game Maker's Toolkit | https://www.youtube.com/watch?v=216_5nu4aVQ | 06 |
 | What Makes a Game Feel Mysterious? | Game Maker's Toolkit | https://www.youtube.com/watch?v=ilnq1ZNmhoM | 06 |
+| What are retention metrics on Roblox? | Roblox (official) | https://www.youtube.com/watch?v=LpAU6TheAZ4 | 02 |
+| What are loops in game design? | Game Design Theory | https://www.youtube.com/watch?v=PMj8Q4ViKzs | 03 |
+| What We Can Learn From DOOM | Game Maker's Toolkit | https://www.youtube.com/watch?v=yuOObGjCA7Q | 03, 06 |
+| The Power of Video Game HUDs | Game Maker's Toolkit | https://www.youtube.com/watch?v=4Bv45aPMGyI | 04 |
+| Can we Improve Tutorials for Complex Games? | Game Maker's Toolkit | https://www.youtube.com/watch?v=-GV814cWiAw | 01 |
+| Sequelitis - Mega Man Classic vs. Mega Man X | Egoraptor | https://www.youtube.com/watch?v=8FpigqfcvlM | 01 |
+| How I made a FRONT PAGE game in 30 Days! | solo dev | https://www.youtube.com/watch?v=4-ge-E9WvM4 | 01, 02 |
 | Retention (analytics) | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/analytics/retention | 02 |
 | UI and UX design | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/game-design/ui-ux-design | 04 |
 | Design for Roblox | Roblox Creator Docs | https://create.roblox.com/docs/en-us/production/game-design/design-for-roblox | 02 |
@@ -32,22 +39,29 @@ All videos were studied from their full caption transcripts on 2026-11-08. Claim
 
 ## Tools for studying videos (research step 1 - reference only)
 
-Found by searching GitHub for YouTube-transcript tooling. **None were installed or run here** (repo rule: nothing unvetted gets executed). Listed so Tab knows the options when the owner wants this workflow repeated:
+Found by searching GitHub for YouTube-transcript tooling. **None were installed or run here** (repo rule: nothing unvetted gets executed). Substantive read of each, so Tab can pick deliberately when the owner wants this workflow repeated:
 
 | Repo | What it is | Notes |
 |---|---|---|
-| `jdepoix/youtube-transcript-api` | Python lib for fetching a video's caption track | The standard tool; what most others wrap. |
-| `yt-dlp/yt-dlp` | General video tool; `--write-auto-subs` pulls captions | Swiss-army knife; big project, actively maintained. |
-| `jkawamoto/mcp-youtube-transcript` | MCP server giving an LLM agent transcript access | How "Claude studies YouTube" setups are usually wired. |
-| `s13r-io/youtube-studynotes` | Turns videos into study notes | Small project; vet before use. |
+| `jdepoix/youtube-transcript-api` | Python lib for fetching a video's caption track | The standard, minimal tool: one dependency-light library, returns timestamped caption segments as data, no download of the video itself. Best fit for "read 20 videos" because it is text-only, fast, and scriptable. Risk: YouTube rate-limits/blocks datacenter IPs (we hit that wall this run even without it), so from a server it needs pacing or proxies; from a normal home connection it usually just works. No audio fallback - if a video has no captions it returns nothing. |
+| `yt-dlp/yt-dlp` | General video tool; `--write-auto-subs` pulls captions | The Swiss-army knife: huge, very actively maintained, survives YouTube changes fastest. Pulls auto-captions like the lib above, and can also download audio for offline transcription when captions are missing - the one option here that covers uncaptioned videos. Cost: heavier, and full downloads are exactly what triggers bot walls hardest. Use caption-only mode first. |
+| `jkawamoto/mcp-youtube-transcript` | MCP server giving an LLM agent transcript access | This is how "Claude studies YouTube" setups like the TikTok's are usually wired: the agent gets a transcript-fetch tool natively. Wraps the same caption APIs underneath, so it inherits the same caption-exists and IP-block limits. Right choice if the study loop should live inside the agent; overkill for a one-off batch a script could do. |
+| `s13r-io/youtube-studynotes` | Turns videos into study notes | Small project, few stars - vet before trusting; note quality depends on its prompts and you cannot see its evidence the way you can with raw transcripts. Our preference: fetch raw transcripts yourself and write your own notes, which is what this library is. |
 
-What was actually used this run: a transcript-mirror website read through a web fetcher (no code execution), plus the Roblox Creator Docs fetched directly. Datacenter YouTube fetches hit a bot wall; that is why three planned videos (below) are gaps.
+What was actually used this run: transcript-mirror websites read through a web fetcher (no code execution), plus the Roblox Creator Docs fetched directly. Datacenter YouTube fetches hit a bot wall.
+
+**Coverage label:** all 20 videos were studied from full caption transcripts, and material frames were then visually inspected in a browser for the videos whose teaching is visual. Verified visually (frame captures at the exact teaching moments): 4Bv45aPMGyI (Dead Space diegetic UI, Peggle aim line, Into the Breach attack web), yuOObGjCA7Q (the damage/speed enemy quadrant chart), BJea3LJJWww (the four-step clean-GUI build card: ScreenGui > Frame+UDim2/AnchorPoint > UICorner+TextLabel > Button+UIListLayout). Also verified visually: -GV814cWiAw (Troy progressive UI, Three Kingdoms experience-level onboarding choice). Still caption-only: 1B46XsUvi2E (UI scaling tutorial), 216_5nu4aVQ (game feel demos), PMj8Q4ViKzs (loop diagrams). Blocked: 8FpigqfcvlM (Sequelitis) is age-gated and the research session is signed out - genuine access gap, transcript-only. Concrete UI steps from caption-only videos should be re-verified by watching before copying them into Studio.
 
 ## Study gaps (not yet covered)
 
-These were on the candidate list but could not be transcribed this run. Good next additions if the owner wants the library deepened:
+Remaining candidates that could not be transcribed this run (mirror rate limits / bot walls; retried several times). Good next additions if the owner wants the library deepened:
 
 - Finding Success with your LiveOps Strategy - RDC 2024: https://www.youtube.com/watch?v=DxrLfwsfV1I (retention/liveops)
-- What are retention metrics on Roblox?: https://www.youtube.com/watch?v=LpAU6TheAZ4 (retention)
-- What We Can Learn From DOOM - GMTK: https://www.youtube.com/watch?v=yuOObGjCA7Q (loops/design)
-- The video's "top 20" phrasing: this library covers 13 videos + 3 docs across the six topics. Coverage is deep-per-topic rather than 20 titles each; expanding is straightforward using the tools table above.
+- The Design Behind Half-Life 2's Invisible Tutorial - GMTK: https://www.youtube.com/watch?v=MMggqenxuZc (onboarding/design)
+- Performance-related RDC talk (candidate): https://www.youtube.com/watch?v=cWDNVvOh4o0 (Roblox dev)
+
+## Open follow-ups
+
+1. **Visual pass (partially done):** frames verified for 4Bv45aPMGyI, yuOObGjCA7Q, BJea3LJJWww (see Coverage label). Remaining: 1B46XsUvi2E, 216_5nu4aVQ, PMj8Q4ViKzs; Sequelitis blocked by age gate.
+2. **Deeper corpus:** the video's method says "top 20 per topic" - this library is 20 videos total across the six topics plus 3 docs. Scaling per-topic is straightforward with the tools table above.
+3. **Re-verify against the live game:** repo facts here are the v635 snapshot (2026-11-02); the live private place was v747 on 2026-11-06. Before acting on any proposal, re-check the current game.
