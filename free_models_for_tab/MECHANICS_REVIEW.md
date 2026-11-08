@@ -20,6 +20,8 @@ Method: archives were unpacked and searched as text for loadstring, require-by-a
   - README says the project is uncopylocked, which supports reuse alongside the MIT license.
 
 ### 2. ShapecastHitbox (Team Swordphin) - melee hit detection
+
+**2026-11-08 follow-up:** all 14 Luau files were subsequently read in [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md). That review found timer, blockcast-state, Bone-position and debug-bookkeeping concerns. The first-pass notes below describe the earlier, limited scope, not the full current review status. Still untested and not drop-in ready.
 - Archive: open_source/upstream_archives/11-shapecasthitbox-ac5c0e0.zip. Full repo (20 files, 16 KB).
 - Source: https://github.com/teamswordphin/shapecasthitbox at commit ac5c0e0a9fe74682b79c93b2e54417181d2ac436. MIT, Copyright (c) 2024 Team Swordphin.
 - What it does: shapecast based melee hitboxes with raycast, spherecast, blockcast and attachment solvers. Successor to RaycastHitbox. README install section says "To do".
