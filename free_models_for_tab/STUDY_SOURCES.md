@@ -107,3 +107,7 @@ The comparison is authored analysis. It does not establish SOP's current round s
 ## Competitive choices and commitment
 
 [Wesnoth lesson](LESSON_COMPETITIVE_CHOICES.md) carries selected source regions, historical creator reasoning, official strategy/help and independent positive/critical interpretations. It studies reply categories, spatial commitment and alignment/time interaction, not chance tuning or current SOP balance. GPL2-or-later code/media boundaries preserved; original analysis/links only.
+
+## Discovery, audience fit and representative samples
+
+[Shapez discovery/promise lesson](LESSON_DISCOVERY_AND_PROMISE.md) compares the August 2021 creator interview/data account, current Steam copy, independent June 2020 preview, pinned later demo restrictions/goals/HUD/text and historical Veloren expectation-setting. Historical reports are not audited attribution, present source is not the launch build, clicks/purchases/returns are distinct and no current SOP audience defect is established. Exact revision and selected coverage are in the lesson. GPLv3 source remains links/original analysis only; no demo execution, save-transfer test, telemetry, outreach or advertising.
