@@ -28,7 +28,22 @@ The repeating cycle the player does, and the feedback structures that keep it fa
 4. **[creator]** Decouple reward from progression when helping the strong hurts the weak: Devil May Cry's score->currency loop gave good players upgrades they didn't need and starved struggling players; Donkey Kong's KONG letters give *harder levels* - a reward only good players can use.
 5. **[creator]** (hbzGO_Qonu0) Failure is fine when runs are short, players feel themselves improving, and the next run is meaningfully different (Tetris, Spelunky, roguelike randomness).
 
-## SOP fit (verified current mechanics, v635)
+## The atomic loop: action -> feedback -> mental model (PMj8Q4ViKzs)
+
+- **[creator]** Every mechanic is a loop: the player acts, the game gives feedback, the player updates their mental model, then decides the next action. Loops can span seconds (jump) or days (Clash of Clans upgrades).
+- **[creator]** The **perception line**: everything above it is information the player can see; below it the system is hidden. Debug confusing mechanics by drawing the loop:
+  - *Action with no feedback* = the player doesn't know the game registered anything. (Hidden Folks fix: objects that can slide now wiggle when tapped - the wiggle completes the loop.)
+  - *Feedback with no perceived action* = the player flails, reverse-engineering why something happened (random damage with no visible source).
+  - *Feedback misread* = tutorialization that teaches button-following, not understanding (FFXV mobile: players learn "press quest, upgrade, repeat" instead of how systems connect).
+- **[instinct]** SOP example of this done right (v635): the "No one in range!" toast with cooldown refund - failed ability -> explicit feedback -> correct mental model. Any new ability or item needs the same treatment: what does the player see when it works, whiffs, and is on cooldown?
+
+## Orthogonal design: DOOM's lesson (yuOObGjCA7Q)
+
+- **[creator]** DOOM's combat depth comes from a *small* cast (~7 enemies, near the working-memory limit) where every enemy is **orthogonal**: different behavior, strengths, weaknesses - not "the same guy with thicker armor." Variety comes from combinations and arenas, not from volume. **[visual-verified]** Frame at ~4:18 shows the video's own damage/speed quadrant chart with each enemy plotted at a distinct position (Cacodemon, Baron of Hell, Pinky, Lost Soul, zombie variants) - the orthogonality claim is literally drawn on screen.
+- **[creator]** Readability is deliberate: distinct silhouettes, colors, and sounds per enemy let players scan a room and know what they're facing (Half-Life 2's iconic audio does the same).
+- **[instinct]** This is the formal version of the owner's own instinct ("2 good blessings beat 12 bad ones"). Blessings are SOP's "enemy cast": each should be instantly readable by silhouette (avatar quality work) and by a distinct ability behavior, and depth should come from blessing x item x pillar-layout combinations.
+
+## SOP fit (verified at the v635 repo snapshot, 2026-11-02)
 
 SOP already runs on textbook loop hygiene - worth recognizing before changing anything:
 - **Random item every 10 s** (`ITEM_INTERVAL`) is a built-in anti-snowball: item luck is equal for all, and item rarities were deliberately rejected by the owner.
