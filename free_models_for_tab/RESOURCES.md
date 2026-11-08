@@ -1,4 +1,6 @@
 # Resource records
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 Retrieved 2026-11-08 from each listing page. State for all: LISTING-ONLY, except the bow, which is FILES-IN-REPO (see bow-arrow-system/REVIEW.md).
 
 | Resource | BuiltByBit id | Size | Downloads | Rig | Open source / DRM-free / unobfuscated |
