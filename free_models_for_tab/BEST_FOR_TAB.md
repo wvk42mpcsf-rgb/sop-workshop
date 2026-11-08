@@ -2,9 +2,9 @@
 
 > **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
 
-Section 0 has real files. Sections 1-6 are SKATER STUDIOS listings (LISTING-ONLY, files not downloaded yet).
+Section 0 has real files. Section 1 has the actual bow ZIP and a partial source review. Sections 2-6 are SKATER STUDIOS listings only. For the current cross-batch priorities, use [START_HERE.md](START_HERE.md).
 
-Order = most direct mechanic first. All facts are from the creator's listing pages (fetched 2026-11-08), not from reading the files. "Candidate use" is an idea to evaluate, not a claim that it fits or works with SOP's moving pillars. That is unverified for every entry.
+Order = most direct mechanic first. Listing facts below come from the creator's pages (fetched 2026-11-08); the separate bow review covers files actually read. "Candidate use" is an idea to evaluate, not a claim that it fits or works with SOP's moving pillars. That is unverified for every entry.
 
 ## 0. Real files you can read right now (MIT, pinned archives in open_source/upstream_archives/)
 Static review of each is in MECHANICS_REVIEW.md. All untested. SOP and moving-pillar fit is unverified.
@@ -14,13 +14,14 @@ Static review of each is in MECHANICS_REVIEW.md. All untested. SOP and moving-pi
 - Projectile code for a bow's arrow flight: Secure-Cast (excerpts plus full archive), Projectile-Replication, EasyBullet, gun-system. See OPEN_SOURCE.md.
 
 ## 1. Free Bow & Arrow System (R6) - FILES-IN-REPO
-- Files + full review: [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md). Source: https://builtbybit.com/resources/free-bow-arrow-system.91392/ (1.1 MB, 2,065 downloads, published 2026-01-26). Demo: https://youtu.be/1He8pOUybGg
+- Files + partial source review and static scan: [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md). Source: https://builtbybit.com/resources/free-bow-arrow-system.91392/ (1.1 MB, 2,065 downloads, published 2026-01-26). Demo: https://youtu.be/1He8pOUybGg
 - What it does (from reading the scripts - not run or tested): right mouse holds aim (FOV zoom, slow walk), release fires an arcing arrow; left mouse is a fast shot with a 1s cooldown. Server-side arrow physics (speed 90, gravity arc), 15 damage on hit. Aim/draw animations, SFX included.
 - Why it's worth reading: it is a complete ranged-weapon loop (input, projectile arc, damage, camera feel) in a small, readable client-server split.
 - Candidate use for SOP: a ranged weapon with arc physics.
 - Cautions: R6 only, mouse-only input, and 6 fix-first items in the review (no server rate limit on firing, hits any humanoid, client-sent direction, Touched hit detection). It is an always-equipped system, not a Tool item.
 
 ## 2. Advanced Wall Run System (R6) - LISTING-ONLY
+- **Parked: the owner rejected wallrun.** Preserved as a historical listing, not a current recommendation. Do not reopen it without a new owner request.
 - Source: https://builtbybit.com/resources/advanced-wall-run-system.127676/ (101 KB, 323 downloads) Demo: https://youtu.be/Kg1O1IOMuXQ
 - What it does (claims): hold jump near any wall or part to attach and run along it, release to leap off diagonally. PID-based wall physics, spring movement, camera tilt and shake, keyboard, controller and mobile through Roblox's Input Action System. One settings module.
 - Dependency: built on Sleitnick's RbxUtil packages (Trove, Signal, Spring, PID, Shake, Log). Those are separate licensed packages. Check their licenses before reuse.
