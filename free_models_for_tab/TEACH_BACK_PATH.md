@@ -11,6 +11,7 @@
 | Should behavior be split into states/files? | [State boundaries](LESSON_STATE_BOUNDARIES.md) | Two designs and the coupling each exposes/hides | A controller-wide refactor |
 | What is actually finished at round end? | [Rounds and reset](LESSON_ROUNDS_AND_RESET.md) | Current eligibility/result/cleanup/session owners | Editing locked round or pillar code |
 | Why might players choose and return to a game? | [Philosophy and success](PHILOSOPHY_AND_SUCCESS.md) | Source fact, author rationale, outcome evidence and hypothesis, separately | Calling downloads/reviews proof of a causal feature |
+| Can a new or returning player find the next useful action? | [Onboarding and return](LESSON_ONBOARDING_AND_RETURN.md) | Eligibility, action vs dismissal, recovery and screen-space tradeoff | Adding persistent tracking or copying another game's UI |
 | How do we keep a game coherent as ideas pile up? | [Longevity and community](LESSON_LONGEVITY_AND_COMMUNITY.md) | Core promise, excluded scope, audience and rejection condition | Adding every requested feature or new telemetry |
 
 ## The five labels to keep separate
