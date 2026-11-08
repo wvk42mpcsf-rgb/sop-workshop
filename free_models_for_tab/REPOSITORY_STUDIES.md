@@ -54,6 +54,10 @@ Read [rounds and reset](LESSON_ROUNDS_AND_RESET.md), a follow-up comparison of b
 
 Read [longevity and community](LESSON_LONGEVITY_AND_COMMUNITY.md), an OpenTTD case study of core goals, feature-combination costs, review boundaries and transparent evidence. It is not another controller or a telemetry implementation plan.
 
+### "How does a new or returning player learn the next action?"
+
+Read [onboarding and return](LESSON_ONBOARDING_AND_RETURN.md), a Unciv source-and-feedback case: actionable tasks vs reference text, dismissal vs understanding, replayable help and cramped-screen tradeoffs. It does not claim tutorials caused growth.
+
 ## A practical study session
 
 Timing below is an optional reading budget, not a scheduled task or a claim about Tab's availability.
