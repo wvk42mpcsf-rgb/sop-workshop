@@ -60,6 +60,23 @@ Remaining candidates that could not be transcribed this run (mirror rate limits 
 - The Design Behind Half-Life 2's Invisible Tutorial - GMTK: https://www.youtube.com/watch?v=MMggqenxuZc (onboarding/design)
 - Performance-related RDC talk (candidate): https://www.youtube.com/watch?v=cWDNVvOh4o0 (Roblox dev)
 
+## Second pass (2026-11-08): performance, measurement, libraries
+
+Docs 08 (performance) and 09 (measurement/playtest) are grounded in documentation and guides, not the video corpus:
+
+| Source | URL | Used in |
+|---|---|---|
+| Improve performance - Roblox Creator Docs | https://create.roblox.com/docs/performance-optimization/improve | 08 |
+| Identify performance issues - Roblox Creator Docs | https://create.roblox.com/docs/performance-optimization/identify | 08 |
+| Design for performance - Roblox Creator Docs | https://create.roblox.com/docs/performance-optimization/design | 08 |
+| Instance streaming - Roblox Creator Docs | https://create.roblox.com/docs/workspace/streaming | 08 |
+| Event types / Custom events / Funnel events - Roblox Creator Docs | https://create.roblox.com/docs/production/analytics/event-types (+ /custom-events, /funnel-events) | 09 |
+| AnalyticsService reference - Roblox Creator Docs | https://create.roblox.com/docs/reference/engine/classes/AnalyticsService | 09 |
+| Studio testing modes - Roblox Creator Docs | https://create.roblox.com/docs/studio/testing-modes | 09 |
+| How to playtest your Roblox game with real players - BloxTest (2026-10-21; itself cites Roblox's beta-testing guide and the DevForum Experience Betas post, so its Experience-Betas claim is secondhand) | https://bloxtest.com/guides/how-to-playtest-a-roblox-game | 09 |
+
+All fetched 2026-11-08. `free_models_for_tab/GITHUB_LIBRARIES.md` facts (stars, licenses, push dates) were verified against the GitHub API the same day; FastCast has no canonical GitHub repo and its license is unverified - see that entry.
+
 ## Open follow-ups
 
 1. **Visual pass (done):** frames verified for all visual-teaching videos except Sequelitis (age-gated; would need a signed-in YouTube session). See Coverage label.
