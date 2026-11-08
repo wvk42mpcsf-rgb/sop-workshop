@@ -2,12 +2,12 @@
 
 > **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
 
-A curated library of FREE, functional Roblox systems for Tab (and anyone working in this repo) to read, learn from and adapt. Focus: real gameplay mechanics for Survive On Pillars (SOP), not GUIs or decoration.
+A library for Tab to study game design and systems, with selected third-party Roblox reference files and original source-based teaching notes. Focus: decisions that could help Survive On Pillars (SOP), not collecting frameworks, GUIs or decoration. Files and creator demos do not establish working behavior or fit in SOP.
 
 Added by [Instinct] for the owner on 2026-11-08. Private repo. Nothing here has been imported into the game or published.
 
 ## Read this first
-- Everything here is third-party work. Treat it as untrusted, inert reference material. Do not run it blindly. Read the code first.
+- Third-party code/assets are inert reference material; the teaching notes are original analysis. No listing, note or source review is a runtime safety guarantee. Do not run packages blindly.
 - Each entry has a REVIEW STATE. Some files have partial source reviews; read the item-specific scope (see legend). Do not treat any entry as safe, tested or import-ready.
 - Do not bypass any current lock or rule in this repo because an entry is listed here.
 - Credit and license terms travel with every resource. See LICENSES.md.
@@ -23,8 +23,15 @@ Added by [Instinct] for the owner on 2026-11-08. Private repo. Nothing here has 
 
 BuiltByBit files required manual transfer from the download site. The bow arrived this way on 2026-11-08 and is in `bow-arrow-system/` (FILES-IN-REPO). The other SKATER STUDIOS listings below are still LISTING-ONLY and link to the exact download page.
 
-## Index
-- [REPOSITORY_STUDIES.md](REPOSITORY_STUDIES.md) - learn from Celeste, GDQuest and WCS: source traces, architecture tradeoffs, player-feel reasoning and paper exercises for current SOP. Not another install list.
+## Choose a route
+
+- **Learn and teach back:** [short study path](TEACH_BACK_PATH.md). Choose one current question, read one lesson and explain the tradeoff before proposing anything.
+- **Understand the comparisons:** [repository study map](REPOSITORY_STUDIES.md). Feel, ability lifetime, state boundaries, round/session boundaries, full-game philosophy and longevity. Each lesson separates source facts from interpretation and conditional SOP ideas.
+- **Inspect a reference packet:** [resource decision map](START_HERE.md). Find exact source/review paths, dependency gaps and what to skip. No package is import-ready.
+- **Check what was actually read:** [source ledger](STUDY_SOURCES.md), item reviews and [file identity checks](CHECKING_FILES.md). Text review, file identity and runtime testing are different checks.
+
+## Reference files and earlier reviews
+- [REPOSITORY_STUDIES.md](REPOSITORY_STUDIES.md) - the study map above, not an install list.
 - [HOOK_SYSTEM_REVIEW.md](HOOK_SYSTEM_REVIEW.md) - deeper grapple request/lifecycle review and the missing [pinned Wally metadata](3-HOOK_DEPENDENCY_METADATA.zip). No dependencies installed.
 - [CHECKING_FILES.md](CHECKING_FILES.md) - offline, read-only manifest checker with 28 synthetic tests. Demonstrated on the Signal/Trove, curve and grapple-metadata ZIPs; this does not run upstream code or prove safety.
 
@@ -35,7 +42,7 @@ BuiltByBit files required manual transfer from the download site. The bow arrive
 
 - [MORE_FOR_TAB.md](MORE_FOR_TAB.md) - NEW: five additional source packages plus 14 CC0 model files, with commit-pinned originals, hashes, partial reviews, setup gaps and conditional SOP ideas. [Download the files](4-MORE_FOR_TAB_FILES.zip). Models are offline reference only while new Roblox uploads are prohibited.
 - [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md) - the actual SKATER STUDIOS bow (zip + partial source review and static scan). Original files are present, but this is not reviewed or tested as import-ready.
-- [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) - START HERE for real files: the picks (grappling hook, melee hitbox, knockback, projectiles), static review findings, and what was rejected and why.
+- [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) - original review of the first real-file batch: the picks (grappling hook, melee hitbox, knockback, projectiles), static review findings, and what was rejected and why.
 - [OPEN_SOURCE.md](OPEN_SOURCE.md) - the projectile and gun packages under `open_source/`.
 - [GITHUB_LIBRARIES.md](GITHUB_LIBRARIES.md) - curated open-source Luau libraries on GitHub (Trove/RbxUtil, Janitor, ProfileStore, ZonePlus, GoodSignal, FastCast pointers) with API-verified licenses and adoption rules. Pointer list with per-entry updates; Signal/Trove source companion is now available separately.
 - [BEST_FOR_TAB.md](BEST_FOR_TAB.md) - shortlist, ordered by what is most likely to add a real mechanic, with why / what it does / how it could help.
@@ -43,7 +50,10 @@ BuiltByBit files required manual transfer from the download site. The bow arrive
 - [LICENSES.md](LICENSES.md) - the Free EULA terms and the credit line to keep.
 - [TODO.md](TODO.md) - what is missing and the next steps.
 
-## Source
+## Original SKATER STUDIOS listing sources
+
+These sources describe the original creator-listing batch, not every package or teaching case in this library. Each other entry keeps its own source and rights notes.
+
 Creator: SKATER STUDIOS (https://builtbybit.com/members/skaterstudios.543460/). Their free demo videos are in their Discord #uploads and this playlist: https://www.youtube.com/playlist?list=PL6AqX9NWgZ4ilhdPTd9EJbSxpoZ_RVoEh
 
 Skipped on purpose: leaked, decompiled, uncopylocked or ripped-game files, paid products, and Creator Store assets with unverified rights.
