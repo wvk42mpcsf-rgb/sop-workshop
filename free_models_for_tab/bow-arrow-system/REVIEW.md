@@ -19,7 +19,7 @@ the original zip sits next to this file, exactly as downloaded.
 - Bow & Arrow System.rbxm (238,993 bytes, binary Roblox model: 3,016 instances, 54 scripts, top model named "[BOW & ARROW SYSTEM] Ungroup in Folders")
 - Bow & Arrow System SFX/: 5 mp3s (Arrow Hit, Bow Hold, Bow Ready, Bow Release, Cancel)
 
-## How it works (read from the extracted sources)
+## How it works (from reading the extracted sources - code review only, never run or tested)
 - Right mouse hold: aim. FOV tweens 70 -> 40, WalkSpeed drops to 1, aim/draw animations and hold sound play.
 - Release RMB after the 0.2s draw threshold: fires. Left mouse is a fast shot with a 1s cooldown.
 - Client sends Packets.Shoot with the camera LookVector. Server clones Models.Arrow into workspace.Debris and moves it with a tweened clock: speed 90, gravity arc after 1s, 5s travel time.
@@ -31,7 +31,7 @@ the original zip sits next to this file, exactly as downloaded.
 - Ungroup into matching service folders: ReplicatedStorage/Assets (Models, Modules, Animations), ServerScriptService/BowServer, StarterCharacterScripts (Animate + BowClient), StarterPlayerScripts/PlayerModule, Workspace/Bow Animations.
 - A Folder named "Debris" must exist in Workspace or the server script errors.
 - The 5 Sounds must sit in SoundService with their exact names.
-- The Sounds, the 6 bow animations and the 2 bow meshes reference asset IDs uploaded by the creator's account. Roblox privacy rules usually stop other people's audio and animations from playing in your game. The mp3s are in the zip for this reason: re-upload audio (and re-upload the animations/meshes from Studio if they do not load) to your own account or group, then swap the IDs. Treat this as expected setup work, not a defect.
+- The Sounds, the 6 bow animations and the 2 bow meshes reference asset IDs uploaded by the creator's account. Whether those assets are accessible from this game has NOT been verified - it needs checking in Studio first. If any do not load, stop and check with Nguyen before doing anything about it: re-uploading assets to Roblox is not currently authorized.
 
 ## What the static review found
 - Text scan over all 54 extracted scripts: no loadstring, no HttpService/HttpGet, no require by asset id, no webhooks, no getfenv/setfenv, no TeleportService, no MarketplaceService, no DataStore use. ("DataStore Failed To Load" is only a string constant in a SwiftPacket type file.)
