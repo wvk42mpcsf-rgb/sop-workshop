@@ -56,7 +56,7 @@ These are six resource groups, not six finished item systems. No new gun/project
 - Source: https://github.com/LeoStormer/ragdoll-system
 - Creator: LeoStormer; README also credits Rookstun's ragdoll work. MIT license preserved.
 - Bundle: `ragdoll-system/upstream.zip` and full source tree, including `lib/`, metadata, docs and package files.
-- Actual package metadata: `wally.toml` declares version `0.6.4`, `sleitnick/signal@2.0.3` and `sleitnick/trove@1.8.0`. Those dependency source packages are **not included in this batch**. Resolve exact versions and licenses separately for any later trial.
+- Actual package metadata: `wally.toml` declares version `0.6.4`, `sleitnick/signal@2.0.3` and `sleitnick/trove@1.8.0`. Those dependency source packages are **not included in this batch**. A later [source companion](DEPENDENCIES_AND_ZONES.md) now provides source revisions whose metadata matches these versions, with original MIT notices. It is not a Wally artifact verification or automatic installation; hierarchy and runtime compatibility still need checking.
 - Review scope: read package/project/RunContext metadata, core module setup and lifecycle sections, both server/client drivers and the R6 blueprint. Builder and ragdoll internals were not fully audited. No rig test.
 
 **Why keep it:** the source has an explicit R6 blueprint and joint constraints, not just a claim of R6 support. It is a useful reference for an existing approved knockdown effect. It should not alter the 17 approved blessing designs.
