@@ -32,7 +32,7 @@ The repeating cycle the player does, and the feedback structures that keep it fa
 
 - **[creator]** Every mechanic is a loop: the player acts, the game gives feedback, the player updates their mental model, then decides the next action. Loops can span seconds (jump) or days (Clash of Clans upgrades).
 - **[creator]** The **perception line**: everything above it is information the player can see; below it the system is hidden. Debug confusing mechanics by drawing the loop:
-  - *Action with no feedback* = the player doesn't know the game registered anything. (Hidden Folks fix: objects that can slide now wiggle when tapped - the wiggle completes the loop.)
+  - *Action with no feedback* = the player doesn't know the game registered anything. (Hidden Folks fix: objects that can slide now wiggle when tapped - the wiggle completes the loop. **[visual-verified]** the video shows the developer's GDC talk clip at this moment, ~7:28.)
   - *Feedback with no perceived action* = the player flails, reverse-engineering why something happened (random damage with no visible source).
   - *Feedback misread* = tutorialization that teaches button-following, not understanding (FFXV mobile: players learn "press quest, upgrade, repeat" instead of how systems connect).
 - **[instinct]** SOP example of this done right (v635): the "No one in range!" toast with cooldown refund - failed ability -> explicit feedback -> correct mental model. Any new ability or item needs the same treatment: what does the player see when it works, whiffs, and is on cooldown?
