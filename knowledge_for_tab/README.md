@@ -65,4 +65,6 @@ Everything labeled "verified in repo" was checked against the **sop-workshop rep
 - [05-MONETIZATION.md](05-MONETIZATION.md) - economy design, sources/sinks, cohorts, fair monetization
 - [06-WHAT-MAKES-A-GAME-FUN.md](06-WHAT-MAKES-A-GAME-FUN.md) - game feel, juice, pacing, mystery, challenge
 - [07-SOP-APPLICATIONS.md](07-SOP-APPLICATIONS.md) - the point of the library: ranked recommendations for SOP, filtered for the owner's taste
+- [08-PERFORMANCE-AND-DEVICES.md](08-PERFORMANCE-AND-DEVICES.md) - frame rate, memory and load time: Roblox's own optimization docs distilled, with an SOP audit checklist (added in the second pass, 2026-11-08; docs-grounded, not part of the video corpus)
+- [09-MEASURE-AND-PLAYTEST.md](09-MEASURE-AND-PLAYTEST.md) - instrumenting SOP with Roblox analytics events and running real playtests; includes the fresh-eyes log template (added in the second pass, 2026-11-08)
 - [SOURCES.md](SOURCES.md) - full citations, rights notes, tooling repos, study gaps
