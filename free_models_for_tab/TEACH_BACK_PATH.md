@@ -24,6 +24,10 @@
 
 A good explanation can use all five. A weak one silently turns the last two into established fact.
 
+## Try a worked comparison
+
+The [paper design lab](DESIGN_LAB.md) works through unclear-action and "more depth" questions with competing explanations, no-change options and rejection conditions. All SOP scenarios are explicitly hypothetical. Use it to practice judgment, not as a feature backlog.
+
 ## One reusable return card
 
 Use paper or a separately approved review artifact. Do not touch live data or game code to fill this out.
