@@ -103,3 +103,7 @@ The comparison is authored analysis. It does not establish SOP's current round s
 ## Signals, viewers and attention
 
 [OpenRA beacon lesson](LESSON_SIGNALS_AND_AUDIENCES.md) carries revision/paths/coverage. Full four-file beacon/order/radar trace plus sampled relationship/draw consumers; official guide, dated release explanation and historical request. Presentation policy is not a transmission/security guarantee. GPL3-or-later source remains links/analysis only. No team mode or spectator feature is assumed for last-one-standing SOP.
+
+## Competitive choices and commitment
+
+[Wesnoth lesson](LESSON_COMPETITIVE_CHOICES.md) carries selected source regions, historical creator reasoning, official strategy/help and independent positive/critical interpretations. It studies reply categories, spatial commitment and alignment/time interaction, not chance tuning or current SOP balance. GPL2-or-later code/media boundaries preserved; original analysis/links only.
