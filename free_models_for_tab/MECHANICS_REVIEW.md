@@ -1,6 +1,6 @@
 # Mechanics review (static, nothing run)
 
-Method: archives were unpacked and searched as text for loadstring, require-by-asset-id, getfenv, webhooks, HttpService network calls, RemoteEvent/Function use, DataStore/Marketplace/Teleport services, and rbxassetid references. Read-through of the READMEs and entry points. NOTHING WAS EXECUTED, no place was opened, no Studio. A clean scan is not a safety stamp. Every pick is UNTESTED, and compatibility with SOP and its moving pillars is UNVERIFIED.
+Method: archives were unpacked and searched as text for loadstring, require-by-asset-id, getfenv, webhooks, HttpService network calls, RemoteEvent/Function use, DataStore/Marketplace/Teleport services, and rbxassetid references. Read-through of the READMEs and entry points. NOTHING WAS EXECUTED, no place was opened, no Studio. Finding nothing by text search does not mean a package is safe. Every pick is UNTESTED, and compatibility with SOP and its moving pillars is UNVERIFIED.
 
 ## Picks, in order of how directly they add a mechanic
 
@@ -14,6 +14,7 @@ Method: archives were unpacked and searched as text for loadstring, require-by-a
   - Network: HttpService GetAsync/RequestAsync only in src/server/DevTuningServer.luau, which returns immediately unless RunService:IsStudio(). Default URL is http://localhost:34873. Plus MessagingService there. Review before reuse and do not ship that file.
   - Dependencies NOT included and needed: Knit (Packages.Knit) and devsparkle maid through Wally (Packages/_Index). Also lobby, round, map and spawn services that are game-specific (src/server/services). Expect to strip those.
   - No loadstring, no require by asset id, no rbxassetid references, no DataStore, Marketplace or Teleport use. Hook remotes go through Knit, so there are no raw RemoteEvent names to check.
+  - Code read: HookService request handlers. RequestHook trusts the client-supplied targetPart and hitPosition. The server checks distance from the arm origin against MaxRange and spends gas, but does not raycast to confirm hitPosition is on targetPart, so an exploiting client could attach a hook at any point in range. RequestFireHook takes a client origin and direction and passes them to the projectile code. I did not trace that code to see whether origin is checked against the character. SetSwingForce clamps to -1..1. Add server-side validation before using it in a game with real players.
   - README says the project is uncopylocked, which supports reuse alongside the MIT license.
 
 ### 2. ShapecastHitbox (Team Swordphin) - melee hit detection
@@ -21,14 +22,14 @@ Method: archives were unpacked and searched as text for loadstring, require-by-a
 - Source: https://github.com/teamswordphin/shapecasthitbox at commit ac5c0e0a9fe74682b79c93b2e54417181d2ac436. MIT, Copyright (c) 2024 Team Swordphin.
 - What it does: shapecast based melee hitboxes with raycast, spherecast, blockcast and attachment solvers. Successor to RaycastHitbox. README install section says "To do".
 - Why: a hitbox layer for any melee weapon. Candidate for a sword or tool.
-- Static review: only RunService. No remotes, no network, no asset ids, no loadstring. Requires are local solver modules.
+- Static review: text search found only RunService. Read: first 80 lines of Hitbox.luau. It is a client-or-server library with no network code of its own. Whoever calls it decides who validates hits. Requires are local modules in the repo (Settings, Types, Solvers, Visualizers). Not read in full.
 
 ### 3. Knockback-Module (Ic35k)
 - Archive: open_source/upstream_archives/12-Knockback-Module-8ff73ba.zip. Full repo (3 files).
 - Source: https://github.com/Ic35k/Knockback-Module at commit 8ff73ba5fe991bb876b13a357b4f229071fc5d94. MIT, Copyright (c) 2022 Ic35k.
 - What it does: ApplyKnockBack.new(enemyCharacter, character, range, height):Construct() pushes a target away.
 - Why: tiny, readable knockback example for a melee or ranged hit. Very small, so treat as a pattern, not a framework.
-- Static review: no services, no remotes, no network, no asset ids.
+- Static review: whole file read (about 35 lines). It calls PrimaryPart:SetNetworkOwner(nil) and ApplyImpulse with the attacker's LookVector, so it must run on the server and it does no checks on its inputs (no range or cooldown check, no check that the target is valid). PrimaryPart must exist or it errors. Treat as a pattern, add your own validation.
 
 ### 4-7. Projectile and weapon code (see OPEN_SOURCE.md)
 Secure-Cast (excerpts plus full archive), gun-system (whole repo, needs outside modules), Projectile-Replication (full), EasyBullet (full). Same scan method.
