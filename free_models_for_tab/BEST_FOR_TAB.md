@@ -1,8 +1,8 @@
-# Best for Tab (shortlist)
+# Original mechanics shortlist for Tab
 
 > **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
 
-Section 0 has real files. Section 1 has the actual bow ZIP and a partial source review. Sections 2-6 are SKATER STUDIOS listings only. For the current cross-batch priorities, use [START_HERE.md](START_HERE.md).
+Section 0 has real files. Section 1 has the actual bow ZIP and a partial source review. Sections 2-6 are SKATER STUDIOS listings only. For current cross-batch reference priorities, use [START_HERE.md](START_HERE.md). For the newer design/system lessons, use the [short teach-back path](TEACH_BACK_PATH.md). This historical list is not the complete learning library or a build queue.
 
 Order = most direct mechanic first. Listing facts below come from the creator's pages (fetched 2026-11-08); the separate bow review covers files actually read. "Candidate use" is an idea to evaluate, not a claim that it fits or works with SOP's moving pillars. That is unverified for every entry.
 
