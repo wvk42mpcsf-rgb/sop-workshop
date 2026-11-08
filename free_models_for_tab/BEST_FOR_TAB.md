@@ -6,6 +6,8 @@ Section 0 has real files. Section 1 has the actual bow ZIP and a partial source 
 
 Order = most direct mechanic first. Listing facts below come from the creator's pages (fetched 2026-11-08); the separate bow review covers files actually read. "Candidate use" is an idea to evaluate, not a claim that it fits or works with SOP's moving pillars. That is unverified for every entry.
 
+**Melee review update:** the deeper [ShapecastHitbox review](CURVES_AND_HITBOX_REVIEW.md) found correctness/lifetime concerns. Functional interest is not adoption readiness; read it before treating the original shortlist order as an implementation priority.
+
 ## 0. Real files you can read right now (MIT, pinned archives in open_source/upstream_archives/)
 Static review of each is in MECHANICS_REVIEW.md. All untested. SOP and moving-pillar fit is unverified.
 - Hooksystem (Ecliptorhizes): dual grappling hooks with rope swing, reel, boost and a gas resource. Why it matters: a traversal mechanic, a candidate for crossing between pillars. Filtered source snapshot. Needs Knit via Wally. Dev tuning file uses HTTP but is Studio-only.
