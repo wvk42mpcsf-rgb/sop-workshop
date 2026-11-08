@@ -19,9 +19,10 @@ Added by [Instinct] for Nguyen on 2026-11-08. Private repo. Nothing here has bee
 | CODE-REVIEWED | A person or agent read the scripts and wrote notes. (none yet) |
 | IMPORT-READY | Reviewed, rights confirmed, dependencies resolved, tested in a copy of the place. (none yet) |
 
-Why the BuiltByBit entries have no files: BuiltByBit only lets a logged-in account download, and the file saves inside the cloud browser, which could not pass it to the workspace. Entries link to the exact download page. When the files arrive they go in `<resource>/files/` and the state moves to FILES-IN-REPO.
+BuiltByBit downloads: the cloud browser could not export downloaded files, so Nguyen downloads listings manually and sends them. The bow arrived this way on 2026-11-08 and is in `bow-arrow-system/` (FILES-IN-REPO). The other SKATER STUDIOS listings below are still LISTING-ONLY and link to the exact download page.
 
 ## Index
+- [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md) - the actual SKATER STUDIOS bow (zip + full static review). The only complete game-ready system with files in the repo so far.
 - [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) - START HERE for real files: the picks (grappling hook, melee hitbox, knockback, projectiles), static review findings, and what was rejected and why.
 - [OPEN_SOURCE.md](OPEN_SOURCE.md) - the projectile and gun packages under `open_source/`.
 - [BEST_FOR_TAB.md](BEST_FOR_TAB.md) - shortlist, ordered by what is most likely to add a real mechanic, with why / what it does / how it could help.
