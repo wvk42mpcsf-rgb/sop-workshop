@@ -1,5 +1,7 @@
 # 07 - Applications for SOP (proposals only)
 
+> **FOR TAB:** SOP game-design reference. Use these ideas to inform your work, not as instructions to change the game; check the current project state and owner constraints before acting.
+
 The point of the library: what the research suggests for Survive On Pillars specifically. **Every item here is a proposal for the owner, not a change.** Current features were verified against the repo at v635 (`INSTINCT/00-START-HERE.md`, `02-GAME-OVERVIEW.md`, `09-DESIGN-PHILOSOPHY.md`, `10-ROADMAP.md`). The owner's rejected-ideas list and the 37 locked scripts override anything below. The v635 roadmap (2026-11-02) listed a November 14, 2026 release target - that date is snapshot information, not verified as current; confirm the actual target with the owner before sequencing anything around it.
 
 **Snapshot warning:** v635 is *older* than the live game (owner's last known private publish: v747, 2026-11-06). Anything below phrased as "SOP has X" means "the v635 repo snapshot had X". Proposals that say "SOP lacks Y" mean "Y was not in the v635 snapshot" - check the current game before treating Y as actually missing.
