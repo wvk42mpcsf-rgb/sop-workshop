@@ -19,6 +19,13 @@ After upload the file sizes on the GitHub blob pages were compared with the loca
 
 The Hooksystem commit is the repo HEAD when fetched, 2026-11-08. The filtered snapshot was made by me, so it does not match any upstream zip hash.
 
+## Vendor zips (creator downloads, not upstream repos)
+| Archive | Kind | Source | Bytes | SHA-256 of uploaded file |
+|---|---|---|---|---|
+| 1-Free Bow & Arrow System SKATER STUDIOS.zip | vendor zip, complete and unmodified | BuiltByBit listing 91392, downloaded manually by Nguyen 2026-11-08 and sent via iMessage | 1136387 | 4774dbd57f6e307ad3a5868302453952e66e589a4ff617b31c2720444c5e6cac |
+
+The numeric prefix on the file name was added by the upload tool, same as the upstream archives. Original name: "Free Bow & Arrow System SKATER STUDIOS.zip". Contents verified by parsing the .rbxm structure (3,016 instances, 54 scripts) and reading the core scripts. See bow-arrow-system/REVIEW.md. A byte-for-byte re-download comparison was not possible; the hash above is of the exact file uploaded.
+
 ## Loose files (not archives)
 - open_source/gun-system/: whole upstream repo, 5 files, same commit as the archive.
 - open_source/secure-cast/: REFERENCE EXCERPTS only (7 files). Use the archive for anything runnable.
@@ -41,4 +48,4 @@ No package here gives a finished, ready-to-drop model or item. They are source p
 - Code actually read: Hooksystem HookService request handlers and DevTuningServer top. ShapecastHitbox Hitbox.luau first 80 lines. Knockback-Module entirely. Secure-Cast and gun-system only skimmed by search. Projectile-Replication and EasyBullet were not read beyond file lists and search.
 - Nothing was run, built or opened in Studio. No dependency (Knit, FastCast, wally packages) was fetched or checked.
 - Nobody should read this as saying any of it is safe. Read the code before using it.
-- SKATER STUDIOS files (bow and others) are still not in the repo. The BuiltByBit download could not be exported, so they stay LISTING-ONLY.
+- Bow (SKATER STUDIOS): files are now in the repo (bow-arrow-system/). Static scan over all 54 extracted scripts (no loadstring, HttpService, require-by-asset-id, webhooks, getfenv); BowServer, BowClient, Flash and Packets init read in full; SwiftPacket modules skimmed; the ~45 bundled stock Roblox camera/control scripts not re-reviewed. Known risks are listed in bow-arrow-system/REVIEW.md (no server rate limit on Shoot, no team check, client-sent direction, Touched-based hit detection, R6-only, mouse-only input). Other SKATER listings stay LISTING-ONLY.
