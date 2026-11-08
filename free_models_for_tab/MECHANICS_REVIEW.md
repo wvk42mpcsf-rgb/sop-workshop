@@ -4,7 +4,7 @@
 
 Method: archives were unpacked and searched as text for loadstring, require-by-asset-id, getfenv, webhooks, HttpService network calls, RemoteEvent/Function use, DataStore/Marketplace/Teleport services, and rbxassetid references. Read-through of the READMEs and entry points. NOTHING WAS EXECUTED, no place was opened, no Studio. Finding nothing by text search does not mean a package is safe. Every pick is UNTESTED, and compatibility with SOP and its moving pillars is UNVERIFIED.
 
-## Picks, in order of how directly they add a mechanic
+## Original first-batch picks, not current implementation priority
 
 ### 1. Hooksystem (Ecliptorhizes) - grappling hook movement
 - Archive: open_source/upstream_archives/10-Hooksystem-src-4e679e9.zip (names get a numeric prefix from the upload tool)
@@ -51,7 +51,8 @@ Secure-Cast (excerpts plus full archive), gun-system (whole repo, needs outside 
 | SPEARHEAD | GPL-3.0. Not mixed into this repo on purpose. |
 | FastCast2 | License not stated on GitHub (NOASSERTION). |
 | Bow-specific repos (Napiophelios/basic_bow, LoadingL0n3ly/Bow_Game, jakebball/ultimatearrowsimulator) | No license stated, or tiny and old. No bow with a clear redistribution license was found on GitHub. The SKATER bow is now in `bow-arrow-system/`; see its partial source review and static scan there. No bow is import-ready. |
-| Vetra, WCS | MIT, but large frameworks. Not read yet. Parked. |
+| Vetra | MIT, but large framework. Not source-reviewed in this library. Parked. |
+| WCS | Not bundled or proposed for adoption. Selected internals were later studied in [ability lifetime](LESSON_ABILITY_LIFECYCLE.md); exact coverage/gaps are in [STUDY_SOURCES.md](STUDY_SOURCES.md). This supersedes the original "not read" status, not the framework-adoption restriction. |
 
 ## Current gaps (reconciled 2026-11-08)
 - The SKATER bow file is present and partially reviewed; its remaining bundled scripts, server validation, controls and current-game fit are not fully reviewed or tested. See [bow review](bow-arrow-system/REVIEW.md).
