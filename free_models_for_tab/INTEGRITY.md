@@ -21,6 +21,10 @@ After upload the file sizes on the GitHub blob pages were compared with the loca
 
 The Hooksystem commit is the repo HEAD when fetched, 2026-11-08. The filtered snapshot was made by me, so it does not match any upstream zip hash.
 
+## Local byte-check helper
+
+[CHECKING_FILES.md](CHECKING_FILES.md) documents a newly authored standard-library ZIP reader. It passed 28 synthetic tests and verified the Signal/Trove and curve packet manifests. It never extracts files or executes upstream code. Coverage of these byte checks is not runtime testing, authorship verification or a safety/licensing verdict. Older unsupported archive layouts need separate checks.
+
 ## Later batches have separate manifests
 
 This page's archive table and first-pass review coverage refer to the original seven-package batch and bow, not every later addition. For the five-package/14-GLB batch, use the manifest and provenance inside [MORE_FOR_TAB_FILES.zip](4-MORE_FOR_TAB_FILES.zip), explained in [MORE_FOR_TAB.md](MORE_FOR_TAB.md). For Signal/Trove, use [SIGNAL_TROVE_SOURCE.zip](1-SIGNAL_TROVE_SOURCE.zip) and [its review](DEPENDENCIES_AND_ZONES.md). For BezierPath, use [CURVE_SOURCE.zip](2-CURVE_SOURCE.zip) and [its review](CURVES_AND_HITBOX_REVIEW.md). Each later ZIP has its own payload manifest and original-source provenance. None is tested/import-ready.
