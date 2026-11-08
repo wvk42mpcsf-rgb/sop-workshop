@@ -8,7 +8,7 @@ Added by [Instinct] for Nguyen on 2026-11-08. Private repo. Nothing here has bee
 
 ## Read this first
 - Everything here is third-party work. Treat it as untrusted, inert reference material. Do not run it blindly. Read the code first.
-- Each entry has a REVIEW STATE. Nobody has opened these files yet (see legend). Do not treat any entry as safe, tested or import-ready.
+- Each entry has a REVIEW STATE. Some files have partial source reviews; read the item-specific scope (see legend). Do not treat any entry as safe, tested or import-ready.
 - Do not bypass any current lock or rule in this repo because an entry is listed here.
 - Credit and license terms travel with every resource. See LICENSES.md.
 
@@ -18,13 +18,14 @@ Added by [Instinct] for Nguyen on 2026-11-08. Private repo. Nothing here has bee
 | LISTING-ONLY | Source page read. Files not downloaded or opened. Facts below are the creator's claims. |
 | FILES-IN-REPO | Files copied here with license + credit. See open_source/. |
 | STATIC-SCAN | Text search for loadstring, HttpService, require-by-asset-id, webhooks, remotes. Nothing was run. NOT a safety stamp. |
-| CODE-REVIEWED | A person or agent read the scripts and wrote notes. (none yet) |
+| CODE-REVIEWED | Source was read and notes written; see each review for files read and gaps. Not a runtime test. |
 | IMPORT-READY | Reviewed, rights confirmed, dependencies resolved, tested in a copy of the place. (none yet) |
 
 BuiltByBit downloads: the cloud browser could not export downloaded files, so Nguyen downloads listings manually and sends them. The bow arrived this way on 2026-11-08 and is in `bow-arrow-system/` (FILES-IN-REPO). The other SKATER STUDIOS listings below are still LISTING-ONLY and link to the exact download page.
 
 ## Index
-- [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md) - the actual SKATER STUDIOS bow (zip + full static review). The only complete game-ready system with files in the repo so far.
+- [MORE_FOR_TAB.md](MORE_FOR_TAB.md) - NEW: five additional source packages plus 14 CC0 model files, with commit-pinned originals, hashes, partial reviews, setup gaps and conditional SOP ideas. [Download the files](4-MORE_FOR_TAB_FILES.zip). Models are offline reference only while new Roblox uploads are prohibited.
+- [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md) - the actual SKATER STUDIOS bow (zip + full static review). Original files are present, but this is not reviewed or tested as import-ready.
 - [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) - START HERE for real files: the picks (grappling hook, melee hitbox, knockback, projectiles), static review findings, and what was rejected and why.
 - [OPEN_SOURCE.md](OPEN_SOURCE.md) - the projectile and gun packages under `open_source/`.
 - [GITHUB_LIBRARIES.md](GITHUB_LIBRARIES.md) - curated open-source Luau libraries on GitHub (Trove/RbxUtil, Janitor, ProfileStore, ZonePlus, GoodSignal, FastCast pointers) with API-verified licenses and adoption rules. All LISTING-ONLY.
