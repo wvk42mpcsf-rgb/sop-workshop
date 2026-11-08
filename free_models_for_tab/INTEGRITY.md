@@ -1,5 +1,7 @@
 # Integrity and review limits
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 What was verified, and what was not.
 
 ## Archives (open_source/upstream_archives/)
