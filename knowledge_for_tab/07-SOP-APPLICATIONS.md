@@ -2,6 +2,8 @@
 
 The point of the library: what the research suggests for Survive On Pillars specifically. **Every item here is a proposal for the owner, not a change.** Current features were verified against the repo at v635 (`INSTINCT/00-START-HERE.md`, `02-GAME-OVERVIEW.md`, `09-DESIGN-PHILOSOPHY.md`, `10-ROADMAP.md`). The owner's rejected-ideas list and the 37 locked scripts override anything below. Release target: November 14, 2026 - sequencing respects that.
 
+**Snapshot warning:** v635 is *older* than the live game (owner's last known private publish: v747, 2026-11-06). Anything below phrased as "SOP has X" means "the v635 repo snapshot had X". Proposals that say "SOP lacks Y" mean "Y was not in the v635 snapshot" - check the current game before treating Y as actually missing.
+
 ## A. What SOP already does that the research validates (do not "fix" these)
 
 Verified in the repo; the studied videos explain *why* they work. This guards against well-meaning regressions.
