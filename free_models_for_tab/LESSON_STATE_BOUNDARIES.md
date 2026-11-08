@@ -47,7 +47,7 @@ These are **analysis dimensions**, not instructions to create four new state mac
 
 ## Async work needs a lifetime, even in a tidy state system
 
-The sampled `Stagger.gd` starts a timer, yields until timeout and then transitions to Idle. That compact expression is readable, but it prompts a review question: if another event changes state while the timer waits, is the old continuation still allowed to transition? The file itself has no exit cancellation or generation check. No stale transition was reproduced, and scene/engine lifetime details were not tested.
+The sampled [Stagger.gd](https://github.com/gdquest-demos/godot-platformer-2d/blob/0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef/game/src/Player/States/Stagger.gd) starts a timer, yields until timeout and then transitions to Idle. That compact expression is readable, but it prompts a review question: if another event changes state while the timer waits, is the old continuation still allowed to transition? The file itself has no exit cancellation or generation check. No stale transition was reproduced, and scene/engine lifetime details were not tested.
 
 **Lesson:** clean file organization does not solve time ownership. Draw a line from each delayed callback to the state/character/round instance it belongs to. A future cancellation policy must ensure old work cannot become the next action's owner.
 
@@ -55,7 +55,7 @@ Compare this with WCS's explicit execution thread and per-use cleanup in [the ab
 
 ## Separation can reveal a bad fit, not invite a port
 
-The sampled GDQuest Hook has its own small Aim/Fire state machine, input-direction choice and cooldown. That is useful as a bounded subsystem. It also changes global `Engine.time_scale` while aiming. This is a single-player demo convention, not a multiplayer Roblox recommendation. Do not copy global slow motion or the hook's mouse assumptions into SOP.
+The sampled GDQuest Hook has its own small Aim/Fire state machine (see [Fire.gd enter and cooldown callback](https://github.com/gdquest-demos/godot-platformer-2d/blob/0ea6cb6056dceeba4b1eeca73bddd9e037e0a7ef/game/src/Player/Hook/States/Fire.gd)), input-direction choice and cooldown. That is useful as a bounded subsystem. It also changes global `Engine.time_scale` while aiming. This is a single-player demo convention, not a multiplayer Roblox recommendation. Do not copy global slow motion or the hook's mouse assumptions into SOP.
 
 Its Skin wrapper gives animation a small `play` interface, contrasting with the Celeste authors' regret about animation logic inside the player class. This is a concrete boundary worth discussing: can presentation be replaced or toned down without rewriting the authoritative action?
 
