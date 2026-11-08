@@ -8,6 +8,10 @@ The library is now large enough that adding everything would make the game harde
 
 **Smallest likely experiments:** confirmed-hit feedback using the camera/spring references, or better lifetime ownership for an existing temporary effect. These are conditional picks, not evidence that current feedback or cleanup is bad. If the game already does them well, skip them.
 
+## Learn why, before adding more
+
+The [repository study path](REPOSITORY_STUDIES.md) compares Celeste, GDQuest and WCS through actual source and author explanations. Use it for game feel, ability lifetime and state boundaries. It includes paper exercises and conditional SOP applications without adopting a framework.
+
 ## Paths by actual need
 
 ### Item impacts need clearer feedback
