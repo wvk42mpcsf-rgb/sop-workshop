@@ -24,6 +24,7 @@ Added by [Instinct] for the owner on 2026-11-08. Private repo. Nothing here has 
 BuiltByBit files required manual transfer from the download site. The bow arrived this way on 2026-11-08 and is in `bow-arrow-system/` (FILES-IN-REPO). The other SKATER STUDIOS listings below are still LISTING-ONLY and link to the exact download page.
 
 ## Index
+- [REPOSITORY_STUDIES.md](REPOSITORY_STUDIES.md) - learn from Celeste, GDQuest and WCS: source traces, architecture tradeoffs, player-feel reasoning and paper exercises for current SOP. Not another install list.
 - [HOOK_SYSTEM_REVIEW.md](HOOK_SYSTEM_REVIEW.md) - deeper grapple request/lifecycle review and the missing [pinned Wally metadata](3-HOOK_DEPENDENCY_METADATA.zip). No dependencies installed.
 - [CHECKING_FILES.md](CHECKING_FILES.md) - offline, read-only manifest checker with 28 synthetic tests. Demonstrated on the Signal/Trove, curve and grapple-metadata ZIPs; this does not run upstream code or prove safety.
 
