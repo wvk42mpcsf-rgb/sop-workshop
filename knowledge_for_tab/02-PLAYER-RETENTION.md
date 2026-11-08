@@ -35,6 +35,15 @@ Why players come back. Sources: videos 5-6 and docs 14, 16 in the [README corpus
 - **[creator]** (xqHXDYbuF2w) Roblox Events with the follow/notify bell tripled his player count when the update dropped - players who sign up get a notification. Live "admin abuse" events (dev uses admin powers in public servers) peaked him at 15.3k CCU.
 - **[creator]** (RIWPfMJyVhQ) After his game caught momentum he fed it fast: battle pass, clans, more tools, more cosmetics.
 
+## Roblox's official retention diagnostics (LpAU6TheAZ4)
+
+- **[docs-video]** (Roblox official) Read each metric as a diagnosis: **D1 low -> onboarding problem. D7 low -> progression problem. D30 low -> missing end-game content.**
+- **[docs-video]** Days 1-7 checklist: first-minutes onboarding, core loop introduction - "are players able to jump into the fun right away?", do they have enough game knowledge for a fun first session.
+- **[docs-video]** Days 7-30 checklist: find common denominators in what players did/saw right before leaving; check progression pacing and how much content is consumed before they lapse; check whether reasons to return are communicated clearly and rewarded.
+- **[docs-video]** Day 30+: repeatable core loop, end-game reward system, a lofty goal worth pursuing (permanent items/benefits/status); if players run out of content before day 30 they leave.
+- **[docs-video]** **Show the aspiration:** giving new players a glimpse of deeper progression (their example: cat SWAT teams and cat tanks beyond starter cats) lifts D7-D30 retention. Communicating that challenge scales with progression supports D30+.
+- **[instinct]** This is Roblox's own framing of the same funnel as SjSWCIGN5PM's benchmarks - use the official diagnostic mapping first, creator benchmarks second.
+
 ## Analytics over opinions
 
 - **[creator]** (9GgAGcTZr_Q) Players reveal the problem, not the solution. "Boring" -> find where they leave; "confusing" -> watch the first minute; "progress too slow" -> check reward timing. Listen, but protect scope.
@@ -42,4 +51,4 @@ Why players come back. Sources: videos 5-6 and docs 14, 16 in the [README corpus
 
 ## What SOP already has (verified in repo, v635)
 
-Daily Rewards, Quests, Battle Pass (250 XP per win), Index collection with milestones, pity timers (Legendary 100 / Mythical 250), free starter blessing pick, lobby leaderboards, winner rewards (100 coins + Win), AFK spectate mode. See `07-SOP-APPLICATIONS.md` for what the research suggests on top of these - as proposals only.
+Daily Rewards, Quests, Battle Pass (250 XP per win), Index collection with milestones, pity timers (Legendary 100 / Mythical 250), free starter blessing pick, lobby leaderboards, winner rewards (100 coins + Win), AFK spectate mode. **Snapshot note:** verified in the repo at v635 (2026-11-02); the live place was v747 on 2026-11-06 and may have changed since. See `07-SOP-APPLICATIONS.md` for what the research suggests on top of these - as proposals only.
