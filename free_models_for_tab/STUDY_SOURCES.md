@@ -76,3 +76,7 @@ The comparison is authored analysis. It does not establish SOP's current round s
 ## Longevity/community and navigation synthesis
 
 [OpenTTD lesson](LESSON_LONGEVITY_AND_COMMUNITY.md) includes pinned paths/coverage and historical audience/survey measures with denominators and opt-in caveats. Reading-only GPLv2 core with third-party exceptions, no code or data collection copied. [Teach-back path](TEACH_BACK_PATH.md) is original synthesis/navigation across the studies, not additional experimental evidence or an implementation backlog.
+
+## Onboarding and returning-player discovery
+
+[Unciv lesson](LESSON_ONBOARDING_AND_RETURN.md) carries exact revision/paths/coverage, historical report dates, present-source reconciliation and rights. MPL-2.0 source with exceptions and separately credited media; original notes/links only. Community reports are individual experiences, not current population-level evidence or a growth-causation result.
