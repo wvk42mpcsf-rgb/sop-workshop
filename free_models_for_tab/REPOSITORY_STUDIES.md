@@ -58,6 +58,10 @@ Read [longevity and community](LESSON_LONGEVITY_AND_COMMUNITY.md), an OpenTTD ca
 
 Read [onboarding and return](LESSON_ONBOARDING_AND_RETURN.md), a Unciv source-and-feedback case: actionable tasks vs reference text, dismissal vs understanding, replayable help and cramped-screen tradeoffs. It does not claim tutorials caused growth.
 
+### "Who should receive a signal, and what does it mean?"
+
+Read [signals and audiences](LESSON_SIGNALS_AND_AUDIENCES.md), the OpenRA beacon trace. It studies player intent, per-channel viewer policy, observer semantics and attention limits. SOP is last-one-standing: no team/ping feature is assumed or proposed.
+
 ## Practice connecting lessons
 
 [DESIGN_LAB.md](DESIGN_LAB.md) compares candidate answers to two hypothetical questions. It shows how source lessons can rule out a flashy but mismatched solution, with no-change and smaller alternatives kept visible. No current-SOP issue or implementation approval is implied.
