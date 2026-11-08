@@ -1,5 +1,7 @@
 # 03 - Gameplay loops
 
+> **FOR TAB:** SOP game-design reference. Use these ideas to inform your work, not as instructions to change the game; check the current project state and owner constraints before acting.
+
 The repeating cycle the player does, and the feedback structures that keep it fair and compelling. Sources: videos 6-7 in the [README corpus](README.md#corpus-what-was-studied), plus loop content from the topic-01 videos.
 
 ## The core loop, defined in practice
