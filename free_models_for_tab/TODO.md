@@ -8,6 +8,7 @@
 - Actual SKATER bow ZIP, partial source review and static scan: [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md). No need to request that file again.
 - Five feedback/motion/ragdoll/navigation/foliage packages plus 14 offline-only CC0 GLBs: [MORE_FOR_TAB.md](MORE_FOR_TAB.md).
 - Signal/Trove source revisions with matching dependency metadata, not an installer: [DEPENDENCIES_AND_ZONES.md](DEPENDENCIES_AND_ZONES.md).
+- Curve source and deeper melee review: [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md).
 - Cross-batch choice guide: [START_HERE.md](START_HERE.md). Knowledge library: [README](../knowledge_for_tab/README.md).
 
 ## Useful review work remaining
@@ -17,7 +18,8 @@
 3. Complete the chosen package's unreviewed source/dependency/rights checks. Partial reviews do not cover whole archives.
 4. Write acceptance and rollback criteria before any separately approved trial. Current hard stops: no game edits, no asset uploads, no locked systems, no real data, no roll screen/odds or purchase changes.
 5. For ragdoll: validate server-owned stun/recovery and package hierarchy. Dependency source availability does not solve either.
-6. For bow/grapple: server validation and input support remain substantive work. Do not call these finished weapons or traversal features.
+6. For ShapecastHitbox: investigate the follow-up timer/cast-state/debug findings before an approved trial. For curve use: endpoint/degenerate-input/lookup/cleanup checks remain.
+7. For bow/grapple: server validation and input support remain substantive work. Do not call these finished weapons or traversal features.
 
 ## Parked, not an automatic collection queue
 
