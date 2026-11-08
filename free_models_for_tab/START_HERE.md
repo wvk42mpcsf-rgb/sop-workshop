@@ -30,13 +30,13 @@ Return: server-owned eligibility, duration and recovery, plus tests for water/de
 
 ### A melee tool needs a hit-detection comparison
 
-Read [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md), ShapecastHitbox follow-up, then the original [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md). The deeper source read found timer, blockcast-state and debug-bookkeeping concerns; do not adopt it from the old shortlist alone. Preserve the local module tree. It supplies no networking policy. Read its unreviewed solvers before judging it. Knockback-Module is a small impulse example, not an eligibility/cooldown system.
+Read [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md), ShapecastHitbox follow-up, then the original [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md). The deeper source read found timer, blockcast-state and debug-bookkeeping concerns; do not adopt it from the old shortlist alone. Preserve the local module tree. It supplies no networking policy. All solvers were read statically; runtime behavior is still untested. Knockback-Module is a small impulse example, not an eligibility/cooldown system.
 
 Return: current hitbox behavior, smallest candidate replacement, server checks and repeat-hit policy. Do not assume moving-pillar compatibility.
 
 ### Traversal or bow behavior has a verified gap
 
-Read the Hooksystem findings in [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) or the actual [bow review](bow-arrow-system/REVIEW.md). Both require substantial work. Grapple target/origin validation, package dependencies and the bow's server/input gaps are not solved by downloading files. Avoid combining multiple projectile frameworks.
+Read the deeper [HOOK_SYSTEM_REVIEW.md](HOOK_SYSTEM_REVIEW.md) and original [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) or the actual [bow review](bow-arrow-system/REVIEW.md). Both require substantial work. Grapple target/origin validation, package dependencies and the bow's server/input gaps are not solved by downloading files. Avoid combining multiple projectile frameworks.
 
 Return: a demonstrated current problem and why the existing implementation cannot solve it more cheaply. Wallrun remains rejected.
 
@@ -71,7 +71,7 @@ Use the [knowledge library](../knowledge_for_tab/README.md) for design/retention
 
 ## Check file identity without running packages
 
-Use [CHECKING_FILES.md](CHECKING_FILES.md) for the local manifest-reader format, its 28 demonstrated synthetic checks and explicit limits. It has been checked on the new Signal/Trove and curve packets only. Hash agreement never makes a package safe or import-ready.
+Use [CHECKING_FILES.md](CHECKING_FILES.md) for the local manifest-reader format, its 28 demonstrated synthetic checks and explicit limits. It has been checked on the Signal/Trove, curve and grapple-metadata packets only. Hash agreement never makes a package safe or import-ready.
 
 ## Review return format
 
