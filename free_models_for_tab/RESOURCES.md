@@ -1,9 +1,9 @@
 # Resource records
-Retrieved 2026-11-08 from each listing page. State for all: LISTING-ONLY.
+Retrieved 2026-11-08 from each listing page. State for all: LISTING-ONLY, except the bow, which is FILES-IN-REPO (see bow-arrow-system/REVIEW.md).
 
 | Resource | BuiltByBit id | Size | Downloads | Rig | Open source / DRM-free / unobfuscated |
 |---|---|---|---|---|---|
-| Free Bow & Arrow System | 91392 | 1.1 MB | 2,065 | R6 | yes / yes / yes |
+| Free Bow & Arrow System (FILES-IN-REPO) | 91392 | 1.1 MB | 2,065 | R6 | yes / yes / yes |
 | Advanced Wall Run System | 127676 | 101 KB | 323 | R6 | yes / yes / yes |
 | FREE Hoverboard System | 118328 | 181 KB | 437 | not stated | yes / yes / yes |
 | FREE Mounting & Riding System | 118327 | 409 KB | 329 | not stated | yes / not read / not read |
