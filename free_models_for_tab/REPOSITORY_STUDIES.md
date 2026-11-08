@@ -62,6 +62,10 @@ Read [onboarding and return](LESSON_ONBOARDING_AND_RETURN.md), a Unciv source-an
 
 Read [signals and audiences](LESSON_SIGNALS_AND_AUDIENCES.md), the OpenRA beacon trace. It studies player intent, per-channel viewer policy, observer semantics and attention limits. SOP is last-one-standing: no team/ping feature is assumed or proposed.
 
+### "Where does meaningful competitive choice come from?"
+
+Read [competitive choices](LESSON_COMPETITIVE_CHOICES.md), a Wesnoth rule-interaction study of reply categories, spatial commitment and time. Creator reasoning and independent criticism expose both value and cost. No roll/odds analysis, SOP balance recommendation or turn-based mechanic port.
+
 ## Practice connecting lessons
 
 [DESIGN_LAB.md](DESIGN_LAB.md) compares candidate answers to two hypothetical questions. It shows how source lessons can rule out a flashy but mismatched solution, with no-change and smaller alternatives kept visible. No current-SOP issue or implementation approval is implied.
