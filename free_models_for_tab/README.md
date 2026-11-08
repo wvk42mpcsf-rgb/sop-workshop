@@ -21,11 +21,11 @@ Added by [Instinct] for Nguyen on 2026-11-08. Private repo. Nothing here has bee
 | CODE-REVIEWED | Source was read and notes written; see each review for files read and gaps. Not a runtime test. |
 | IMPORT-READY | Reviewed, rights confirmed, dependencies resolved, tested in a copy of the place. (none yet) |
 
-BuiltByBit downloads: the cloud browser could not export downloaded files, so Nguyen downloads listings manually and sends them. The bow arrived this way on 2026-11-08 and is in `bow-arrow-system/` (FILES-IN-REPO). The other SKATER STUDIOS listings below are still LISTING-ONLY and link to the exact download page.
+BuiltByBit files required manual transfer from the download site. The bow arrived this way on 2026-11-08 and is in `bow-arrow-system/` (FILES-IN-REPO). The other SKATER STUDIOS listings below are still LISTING-ONLY and link to the exact download page.
 
 ## Index
 - [MORE_FOR_TAB.md](MORE_FOR_TAB.md) - NEW: five additional source packages plus 14 CC0 model files, with commit-pinned originals, hashes, partial reviews, setup gaps and conditional SOP ideas. [Download the files](4-MORE_FOR_TAB_FILES.zip). Models are offline reference only while new Roblox uploads are prohibited.
-- [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md) - the actual SKATER STUDIOS bow (zip + full static review). Original files are present, but this is not reviewed or tested as import-ready.
+- [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md) - the actual SKATER STUDIOS bow (zip + partial source review and static scan). Original files are present, but this is not reviewed or tested as import-ready.
 - [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md) - START HERE for real files: the picks (grappling hook, melee hitbox, knockback, projectiles), static review findings, and what was rejected and why.
 - [OPEN_SOURCE.md](OPEN_SOURCE.md) - the projectile and gun packages under `open_source/`.
 - [GITHUB_LIBRARIES.md](GITHUB_LIBRARIES.md) - curated open-source Luau libraries on GitHub (Trove/RbxUtil, Janitor, ProfileStore, ZonePlus, GoodSignal, FastCast pointers) with API-verified licenses and adoption rules. All LISTING-ONLY.
