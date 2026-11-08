@@ -1,5 +1,7 @@
 # Mechanics review (static, nothing run)
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 Method: archives were unpacked and searched as text for loadstring, require-by-asset-id, getfenv, webhooks, HttpService network calls, RemoteEvent/Function use, DataStore/Marketplace/Teleport services, and rbxassetid references. Read-through of the READMEs and entry points. NOTHING WAS EXECUTED, no place was opened, no Studio. Finding nothing by text search does not mean a package is safe. Every pick is UNTESTED, and compatibility with SOP and its moving pillars is UNVERIFIED.
 
 ## Picks, in order of how directly they add a mechanic
