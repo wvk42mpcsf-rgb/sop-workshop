@@ -1,5 +1,7 @@
 # Sources, rights, tooling, and study gaps
 
+> **FOR TAB:** SOP resource-library reference. Check its status, source and license terms, current project state, and owner approval before acting; this page alone does not approve running or importing anything.
+
 ## Citations
 
 All videos were studied from their full caption transcripts on 2026-11-08. Claims in this library are paraphrases with topic labels, not quotations; the videos remain the source of truth.
