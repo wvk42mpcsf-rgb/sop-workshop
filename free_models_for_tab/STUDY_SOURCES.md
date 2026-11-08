@@ -111,3 +111,7 @@ The comparison is authored analysis. It does not establish SOP's current round s
 ## Discovery, audience fit and representative samples
 
 [Shapez discovery/promise lesson](LESSON_DISCOVERY_AND_PROMISE.md) compares the August 2021 creator interview/data account, current Steam copy, independent June 2020 preview, pinned later demo restrictions/goals/HUD/text and historical Veloren expectation-setting. Historical reports are not audited attribution, present source is not the launch build, clicks/purchases/returns are distinct and no current SOP audience defect is established. Exact revision and selected coverage are in the lesson. GPLv3 source remains links/original analysis only; no demo execution, save-transfer test, telemetry, outreach or advertising.
+
+## Generated situations and access contracts
+
+[Shattered generation lesson](LESSON_GENERATED_SITUATIONS.md) uses three dated creator posts plus selected RegularPainter, Room, RegularLevel and full Graph at the existing Shattered pin. Coverage is explicit in the lesson. Historical visible-path intent is reconciled with current secrets-level and later intro overrides, not repeated as an unconditional guarantee. No full generator audit, seeded output, fairness test, chance tuning or SOP generator proposal. Source headers GPLv3-or-later; original explanation/links only.
