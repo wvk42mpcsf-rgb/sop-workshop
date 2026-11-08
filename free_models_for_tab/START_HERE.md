@@ -69,6 +69,10 @@ Use the [knowledge library](../knowledge_for_tab/README.md) for design/retention
 - New Roblox uploads, GUI frameworks, rejected wallrun, paid assets or avatar replacements.
 - Treating source scans, matching version metadata, archive hashes or a creator demo as a runtime safety stamp.
 
+## Check file identity without running packages
+
+Use [CHECKING_FILES.md](CHECKING_FILES.md) for the local manifest-reader format, its 28 demonstrated synthetic checks and explicit limits. It has been checked on the new Signal/Trove and curve packets only. Hash agreement never makes a package safe or import-ready.
+
 ## Review return format
 
 For the one or two ideas worth pursuing, return:
