@@ -17,9 +17,9 @@ Hard mechanics to respect [docs]:
 
 - Events can only be sent from the server, and only in a published game - not from the client, not from Studio.
 - Charts take up to 24 hours to populate. Validate immediately with the View Events button on the dashboard page, which shows a near real-time list of incoming events.
-- Rate limit: 120 + (20 x CCU) AnalyticsService requests per minute, resetting daily. Batch values (send "10 kills" as one event with value 10, not ten events).
+- Global rate limit: 120 + (20 x CCU) AnalyticsService requests per minute [docs]. Separately, the docs state that the tracking limitations (the caps in the table above) reset daily - "You will be able to send new events the next day once you stop sending previous events" - and that each event rolls off the dashboard 90 days after its last data.
+- Batch values to stay under the rate limit (send "10 kills" as one event with value 10, not ten events).
 - Log after success, not on attempt: LogEconomyEvent after the purchase completes, or the data counts failed purchases.
-- Each event rolls off the dashboard 90 days after its last data.
 
 Sources: Event types (above), Custom events (https://create.roblox.com/docs/production/analytics/custom-events), Funnel events (https://create.roblox.com/docs/production/analytics/funnel-events), AnalyticsService reference (https://create.roblox.com/docs/reference/engine/classes/AnalyticsService). All fetched 2026-11-08.
 
@@ -30,7 +30,7 @@ Everything here touches server scripts, and economy instrumentation sits next to
 1. **Onboarding funnel (one-time):** Joined -> Starter blessing chosen -> First round started -> Survived first 30 s -> Returned to lobby. This is the B2 first-session pass from 07 with numbers attached: you see the exact step where new players leave.
 2. **Shop funnel (recurring, GUID session):** Opened shop -> Viewed pack -> Purchase completed. Answers "where do buyers drop off" without touching prices.
 3. **Economy events for Cash:** sources (eliminations, quests, login, packs) vs sinks (rolls, shop). Turns the B6 economy snapshot from 07 into a live chart. Max 10 resource types; SOP's economy fits easily.
-4. **Custom events for the core loop:** RoundEnded (value = round duration), Knockout (custom field = item or blessing used), BlessingRolled (custom field = rarity). Three event names, well under every limit, and after launch they answer "is the pacing right" with real data.
+4. **Custom events for the core loop:** RoundEnded (value = round duration), Knockout (custom field = item or blessing used), BlessingRolled (custom field = rarity). Three event names, so the 100-name cap is no concern; actual event volume against the per-minute rate limit still needs measuring once live. After launch these answer "is the pacing right" with real data.
 
 ## Part 3 - Playtesting with real players [creator]
 
