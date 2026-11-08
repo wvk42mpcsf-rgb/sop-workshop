@@ -1,5 +1,7 @@
 # 02 - Player retention
 
+> **FOR TAB:** SOP game-design reference. Use these ideas to inform your work, not as instructions to change the game; check the current project state and owner constraints before acting.
+
 Why players come back. Sources: videos 5, 6, 11, 14, 20 and docs D1, D3 in the [README corpus](README.md#corpus-what-was-studied).
 
 ## The metrics and what "good" looks like
