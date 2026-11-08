@@ -15,6 +15,7 @@
 | Can a new or returning player find the next useful action? | [Onboarding and return](LESSON_ONBOARDING_AND_RETURN.md) | Eligibility, action vs dismissal, recovery and screen-space tradeoff | Adding persistent tracking or copying another game's UI |
 | Why choose this action rather than another? | [Competitive choices](LESSON_COMPETITIVE_CHOICES.md) | Opponent reply, position left behind, timing and understandable alternatives | Importing turn-based rules or recommending balance values |
 | Who should understand a signal, and what must it not reveal? | [Signals and audiences](LESSON_SIGNALS_AND_AUDIENCES.md) | Audience/channel map and intent vs result | Assuming teams or changing spectator/chat policy |
+| Why can a generated map be connected but confusing? | [Generated situations](LESSON_GENERATED_SITUATIONS.md) | Access graph, mutation guard, intentional exceptions and experience limits | Applying it to protected SOP generation, pillars, round schedules or odds |
 | How do we keep a game coherent as ideas pile up? | [Longevity and community](LESSON_LONGEVITY_AND_COMMUNITY.md) | Core promise, excluded scope, audience and rejection condition | Adding every requested feature or new telemetry |
 
 ## The five labels to keep separate
