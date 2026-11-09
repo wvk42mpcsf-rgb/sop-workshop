@@ -83,10 +83,30 @@ def inline_links(text):
                 yield number, line[start:end]
 
 
-def safe_text(path, root):
+def checked_path(path, root):
+    # Inspect lexical components before resolution: even an in-root directory
+    # alias is outside the fixed checkout-path contract.
+    if not path.is_absolute():
+        path = root / path
+    current = root
+    try:
+        parts = path.relative_to(root).parts
+    except ValueError:
+        raise ValueError('path escapes root') from None
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError('symlink path component is not supported')
     resolved = path.resolve()
-    if not resolved.is_relative_to(root) or path.is_symlink():
-        raise ValueError('path escapes root or is a symlink')
+    if not resolved.is_relative_to(root):
+        raise ValueError('path escapes root')
+    return resolved
+
+
+def safe_text(path, root):
+    checked_path(path, root)
+    if not path.is_file():
+        raise ValueError('expected a regular Markdown file')
     if path.stat().st_size > MAX_BYTES:
         raise ValueError('Markdown exceeds 2 MiB limit')
     return path.read_text(encoding='utf-8')
@@ -118,9 +138,7 @@ def audit(root, sources, inventory=None):
                     continue
                 result['local_links'] += 1
                 target = path.parent / unquote(url.path) if url.path else path
-                resolved = target.resolve()
-                if not resolved.is_relative_to(root):
-                    raise ValueError('target escapes repository root')
+                resolved = checked_path(target, root)
                 relative = str(resolved.relative_to(root))
                 if target.is_symlink():
                     raise ValueError('symlink target is outside this checker contract')
@@ -140,15 +158,33 @@ def audit(root, sources, inventory=None):
     return result
 
 
+def library_sources(root):
+    sources = [Path('README.md')]
+    for folder in ('free_models_for_tab', 'knowledge_for_tab'):
+        directory = root / folder
+        checked_path(directory, root)
+        if not directory.is_dir():
+            raise ValueError(f'expected library directory: {folder}')
+        markdown = sorted(directory.glob('*.md'))
+        if not markdown:
+            raise ValueError(f'no top-level library Markdown: {folder}')
+        sources.extend(p.relative_to(root) for p in markdown)
+    sources.append(Path('free_models_for_tab/bow-arrow-system/REVIEW.md'))
+    return sources
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path, help='repository checkout root')
     args = parser.parse_args()
     root = args.root.resolve()
-    sources = [Path('README.md')]
-    sources += [p.relative_to(root) for p in sorted((root / 'free_models_for_tab').glob('*.md'))]
-    sources += [Path('free_models_for_tab/bow-arrow-system/REVIEW.md')]
-    sources += [p.relative_to(root) for p in sorted((root / 'knowledge_for_tab').glob('*.md'))]
+    try:
+        sources = library_sources(root)
+    except (OSError, ValueError) as exc:
+        print(json.dumps({'ok': False, 'documents': 0, 'local_links': 0,
+                          'external_links_skipped': 0, 'heading_links': 0,
+                          'errors': [{'source': 'library discovery', 'error': str(exc)}]}, indent=2))
+        return 1
     result = audit(root, sources)
     print(json.dumps(result, indent=2))
     return 0 if result['ok'] else 1
