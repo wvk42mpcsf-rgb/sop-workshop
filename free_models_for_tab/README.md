@@ -6,6 +6,10 @@ A library for Tab to study game design and systems, with selected third-party Ro
 
 Added by [Instinct] for the owner on 2026-11-08. Private repo. Nothing here has been imported into the game or published.
 
+## Current focused work for Tab
+
+[Overnight core-loop workbench](OVERNIGHT_FOR_TAB.md) addresses the owner's new reports about item reliability, aiming, knockback and visual fit. Start with one complete item attempt, not another framework or content list. Research/review plans only, no current game evidence or edits.
+
 ## Read this first
 - Third-party code/assets are inert reference material; the teaching notes are original analysis. No listing, note or source review is a runtime safety guarantee. Do not run packages blindly.
 - Each entry has a REVIEW STATE. Some files have partial source reviews; read the item-specific scope (see legend). Do not treat any entry as safe, tested or import-ready.
