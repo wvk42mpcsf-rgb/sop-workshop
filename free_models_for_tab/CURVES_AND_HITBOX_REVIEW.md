@@ -53,6 +53,25 @@ The entry module itself calls the package new and experimental. It coordinates a
 
 These are directly observed source paths and consequences to investigate. They are not reproduced exploits, benchmark results or claims that current SOP uses this code.
 
+### Optional worked example: one clock cannot debit two jobs
+
+2026-11-09 follow-up to the timer row above. [Pinned `Hitbox.luau`](https://github.com/TeamSwordphin/ShapecastHitbox/blob/ac5c0e0a9fe74682b79c93b2e54417181d2ac436/src/Hitbox.luau), `HitStart` and the `PostSimulation` callback, set `lastClock` on start and update it only on a cast-resolution boundary. Every active callback nevertheless subtracts `currentClock - lastClock` from the remaining timer, including callbacks below that boundary. The same elapsed interval can therefore be charged twice.
+
+An original scalar calculation makes this distinction visible. Assume a 0.3-second finite timer, resolution 60, start at time zero, perfectly regular callbacks, exact rational arithmetic, no callback re-entry, and no scheduling delay. Count a cast frame when the source would enqueue segment updates, not when any cast or hit actually completes.
+
+| Callback rate | Modeled stop time using the source's debit ordering | Cast frames queued before stop | Control: debit each frame's elapsed time once |
+| --- | --- | --- | --- |
+| 30/s | 0.300 s | 9 | 0.300 s |
+| 60/s | 0.300 s | 18 | 0.300 s |
+| 120/s | 0.200 s | 12 | 0.300 s |
+| 240/s | 0.125 s | 7 | 0.300 s |
+
+At 120 callbacks/s, frame 1 has elapsed `1/120` since the last cast boundary and subtracts it without advancing that boundary. Frame 2 then subtracts `1/60`, which includes frame 1's interval again. After only `1/60` seconds of wall time, the timer has lost `1/40` seconds. For the 0.3-second example, twelve such pairs stop it at 0.2 seconds.
+
+The local original Python model used `fractions.Fraction` and assertions for all four stop times, cast counts, the first two 120/s ledger rows, and the separate-frame-debit control. This is arithmetic verification of a specified schedule, not execution of the Luau module or a Roblox test. Finite-precision `os.clock`, actual frame jitter, callback side effects, deferred work and runtime stop timing were not modeled. In particular, exact equality with the resolution boundary is an idealization. Do not promise these exact times on a device.
+
+**Transfer question:** which state owns cast cadence, and which state owns lifetime? A separate elapsed-frame clock or an absolute expiry deadline can express a different lifetime policy, but this note supplies no patch and selects neither for SOP. Re-entry, `HitStop`, already-deferred work and the final attack-window boundary still need separate policies and authorized runtime checks. Infinite-duration use is not a finite-window test. This library does not establish that current SOP uses this package.
+
 ### More setup/lifetime details
 
 - Segments are descendants named or tagged `DmgPoint`; only supported classes have solvers. New attachments require reconciliation. Preserve module hierarchy and correct raycast filtering; do not copy one file in isolation.
