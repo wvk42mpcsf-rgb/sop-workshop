@@ -9,7 +9,7 @@ The owner described spawning with an item, seeking a target or using an ability,
 The current useful order is:
 
 1. [Item reliability clinic](ITEM_RELIABILITY_CLINIC.md): trace one existing item from intent through acceptance, consequence, feedback and recovery. Find the first demonstrated disagreement before tuning or adding content.
-2. [Aiming contract](AIMING_CONTRACT.md): separate device coordinates, displayed reticle, camera target, attack-origin clearance and authoritative result. No replacement aiming style selected.
+2. [World-space aiming contract](AIMING_CONTRACT.md): preserve the owner's BedWars/Brawl Stars-style direction: continuous 3D free-aim line, drop-aware paths, landing/area previews. Compare preview, coordinates, camera target, attack-origin clearance and accepted result. No per-item center-screen crosshair shapes, forced center aim or aim assist.
 
 This workbench grows only when a new phase has source evidence and a distinct practical use. Existing [teach-back lessons](TEACH_BACK_PATH.md), [resource reviews](START_HERE.md) and [source coverage](STUDY_SOURCES.md) remain available; do not reread the whole library before answering one current question.
 
