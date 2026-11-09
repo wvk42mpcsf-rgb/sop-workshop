@@ -1,16 +1,24 @@
-# FOR TAB: an aiming contract, not a replacement crosshair
+# FOR TAB: truthful world-space aiming previews
 
-> Overnight research, 2026-11-08 to 2026-11-09. The owner dislikes current aiming/crosshair feel. No current UI, camera, aim code or gameplay was observed here, so no particular cause or new aiming style is selected. Read-only geometry/input review and later-review worksheet. No GUI, camera, item, hitbox or server changes made. [Item reliability clinic](ITEM_RELIABILITY_CLINIC.md).
+> Overnight research, 2026-11-08 to 2026-11-09. The owner dislikes current aiming/crosshair feel and has already requested world-space preview language. No current UI, camera, aim code or gameplay was observed here, so no particular failure cause or implementation is selected. Read-only geometry/input review and later-review worksheet. No GUI, camera, item, hitbox or server changes made. [Item reliability clinic](ITEM_RELIABILITY_CLINIC.md).
+
+## Confirmed visual direction comes first
+
+The owner rejected per-item center-screen crosshair shapes on November 5 and asked for BedWars/Brawl Stars-style world-space previews instead. He specifically asked for a continuous straight 3D Longbow aim line, not dots or a flat 2D shape, that follows free aim up/down/left/right and accounts for projectile drop where appropriate. Throw arcs/landing circles and area lanes/cones are the desired reference language. Existing world-space indicators were reported historically; their current coverage/quality is not verified here.
+
+This newer complaint about the "crosshair system" does not revoke that direction. Do not interpret this review as a request for prettier center-screen reticles, aim assist or forced camera-center aim. Those would change the requested approach. Reticle/GUI terms below describe coordinate contracts that may still exist in current code, not the recommended visual centerpiece.
+
+For a world-space preview, the important contract is between the displayed path/area, actual attack origin and trajectory, obstruction, and accepted gameplay result. A continuous line should not imply a straight flight when the actual item drops. A landing circle should not promise a reachable landing the attack cannot produce. Do not invent trajectory values from the reference screenshots.
 
 ## Five points that must not be silently treated as one
 
 1. **Intent coordinate:** where this device tells the game the player aims.
-2. **Displayed indicator:** the actual on-screen reticle position, including its parent GUI's inset/anchor/scale context.
+2. **Displayed preview:** the world-space line/arc/landing or area shape, plus any existing screen indicator and its GUI inset/anchor/scale context.
 3. **Camera query:** the ray or projection used to choose a world point.
 4. **Attack origin and path:** where the item actually launches or reaches from, and what can block it.
 5. **Accepted result:** the target and outcome allowed by the current server rules.
 
-A prettier crosshair fixes none of the disagreements automatically. A mathematically aligned reticle also does not prove the input feels good or the selected aiming style suits the game.
+A prettier line, arc or landing marker fixes none of the disagreements automatically. A mathematically aligned reticle also does not prove the input feels good or the selected aiming style suits the game.
 
 ## Coordinate systems: preserve the contract from source to projection
 
@@ -70,9 +78,15 @@ A miss can come from the wrong length, wrong origin, wrong target eligibility, s
 
 These are questions for Tab's current design and code. They are not instructions to add three new systems, remap controls or change locked HUDs.
 
-## The indicator can tell different truths
+## The world preview must match the actual attack contract
 
-A center reticle might mean camera orientation, projected target selection, estimated attack impact or confirmed hit. Those are different meanings. Do not use one symbol/color as all of them without an explicit rule.
+For a later authorized review, compare the rendered preview against the same existing item parameters and time convention used by the actual action: launch origin, direction, initial travel, drop where present, duration/range, collision and terminal surface. This is a comparison to recover, not a new trajectory model or balance recommendation. A curved preview sampled with one set of parameters and a projectile launched with another can be attractive but misleading.
+
+For area or placeable actions, separate geometric display from eligibility: the lane/cone/landing shape may show intended reach while placement, clearance, support, target state or server acceptance still reject the action. Preserve current rules and communicate their result rather than turning preview color into authority. A ground-flat preview is not a substitute for the owner's requested freely aimed 3D Longbow line.
+
+## Existing indicators can tell different truths
+
+If an existing center reticle remains in the current code, it might mean camera orientation, projected target selection, estimated attack impact or confirmed hit. Those are different meanings. Do not use one symbol/color as all of them without an explicit rule.
 
 A predicted target marker should not impersonate confirmed success. An accepted-hit marker should not fire just because the client played a launch animation. A blocked-origin indicator is a possible design option only if a current observed problem and existing visual language support it, not a feature requirement.
 
@@ -107,6 +121,6 @@ This is a paper example, not an SOP screenshot, hit result or prescribed redesig
 
 ## Evidence, limits and next output
 
-Official API/docs sections above fetched November 8, 2026. No source sample code was imported or executed. No current crosshair art, camera position, touch flow, target query or server rule was inspected. No assertion is made that a particular inset bug, muzzle bug, replication error or visual defect exists in SOP.
+Official API/docs sections above fetched November 8, 2026. No source sample code was imported or executed. Confirmed preference is grounded in the owner's November 5 feedback, not a verified implementation. No current aiming-preview art, camera position, touch flow, target query or server rule was inspected. No assertion is made that a particular inset bug, muzzle bug, replication error or visual defect exists in SOP.
 
 Tab's useful output is a short **actual current aiming contract**, one observed mismatch if any, and the smallest proposal consistent with existing input style and protected-system boundaries. If the contract already agrees, investigate timing/feedback or item appeal instead of forcing a crosshair rewrite.
