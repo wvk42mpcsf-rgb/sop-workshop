@@ -29,12 +29,22 @@ The reader prints JSON and returns exit code 0 for byte agreement, 1 for a faile
 
 Executed only the newly authored reader/tests and standard-library operations over inert data, not any upstream script, test or build tool.
 
-- **28 synthetic tests passed.** They cover ordinary agreement, changed same-size/different-size payload, missing/extra files, duplicate archive entries/manifest rows/headers, invalid hashes/sizes, traversal/absolute/backslash/non-canonical paths, symbolic links, byte/member limits, nested/absent manifests, directory entries, empty-manifest behavior and opaque nested-ZIP handling.
+- **36 synthetic tests passed.** They cover ordinary agreement, changed same-size/different-size payload, missing/extra files, duplicate archive entries/manifest rows/headers, invalid hashes/sizes, traversal/absolute/backslash/non-canonical paths, symbolic links, byte/member limits, nested/absent manifests, directory entries, empty-manifest behavior and opaque nested-ZIP handling. Eight added layout tests cover file/directory collisions and order independence, file-as-parent conflicts, nonempty directory entries and valid implicit/explicit parents.
 - **Signal/Trove source packet:** 17 payload files, 438,098 payload bytes match its included manifest.
 - **Curve source packet:** 8 payload files, 17,989 payload bytes match its included manifest.
 - Both uploaded ZIPs were separately read back and hashed against the local originals before this guide was written. The checker does not authenticate a remote source itself.
 
 An empty ZIP with a valid header-only manifest can report `PASS` with **0 payload files**. Look at the counts, not only the word PASS.
+
+## November 9: byte agreement versus a coherent archive layout
+
+Three inert counterexamples passed the earlier reader: a file named `folder` beside a directory named `folder/`; a file named `folder` beside `folder/a`; and a directory entry containing bytes that were not a manifest payload. These were synthetic local fixtures, not findings in the downloaded source packets. No files were extracted.
+
+The reader now rejects those cases before reporting byte agreement. It checks all paths before evaluating parent relationships, so reordering entries cannot conceal a file used as a directory. Empty explicit directories and implicit parents remain supported. The check does not normalize, repair or extract a member.
+
+**Regression evidence:** the eight new tests against the previous helper produced six expected failures and two valid-layout passes; the original 28 tests still passed. The revised helper passes all 36 tests. The original Signal/Trove (17 files, 438,098 bytes), curve (8 files, 17,989 bytes) and grapple-metadata (6 files, 12,733 bytes) packets were checked again with unchanged results. Only this original helper and its inert tests ran, never upstream code.
+
+This is a narrower supported-layout contract, not proof of safe extraction. Case-folding, Unicode normalization, platform-reserved names and all operating-system path semantics are not exhaustively modeled. A PASS still means only the supported manifest and member bytes agree under these checks. Do not infer that the archive is portable to every filesystem or safe to execute.
 
 ## What it rejects and what remains untested
 
