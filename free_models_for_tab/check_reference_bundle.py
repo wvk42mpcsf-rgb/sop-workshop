@@ -40,6 +40,7 @@ def verify(archive_path, max_total_bytes=128 * 1024 * 1024, max_members=5000):
         if len(members) > max_members:
             raise CheckError('archive exceeds member limit')
         names = set()
+        path_kinds = {}
         payload = {}
         declared_total = 0
         for member in members:
@@ -48,6 +49,11 @@ def verify(archive_path, max_total_bytes=128 * 1024 * 1024, max_members=5000):
             if member.filename in names:
                 raise CheckError('duplicate ZIP member: ' + member.filename)
             names.add(member.filename)
+            if name in path_kinds:
+                raise CheckError('file/directory path collision: ' + name)
+            path_kinds[name] = member.is_dir()
+            if member.is_dir() and member.file_size != 0:
+                raise CheckError('directory entry contains unmanifested data: ' + member.filename)
             if stat.S_ISLNK(member.external_attr >> 16):
                 raise CheckError('symbolic links are not supported: ' + member.filename)
             if member.flag_bits & 1:
@@ -57,6 +63,12 @@ def verify(archive_path, max_total_bytes=128 * 1024 * 1024, max_members=5000):
                 raise CheckError('archive exceeds uncompressed byte limit')
             if not member.is_dir():
                 payload[member.filename] = member
+        # Check after gathering every entry so archive order cannot hide a conflict.
+        for name in path_kinds:
+            for parent in PurePosixPath(name).parents:
+                parent_name = str(parent)
+                if parent_name != '.' and path_kinds.get(parent_name) is False:
+                    raise CheckError('file used as parent directory: ' + parent_name)
         if 'MANIFEST.csv' not in payload:
             raise CheckError('expected one root MANIFEST.csv; nested formats are not supported')
         manifest_info = payload.pop('MANIFEST.csv')
