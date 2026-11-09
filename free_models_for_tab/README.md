@@ -37,7 +37,7 @@ BuiltByBit files required manual transfer from the download site. The bow arrive
 ## Reference files and earlier reviews
 - [REPOSITORY_STUDIES.md](REPOSITORY_STUDIES.md) - the study map above, not an install list.
 - [HOOK_SYSTEM_REVIEW.md](HOOK_SYSTEM_REVIEW.md) - deeper grapple request/lifecycle review and the missing [pinned Wally metadata](3-HOOK_DEPENDENCY_METADATA.zip). No dependencies installed.
-- [CHECKING_FILES.md](CHECKING_FILES.md) - offline, read-only manifest checker with 28 synthetic tests. Demonstrated on the Signal/Trove, curve and grapple-metadata ZIPs; this does not run upstream code or prove safety.
+- [CHECKING_FILES.md](CHECKING_FILES.md) - offline, read-only manifest checker with recorded synthetic tests. Demonstrated on the Signal/Trove, curve and grapple-metadata ZIPs; this does not run upstream code or prove safety.
 
 - [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md) - NEW: actual rounded-waypoint curve source plus a deeper read of the existing melee hitbox, with specific timer/cast/debug issues to investigate. [Curve source ZIP](2-CURVE_SOURCE.zip).
 
