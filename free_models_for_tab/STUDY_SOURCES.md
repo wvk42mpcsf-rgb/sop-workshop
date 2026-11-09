@@ -115,3 +115,14 @@ The comparison is authored analysis. It does not establish SOP's current round s
 ## Generated situations and access contracts
 
 [Shattered generation lesson](LESSON_GENERATED_SITUATIONS.md) uses three dated creator posts plus selected RegularPainter, Room, RegularLevel and full Graph at the existing Shattered pin. Coverage is explicit in the lesson. Historical visible-path intent is reconciled with current secrets-level and later intro overrides, not repeated as an unconditional guarantee. No full generator audit, seeded output, fairness test, chance tuning or SOP generator proposal. Source headers GPLv3-or-later; original explanation/links only.
+
+
+## Overnight item / visual / displacement workbench
+
+[Overnight route](OVERNIGHT_FOR_TAB.md) starts from the owner's November8 reports, not a reproduced current-code diagnosis. [Aiming](AIMING_CONTRACT.md) preserves confirmed world-space preview preferences and sources coordinate/query contracts. [Knockback](KNOCKBACK_CONTRACT.md) adds official assembly/impulse/ownership semantics and a concrete mass-counting issue in the pinned Ic35k reference, not SOP. [Truth sheet](ONE_ITEM_TRUTH_SHEET.md) is an original later-review template, not passed testing.
+
+[Visual fit studies](VISUAL_FIT_STUDIES.md) records official Riot explanations, historical Supercell changes, a GDC overview, historical Nani player debate and independent Pratt critique. Four source images were privately inspected; imagery/assets are linked, not redistributed. Its original semantic SVG is a conceptual illustration with arbitrary geometry, not a gameplay screenshot, trajectory prescription or selected art direction. Embedded source videos were not fully reviewed.
+
+[Displacement and decisions](LESSON_DISPLACEMENT_AND_DECISIONS.md) studies Teeworlds at `5d682733e482950f686663c129adc4b751c8d790` (July12 2025 returned metadata): selected character.cpp FireWeapon/HandleWeapons and TakeDamage; gamecontext.cpp CreateDamage/CreateHammerHit/CreateExplosion; full short projectile.cpp. Source pins, ranges, license distinctions, historical reviews/forums and the 2013 parameter-change commit are in the lesson. It distinguishes contact, displacement, health change, death and hit-dependent timing. Separate force parameters still share an integer-damage execution gate in the sampled explosion path. No tests, client prediction/security audit, full controller/config trace or source/media copy.
+
+All overnight material is original explanation, links, worksheets or conceptual illustration for Tab. No code, game, protected systems, source archive, visibility or merge changes.
