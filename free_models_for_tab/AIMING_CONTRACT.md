@@ -124,3 +124,8 @@ This is a paper example, not an SOP screenshot, hit result or prescribed redesig
 Official API/docs sections above fetched November 8, 2026. No source sample code was imported or executed. Confirmed preference is grounded in the owner's November 5 feedback, not a verified implementation. No current aiming-preview art, camera position, touch flow, target query or server rule was inspected. No assertion is made that a particular inset bug, muzzle bug, replication error or visual defect exists in SOP.
 
 Tab's useful output is a short **actual current aiming contract**, one observed mismatch if any, and the smallest proposal consistent with existing input style and protected-system boundaries. If the contract already agrees, investigate timing/feedback or item appeal instead of forcing a crosshair rewrite.
+
+
+## Optional geometry teach-back
+
+The [original synthetic preview lab](PREVIEW_GEOMETRY_LAB.md) separates the motion equation, time origin, integration rule and rendered segmentation. It derives an exact cubic for constant acceleration only, with deterministic offline checks and Beam API references. Use it to ask better questions about one existing item, not to assume that item is ballistic or copy fixture values into SOP.
