@@ -1,6 +1,6 @@
 {
   "scope": "Original synthetic math checks only. No Roblox or source game executed.",
-  "fixture": "Unitless teaching data, not SOP parameters; y-up, constant acceleration, no collision/drag.",
+  "fixture": "Unitless teaching data, not SOP parameters; main flight fixture is y-up, constant acceleration, no drag; separate point-curve/box collision counterexamples are analytic only.",
   "checks": {
     "cubic_matches_polynomial_samples": 984,
     "maximum_sample_error": 1.432144669219779e-14,
@@ -10,7 +10,11 @@
     "equal_time_chord_midpoint_error_quarters_when_segments_double": "PASS",
     "Euler_smaller_steps_reduce_this_fixture_error": "PASS",
     "Euler_order_changes_this_fixture_result": "PASS",
-    "time_origin_mismatch_changes_result": "PASS"
+    "time_origin_mismatch_changes_result": "PASS",
+    "single_chord_can_miss_real_curve_contact": "PASS",
+    "single_chord_can_invent_curve_contact": "PASS",
+    "two_chords_classify_these_two_boxes_correctly": "PASS",
+    "line_box_closed_boundary_and_parallel_checks": "PASS"
   },
   "observations": {
     "analytic_endpoint": [
@@ -18,6 +22,40 @@
       4.0,
       6.0
     ],
+    "synthetic_point_curve_vs_chord_boxes": {
+      "near_curve_midpoint": {
+        "lower": [
+          0.47,
+          0.22
+        ],
+        "upper": [
+          0.53,
+          0.28
+        ],
+        "analytic_point_path_hits": true,
+        "piecewise_chord_hits_by_count": {
+          "1": false,
+          "2": true,
+          "4": true
+        }
+      },
+      "near_single_chord_midpoint": {
+        "lower": [
+          0.47,
+          0.47
+        ],
+        "upper": [
+          0.53,
+          0.53
+        ],
+        "analytic_point_path_hits": false,
+        "piecewise_chord_hits_by_count": {
+          "1": true,
+          "2": false,
+          "4": false
+        }
+      }
+    },
     "explicit_Euler_4_steps": [
       16.0,
       9.0,
