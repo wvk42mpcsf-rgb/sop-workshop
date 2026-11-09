@@ -51,6 +51,22 @@ These are six resource groups, not six finished item systems. No new gun/project
 
 **Later acceptance tests:** interruption midway through an effect, rapid retargeting, object deletion, round reset, and different frame rates. Confirm no new lag, accumulated references or change to gameplay collision.
 
+### November 9: completion belongs to the instance, not one effect attempt
+
+Separate live source read of `spr.lua` at `665be1721c2a85e5cdfd9d44888d85dfc920626a`, lines 696-836: [exact source](https://github.com/Fraktality/spr/blob/665be1721c2a85e5cdfd9d44888d85dfc920626a/spr.lua). This follow-up does not establish byte identity with the previously bundled archive. The [README](https://github.com/Fraktality/spr) describes `completed` as firing the next time an instance stops animating and suggests it for lifetime work such as destroying an invisible part. The source's cancellation paths need a narrower reading:
+
+| Path | What happens to animation state | What happens to registered completion callbacks |
+| --- | --- | --- |
+| Ordinary processing reaches an empty property table | Instance record is removed | Callback list is removed, then each callback is spawned |
+| `stop(instance)` | Both instance animation records are removed | Callback list is not cleared or fired there. With no new animation record, normal processing has no entry through which to flush it. |
+| `stop(instance, property)` removes its last property | Empty instance record remains until processing | Next processing pass can see that empty record and flush the instance's callbacks |
+| Instant-frequency target leaves no animated properties | Target call removes the instance record itself | No callback flush occurs in that path |
+| A later animation on the same instance finishes | Its own record becomes empty | Any older still-pending callbacks share that instance key and can be flushed too |
+
+These are control-flow observations, not measured scheduler timings or executed package tests. A fictional cosmetic sequence is enough to expose the ownership question: effect A registers a destroy-on-complete callback, is canceled with whole-instance `stop`, and effect B later reuses the same part. B's completion can reach A's still-registered callback. The public API shown here offers no returned disconnect handle or callback-clear method. Do not interpret `stop` as cancellation of every action associated with an earlier effect.
+
+Before a separately approved use, keep an effect-attempt/lifetime check in any completion action and make disposal ownership explicit. Already spawned callbacks, reuse, all-property cancellation versus one-property cancellation, instant targets and no-active-animation registration need distinct acceptance cases. These questions do not justify changing authoritative stun/cooldown/hit state or adding a dependency. No code was installed, executed or patched, no current SOP behavior was inspected, and spring math is still outside this follow-up's coverage.
+
 ## 3. LeoStormer ragdoll-system
 
 - Source: https://github.com/LeoStormer/ragdoll-system
