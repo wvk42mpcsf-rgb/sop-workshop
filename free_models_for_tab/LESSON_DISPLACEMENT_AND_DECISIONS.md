@@ -32,7 +32,7 @@ The hammer branch creates a hammer-contact effect, calls `TakeDamage` and increm
 
 Inside `TakeDamage`, the core velocity is changed **before** friendly-fire policy may return early. Health/armor handling and damage feedback occur later. The function can also return false after death. Therefore this boolean is not a clean universal "nothing happened / successful hit" signal.
 
-This is source ordering, not a claim that the order is a bug or that all modes permit the same policy. Controller policy, full movement application and client rendering are outside this selected trace.
+This is source ordering, not a claim that the order is a bug or that all modes permit the same policy. Controller policy, full movement application and the complete client renderer remain outside this selected trace.
 
 ### Why this matters for item feel
 
@@ -47,6 +47,21 @@ A single success label can hide important distinctions:
 Different feedback may be appropriate for each. A contact spark should not silently promise an elimination. An input response should not pretend to be accepted damage. A death-path return value should not be read as a failed attack merely because it is false.
 
 **Hypothetical SOP transfer:** describe current item outcomes in gameplay words before deciding how to observe or present them. This does not propose a new event bus, remote schema, analytics system, health model, team mode or API rewrite.
+
+### Follow the feedback far enough to know what it means
+
+The selected client [`ProcessEvents`](https://github.com/teeworlds/teeworlds/blob/5d682733e482950f686663c129adc4b751c8d790/src/game/client/gameclient.cpp) handler dispatches different received event types. [`CEffects::HammerHit` and `DamageIndicator`](https://github.com/teeworlds/teeworlds/blob/5d682733e482950f686663c129adc4b751c8d790/src/game/client/components/effects.cpp) then produce different presentation requests. This source trace distinguishes the signals without claiming how a running game sounds or looks:
+
+| Signal | Observed source meaning | What it cannot prove alone |
+| --- | --- | --- |
+| Hammer swing sound | Requested in the hammer firing branch before its target search | Contact, displacement, health loss or elimination |
+| Hammer-contact particle and sound | Client consumer of the hammer-hit event requested for a candidate that passed self/obstruction filters | Health change, elimination or the victim's eventual movement |
+| Damage indicators | Client consumer uses recorded health plus armor change; zero amount returns without an indicator | That no physical consequence occurred when no indicator is seen |
+| Attacker hit sound | Requested later in the health-handling path for an eligible non-self source, with an attacker/spectator audience mask | A universal global confirmation or guaranteed elimination |
+
+There is another separation: the server [`eventhandler.cpp`](https://github.com/teeworlds/teeworlds/blob/5d682733e482950f686663c129adc4b751c8d790/src/game/server/eventhandler.cpp) can refuse event creation when its count/data capacity is reached. Its snapshot path filters by audience mask and distance, and only copies when snapshot allocation succeeds. The sampled client event handler also has a suppression gate. These are concrete presentation-path conditions, not observed dropped effects, a networking reliability audit or evidence about SOP.
+
+**Interpretation:** a missing cosmetic cue is not sufficient proof that the gameplay consequence failed. Conversely, a swing/contact cue is not sufficient proof that every desired consequence succeeded. Investigate the semantic boundary instead of adding a second duplicate flash. The [truth sheet](ONE_ITEM_TRUTH_SHEET.md) keeps these observations together.
 
 ## 3. A hit can change the attacker's timing too
 
@@ -102,7 +117,7 @@ If the blanks cannot be filled, identify whether the gap is evidence, readabilit
 
 ## Coverage, rights and limits
 
-Read: repository README identity/scope and root [license](https://github.com/teeworlds/teeworlds/blob/5d682733e482950f686663c129adc4b751c8d790/license.txt); character.cpp `FireWeapon` and `HandleWeapons` around 248-445 and `TakeDamage` around 714-802; gamecontext.cpp `CreateDamage`, `CreateHammerHit` and `CreateExplosion` around 98-153; full short projectile.cpp. Other downloaded files, configuration generation, gamecore physics, all controller policies, client prediction/rendering and network/security behavior were not fully studied. Downloaded text is not audited or executed code.
+Read: repository README identity/scope and root [license](https://github.com/teeworlds/teeworlds/blob/5d682733e482950f686663c129adc4b751c8d790/license.txt); character.cpp `FireWeapon` and `HandleWeapons` around 248-445 and `TakeDamage` around 714-802; gamecontext.cpp `CreateDamage`, `CreateHammerHit` and `CreateExplosion` around 98-153; full short projectile.cpp; selected client gameclient.cpp ProcessEvents around 1058-1100 and effects.cpp DamageIndicator around 52-88 / HammerHit around 279-293; full short server eventhandler.cpp. Other downloaded files, configuration generation, gamecore physics, all controller policies, complete client prediction/rendering and network/security behavior were not fully studied. Downloaded text is not audited or executed code.
 
 The root source notice permits use/modification subject to origin, alteration and notice conditions, while data/datasrc content has separately stated CC-BY-SA 3.0 terms and font/external-library exceptions. This document republishes only original analysis and links, not source or media. Do not apply the source permission to every asset. Reviews/forums and the old commit are contextual evidence, not current player counts, retention, measured success or compatibility proof.
 
