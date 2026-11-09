@@ -1,0 +1,112 @@
+# FOR TAB: an aiming contract, not a replacement crosshair
+
+> Overnight research, 2026-11-08 to 2026-11-09. The owner dislikes current aiming/crosshair feel. No current UI, camera, aim code or gameplay was observed here, so no particular cause or new aiming style is selected. Read-only geometry/input review and later-review worksheet. No GUI, camera, item, hitbox or server changes made. [Item reliability clinic](ITEM_RELIABILITY_CLINIC.md).
+
+## Five points that must not be silently treated as one
+
+1. **Intent coordinate:** where this device tells the game the player aims.
+2. **Displayed indicator:** the actual on-screen reticle position, including its parent GUI's inset/anchor/scale context.
+3. **Camera query:** the ray or projection used to choose a world point.
+4. **Attack origin and path:** where the item actually launches or reaches from, and what can block it.
+5. **Accepted result:** the target and outcome allowed by the current server rules.
+
+A prettier crosshair fixes none of the disagreements automatically. A mathematically aligned reticle also does not prove the input feels good or the selected aiming style suits the game.
+
+## Coordinate systems: preserve the contract from source to projection
+
+The current [Camera API](https://create.roblox.com/docs/reference/engine/classes/Camera.md) says:
+
+- `ViewportPointToRay` takes **device-safe viewport** coordinates. It accounts for device-safe insets, but not the core-UI-safe inset.
+- GUI `AbsolutePosition` uses a different core-UI-safe coordinate system. The API directs callers using core-UI coordinates to `ScreenPointToRay` instead.
+- `ScreenPointToRay` accounts for the GUI inset.
+- The ray is a **unit ray**, so its direction needs the intended distance when used for a longer query.
+- These methods require the current workspace camera; an unrelated camera may have an inappropriate viewport size.
+- `WorldToViewportPoint` and `WorldToScreenPoint` differ in inset treatment too. A projected marker must use the matching GUI convention.
+
+The [UserInputService API](https://create.roblox.com/docs/reference/engine/classes/UserInputService.md) says `GetMouseLocation` returns a top-left-relative screen position without accounting for `ScreenInsets`, and that its value is undetermined offscreen or on a device without a mouse. It is not a universal touch/controller aim source.
+
+[ScreenGui](https://create.roblox.com/docs/reference/engine/classes/ScreenGui.md) documents `ScreenInsets` and the relationship with `IgnoreGuiInset`. Device cutouts and Roblox's top-bar safe area are not necessarily the same offset. Do not assume an arbitrary constant top offset works on every device.
+
+### Practical review, not a universal conversion patch
+
+For the current implementation, write down the source of each coordinate and the destination API's coordinate system. Include the actual indicator's center, not only its top-left anchor. Then inspect whether conversion occurs exactly once, in the correct direction, with the current camera and GUI insets.
+
+Do not blindly subtract an inset from every point, switch every call to another projection method, or use the viewport center because it is simpler. That can fix one device while misaligning another or silently change the owner's aiming style. Verify the actual coordinate contract first.
+
+The official [laser tutorial](https://create.roblox.com/docs/tutorials/use-case-tutorials/scripting/intermediate-scripting/hit-detection-with-lasers) demonstrates `GetMouseLocation` with `ViewportPointToRay`. Its lesson is useful, but this is not permission to assume any GUI coordinate is interchangeable with that sample. API details, chosen input source and UI context govern a real implementation.
+
+## Camera visibility is not muzzle clearance
+
+The [same laser tutorial](https://create.roblox.com/docs/tutorials/use-case-tutorials/scripting/intermediate-scripting/hit-detection-with-lasers) demonstrates two operations: obtain a world target from a camera ray, then cast from the tool toward that target. That is a useful conceptual distinction even when SOP uses a different attack family.
+
+Imagine a camera over a character's shoulder. The camera sees a target around a corner, but the item is still behind the wall. The first ray may reach the target while the second hits cover. Neither mathematical result is necessarily wrong. Letting the projectile originate at the camera would create a different gameplay rule, not merely improve crosshair alignment.
+
+### Review these cases separately
+
+- **Far, unobstructed target:** does the attack aim toward the intended world point?
+- **Very close target:** does parallax produce a large visible difference between camera and attack-origin routes?
+- **Camera clears cover, muzzle blocked:** what does the indicator promise, and what route does the actual attack follow?
+- **Muzzle clips through a wall:** does any current origin-validation policy prevent attacks starting beyond cover?
+- **Empty sky/no camera hit:** is there a finite fallback point at an existing range, or does direction/target generation become invalid?
+- **Target at or behind the attack origin:** can a zero-length or inappropriate backward direction arise? This is a geometry check, not a suggestion to extend range.
+
+No current SOP reproduction or solution is claimed. Do not make attacks ignore cover, widen hit volumes or change item reach to hide an aiming mismatch.
+
+## Query filters are part of aim truthfulness
+
+[Roblox raycasting](https://create.roblox.com/docs/workspace/raycasting) supports query filters/collision groups and distinguishes eligible results from visual appearance. It also warns that client streaming can leave distant geometry absent, and visual imposters are not raycast targets. The [hit-detection curriculum](https://create.roblox.com/docs/tutorials/curriculums/gameplay-scripting/detect-hits) notes that `Raycast` does not respect `CanCollide` by default.
+
+For a later review, compare camera-target, attack-path and server-validation queries. They need not have identical filters, because they answer different questions, but differences need a reason. For example, a decorative local effect should not accidentally become the aim target; a visual indicator should not imply that a gameplay-critical obstacle is absent simply because one query excluded it.
+
+A miss can come from the wrong length, wrong origin, wrong target eligibility, stale target point or different world information. Do not diagnose it as "crosshair too small" before separating those cases.
+
+## Input device is a contract, not a layout breakpoint
+
+**Mouse:** identify whether the game uses free cursor, locked center, camera-relative aim or another approved mode. The indicator and sample point must agree with that mode. Do not replace it with auto-aim or forced center aim without a separate decision.
+
+**Touch:** distinguish aiming gestures from movement and fire UI. Establish which coordinate represents aim when the fire button is pressed and what happens when no aim gesture is active. A finger covering the target and an input consumed by UI are different problems. Do not infer mouse location on a device with no mouse.
+
+**Controller:** establish the current intended aim convention and dead-zone/rotation ownership. A thumbstick controlling the camera does not inherently define a separate cursor position. No new controller aiming behavior is selected here.
+
+These are questions for Tab's current design and code. They are not instructions to add three new systems, remap controls or change locked HUDs.
+
+## The indicator can tell different truths
+
+A center reticle might mean camera orientation, projected target selection, estimated attack impact or confirmed hit. Those are different meanings. Do not use one symbol/color as all of them without an explicit rule.
+
+A predicted target marker should not impersonate confirmed success. An accepted-hit marker should not fire just because the client played a launch animation. A blocked-origin indicator is a possible design option only if a current observed problem and existing visual language support it, not a feature requirement.
+
+The [blaster flow](https://create.roblox.com/docs/en-us/tutorials/curriculums/gameplay-scripting/implement-blasters.md) distinguishes local visuals, server checks and replicated visuals. It is an example of separating stages, not a requirement to delay every local response until a server round trip. Preserve responsiveness without claiming an unaccepted hit occurred.
+
+## Server validation and temporal disagreement
+
+The official [security guide](https://create.roblox.com/docs/en-us/scripting/security/client-server-boundary.md) covers checking origin/hit plausibility, action state and obstruction while allowing for latency. Its static-obstruction advice is about avoiding latency-based false rejection in that example. SOP has a supplied collapsing-space premise, so a current moving-obstacle policy cannot be inferred from that static example. This study does not propose rewind, lag compensation or changed obstruction rules.
+
+Record which time the intent, target position and authoritative query refer to. Client camera alignment can be correct and a server decision can still disagree because the world moved, a target left, an action became ineligible or the request was invalid. Which disagreements are expected and how they are communicated are current-design questions, not proof either side is broken.
+
+## A review worksheet Tab can fill without inventing evidence
+
+For each selected attempt, record:
+
+- Build and existing item; input device; camera mode; GUI inset policy.
+- Intended coordinate source and units/space.
+- Displayed reticle center and how it is converted to that space.
+- Camera origin/direction/length and selected target or finite no-hit fallback.
+- Attack origin/path/query and its separate filters.
+- Server's accepted/rejected outcome, with reason if available.
+- Actual consequence and displayed response.
+- Difference classification: coordinate mismatch, parallax/clearance, query eligibility, timing/state, or unknown.
+
+This is a specification for a separately approved review, not installed logging or a tested diagnostic tool. Avoid private player identifiers and persistent data.
+
+## Paper counterexample
+
+In a fictional third-person scene, a reticle remains exactly centered while the camera sees a target past a wall edge. The muzzle ray hits the wall. Moving the reticle downward until this one shot reaches the target is not a general fix: at another distance or camera offset the relationship changes. The useful first decision is what the indicator promises and whether the attack-origin path can satisfy it. Then consider a bounded explanation/presentation adjustment or keep the correct block behavior, rather than bypassing geometry.
+
+This is a paper example, not an SOP screenshot, hit result or prescribed redesign.
+
+## Evidence, limits and next output
+
+Official API/docs sections above fetched November 8, 2026. No source sample code was imported or executed. No current crosshair art, camera position, touch flow, target query or server rule was inspected. No assertion is made that a particular inset bug, muzzle bug, replication error or visual defect exists in SOP.
+
+Tab's useful output is a short **actual current aiming contract**, one observed mismatch if any, and the smallest proposal consistent with existing input style and protected-system boundaries. If the contract already agrees, investigate timing/feedback or item appeal instead of forcing a crosshair rewrite.
