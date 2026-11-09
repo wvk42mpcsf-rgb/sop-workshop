@@ -28,7 +28,7 @@ Return: an observed lifetime problem, its owner, when cleanup happens, and repea
 
 ### An existing approved knockdown needs better reference material
 
-Read [MORE_FOR_TAB.md](MORE_FOR_TAB.md), ragdoll section, then the dependency companion above. The R6 blueprint and RunContext details are useful reading. Client-requested recovery remains a concern for enforced combat disable. Source files are not a complete installed hierarchy.
+Read [MORE_FOR_TAB.md](MORE_FOR_TAB.md), ragdoll section, then the dependency companion above. The R6 blueprint and RunContext details are useful reading. The deeper entry separates construction-time state, recovery and removal while alive. Client-requested recovery remains a concern for enforced combat disable. Source files are not a complete installed hierarchy.
 
 Return: server-owned eligibility, duration and recovery, plus tests for water/death/reset/morph/moving platforms. Do not change approved avatar looks or locked systems.
 
@@ -52,7 +52,7 @@ Return: exact overlap semantics, server ownership, boundary/reset tests and evid
 
 ### A cosmetic path needs rounded corners
 
-Read [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md), BezierPath. Actual source is in [CURVE_SOURCE.zip](2-CURVE_SOURCE.zip). It rounds waypoint paths, not ballistic flight or navigation. Endpoint orientation, degenerate paths, lookup cost and debug cleanup need checking. Keep real collision and authority in the current mechanic. This is a math reference, not a ready-made new item.
+Read [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md), BezierPath. Actual source is in [CURVE_SOURCE.zip](2-CURVE_SOURCE.zip). It rounds waypoint paths, not ballistic flight or navigation. The review now traces a distance-table sample-label mismatch with an original arithmetic example; position-only use is not automatically safe. Endpoint orientation, degenerate paths, lookup cost and debug cleanup still need checking. Keep real collision and authority in the current mechanic. This is a math reference, not a ready-made new item.
 
 ### Bots or ambient lobby motion are a real priority
 
