@@ -56,6 +56,42 @@ Separate the user's own input acknowledgment from accepted-hit feedback, victim 
 
 Then trace unequip, death, respawn, repeated use and interruption. Ensure the current review does not confuse a stuck cooldown/effect lifetime with a hit failure. Use the existing [ability-lifetime study](LESSON_ABILITY_LIFECYCLE.md) and [resource source reviews](START_HERE.md) only for the relevant owner/cleanup question. Do not install them to obtain a diagram.
 
+## 'No hit' depends on what the query asked
+
+The [WorldRoot API](https://create.roblox.com/docs/reference/engine/classes/WorldRoot.md), [RaycastParams](https://create.roblox.com/docs/reference/engine/datatypes/RaycastParams.md) and [OverlapParams](https://create.roblox.com/docs/reference/engine/datatypes/OverlapParams.md), fetched November 9, 2026, expose a useful distinction: a path query, an occupied-volume query and a bounding-box candidate query answer different questions. Do not swap them solely because one finds more targets.
+
+| Question | Documented query meaning | Why the distinction matters |
+| --- | --- | --- |
+| What eligible surface is first along this swept volume? | `Blockcast`, `Spherecast` and `Shapecast` return the first collision along their cast. The API explicitly says they do not detect parts that initially intersect the shape. | A close target already inside the initial shape is a different case from a shape traveling into the target. Increasing sweep distance does not make those the same question. |
+| What is overlapping this part now? | `GetPartsInPart` checks shared occupied space using a geometric collision check. The query part must exist in the same WorldRoot. | Useful to investigate an initial-overlap contract, but not evidence of what happened along an earlier path. This is not a recommendation to create query parts or run the check every frame. |
+| Which parts' bounds overlap this box or sphere? | `GetPartBoundsInBox` and `GetPartBoundsInRadius` consider target bounding boxes rather than their full occupied geometry. | Candidate overlap is not automatically an exact hit. Hollow/concave or non-block geometry can make the distinction visible. |
+| Which parts are eligible? | Both parameter types include collision-group/filter policy; `RespectCanCollide` can favor CanCollide over CanQuery. | A visible part, a physically collidable part and a query-eligible part are not interchangeable. Compare the actual existing settings on both paths. |
+
+For a shapecast result, documented `Distance` is how far the shape travels before the hit; `Position` is the intersection point causing the hit. **Do not automatically treat the contact point as the cast shape's center.** For a fixed-orientation straight sweep, translating the original shape by normalized direction times travel distance is a different geometric operation from placing its center at the contact point. Zero-length directions and the actual engine/geometry tolerances still need their own checks. No placement code or current-game behavior was tested here.
+
+### The tempting close-range 'fix' that changes the rules
+
+A deliberately fictional example: an item uses a forward swept shape. A target can begin outside it or already overlap it. The distant approach produces a query result, while the initial-overlap case does not. Calling both 'the same attack at a shorter distance' conceals the different starting condition.
+
+The next question is not automatically 'add every overlapping target'. Recover the item's intended existing rule:
+
+- Is a target already inside the initial shape eligible at activation?
+- Does a blocker overlapping the launch volume deny the action, constrain its preview, or have another specified effect?
+- If an overlap result and a later sweep refer to the same character, what existing per-attempt rule prevents an unintended duplicate consequence?
+- If multiple parts belong to one target, does the current consumer resolve target identity rather than applying a consequence once per part?
+
+Those are policy/consumer questions. They do not establish that SOP has this query type, lacks duplicate protection, or should get a larger hitbox. A same-attempt comparison of **initially separate versus initially intersecting**, with existing filters and intended rules recorded, is more informative than changing radius, range and hit rules together.
+
+### Historical tutorial versus current API
+
+The [January 2024 generalized-shapecast announcement](https://devforum.roblox.com/t/introducing-generalized-shapecasts/2804272) described collision margins and a CFrame override as future work. The current fetched API documents `Margin` and optional Shapecast overrides. Treat the old announcement as historical context, not a current capability list.
+
+The current RaycastParams page describes `Margin` as expanding the cast shape, including making a nonzero-margin ray behave as a sphere cast; it also documents `SizeGradient`. OverlapParams' `Tolerance` is a separately documented bounded expansion. **These are geometry changes, not neutral reliability switches.** Do not set them as a workaround before knowing the selected item's actual intended volume, preview and acceptance rule. Documentation availability is not verification that a particular Studio/runtime build exposes or behaves identically with those members.
+
+A [September 2025 forum feature request](https://devforum.roblox.com/t/new-raycastparams-parameter-includeinitialinstances/3966520) proposes `IncludeInitialInstances`. Its requested property is not an API contract or evidence the feature exists. The fetched WorldRoot method descriptions still explicitly exclude initial intersection. Keep proposals, historical release notes and current reference text separate.
+
+`BruteForceAllSlow` is not a fallback for making an item work: both current parameter pages warn against live-experience use because of performance. No performance benchmark or query was executed for this study.
+
 ## Recovery can break the *next* attempt
 
 The earlier chain includes cleanup, but cleanup is not merely cosmetic. It can decide whether the next input is allowed, which character receives a delayed response, and whether an old callback undoes a newer action. This is a **source-grounded review lens**, not a claim about current SOP code.
