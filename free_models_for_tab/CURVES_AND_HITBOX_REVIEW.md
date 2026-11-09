@@ -29,6 +29,25 @@ The README explicitly says this is **not a traditional Bezier spline**: it behav
 4. **No automatic visualization cleanup:** `VisualizePath()` creates roughly 101 anchored debug parts in workspace per call, without returning a collection or scheduling destruction. They are non-colliding, but the helper does not explicitly disable query/touch. Do not call it repeatedly in a game and assume those parts vanish or cannot affect queries.
 5. **Static geometry, not navigation:** it follows the supplied curve, even through an obstacle. It has no built-in network synchronization or authoritative hit validation. The closest-point helper samples the path; it is not an exact collision test.
 
+### November 9: the distance lookup loses its own sample labels
+
+A deeper read of the same pinned `src/init.luau`, not a newer package or a runtime test, narrows the lookup concern above. `CreateSectionsDistanceLookup` (lines 138-155) evaluates the next position at `i / N`, but stores the accumulated distance **before** adding that interval. Row `i` therefore describes the preceding sample, whose local parameter is `(i-1)/N`. `MapT` (lines 223-254) instead interpolates that row as `i/(N-1)`. The distance and parameter labels refer to different samples. Straight sections bypass this table; their position path is a separate case.
+
+An original exact-arithmetic teaching case makes the mismatch visible. Assume one quadratic section whose three control positions are collinear and equally spaced, so its local position is linear in its parameter. Normalize its actual traveled distance to 1 and suppose its lookup has four intervals. These are arbitrary unitless values, not recommended SOP settings.
+
+| Stored row | Stored normalized distance | Parameter that generated that distance | Parameter label used by inverse lookup |
+| --- | --- | --- | --- |
+| 1 | 0 | 0 | 1/3 |
+| 2 | 1/4 | 1/4 | 2/3 |
+| 3 | 1/2 | 1/2 | 1 |
+| 4 | 3/4 | 3/4 | 4/3 |
+
+For a query at this section's start with global `T < 1`, the first interval maps distance zero to local `1/3`, not zero. Halfway between the final two stored distances, normalized distance `5/8`, interpolation gives local `7/6`, beyond the section endpoint. After the last stored distance the search has no matching adjacent pair and falls back to local `1`. Thus the source can extrapolate past a section and then snap back, rather than merely approximate uniform speed. With zero or one lookup row, there is no adjacent pair to search at all and the same fallback applies. The explicit global `T >= 1` guard is another route to local `1`; it does not repair the interior mapping.
+
+The row labels, `5/8 -> 7/6` interpolation, 100-interval start/end label mismatch and zero/one-row search bounds were checked using an original Python `Fraction` calculation. No upstream module, copied implementation, Luau/Roblox engine, constructor or whole-path simulation was executed. The calculation assumes the stated table and exact arithmetic; it does not establish the exact table size, frame behavior or visible severity for an actual item. Source length estimation, section selection, floating-point boundaries and real-engine orientation still require separate checks.
+
+**Useful next decision:** position-only use is not automatically safe merely because the old concern mentioned endpoint orientation. Before a separately approved adaptation, require distance zero to map to the section start, each stored distance to map to its own originating parameter, final distance to map to the endpoint and interior queries to stay within the intended section. Include a no-import option. This note supplies no patch, selects no replacement and makes no claim about current SOP.
+
 Later tests: endpoint `T=0/1`, duplicate points, fewer than two usable waypoints, zero-length sections, tiny curves, long paths, out-of-range parameters, moving endpoints, orientation flips, repeated construction and visualization cleanup. If current code only needs a simple arc, a small native implementation may be easier than importing a whole helper. Nothing here proposes a new item or proves a current gap.
 
 ## 2. ShapecastHitbox: more than the first 80 lines
