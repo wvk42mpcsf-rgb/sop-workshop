@@ -76,6 +76,44 @@ These are design directions to compare, not selected implementation plans. Each 
 
 **Wrong direction:** increase launch strength, add involuntary camera motion or extend loss of control merely to make a cosmetic comparison feel stronger.
 
+## Keep the meaning when decorative motion is removed
+
+This is a positive design constraint, not a request to make every effect louder: **the event should still read when optional shake, sound or color emphasis is unavailable**. Then item character can be added around a stable gameplay signal. No current SOP effect, setting or accessibility behavior was inspected.
+
+### Reference boundaries
+
+Roblox's current [accessibility guidance](https://create.roblox.com/docs/production/publishing/accessibility) recommends symbols alongside color, visual information for sound-only events, readable contrast and support for player preferences. Its [GuiService reference](https://create.roblox.com/docs/reference/engine/classes/GuiService.md) documents `ReducedMotionEnabled` as the player's Reduce Motion preference and `PreferredTransparency` as the background-transparency preference. The guidance's reduced-motion examples address **UI tweens**, including instant transitions or fades instead of large positional movement. That is not a claim that Roblox automatically removes custom world effects or camera shake.
+
+The API page labels those two properties as hidden while the public accessibility guide explicitly recommends them. Preserve that source distinction and verify actual member access/current behavior in a later authorized runtime review before a code proposal. This study made no API call and did not change any setting. The UI-background transparency rule is not a blanket instruction to make world-space aim ribbons opaque.
+
+A useful historical game example: Maddy Makes Games' [Celeste 1.4.0.0 changelog](https://maddymakesgamesinc.itch.io/celeste/devlog/237097/v1400-changelog) records an added 50% screenshake setting as the new default. An earlier [January 2018 Steam discussion](https://steamcommunity.com/app/504230/discussions/0/1692659769951781925/) contains player requests about motion sickness and later replies about an off option. The changelog establishes a dated design choice; participant experiences do not establish prevalence or medical safety. Neither source implies Celeste's shake amount belongs in SOP, nor that a global gameplay freeze from a single-player game is appropriate in a multiplayer arena.
+
+The existing [camera-shaker review](MORE_FOR_TAB.md) already identifies one render-binding owner and stacked-request/lifetime concerns. A helper that can shake a camera does not decide **who needs the information**, **what the cue means**, or **which optional treatment the player wants**. Do not install it just to compare a low-motion design.
+
+### Make the low-motion version the semantic baseline
+
+These are original directions for a later paper/visual comparison, not selected assets, palette values, timing, sound files or gameplay changes. Apply only the row that matches the actual existing item:
+
+| Event meaning | Low-motion primary read | Optional item character | Failure to reject |
+| --- | --- | --- | --- |
+| I intend to release along this line/path | Continuous stable world-space line, with existing drop/reach semantics preserved | Restrained edge texture or release accent belonging to the existing theme | Wobbling the line so its motion obscures aim, or using only color to distinguish blocked/reachable |
+| An accepted impact occurred in this direction | A localized directional shape/contact accent and visible target response, without hiding the target | A short themed dissipation or sound layer, subordinate to the accepted event | Treating input as confirmed impact, or making whole-screen shake the only confirmation |
+| This existing effect has ended | The relevant boundary/pose changes or clears so the next state is understandable | A restrained fade or residue that does not look active | Removing every state cue in reduced motion, or leaving bright residue that still appears dangerous |
+
+The baseline does not mean adding a new icon, screen overlay, always-on marker or sound to every item. Start from what the current item already communicates. Shape, placement, contrast, target response and state changes can carry meaning with less extra content than a new HUD element.
+
+### Attacker, victim and bystander need different answers
+
+For the **attacker**, distinguish intent/release from confirmed consequence. For the **victim**, preserve source/direction, actual response and recovery readability. For a **bystander**, communicate only the event's relevant space and consequence; a spectator's optional nearby accent must not impersonate 'my hit was confirmed'. These are information questions, not instructions to add separate effects to all three views.
+
+A deliberately fictional comparison: Version A shakes the whole camera and fills the contact with sparks. Version B keeps the world line stable, leaves the victim silhouette visible, and puts a small directional accent at the accepted contact. B might be clearer yet feel less forceful; A might feel forceful yet hide whether the target recovered. The useful follow-up is to adjust item character around B's preserved meaning, not automatically strengthen the impulse or restore the full-screen motion. No version was rendered in SOP or judged by its owner here.
+
+### What a later comparison must keep equal
+
+Use the same accepted consequence, camera/aim contract and existing gameplay timing. Compare the actual current treatment, a low-motion/quiet treatment and a themed treatment only after separate approval. Ask whether the same event and end state remain understandable without relying on shake, audio or color alone. Include a person who uses the relevant preferences when possible; a simulated grayscale frame or one investigator's comfort is not accessibility certification.
+
+Record **what information survived**, **what appeal was lost or gained**, and **whether any optional layer altered the apparent active area or timing**. No new timing number, forced camera movement, global hit-stop, involuntary control loss, preference override or protected HUD change is approved by this exercise. This adds a design comparison, not an accessibility compliance or medical-safety claim.
+
 ## Compare taste and truth separately
 
 For a later authorized comparison, hold gameplay and camera conditions constant. Use the existing version as the baseline. Review each candidate in these distinct ways:
