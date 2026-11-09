@@ -75,7 +75,7 @@ Use the [knowledge library](../knowledge_for_tab/README.md) for design/retention
 
 ## Check file identity without running packages
 
-Use [CHECKING_FILES.md](CHECKING_FILES.md) for the local manifest-reader format, its 28 demonstrated synthetic checks and explicit limits. It has been checked on the Signal/Trove, curve and grapple-metadata packets only. Hash agreement never makes a package safe or import-ready.
+Use [CHECKING_FILES.md](CHECKING_FILES.md) for the local manifest-reader format, its recorded synthetic checks and explicit limits. It has been checked on the Signal/Trove, curve and grapple-metadata packets only. Hash agreement never makes a package safe or import-ready.
 
 ## Review return format
 
