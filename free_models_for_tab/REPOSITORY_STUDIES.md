@@ -4,6 +4,10 @@
 
 For the shortest usable route, use [Tab's teach-back path](TEACH_BACK_PATH.md): one question, one lesson, one current-build explanation.
 
+## Current combat-focused continuation
+
+The [overnight workbench](OVERNIGHT_FOR_TAB.md) connects the owner's item/aiming/knockback/visual-fit reports to practical review materials. The new [Teeworlds displacement lesson](LESSON_DISPLACEMENT_AND_DECISIONS.md) adds a pinned real-time arena trace: aim-relative contact vs position-relative consequence, separate outcomes, hit-dependent timing and parameter/execution coupling. It is original analysis/links only, not an imported controller or a current SOP diagnosis. See the lesson for selected coverage and source/media license distinctions.
+
 ## The answer in one paragraph
 
 This library has two connected questions: **how behavior is owned** and **why a game remains worth playing**. The initial Celeste, GDQuest and WCS comparisons trace feel, state boundaries and ability lifetime; the round/reset comparison adds phase and session ownership. Shattered Pixel Dungeon, Mindustry and OpenTTD then connect selected implementation and author rationale with player promise, understandable choices and long-term coherence. Their audience evidence stays dated and separate from causal hypotheses. Choose one question for the current SOP build, not a famous game's architecture or a feature list.
