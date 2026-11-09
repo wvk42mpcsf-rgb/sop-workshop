@@ -18,6 +18,10 @@ The current useful order is:
 
 6. [Displacement and decisions](LESSON_DISPLACEMENT_AND_DECISIONS.md): pinned Teeworlds real-time combat study. Aim-relative contact vs position-relative push, contact/force/health/death distinctions, conditional timing and parameter-vs-execution coupling. An existing-item design signature connects reliability to the next meaningful choice.
 
+## If reliability works but easy-AI play still feels dull
+
+Use the [real-time bot contrast in competitive choices](LESSON_COMPETITIVE_CHOICES.md#real-time-contrast-a-harder-target-is-not-the-same-as-a-richer-decision). A pinned Quake III source trace separates attack movement, aim prediction, reaction/fire gates and disengagement. It helps distinguish an aiming drill, opponent pressure and meaningful player choices without assuming current bots are broken or proposing an AI rewrite.
+
 ## Optional deeper lab: path truth before polish
 
 [Preview geometry lab](PREVIEW_GEOMETRY_LAB.md) derives a constant-acceleration cubic, maps it to documented Beam control points, and checks original unitless fixtures offline. It demonstrates why integration order, time origin and segmentation can disagree even when a curve looks smooth. No current SOP item or engine was tested. Start here only after the aiming contract; this is not a new projectile framework.
