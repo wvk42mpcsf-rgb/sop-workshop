@@ -1,4 +1,8 @@
 """FOR TAB: synthetic fixtures for the original offline navigation helper."""
+import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +21,53 @@ class NavigationTests(unittest.TestCase):
     def check(self, text):
         (self.root / 'README.md').write_text(text, encoding='utf-8')
         return audit(self.root, ['README.md'])
+
+    def complete_checkout(self):
+        for folder in ('free_models_for_tab', 'knowledge_for_tab'):
+            (self.root / folder).mkdir()
+            (self.root / folder / 'INDEX.md').write_text('# Index')
+        bow = self.root / 'free_models_for_tab/bow-arrow-system'
+        bow.mkdir()
+        (bow / 'REVIEW.md').write_text('# Bow')
+
+    def cli(self):
+        run = subprocess.run([sys.executable, str(Path(__file__).with_name('check_library_links.py')),
+                              str(self.root)], capture_output=True, text=True, timeout=5)
+        return run.returncode, json.loads(run.stdout)
+
+    def test_complete_checkout(self):
+        self.complete_checkout()
+        code, result = self.cli()
+        self.assertEqual(code, 0)
+        self.assertEqual(result['documents'], 4)
+
+    def test_missing_library_is_not_clean(self):
+        self.complete_checkout()
+        (self.root / 'knowledge_for_tab/INDEX.md').unlink()
+        (self.root / 'knowledge_for_tab').rmdir()
+        code, result = self.cli()
+        self.assertEqual(code, 1)
+        self.assertFalse(result['ok'])
+
+    def test_empty_library_is_not_clean(self):
+        self.complete_checkout()
+        (self.root / 'knowledge_for_tab/INDEX.md').unlink()
+        self.assertEqual(self.cli()[0], 1)
+
+    def test_symlink_library_is_not_clean(self):
+        self.complete_checkout()
+        (self.root / 'knowledge_for_tab/INDEX.md').unlink()
+        (self.root / 'knowledge_for_tab').rmdir()
+        (self.root / 'knowledge_for_tab').symlink_to(self.root / 'sub', target_is_directory=True)
+        self.assertEqual(self.cli()[0], 1)
+
+    def test_symlink_parent_source_rejected(self):
+        (self.root / 'alias').symlink_to(self.root / 'sub', target_is_directory=True)
+        self.assertFalse(audit(self.root, ['alias/doc.md'])['ok'])
+
+    def test_symlink_parent_target_rejected(self):
+        (self.root / 'alias').symlink_to(self.root / 'sub', target_is_directory=True)
+        self.assertFalse(self.check('[go](alias/doc.md#a-heading)')['ok'])
 
     def test_existing_file(self):
         self.assertTrue(self.check('[go](sub/doc.md)')['ok'])
