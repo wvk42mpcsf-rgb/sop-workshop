@@ -68,6 +68,55 @@ def midpoint_chord_error(origin, velocity, acceleration, duration, segments):
     return max(errors)
 
 
+def segment_hits_box(start, end, lower, upper):
+    """Closed line segment against a closed axis-aligned box, synthetic math only."""
+    enter, leave = 0.0, 1.0
+    for origin, finish, low, high in zip(start, end, lower, upper):
+        direction = finish - origin
+        if direction == 0:
+            if not low <= origin <= high:
+                return False
+            continue
+        near, far = sorted(((low-origin)/direction, (high-origin)/direction))
+        enter, leave = max(enter, near), min(leave, far)
+        if enter > leave:
+            return False
+    return True
+
+
+def synthetic_collision_counterexamples():
+    """p(t)=(t,t*t), 0<=t<=1; point path, no engine, radius or arbitrary scene."""
+    boxes = {
+        'near_curve_midpoint': ((0.47, 0.22), (0.53, 0.28)),
+        'near_single_chord_midpoint': ((0.47, 0.47), (0.53, 0.53)),
+    }
+    results = {}
+    for name, (lower, upper) in boxes.items():
+        # Both coordinates are monotone on this particular interval. Invert y=t*t
+        # and intersect its time interval with the x interval and [0,1].
+        low_t = max(0.0, lower[0], math.sqrt(max(0.0, lower[1])))
+        high_t = min(1.0, upper[0], math.sqrt(upper[1]))
+        analytic = low_t <= high_t
+        chord_hits = {}
+        for count in (1, 2, 4):
+            chord_hits[str(count)] = any(segment_hits_box(
+                (i/count, (i/count)**2), ((i+1)/count, ((i+1)/count)**2),
+                lower, upper) for i in range(count))
+        results[name] = {'lower': lower, 'upper': upper,
+                         'analytic_point_path_hits': analytic,
+                         'piecewise_chord_hits_by_count': chord_hits}
+    assert results['near_curve_midpoint']['analytic_point_path_hits']
+    assert not results['near_curve_midpoint']['piecewise_chord_hits_by_count']['1']
+    assert results['near_curve_midpoint']['piecewise_chord_hits_by_count']['2']
+    assert not results['near_single_chord_midpoint']['analytic_point_path_hits']
+    assert results['near_single_chord_midpoint']['piecewise_chord_hits_by_count']['1']
+    assert not results['near_single_chord_midpoint']['piecewise_chord_hits_by_count']['2']
+    # Closed-boundary and parallel-axis sanity checks for this authored line helper.
+    assert segment_hits_box((0, 0), (1, 0), (0.5, 0), (0.6, 0.1))
+    assert not segment_hits_box((0, 0), (1, 0), (0.5, 0.1), (0.6, 0.2))
+    return results
+
+
 def main():
     rng = random.Random(20261108)
     max_error = 0.0
@@ -104,9 +153,11 @@ def main():
     shifted = position(o, v, a, duration + 0.1)
     assert distance(shifted, exact) > 0
 
+    collision_examples = synthetic_collision_counterexamples()
+
     print(json.dumps({
         'scope': 'Original synthetic math checks only. No Roblox or source game executed.',
-        'fixture': 'Unitless teaching data, not SOP parameters; y-up, constant acceleration, no collision/drag.',
+        'fixture': 'Unitless teaching data, not SOP parameters; main flight fixture is y-up, constant acceleration, no drag; separate point-curve/box collision counterexamples are analytic only.',
         'checks': {
             'cubic_matches_polynomial_samples': cases * 41,
             'maximum_sample_error': max_error,
@@ -115,10 +166,15 @@ def main():
             'equal_time_chord_midpoint_error_quarters_when_segments_double': 'PASS',
             'Euler_smaller_steps_reduce_this_fixture_error': 'PASS',
             'Euler_order_changes_this_fixture_result': 'PASS',
-            'time_origin_mismatch_changes_result': 'PASS'
+            'time_origin_mismatch_changes_result': 'PASS',
+            'single_chord_can_miss_real_curve_contact': 'PASS',
+            'single_chord_can_invent_curve_contact': 'PASS',
+            'two_chords_classify_these_two_boxes_correctly': 'PASS',
+            'line_box_closed_boundary_and_parallel_checks': 'PASS'
         },
         'observations': {
             'analytic_endpoint': exact,
+            'synthetic_point_curve_vs_chord_boxes': collision_examples,
             'explicit_Euler_4_steps': coarse,
             'semi_implicit_Euler_4_steps': semi,
             'explicit_Euler_16_steps': fine,
