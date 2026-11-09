@@ -97,6 +97,51 @@ Ask four different questions:
 
 A designed commitment may intentionally remove a during-action response. That can still have counterplay before or after. Conversely, a visible warning is not meaningful counterplay if the opponent has no possible relevant action. No instant-dodge, cancel, invulnerability or timing change is recommended for SOP here.
 
+## Real-time contrast: a harder target is not the same as a richer decision
+
+The owner reports mostly easy AIs. That does not establish whether current SOP lacks opponent pressure, whether an item is unreliable, or whether the same repeatable action wins without a meaningful reply. Those are different hypotheses. This continuation uses an old real-time bot implementation to separate them, not to import bots or tune SOP.
+
+### What a real source separates
+
+Pinned [Quake III Arena ai_dmq3.c](https://github.com/id-Software/Quake-III-Arena/blob/dbe4ddb10315479fc00086f08e25d968b4b43c49/code/game/ai_dmq3.c), revision `dbe4ddb10315479fc00086f08e25d968b4b43c49`, repository commit dated January 31, 2012. This is historical source, not a current engine recommendation. Selected functions reveal several different dimensions behind the word 'skill':
+
+| Selected source path | What the inspected code does | Distinct pressure this could exercise |
+| --- | --- | --- |
+| `BotAttackMove`, lines 2631-2760 | After its earlier chase branch, reads attack skill. A low branch returns without attack movement; another moves toward/away to maintain distance; later logic adds strafing and changes direction when movement fails. | Tracking and spatial positioning, not just the bot's damage or hit accuracy. The earlier chase branch means this is not a universal claim that low-skill bots never move. |
+| `BotAimAtEnemy`, selected lines 3299-3455 | Reads general and weapon-specific aim characteristics; estimates target velocity; some branches reduce accuracy after a direction change, use linear prediction, or call movement prediction for a projectile. | Whether changing movement or timing affects the opponent's aim. A source comment calls one branch 'exact prediction'; the source read does not prove perfect future prediction. |
+| `BotCheckAttack`, selected lines 3555-3655 | Applies reaction, weapon-change, fire-throttle, facing and obstruction gates before the later attack submission path. | Response timing and firing opportunities. 'Not firing' need not mean aim accuracy is low. |
+| `BotWantsToRetreat`, lines 2268-2313 | Game-mode/flag/objective conditions can override a later aggression comparison. | Goal commitment and disengagement, distinct from mechanical aim. These capture-the-flag cases are not an SOP team-mode proposal. |
+
+This selected read does **not** trace the whole bot state machine, final characteristic loading/interpolation, authoritative weapon consequences, navigation system or final attack submission. It cannot produce a complete difficulty profile, prove fairness or establish how current OpenArena or SOP bots behave. Source constants are historical branch evidence, not recommended tuning values.
+
+The community [OpenArena personality-file guide](https://openarena.fandom.com/wiki/Bot/Personality_file) is useful for finding separate attack, reaction, aim, weapon and self-preservation characteristics. Its tables are not treated as a verified profile for this different pinned repository. In particular, configuration ranges and the ranges requested by a particular call site are not automatically the same thing.
+
+### The counterexample: plausible logic can still make a poor opponent
+
+A [June 2019 OpenArena discussion](https://openarena.ws/board/index.php?topic=5458.0) includes complaints about bots slowly walking off ledges and retreating after taking a hit rather than finishing a fight. Other replies dispute what is human-like and point to self-preservation settings. These are historical participant opinions, not representative measurements, verified bugs in the pinned Quake source, or reports about SOP.
+
+The useful conflict is that mechanically competent behavior, understandable behavior and enjoyable behavior are not interchangeable. A perfectly accurate opponent might punish exposure yet leave the player repeating the same safest action. An erratic opponent might be hard to hit but difficult to read. A predictable training target can be useful for learning even when it is not a convincing match opponent. No one of those purposes should silently stand in for the others.
+
+### A bounded observation for Tab, not 'raise difficulty'
+
+After reliability and readability are separated, use one existing action and actual current rules. No bot setting, physics value, item roster, round, pillar or distribution change is authorized by this exercise.
+
+| Question | Evidence to look for in a later approved observation | What a win alone cannot establish |
+| --- | --- | --- |
+| Does the action work? | Intent, acceptance, consequence and recovery for the same attempt. | A win does not identify the reliability boundary. |
+| Does the opponent make aiming or positioning matter? | What the opponent actually did before/during/after the action, including whether a possible reply occurred. | A stationary or unresponsive target does not exercise tracking, denial or recovery pressure. Do not assume current bots are stationary. |
+| Does the player make a decision? | Why engage, reposition, delay or disengage in this particular situation, using only options that actually exist. | More incoming damage is not evidence of more meaningful alternatives. |
+| Can the player learn the reason? | What the player expected, what cue informed that expectation, and whether they can explain the outcome afterward. | Losing does not prove the lesson was visible or the result felt fair. |
+| Does the result transfer? | Which control, simulation and opponent conditions changed from bot practice to a consenting human comparison. | Bot success is not player-versus-player validation or a complete audience test. |
+
+A deliberately fictional contrast: the same attack wins repeatedly against a target that never changes its approach. That could be a useful aiming drill, an opponent-behavior gap, an action with too few contextual costs, or some combination. The observation does not yet choose among them. Now imagine a second opponent that reacts faster but still offers exactly the same approach. The win rate might fall while the player's meaningful choice remains unchanged. This is a paper example, not a test or a request to make SOP bots faster.
+
+A useful return is **one repeated situation, the options actually available, the reply that did or did not occur, the player's reason for choosing, and the smallest unanswered question**. Do not infer a need for new mechanics or an AI rewrite from the phrase 'too easy'. Keep [reliability](ITEM_RELIABILITY_CLINIC.md), [readability](VISUAL_FIT_STUDIES.md), decision quality and opponent competence as separate judgments.
+
+### Coverage and rights for this continuation
+
+Read selected `ai_dmq3.c` regions listed above as inert text. Root [README](https://github.com/id-Software/Quake-III-Arena/blob/dbe4ddb10315479fc00086f08e25d968b4b43c49/README.txt) and [COPYING](https://github.com/id-Software/Quake-III-Arena/blob/dbe4ddb10315479fc00086f08e25d968b4b43c49/COPYING.txt) were read: GPLv2 terms and separately listed source exceptions. A source-code release does not by itself grant rights to original game media. This continuation contains original analysis and source links only; no source or game-media redistribution. `ai_main.c` and `ai_dmq3.h` were downloaded but not studied for claims. No bot, game, build, test or upstream program was executed. No human-likeness, retention or causal-success claim is made.
+
 ## What Tab should take away
 
 Depth can come from **reply, position and time interacting**, with a small set of understandable rules. It need not come from adding currencies, modes, progression or endless items. But simplicity of implementation does not prove readable decisions, and punishing commitment does not prove satisfying risk/reward.
