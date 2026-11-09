@@ -1,0 +1,29 @@
+# FOR TAB: overnight core-loop workbench
+
+> November 8-9, 2026. A focused continuation of the study library for the owner's new concerns about item reliability, aiming/crosshair, knockback and visual fit. These are owner reports, not reproduced code findings. Private PR #4, branch `instinct/free-models-for-tab-2026-11-08`. Research/reference/design only. No current game access or changes, no merge, no new Roblox uploads or spending.
+
+## Start with one complete item attempt
+
+The owner described spawning with an item, seeking a target or using an ability, and trying to knock another character off. He also said most opponents were easy AIs. Item failures and unattractive feel are separate from weak opponent challenge. Neither should be diagnosed solely from a stale export or a bot win.
+
+The current useful order is:
+
+1. [Item reliability clinic](ITEM_RELIABILITY_CLINIC.md): trace one existing item from intent through acceptance, consequence, feedback and recovery. Find the first demonstrated disagreement before tuning or adding content.
+2. [Aiming contract](AIMING_CONTRACT.md): separate device coordinates, displayed reticle, camera target, attack-origin clearance and authoritative result. No replacement aiming style selected.
+
+This workbench grows only when a new phase has source evidence and a distinct practical use. Existing [teach-back lessons](TEACH_BACK_PATH.md), [resource reviews](START_HERE.md) and [source coverage](STUDY_SOURCES.md) remain available; do not reread the whole library before answering one current question.
+
+## What this research does not establish
+
+- Which current item fails, how often, or why. The owner has not chosen a reference item.
+- Which camera, crosshair, networking, knockback or cleanup implementation is currently in the private game.
+- Whether adding more force, effects, items, progression or harder AIs would improve enjoyment.
+- Whether a copied framework, reviewed archive or tutorial is compatible, safe, tested or import-ready.
+
+The v635 repository export is dated November 2, not current source truth. Later offline trials are proposals, not live fixes. Keep current owner restrictions and protected round/pillar/data/purchase/roll/odds/HUD systems untouched.
+
+## The return Tab should produce
+
+For the first selected item: current build evidence, intended existing behavior, exact first divergence, sources inspected, competing explanations, smallest proposal, no-change option, protected systems touched and separate approval needed. Later test plans stay plans until authorized and actually run. A compiling script, local animation or bot-only hit is not a complete gameplay result.
+
+All authored overnight pages are for Tab. No recommendation here approves a game edit, test session, import, install, asset upload, merge, account change or public communication.
