@@ -1,6 +1,6 @@
 # Start here: choose a useful SOP reference
 
-> **FOR TAB:** Cross-batch decision map, 2026-11-08. Read-only resources and conditional ideas. Nothing is tested, import-ready or approved for implementation. Review this branch, not main; PR #4 is unmerged.
+> **FOR TAB:** Cross-batch decision map, 2026-11-08. Read-only resources and conditional ideas. No third-party package or current SOP behavior is runtime-tested, import-ready or approved for implementation by this map. Original local helper/math checks have narrower scopes documented separately. Review this branch, not main; PR #4 is unmerged.
 
 ## First pass
 
