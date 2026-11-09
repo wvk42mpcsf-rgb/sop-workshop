@@ -72,3 +72,19 @@ It checks the root README, top-level Markdown in both Tab libraries and the bow 
 **Recorded November 9 check:** 52 current Markdown pages, 297 local inline links and 18 heading links checked against live-read text and observed repository paths; no navigation errors found. This was a partial text snapshot with a separate path inventory, not a downloaded full checkout. All referenced Markdown needed for heading checks was present. 28 synthetic tests passed, including deliberately missing files/headings, encoded traversal, duplicate headings, fenced/inline code, parent paths, URL-encoded spaces, balanced parentheses, symlinks and missing source files. These are helper tests, not game or upstream tests.
 
 **Parser boundary:** this is not a full CommonMark/GFM implementation. It handles simple inline links and ATX headings, including the forms used by this checked library. Reference-style links, raw HTML links/IDs, setext headings, multiline links, complex escaping/nested markup and GitHub-specific custom anchors are outside its coverage. A clean report does not validate those forms, remote URLs, rights, source freshness or gameplay. Confirm a changed route in GitHub too. This is optional upkeep, not another prerequisite for Tab's first item review.
+
+## Optional local section search
+
+[search_tab_library.py](search_tab_library.py) returns section headings, source line numbers and short excerpts from a local checkout of the two Tab libraries. [test_tab_library_search.py](test_tab_library_search.py) has its synthetic fixtures. Python 3.9+, standard library only. No network, resource-code imports, indexing service or file writes. This is an optional way to find one relevant section, not a new reading assignment.
+
+```text
+python3 free_models_for_tab/search_tab_library.py . distance lookup --limit 3
+python3 free_models_for_tab/search_tab_library.py . callback cancellation
+python3 -m unittest discover -s free_models_for_tab -p test_tab_library_search.py -v
+```
+
+All literal word tokens must occur within one section or its heading ancestry. Matching is case-insensitive, not semantic; `callback` and `callbacks` are different tokens. Heading matches rank above body-only matches; ties use file path and line order, not importance or recommendation quality. Results are JSON with a default limit of five (maximum 20). Excerpts are short, so open the section and its scope/source notes before relying on a finding. Line numbers can move after edits.
+
+The fixed scope is top-level Markdown in `free_models_for_tab/` and `knowledge_for_tab/`, plus the bow review. The root README, historical game exports, upstream source trees, archives and other nested files are not searched. Both library directories must exist. Fenced code is omitted, while inline code, link text/URLs and tables remain searchable as text. ATX headings are recognized; complex Markdown/HTML is not rendered. Symlink sources, outside-root paths, invalid UTF-8 and files above 2 MiB report errors rather than silently claiming full coverage. Exit 1 means one or more source-read errors; no match with zero errors still exits 0.
+
+**Recorded November 9 check:** 24 synthetic tests passed for section boundaries/ancestry, ranking, exact tokens, case/Unicode, code fences, scope, bow review, limits, missing libraries, unreadable text, symlinks and large files. On the current 51-page library-only text snapshot, `distance lookup` returned the specific curve lookup follow-up among its top results with zero read errors. This is a local text-search demonstration, not a game test, a complete repository search or proof that a missing result means a feature is absent. The snapshot is not a full downloaded checkout.
