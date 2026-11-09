@@ -56,6 +56,60 @@ Separate the user's own input acknowledgment from accepted-hit feedback, victim 
 
 Then trace unequip, death, respawn, repeated use and interruption. Ensure the current review does not confuse a stuck cooldown/effect lifetime with a hit failure. Use the existing [ability-lifetime study](LESSON_ABILITY_LIFECYCLE.md) and [resource source reviews](START_HERE.md) only for the relevant owner/cleanup question. Do not install them to obtain a diagram.
 
+## Recovery can break the *next* attempt
+
+The earlier chain includes cleanup, but cleanup is not merely cosmetic. It can decide whether the next input is allowed, which character receives a delayed response, and whether an old callback undoes a newer action. This is a **source-grounded review lens**, not a claim about current SOP code.
+
+### Small API details with large diagnostic consequences
+
+Roblox's [Tool API](https://create.roblox.com/docs/reference/engine/classes/Tool.md), fetched November 8, specifies these boundaries:
+
+| Source fact | Review consequence | What not to assume |
+| --- | --- | --- |
+| `Enabled = false` prevents `Activated` and `Deactivated` events, as well as activation/deactivation methods. | If an existing design disables a Tool during an action, check whether its cleanup depends only on `Deactivated`. | A release callback is not a universal cleanup path. This does not prove such a pattern exists in SOP. |
+| `Activate()` and `Deactivate()` require the Tool to be equipped. | Trace an interruption while unequipped separately from an ordinary release. | Calling `Deactivate()` is not a general replacement for explicit interruption handling. |
+| `ManualActivationOnly = true` requires explicit `Activate()` and suppresses `BindActivate`. | Distinguish intentionally manual activation from a stuck disable flag or missing input. | It is not equivalent to `Enabled = false`; scripted activation remains a separate path. |
+| `Equipped` and `Unequipped` do not fire when `RequiresHandle` is true and no handle is present. | Inspect the actual existing Tool configuration if the selected item uses one. | Do not infer every SOP ability is a Tool, or that missing equip/unequip callbacks establish a hit failure. |
+
+The API's invisibility teaching sample connects **both** `Deactivated` and `Unequipped` to the restoration function. That is a concrete example of separating release from interruption. It is not a complete lifetime manager: its presentation writes and fixed transparency restoration are not a recipe for concurrent SOP effects.
+
+There is also a source discrepancy worth noticing: the Superjump example's prose says Enabled is set true for the jump and false afterward, while the displayed code sets it **false during the wait and true afterward**. The property contract and displayed sample code agree with each other, not that prose sentence. Do not copy a sentence or sample without reading its state transitions. No sample was executed here.
+
+Roblox's [scheduler guide](https://create.roblox.com/docs/en-us/scripting/scheduler.md) says `task.delay()` resumes after the duration has elapsed on a Heartbeat step and actual delay can vary. A delayed function reaching its scheduled time is not evidence that its old equip, character, action or target is still current.
+
+### A deliberately fictional overlap trace
+
+No item, timing or state below comes from SOP. Times are arbitrary relative markers, not proposed cooldown values.
+
+| Time | Imagined event | Question before the write counts |
+| --- | --- | --- |
+| `0.0` | Attempt A starts on equip lifetime E1 and schedules a later restoration. | What object/state does A own, and what lifetime makes it valid? |
+| `0.2` | E1 ends. The player unequips or the character is replaced. | Which action/effect ends now? Which rule, such as cooldown, intentionally persists? These are separate policy choices. |
+| `0.4` | Attempt B begins in E2 under the existing rules. | Is B on the same Tool, a new instance, the same character, or a replacement? Names alone cannot establish identity. |
+| `1.0` | A's delayed function resumes. | Does it still own the state it wants to clear, restore, unlock or display? If not, an old write could undo B. |
+| Later | A's acceptance/result arrives after E1 ended. | Does the existing contract reject, finish or reconcile that result? A late cosmetic must not silently become a new authoritative action. |
+
+The useful invariant to inspect is **a completion may finish only the state it still owns**. Attempt identity, equip lifetime, character lifetime and effect lifetime can differ. A single boolean named `busy` cannot explain those distinctions by itself, but that does not mean it must be replaced before current consumers are read. Existing code may already enforce the invariant another way.
+
+### Three lifetimes, not one reset button
+
+1. **Presentation:** an aim preview or held pose may need to end immediately on interruption.
+2. **Eligibility:** the existing cooldown or use rule may need to remain in force. Clearing it on every unequip could permit a swap exploit; retaining it accidentally could create a stuck item. The current intended policy decides, not this document.
+3. **Accepted consequence:** a projectile or already-accepted effect may intentionally outlive the equip that created it, or may be canceled by design. Do not cancel all accepted work merely because a preview ends.
+
+Likewise, restoring an old movement value can erase a newer effect that now owns movement. Look for the current composition/ownership rule before recommending a cached-value restore, universal reset or new state framework.
+
+### The narrow later comparison
+
+For a separately approved investigation of one selected item, record one ordinary attempt, then one interruption at the first relevant boundary. Observe existing input/eligibility, release or interruption, delayed completion and the next legitimate attempt together. Include a same-name replacement instance or respawn only if the simpler case points there. Record:
+
+- Which lifecycle event actually occurred and which current object/action it refers to.
+- Which presentation ended, which eligibility rule persisted, and which accepted consequence remained valid.
+- Whether a late callback/result wrote to state owned by a newer action.
+- Whether the next legitimate attempt is accepted, denied for the intended reason, or remains unresolved.
+
+First inspect existing code/errors/manual timing evidence. This is not approval to add identifiers to network payloads, install logging, cancel tasks, rewrite cooldowns, change tool settings or run a session tonight. A proposed fix must preserve both **no stale write into a newer lifetime** and **no bypass of the existing use rule**. The desired result is a correct next attempt, not merely a cleared boolean.
+
 ## Diagnose by evidence, not by how the symptom sounds
 
 - **No input callback:** investigate routing, device/UI conflict and equipped-instance lifetime before hit math.
