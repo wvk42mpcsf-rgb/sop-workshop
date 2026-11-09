@@ -4,6 +4,10 @@
 
 What was verified, and what was not.
 
+## Later source-review correction
+
+The [overnight knockback study](KNOCKBACK_CONTRACT.md) supersedes the first-pass "nothing, but needs server context" shorthand below for Ic35k. The full pinned file sums shared AssemblyMass per BasePart and sets server ownership with no restoration in that file. Archive bytes/hashes are unchanged. These source findings are not current SOP defects or evidence that every upstream path has been audited.
+
 ## Archives (open_source/upstream_archives/)
 Each zip was fetched from the public upstream repo, unpacked and read as text. Pinned commit SHAs come from the GitHub API (latest commit when fetched) and, for the zips GitHub builds, from the zip comment. The numeric prefix on each file name was added by the upload tool.
 
