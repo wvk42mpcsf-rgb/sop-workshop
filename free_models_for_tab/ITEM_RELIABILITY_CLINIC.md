@@ -10,6 +10,21 @@ The goal is not to make every failed attempt hit. It is to make a legitimate att
 
 No wider roster change is justified by fixing one case. Other item families need their own contracts.
 
+## Read one branch, then stop
+
+This is reference depth, not a reading assignment. Start from one observed attempt or one clearly labeled unknown. Pick the row that matches the **first unresolved boundary**, read only that section, and return one observation or missing fact to the [truth sheet](ONE_ITEM_TRUTH_SHEET.md). A symptom chooses where to look; it does not establish the cause. If the row already has a supported answer, move to the next actual disagreement rather than repeating the study.
+
+| First question you cannot answer | Jump to one section | Stop with |
+| --- | --- | --- |
+| Did the intended input reach an eligible action? | [Intent-to-recovery chain](#trace-the-first-broken-link) | The first known/unknown boundary, not a rewrite |
+| What did the hit query actually ask, especially at close range? | [Sweep, overlap and bounds](#no-hit-depends-on-what-the-query-asked) | Actual query family, starting condition and current target rule |
+| Why would visible contact differ from a callback or repeat hit? | [Physical contact events](#physical-contact-events-are-not-a-general-overlap-test) | Movement/event/target-policy distinction, only if this item uses contact events |
+| Did interruption or late work interfere with the next use? | [Recovery and lifetimes](#recovery-can-break-the-next-attempt) | Ended presentation versus persistent eligibility and accepted consequence |
+| What evidence is enough to classify this complaint? | [Diagnosis categories](#diagnose-by-evidence-not-by-how-the-symptom-sounds) | One supported category or explicitly unresolved gap |
+| What would a later bounded comparison need? | [Minimum record](#minimum-later-review-record) and [scenario ladder](#a-bounded-scenario-ladder-not-an-instruction-to-run-tests-tonight) | One proposed comparison, with permission still separate |
+
+For a known aiming/preview mismatch, use the [aiming contract](AIMING_CONTRACT.md). For accepted-hit motion, use the [knockback contract](KNOCKBACK_CONTRACT.md). For a correct result that still feels dull or looks wrong, leave this diagnostic branch and use the [visual studies](VISUAL_FIT_STUDIES.md) or [competitive-choice lesson](LESSON_COMPETITIVE_CHOICES.md). Do not read every technical branch before answering a taste or challenge question.
+
 ## Trace the first broken link
 
 This is an authored diagnostic model, not a description of SOP's current architecture:
