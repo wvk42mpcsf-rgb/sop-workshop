@@ -8,11 +8,13 @@ Order = most direct mechanic first. Listing facts below come from the creator's 
 
 **Melee review update:** the deeper [ShapecastHitbox review](CURVES_AND_HITBOX_REVIEW.md) found correctness/lifetime concerns. Functional interest is not adoption readiness; read it before treating the original shortlist order as an implementation priority.
 
+**For the new item/aiming/knockback/visual-fit reports:** use the [overnight workbench](OVERNIGHT_FOR_TAB.md), not this historical collection order.
+
 ## 0. Real files you can read right now (MIT, pinned archives in open_source/upstream_archives/)
 Static review of each is in MECHANICS_REVIEW.md. All untested. SOP and moving-pillar fit is unverified.
 - Hooksystem (Ecliptorhizes): dual grappling hooks with rope swing, reel, boost and a gas resource. Why it matters: a traversal mechanic, a candidate for crossing between pillars. Filtered source snapshot. Needs the unresolved Knit/Maid/Promise/ReactRoblox dependency graph. [Deeper review](HOOK_SYSTEM_REVIEW.md) now traces client-origin validation and ragdoll/void cleanup conflicts; [metadata only](3-HOOK_DEPENDENCY_METADATA.zip) is preserved separately. Not drop-in ready. Dev tuning file uses HTTP but is Studio-only.
 - ShapecastHitbox (Team Swordphin): melee hit detection through shapecasts. Candidate hit layer for a sword or tool.
-- Knockback-Module (Ic35k): tiny knockback pattern for a hit.
+- Knockback-Module (Ic35k): historical tiny impulse reference only. [Deeper knockback study](KNOCKBACK_CONTRACT.md) found per-part summing of shared AssemblyMass and ownership/recovery gaps. Do not copy the helper from this shortlist; source findings are not current SOP diagnoses.
 - Projectile code for a bow's arrow flight: Secure-Cast (excerpts plus full archive), Projectile-Replication, EasyBullet, gun-system. See OPEN_SOURCE.md.
 
 ## 1. Free Bow & Arrow System (R6) - FILES-IN-REPO
