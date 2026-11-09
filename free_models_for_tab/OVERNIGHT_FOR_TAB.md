@@ -14,6 +14,8 @@ The current useful order is:
 3. [Knockback contract](KNOCKBACK_CONTRACT.md): separate accepted hit, assembly mass, impulse/maintained velocity, simulation ownership and recovery. Includes a concrete mass-counting concern in the pinned reference module, not a current SOP diagnosis.
 4. [One-item truth sheet](ONE_ITEM_TRUTH_SHEET.md): fillable attempt record, controlled comparison plan and smallest-proposal template. A hypothetical origin/preview example shows why the same complaint can require different answers. No tests are marked as run.
 
+5. [Visual fit studies](VISUAL_FIT_STUDIES.md): source-image analysis, a semantic sketch and positive line/landing/impact directions. Keep primary gameplay read separate from item character. Includes the tradeoff between truthful obstruction and preserving intended aim behind cover.
+
 This workbench grows only when a new phase has source evidence and a distinct practical use. Existing [teach-back lessons](TEACH_BACK_PATH.md), [resource reviews](START_HERE.md) and [source coverage](STUDY_SOURCES.md) remain available; do not reread the whole library before answering one current question.
 
 ## What this research does not establish
