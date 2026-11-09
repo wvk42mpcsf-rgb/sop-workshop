@@ -57,3 +57,18 @@ A malicious archive can include a self-consistent malicious manifest. Hashes can
 ## Additional demonstrated packet
 
 The same checker also passed the grapple metadata companion: six payload files, 12,733 payload bytes. This adds a metadata-only example, not an upstream runtime test. No original source archive was modified. See [HOOK_SYSTEM_REVIEW.md](HOOK_SYSTEM_REVIEW.md).
+
+## Optional maintenance: keep the library's local routes usable
+
+[check_library_links.py](check_library_links.py) is an original, read-only navigation check for a local repository checkout. [test_library_links.py](test_library_links.py) contains its synthetic fixtures. Python 3.9 or newer is required; no third-party packages, network access, imports of resource code or game execution are used. Run from a local checkout root:
+
+```text
+python3 free_models_for_tab/check_library_links.py .
+python3 -m unittest discover -s free_models_for_tab -p test_library_links.py -v
+```
+
+It checks the root README, top-level Markdown in both Tab libraries and the bow review. It reports missing local destinations, paths outside the checkout and unsupported/missing ATX heading anchors, with source line numbers. External destinations are counted but not fetched. Exit 0 means no error in that supported scope, not that every link on GitHub or the web works. Symlink targets and Markdown over 2 MiB are rejected. Nothing is changed or repaired.
+
+**Recorded November 9 check:** 52 current Markdown pages, 297 local inline links and 18 heading links checked against live-read text and observed repository paths; no navigation errors found. This was a partial text snapshot with a separate path inventory, not a downloaded full checkout. All referenced Markdown needed for heading checks was present. 28 synthetic tests passed, including deliberately missing files/headings, encoded traversal, duplicate headings, fenced/inline code, parent paths, URL-encoded spaces, balanced parentheses, symlinks and missing source files. These are helper tests, not game or upstream tests.
+
+**Parser boundary:** this is not a full CommonMark/GFM implementation. It handles simple inline links and ATX headings, including the forms used by this checked library. Reference-style links, raw HTML links/IDs, setext headings, multiline links, complex escaping/nested markup and GitHub-specific custom anchors are outside its coverage. A clean report does not validate those forms, remote URLs, rights, source freshness or gameplay. Confirm a changed route in GitHub too. This is optional upkeep, not another prerequisite for Tab's first item review.
