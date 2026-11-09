@@ -22,7 +22,7 @@ Static review of each is in MECHANICS_REVIEW.md. All untested. SOP and moving-pi
 - What the files show (not run or tested): mouse/LockCenter and hold gates start aiming; RMB fire readiness depends on the Aim animation stopping, while fast fire depends on a Shoot marker. The one-second fast-shot cooldown is client-side. Server code moves an anchored arrow along an arc and applies 15 damage in its touch handler. This is not validated physical collision or shot eligibility.
 - Why it's worth reading: the small client-server split exposes the difference between input readiness, request acceptance, contact and cleanup. The [2026-11-09 review corrections](bow-arrow-system/REVIEW.md) distinguish a transport byte budget from gameplay cooldown, and clock cleanup from arrow cleanup. No complete or working weapon loop is established.
 - Candidate use for SOP: a ranged weapon with arc physics.
-- Cautions: R6 only, mouse-only input, and 6 fix-first items in the review (no server rate limit on firing, hits any humanoid, client-sent direction, Touched hit detection). It is an always-equipped system, not a Tool item.
+- Cautions: R6/mouse-only assumptions; no server gameplay shot cooldown; client-sent direction; touch-path, target, cleanup and cancelled-attempt questions. Read the current review, not a fixed finding count. Its per-character bow attachment is not a Tool/equip eligibility system.
 
 ## 2. Advanced Wall Run System (R6) - LISTING-ONLY
 - **Parked: the owner rejected wallrun.** Preserved as a historical listing, not a current recommendation. Do not reopen it without a new owner request.
