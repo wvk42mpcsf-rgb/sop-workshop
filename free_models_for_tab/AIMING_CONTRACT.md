@@ -98,6 +98,50 @@ The official [security guide](https://create.roblox.com/docs/en-us/scripting/sec
 
 Record which time the intent, target position and authoritative query refer to. Client camera alignment can be correct and a server decision can still disagree because the world moved, a target left, an action became ineligible or the request was invalid. Which disagreements are expected and how they are communicated are current-design questions, not proof either side is broken.
 
+### Three different operations often called 'latency compensation'
+
+A spatially correct line can still describe a different moment from the accepted query. The [current Roblox server-authority guide](https://create.roblox.com/docs/en-us/projects/server-authority.md), fetched November 9, describes prediction, correction and resimulation for **that configured authority model**. The historical [Source networking explanation, archived September 2020](https://web.archive.org/web/20200910022723/developer.valvesoftware.com/wiki/Source_Multiplayer_Networking), separates local prediction, remote interpolation and server hit validation against history. These are not three names for the same operation:
+
+| Operation | What it tries to make usable | What it cannot establish by itself |
+| --- | --- | --- |
+| Local prediction | Respond to the local player's input before its authoritative outcome returns | That another player's future action, accepted hit or final consequence is already known |
+| Remote interpolation | Render other entities smoothly between received states; the Source explanation deliberately renders a historical view | That the rendered target is at the server's present position, or that a ping measurement alone identifies the rendered moment |
+| Historical hit validation | Judge an action against a selected past state under a server policy | That the victim's present view agrees, that changing cover was evaluated at the same time, or that a traveling projectile has the same policy |
+
+The historical Source example accounts for both packet latency **and** view interpolation. Its particular equation, history duration and defaults are not Roblox constants or recommendations. The Roblox guide uses rollback/resimulation to correct predicted simulation; this is not evidence that every existing Roblox item automatically rewinds target hitboxes. No current SOP authority mode, history store, interpolation behavior or clock relationship was inspected.
+
+### A fictional two-view disagreement, not a lag diagnosis
+
+Use event order first. No values below are measured delays or proposed windows:
+
+1. The attacker sees a target exposed and acts using a truthful local world line.
+2. Before the request is judged, the target reaches cover in the victim's view.
+3. A server decision using present state can differ from a decision using the attacker's represented past state.
+4. A later confirmation arrives. The attacker may call a rejection a missing hit; the victim may call a historical acceptance a hit after safety.
+
+The Source explanation explicitly describes the latter cover paradox. It is a fairness tradeoff, not a proof that every historical acceptance is preferable. [Yahn Bernier's Valve protocol paper](https://www.gamedevs.org/uploads/latency-compensation-in-client-server-protocols.pdf), read as a historical primary explanation hosted by a third party, also distinguishes instant-hit weapons from autonomous projectiles. Its projectile footnote says that Half-Life avoided compensating those projectile objects. That is an explanation of their choice, not a universal solution or current engine inventory.
+
+For a drop-aware Longbow preview, **predicted flight geometry**, **the target's represented state**, **the server's acceptance time** and **the eventual consequence** therefore remain separate questions. Matching a cubic to a motion equation does not settle fairness, hit validation or network time. Do not turn a traveling attack into an instant hit merely to make its preview always come true.
+
+### Changing cover adds a policy question, not a tolerance number
+
+The Roblox [security guide](https://create.roblox.com/docs/en-us/scripting/security/client-server-boundary.md) explicitly limits its example obstruction check to static geometry to avoid latency-based rejection. The [hit tutorial](https://create.roblox.com/docs/en-us/tutorials/curriculums/gameplay-scripting/detect-hits.md) likewise presents one laser-tag validation flow, not an all-item temporal contract. Neither settles when SOP's gameplay-critical changing space should count as cover or support.
+
+If a later approved review encounters this disagreement, recover the existing rule for the target, attack origin and relevant blocker **together**. Testing a historical target against a present blocker mixes moments unless that mixture is the deliberate rule. What happens when cover moves, support disappears or a target is replaced must be stated, not repaired by ignoring the obstacle, enlarging a volume or trusting a client timestamp. This study does not select a past-state policy or touch pillar/round rules.
+
+A [September 2024 Roblox help discussion](https://devforum.roblox.com/t/how-do-i-fix-latency-with-my-gun-system/3159842) is a useful counterweight to confident recipes: a respondent flags uncertainty about interpolation and explicitly corrects part of their earlier timing assumption. Treat the thread as a record of confusion and self-correction, not verified networking guidance. A constant 'velocity times assumed delay' cannot by itself recover a target's actual historical path through a turn, stop or interruption.
+
+### The smallest useful output before any networking change
+
+For one later approved observed attempt, add these questions to the existing truth sheet rather than installing another framework:
+
+- Which local preview/input state was sampled, and what moment does it represent? Mark unknowns rather than subtracting unrelated device clocks.
+- Which state/time did the existing authoritative decision use for origin, target, blocker and eligibility? If historical, where is that policy actually defined?
+- Which cue was only predicted, which result was accepted, and what did the victim see before and after it?
+- Is this a geometry mismatch, expected temporal disagreement, undocumented policy or still unresolved? What observation separates those explanations?
+
+Return one supported distinction, not a recommendation to 'add lag compensation'. No timestamp payload, rewind buffer, remote, logging, authority-mode switch, Tool migration or current-session test is authorized by this reading. The current server-authority guide itself requires several engine settings and documents incomplete Tool support plus prediction-aware effect handling; it is not a drop-in item fix. Runtime availability and migration compatibility remain unverified.
+
 ## A review worksheet Tab can fill without inventing evidence
 
 For each selected attempt, record:
