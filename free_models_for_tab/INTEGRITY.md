@@ -27,7 +27,7 @@ The Hooksystem commit is the repo HEAD when fetched, 2026-11-08. The filtered sn
 
 ## Local byte-check helper
 
-[CHECKING_FILES.md](CHECKING_FILES.md) documents a newly authored standard-library ZIP reader. It passed 28 synthetic tests and verified the Signal/Trove and curve packet manifests. It never extracts files or executes upstream code. Coverage of these byte checks is not runtime testing, authorship verification or a safety/licensing verdict. Older unsupported archive layouts need separate checks.
+[CHECKING_FILES.md](CHECKING_FILES.md) documents a newly authored standard-library ZIP reader. Its recorded synthetic checks passed and it verified the Signal/Trove and curve packet manifests. It never extracts files or executes upstream code. Coverage of these byte checks is not runtime testing, authorship verification or a safety/licensing verdict. Older unsupported archive layouts need separate checks.
 
 ## Later batches have separate manifests
 
