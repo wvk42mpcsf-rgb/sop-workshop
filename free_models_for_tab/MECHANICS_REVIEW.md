@@ -31,6 +31,9 @@ Method: archives were unpacked and searched as text for loadstring, require-by-a
 - Static review: text search found only RunService. Read: first 80 lines of Hitbox.luau. It is a client-or-server library with no network code of its own. Whoever calls it decides who validates hits. Requires are local modules in the repo (Settings, Types, Solvers, Visualizers). Not read in full.
 
 ### 3. Knockback-Module (Ic35k)
+
+**Overnight correction:** [KNOCKBACK_CONTRACT.md](KNOCKBACK_CONTRACT.md) rereads the entire pinned module against official assembly/API documentation. Its mass helper adds AssemblyMass for every BasePart, which can repeatedly count a shared assembly or include disconnected assemblies not affected by the PrimaryPart impulse. It also sets server ownership without restoration in this file. The older "tiny readable example" rationale below is not a recommendation to copy it. No SOP use or runtime failure is established.
+
 - Archive: open_source/upstream_archives/12-Knockback-Module-8ff73ba.zip. Full repo (3 files).
 - Source: https://github.com/Ic35k/Knockback-Module at commit 8ff73ba5fe991bb876b13a357b4f229071fc5d94. MIT, Copyright (c) 2022 Ic35k.
 - What it does: ApplyKnockBack.new(enemyCharacter, character, range, height):Construct() pushes a target away.
