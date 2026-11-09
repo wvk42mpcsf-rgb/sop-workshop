@@ -6,7 +6,7 @@
 
 The library is now large enough that adding everything would make the game harder to maintain. Pick a **current, observed need**, then read the one matching path. Do not assume an old snapshot proves something is missing. The game export here is v635 from November 2; current game work may be newer.
 
-**Smallest likely experiments:** confirmed-hit feedback using the camera/spring references, or better lifetime ownership for an existing temporary effect. These are conditional picks, not evidence that current feedback or cleanup is bad. If the game already does them well, skip them.
+**Current owner-report route:** start with the [overnight core-loop workbench](OVERNIGHT_FOR_TAB.md) for unreliable/dull items, world-space aiming, knockback and visual fit. First explain one complete existing item attempt; use the [truth sheet](ONE_ITEM_TRUTH_SHEET.md). Camera shake, springs and cleanup helpers below are conditional references, not the default answer to the complaint. Preserve the confirmed in-world BedWars/BrawlStars preview direction; do not replace it with center-screen crosshair shapes.
 
 ## Learn why, before adding more
 
@@ -34,7 +34,7 @@ Return: server-owned eligibility, duration and recovery, plus tests for water/de
 
 ### A melee tool needs a hit-detection comparison
 
-Read [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md), ShapecastHitbox follow-up, then the original [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md). The deeper source read found timer, blockcast-state and debug-bookkeeping concerns; do not adopt it from the old shortlist alone. Preserve the local module tree. It supplies no networking policy. All solvers were read statically; runtime behavior is still untested. Knockback-Module is a small impulse example, not an eligibility/cooldown system.
+Read [CURVES_AND_HITBOX_REVIEW.md](CURVES_AND_HITBOX_REVIEW.md), ShapecastHitbox follow-up, then the original [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md). The deeper source read found timer, blockcast-state and debug-bookkeeping concerns; do not adopt it from the old shortlist alone. Preserve the local module tree. It supplies no networking policy. All solvers were read statically; runtime behavior is still untested. Read the newer [knockback contract](KNOCKBACK_CONTRACT.md) before using Knockback-Module: it sums AssemblyMass per BasePart, which can count one assembly repeatedly, and sets server ownership without recovery in that file. It is not an adoption-ready impulse or eligibility/cooldown system.
 
 Return: current hitbox behavior, smallest candidate replacement, server checks and repeat-hit policy. Do not assume moving-pillar compatibility.
 
