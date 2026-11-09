@@ -92,6 +92,33 @@ A [September 2025 forum feature request](https://devforum.roblox.com/t/new-rayca
 
 `BruteForceAllSlow` is not a fallback for making an item work: both current parameter pages warn against live-experience use because of performance. No performance benchmark or query was executed for this study.
 
+## Physical contact events are not a general overlap test
+
+The [collision guide](https://create.roblox.com/docs/workspace/collisions.md), selected [BasePart properties](https://create.roblox.com/docs/reference/engine/classes/BasePart.md) and [Workspace touch-group property](https://create.roblox.com/docs/reference/engine/classes/Workspace.md), fetched November 9, describe another boundary that a query-only review can miss. This matters **only if the selected current item actually uses contact events**. No such SOP use was established here.
+
+| Source contract | Distinguish in a later review | Do not infer |
+| --- | --- | --- |
+| `Touched` and `TouchEnded` arise from physical movement, not explicit Position/CFrame changes that create or remove intersection | Physically moving into contact versus placing a part into overlap | A visible intersection must emit a touch event |
+| Two anchored parts do not fire Touched on each other | Actual assembly anchoring, not just whether the mesh visibly moved | A part moved by script is therefore unanchored or physics-driven |
+| `CanTouch` must permit the event on both touching parts | Event configuration on the actual pair, plus whether the listener still exists | Non-colliding parts cannot touch; `CanCollide` controls a different behavior |
+| Setting `CanTouch` false after connection disconnects the event and removes its TouchTransmitter | A later property toggle and the actual connection lifetime | Setting it true again recreates a previously disconnected listener |
+| `TouchesUseCollisionGroups` can make a non-colliding group pair ignore touch events too | Current Workspace setting and group pair, not a remembered default | Enabling touch alone overrides every collision-group policy |
+| Touched can fire repeatedly from settling or multiple parts in one model | Contact pair versus gameplay target and per-attempt consequence | One callback equals one unique eligible character hit |
+
+These event contracts are separate from the [occupied-volume and sweep questions above](#no-hit-depends-on-what-the-query-asked). `CanTouch`, `CanCollide` and spatial-query eligibility are not interchangeable switches. The BasePart reference says parts with CanTouch/CanCollide disabled can still be hit by ray/overlap queries; the actual query parameters still govern eligibility. Do not change any of these properties merely to make a callback appear.
+
+### A debounce also chooses who can act
+
+The official collision guide's small debounce example sets one attribute on the subscribed part, waits and clears it. Read what that demonstration means before copying it into combat: while that shared gate is set, another target can be suppressed too. A per-part gate, a per-character rule and a per-attempt rule answer different gameplay questions. This is a consequence of the sample's scope, not a claim the sample is defective or SOP uses it.
+
+A fictional comparison: target A causes one physical contact, then target B reaches the same volume before a shared gate clears. If the existing rule intentionally allows only one consequence per activation, suppressing B may be correct. If it permits one consequence for each distinct eligible target, the same gate expresses a different policy. Replacing it with a separate gate per limb could instead repeat the consequence on one character. First recover the current rule and target identity. No cooldown value, multi-target mode or new state manager is selected.
+
+### Missing end events and extra start events need different evidence
+
+A contact ending because of an explicit transform is not the same event contract as a physically simulated separation. Cleanup must also respect the already documented action/equip/character lifetime; a contact end is not a universal 'restore everything' signal. Conversely, repeated start events do not authorize repeated consequences. Neither observation establishes a broken physics engine.
+
+For one later approved current-item comparison, record the movement route, actual pair's properties/groups, connected-listener lifetime, target identity and intended repeat rule. Keep touch emission, query overlap, server acceptance and consequence as separate unknown-or-observed fields. An event firing is not a security or acceptance verdict. No current item, event, property toggle, collision-group change or test session was run for this study.
+
 ## Recovery can break the *next* attempt
 
 The earlier chain includes cleanup, but cleanup is not merely cosmetic. It can decide whether the next input is allowed, which character receives a delayed response, and whether an old callback undoes a newer action. This is a **source-grounded review lens**, not a claim about current SOP code.
