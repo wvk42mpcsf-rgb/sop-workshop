@@ -1,6 +1,6 @@
 # FOR TAB: a preview that agrees with the shot
 
-**Original synthetic learning lab, November 8, 2026. Not an SOP fix, imported projectile framework, selected art style, or engine test.**
+**Original synthetic learning lab, November 8-9, 2026. Not an SOP fix, imported projectile framework, selected art style, or engine test.**
 
 A smooth drop-aware line can still be wrong. First match the item's actual motion and collision contract. Then choose how to draw it. More segments cannot repair a wrong model, wrong launch origin, wrong clock, or wrong blocker rule.
 
@@ -39,7 +39,7 @@ A Beam is described by Roblox as a 2D projection **in 3D space**. This is a ribb
 ## Run the original offline lab after reviewing it
 
 - [Python source](preview_geometry_lab.py): standard library, deterministic synthetic fixtures, no network, no game imports, no file writes.
-- [Recorded output](PREVIEW_GEOMETRY_RESULT.json): generated from that source with Python on November 8, 2026.
+- [Recorded output](PREVIEW_GEOMETRY_RESULT.json): generated from that source with Python, updated November 9, 2026.
 - Command: `python3 preview_geometry_lab.py`
 
 No upstream game code was executed. These are arbitrary, unitless teaching values, not recommended SOP values. The fixture is y-up; do not transfer its signs to another game's coordinate convention.
@@ -55,6 +55,25 @@ No upstream game code was executed. These are arbitrary, unitless teaching value
 | Evaluate at `2.1` instead of `2` | Point differs by about `1.2052` units | A correct curve with a wrong clock can still promise the wrong point. |
 
 The chord result follows from this constant-acceleration polynomial: midpoint deviation magnitude is `|a|*dt^2/8`. That bounds the interpolation error over each equal-time interval for this model. It does not bound collision error in arbitrary scene geometry.
+
+## A small chord error can change the yes/no collision answer
+
+The earlier bound is a position error, not a collision guarantee. Two original inert counterexamples make that distinction inspectable. They use a **point** moving on `p(t)=(t,t*t)` for `0 <= t <= 1`, in an arbitrary unitless 2D plane. This is a teaching slice, not a proposed item, projectile radius, obstacle layout or engine query. The same reasoning matters in 3D, but no 3D scene was tested here.
+
+The single endpoint chord is `(t,t)`. At `t=0.5`, the curve is `(0.5,0.25)` while the chord is `(0.5,0.5)`. Put one small closed box near each point:
+
+| Fictional closed box | Exact point-curve intersection | One endpoint chord | Two equal-time chords | Four equal-time chords |
+| --- | --- | --- | --- | --- |
+| Lower `(0.47,0.22)`, upper `(0.53,0.28)` | Hit | Miss | Hit | Hit |
+| Lower `(0.47,0.47)`, upper `(0.53,0.53)` | Miss | Hit | Miss | Miss |
+
+For this special monotone parabola, exact contact can be checked without time stepping: intersect `[0,1]`, the box's x interval and the square-root image of its nonnegative y interval. The original helper uses a separate closed line/box interval check for each chord. The recorded output contains both boxes and every result. Parallel-axis and closed-boundary checks support that small authored line helper; they are not a general collision-library audit.
+
+**What this disproves:** coarse chords can both miss a true curved-path contact and invent a contact the curve never makes. A prettier cubic does not fix a collision path that still tests a different line. The two/four-chord agreement here is specific to these boxes; it does not establish a safe segment count for arbitrary geometry or a current Roblox implementation.
+
+For the constant-acceleration model above, the maximum deviation over an equal-time chord interval is `|a|*dt*dt/8`. Turning that into an engineering tolerance requires the selected item's actual shape, query semantics, obstacle scale, speed, stepping rule and acceptable error. Without clearance from the boundary, a small positional bound alone does not determine hit versus miss. Do not pick a segment count from this example, grow a hitbox to hide the gap or change gameplay-critical cover.
+
+**Later bounded use:** if a chosen item's preview and analytic path agree but a near-edge result differs, compare the actual tested path/volume with that same motion model before changing gravity, range or appearance. The right output can be 'collision representation still unknown'. No engine queries, runtime performance, finite-radius sweeps, moving targets, moving cover, contact normals or earliest time of impact were verified in this lab.
 
 ## Read a real source without copying its model into SOP
 
