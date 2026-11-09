@@ -18,7 +18,7 @@ For a world-space preview, the important contract is between the displayed path/
 4. **Attack origin and path:** where the item actually launches or reaches from, and what can block it.
 5. **Accepted result:** the target and outcome allowed by the current server rules.
 
-A prettier line, arc or landing marker fixes none of the disagreements automatically. A mathematically aligned reticle also does not prove the input feels good or the selected aiming style suits the game.
+A prettier line, arc or landing marker fixes none of the disagreements automatically. A mathematically aligned legacy screen indicator also does not prove the input feels good or the world-space preview agrees with the action.
 
 ## Coordinate systems: preserve the contract from source to projection
 
@@ -37,7 +37,7 @@ The [UserInputService API](https://create.roblox.com/docs/reference/engine/class
 
 ### Practical review, not a universal conversion patch
 
-For the current implementation, write down the source of each coordinate and the destination API's coordinate system. Include the actual indicator's center, not only its top-left anchor. Then inspect whether conversion occurs exactly once, in the correct direction, with the current camera and GUI insets.
+For the current implementation, write down the source of each coordinate and the destination API's coordinate system. Where current code uses a screen indicator, include that indicator's actual center, not only its top-left anchor. For the desired world-space preview, compare the displayed origin/path/area in world coordinates with the actual action. Inspect whether any required screen-to-world conversion occurs exactly once, in the correct direction, with the current camera and GUI insets.
 
 Do not blindly subtract an inset from every point, switch every call to another projection method, or use the viewport center because it is simpler. That can fix one device while misaligning another or silently change the owner's aiming style. Verify the actual coordinate contract first.
 
@@ -104,7 +104,7 @@ For each selected attempt, record:
 
 - Build and existing item; input device; camera mode; GUI inset policy.
 - Intended coordinate source and units/space.
-- Displayed reticle center and how it is converted to that space.
+- Displayed world-space preview origin/path/area and the information it promises. Only if an existing screen indicator participates: its center and coordinate conversion.
 - Camera origin/direction/length and selected target or finite no-hit fallback.
 - Attack origin/path/query and its separate filters.
 - Server's accepted/rejected outcome, with reason if available.
