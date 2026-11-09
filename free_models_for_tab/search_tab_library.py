@@ -53,17 +53,33 @@ def snippet(body, terms, width=240):
     return ('...' if start else '') + text[start:end] + ('...' if end < len(text) else '')
 
 
+def checked_source(path, root):
+    current = root
+    for part in path.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError('symlink source path component is not supported')
+    if not path.resolve().is_relative_to(root):
+        raise ValueError('outside-root source is not supported')
+
+
 def library_paths(root):
     root = Path(root).resolve()
     paths = []
     for folder in ('free_models_for_tab', 'knowledge_for_tab'):
         directory = root / folder
-        if not directory.is_dir() or directory.is_symlink():
+        checked_source(directory, root)
+        if not directory.is_dir():
             raise ValueError(f'expected real library directory: {folder}')
-        paths.extend(directory.glob('*.md'))
+        markdown = list(directory.glob('*.md'))
+        if not markdown:
+            raise ValueError(f'no top-level library Markdown: {folder}')
+        paths.extend(markdown)
     bow = root / 'free_models_for_tab/bow-arrow-system/REVIEW.md'
-    if bow.exists():
-        paths.append(bow)
+    checked_source(bow, root)
+    if not bow.is_file():
+        raise ValueError('expected bow-arrow-system/REVIEW.md')
+    paths.append(bow)
     return sorted(set(paths))
 
 
@@ -78,8 +94,9 @@ def search(root, query, limit=5):
     for path in library_paths(root):
         relative = str(path.relative_to(root))
         try:
-            if path.is_symlink() or not path.resolve().is_relative_to(root):
-                raise ValueError('symlink/outside-root source is not supported')
+            checked_source(path, root)
+            if not path.is_file():
+                raise ValueError('expected a regular Markdown file')
             if path.stat().st_size > MAX_BYTES:
                 raise ValueError('Markdown exceeds 2 MiB limit')
             text = path.read_text(encoding='utf-8')
