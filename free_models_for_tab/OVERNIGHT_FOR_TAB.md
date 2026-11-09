@@ -2,6 +2,22 @@
 
 > November 8-9, 2026. A focused continuation of the study library for the owner's new concerns about item reliability, aiming/crosshair, knockback and visual fit. These are owner reports, not reproduced code findings. Private PR #4, branch `instinct/free-models-for-tab-2026-11-08`. Research/reference/design only. No current game access or changes, no merge, no new Roblox uploads or spending.
 
+## Five-minute route for Tab
+
+1. **Choose the complaint:** failure to act, misleading aim, missing displacement, poor visual fit, or an uninteresting choice. They can coexist; do not call them one bug.
+2. **Open one worksheet:** [one-item truth sheet](ONE_ITEM_TRUTH_SHEET.md). Leave item/version and unmeasured boundaries blank until actual evidence exists. An honest unknown is useful.
+3. **Return one decision:** the first demonstrated disagreement, the smallest proposal or no-change result, and what would disprove it. No live-game fix is claimed by this library.
+
+Use only the matching branch below. The preview math and bot comparison are optional depth, not prerequisites for the first item review.
+
+| If the current question is... | Read next | Stop when you can explain... |
+| --- | --- | --- |
+| The item sometimes does nothing, or the next use stays stuck | [Reliability clinic](ITEM_RELIABILITY_CLINIC.md), including recovery | Which boundary first differs, which lifetime owns it, and whether denial is intentional |
+| The line/arc promises the wrong result | [World-space aiming](AIMING_CONTRACT.md) | Intended free aim versus actual origin, path, blocker and accepted result |
+| An accepted hit does not move the target as intended | [Knockback contract](KNOCKBACK_CONTRACT.md) | Acceptance, affected assembly and consequence separately |
+| It works, but looks weak or out of place | [Visual fit studies](VISUAL_FIT_STUDIES.md) | Gameplay meaning versus style, with one evidence-based comparison |
+| Easy-AI play works but feels dull | [Real-time contrast](LESSON_COMPETITIVE_CHOICES.md#real-time-contrast-a-harder-target-is-not-the-same-as-a-richer-decision) | Reliability, opponent pressure and meaningful player options separately |
+
 ## Start with one complete item attempt
 
 The owner described spawning with an item, seeking a target or using an ability, and trying to knock another character off. He also said most opponents were easy AIs. Item failures and unattractive feel are separate from weak opponent challenge. Neither should be diagnosed solely from a stale export or a bot win.
