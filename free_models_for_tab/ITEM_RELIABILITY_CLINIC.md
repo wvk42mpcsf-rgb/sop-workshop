@@ -37,6 +37,23 @@ Record the action the player meant to take, active input device, equipped item, 
 
 Evidence to recover later: which callback actually ran, with which equipped-instance identity and input state. An animation playing proves at most that a presentation path ran.
 
+#### Held input: release, cancel and interruption are different evidence
+
+November 9 official-API follow-up, not a current-item diagnosis. For an existing hold/charge/block action, an ordinary press/release is only one path:
+
+| Existing input route | Documented contract | Diagnostic trap to check, not a claim about SOP |
+| --- | --- | --- |
+| `UserInputService.InputEnded` | Fires when input ends while the client window is in focus; the docs say it does not fire while minimized. `gameProcessedEvent` describes engine/UI processing. | A hold cannot assume an ordinary End callback always arrives. A blanket UI-processed early-return can also discard the end of an attempt that this action already owns. Inspect that actual path before changing filters. |
+| `ContextActionService` binding | A binding can receive `Cancel` when an in-progress input is rebound over or unbound. That callback's `InputObject` can be `KeyCode.Unknown` / `UserInputType.None`. Bindings can pass or sink input. | Filtering by the original key/type before handling Cancel can discard the cancellation. End-only cleanup and Cancel-only cleanup are different coverage. |
+| Window focus versus Roblox menu | `WindowFocusReleased` signals client-window focus loss; `GuiService.MenuOpened` signals opening the CoreGui escape menu. | Opening a menu is not proof that the OS window lost focus. They need separate observations and an explicit local interruption policy. |
+| An existing `InputAction` route | `Pressed`/`Released` apply only to Bool transitions. Other types use state changes; disabling the action resets its state. | Do not assume every action type emits a Bool release, or transfer ContextActionService callback fields to this API. |
+
+A fictional sequence: a legitimate Begin starts local charging, UI takes over, cancellation arrives with Unknown/None, a key-only filter drops it, and the old charge flag survives. That is a conditional control-flow explanation, not an executed reproduction. First recover the selected item's actual API, attempt identity and handled state; do not add every event as a competing stop handler.
+
+For a separately approved comparison, use ordinary release then the first relevant interruption: menu, focus loss, rebind or unequip. Explain what ends local hold/preview state and what happens on the next legitimate attempt. Ending a local hold must not silently refund a charge, bypass cooldown or undo an already accepted projectile. No event listeners, telemetry or test sessions were added.
+
+Sources read November 9: [UserInputService](https://create.roblox.com/docs/reference/engine/classes/UserInputService.md), [ContextActionService](https://create.roblox.com/docs/reference/engine/classes/ContextActionService.md), [InputAction](https://create.roblox.com/docs/reference/engine/classes/InputAction.md), [GuiService](https://create.roblox.com/docs/reference/engine/classes/GuiService.md). The current ContextActionService page recommends the Input Action System for new work; this note diagnoses the API already in use, not a migration request or permission to rewrite input.
+
 ### 2. Eligibility
 
 Identify the existing rules: equipped/alive state, cooldown, use limits, active ability conflicts and any current action locks. Do not change their values to make the complaint disappear. If a rule legitimately denies the action, determine whether the presentation communicates that denial or falsely promises readiness.
