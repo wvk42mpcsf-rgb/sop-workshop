@@ -16,6 +16,13 @@ import sys
 import zipfile
 import zlib
 
+try:
+    import lzma
+except ImportError:  # Some Python builds omit this optional decoder.
+    LZMA_ERRORS = ()
+else:
+    LZMA_ERRORS = (lzma.LZMAError,)
+
 
 class CheckError(Exception):
     pass
@@ -44,6 +51,10 @@ def verify(archive_path, max_total_bytes=128 * 1024 * 1024, max_members=5000):
         payload = {}
         declared_total = 0
         for member in members:
+            # ZipInfo.filename can be truncated at NUL (or normalized by the
+            # host library). Reject that alias before using it as an identity.
+            if member.orig_filename != member.filename:
+                raise CheckError('original member name differs from parsed path')
             name = member.filename[:-1] if member.is_dir() else member.filename
             checked_path(name)
             if member.filename in names:
@@ -129,7 +140,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         result = verify(args.archive, args.max_mib * 1024 * 1024, args.max_members)
-    except (CheckError, OSError, zipfile.BadZipFile, RuntimeError, UnicodeError, csv.Error, ValueError, NotImplementedError, zlib.error) as error:
+    except (CheckError, OSError, zipfile.BadZipFile, RuntimeError, UnicodeError, csv.Error, ValueError, NotImplementedError, zlib.error) + LZMA_ERRORS as error:
         print(json.dumps({'status': 'FAIL', 'reason': str(error)}))
         return 1
     print(json.dumps(result))
