@@ -2,6 +2,10 @@
 
 > **FOR TAB:** A reading/teach-back path, not a work assignment or permission to implement. Pick one question from the current build. Do not read every resource before making a small decision. Current SOP locks, owner rejects and rights limits stay unchanged.
 
+## Current owner-report shortcut
+
+For the new unreliable/dull item, world-space aim, knockback and visual-fit concerns, use the [focused overnight workbench](OVERNIGHT_FOR_TAB.md). It connects evidence tracing, the confirmed in-world preview preference, physics semantics, visual studies and real-time decision design. The [one-item truth sheet](ONE_ITEM_TRUTH_SHEET.md) is the fillable output; no current game tests have been run.
+
 ## Start with the problem in front of you
 
 | Current question | Read one main lesson | Explain it back with... | Stop before... |
@@ -13,6 +17,7 @@
 | Why might players choose and return to a game? | [Philosophy and success](PHILOSOPHY_AND_SUCCESS.md) | Source fact, author rationale, outcome evidence and hypothesis, separately | Calling downloads/reviews proof of a causal feature |
 | How does the right person decide to try a game? | [Discovery and promise](LESSON_DISCOVERY_AND_PROMISE.md) | Promise, audience route, representative try and distinct outcome measures | Copying a marketing channel or treating clicks as players who return |
 | Can a new or returning player find the next useful action? | [Onboarding and return](LESSON_ONBOARDING_AND_RETURN.md) | Eligibility, action vs dismissal, recovery and screen-space tradeoff | Adding persistent tracking or copying another game's UI |
+| How does displacement change the next decision? | [Displacement and decisions](LESSON_DISPLACEMENT_AND_DECISIONS.md) | Contact, push, health/result, timing and an existing-item design signature | Copying Teeworlds physics, hooks, team rules or balance |
 | Why choose this action rather than another? | [Competitive choices](LESSON_COMPETITIVE_CHOICES.md) | Opponent reply, position left behind, timing and understandable alternatives | Importing turn-based rules or recommending balance values |
 | Who should understand a signal, and what must it not reveal? | [Signals and audiences](LESSON_SIGNALS_AND_AUDIENCES.md) | Audience/channel map and intent vs result | Assuming teams or changing spectator/chat policy |
 | Why can a generated map be connected but confusing? | [Generated situations](LESSON_GENERATED_SITUATIONS.md) | Access graph, mutation guard, intentional exceptions and experience limits | Applying it to protected SOP generation, pillars, round schedules or odds |
