@@ -17,8 +17,8 @@
 2. For one chosen idea, name the smallest adaptation and which existing system already owns it. Compare before replacing.
 3. Complete the chosen package's unreviewed source/dependency/rights checks. Partial reviews do not cover whole archives.
 4. Write acceptance and rollback criteria before any separately approved trial. Current hard stops: no game edits, no asset uploads, no locked systems, no real data, no roll screen/odds or purchase changes.
-5. For ragdoll: validate server-owned stun/recovery and package hierarchy. Dependency source availability does not solve either.
-6. For ShapecastHitbox: investigate the follow-up timer/cast-state/debug findings before an approved trial. For curve use: endpoint/degenerate-input/lookup/cleanup checks remain.
+5. For ragdoll: the deeper source review now covers construction-time state restoration, removal without explicit recovery and joint/constraint ownership. Validate server-owned stun/recovery, living-model teardown and package hierarchy in a separately approved context; dependency source availability does not solve them.
+6. For ShapecastHitbox: investigate the follow-up timer/cast-state/debug findings before an approved trial. For curve use: a sample-label mismatch is now explained in the existing review; endpoint/degenerate-input/lookup/cleanup runtime checks remain.
 7. For bow/grapple: server validation and input support remain substantive work. Do not call these finished weapons or traversal features.
 
 ## Parked, not an automatic collection queue
