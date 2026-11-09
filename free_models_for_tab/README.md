@@ -35,6 +35,7 @@ BuiltByBit files required manual transfer from the download site. The bow arrive
 - **Check what was actually read:** [source ledger](STUDY_SOURCES.md), item reviews and [file identity checks](CHECKING_FILES.md). Text review, file identity and runtime testing are different checks.
 
 ## Reference files and earlier reviews
+- [SOURCE_FRESHNESS.md](SOURCE_FRESHNESS.md) - optional 2026-11-09 comparison of 17 named upstream files against their pins; ZonePlus Janitor history narrowed, exact pre-import ancestry still open. Content equality is not runtime validation.
 - [REPOSITORY_STUDIES.md](REPOSITORY_STUDIES.md) - the study map above, not an install list.
 - [HOOK_SYSTEM_REVIEW.md](HOOK_SYSTEM_REVIEW.md) - deeper grapple request/lifecycle review and the missing [pinned Wally metadata](3-HOOK_DEPENDENCY_METADATA.zip). No dependencies installed.
 - [CHECKING_FILES.md](CHECKING_FILES.md) - offline, read-only manifest checker with recorded synthetic tests. Demonstrated on the Signal/Trove, curve and grapple-metadata ZIPs; this does not run upstream code or prove safety.
