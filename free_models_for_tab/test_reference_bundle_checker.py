@@ -153,6 +153,44 @@ class BundleCheckerTests(unittest.TestCase):
         self.write([('upstream.zip', data), ('MANIFEST.csv', manifest([record('upstream.zip', data)]))])
         self.assertEqual(verify(self.path)['payload_files'], 1)
 
+    def test_file_directory_collision(self):
+        self.write([('folder', b'x'), ('folder/', b''),
+                    ('MANIFEST.csv', manifest([record('folder', b'x')]))])
+        with self.assertRaisesRegex(CheckError, 'path collision'): verify(self.path)
+
+    def test_directory_file_collision_reverse_order(self):
+        self.write([('folder/', b''), ('folder', b'x'),
+                    ('MANIFEST.csv', manifest([record('folder', b'x')]))])
+        with self.assertRaisesRegex(CheckError, 'path collision'): verify(self.path)
+
+    def test_file_used_as_parent(self):
+        self.write([('folder', b'x'), ('folder/a', b'y'),
+                    ('MANIFEST.csv', manifest([record('folder', b'x'), record('folder/a', b'y')]))])
+        with self.assertRaisesRegex(CheckError, 'parent directory'): verify(self.path)
+
+    def test_file_parent_appears_after_child(self):
+        self.write([('folder/a', b'y'), ('folder', b'x'),
+                    ('MANIFEST.csv', manifest([record('folder', b'x'), record('folder/a', b'y')]))])
+        with self.assertRaisesRegex(CheckError, 'parent directory'): verify(self.path)
+
+    def test_file_conflicts_with_deep_directory(self):
+        self.write([('folder/a/b/', b''), ('folder', b'x'),
+                    ('MANIFEST.csv', manifest([record('folder', b'x')]))])
+        with self.assertRaisesRegex(CheckError, 'parent directory'): verify(self.path)
+
+    def test_directory_data_not_silently_ignored(self):
+        self.write([('folder/', b'opaque unlisted bytes'), ('MANIFEST.csv', manifest([]))])
+        with self.assertRaisesRegex(CheckError, 'unmanifested data'): verify(self.path)
+
+    def test_implicit_nested_directories_remain_valid(self):
+        self.write([('folder/a/b', b'y'), ('MANIFEST.csv', manifest([record('folder/a/b', b'y')]))])
+        self.assertEqual(verify(self.path)['payload_files'], 1)
+
+    def test_explicit_parent_after_child_remains_valid(self):
+        self.write([('folder/a', b'y'), ('folder/', b''),
+                    ('MANIFEST.csv', manifest([record('folder/a', b'y')]))])
+        self.assertEqual(verify(self.path)['payload_files'], 1)
+
     def test_empty_archive(self):
         self.write([])
         with self.assertRaises(CheckError): verify(self.path)
