@@ -18,6 +18,10 @@ The current useful order is:
 
 6. [Displacement and decisions](LESSON_DISPLACEMENT_AND_DECISIONS.md): pinned Teeworlds real-time combat study. Aim-relative contact vs position-relative push, contact/force/health/death distinctions, conditional timing and parameter-vs-execution coupling. An existing-item design signature connects reliability to the next meaningful choice.
 
+## Optional deeper lab: path truth before polish
+
+[Preview geometry lab](PREVIEW_GEOMETRY_LAB.md) derives a constant-acceleration cubic, maps it to documented Beam control points, and checks original unitless fixtures offline. It demonstrates why integration order, time origin and segmentation can disagree even when a curve looks smooth. No current SOP item or engine was tested. Start here only after the aiming contract; this is not a new projectile framework.
+
 This workbench grows only when a new phase has source evidence and a distinct practical use. Existing [teach-back lessons](TEACH_BACK_PATH.md), [resource reviews](START_HERE.md) and [source coverage](STUDY_SOURCES.md) remain available; do not reread the whole library before answering one current question.
 
 ## What this research does not establish
