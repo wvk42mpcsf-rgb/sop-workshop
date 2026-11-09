@@ -1,0 +1,58 @@
+{
+  "scope": "Original synthetic math checks only. No Roblox or source game executed.",
+  "fixture": "Unitless teaching data, not SOP parameters; y-up, constant acceleration, no collision/drag.",
+  "checks": {
+    "cubic_matches_polynomial_samples": 984,
+    "maximum_sample_error": 1.432144669219779e-14,
+    "endpoints": "PASS",
+    "zero_acceleration_line": "PASS",
+    "zero_initial_velocity_finite_controls": "PASS",
+    "equal_time_chord_midpoint_error_quarters_when_segments_double": "PASS",
+    "Euler_smaller_steps_reduce_this_fixture_error": "PASS",
+    "Euler_order_changes_this_fixture_result": "PASS",
+    "time_origin_mismatch_changes_result": "PASS"
+  },
+  "observations": {
+    "analytic_endpoint": [
+      16.0,
+      4.0,
+      6.0
+    ],
+    "explicit_Euler_4_steps": [
+      16.0,
+      9.0,
+      6.0
+    ],
+    "semi_implicit_Euler_4_steps": [
+      16.0,
+      -1.0,
+      6.0
+    ],
+    "explicit_Euler_16_steps": [
+      16.0,
+      5.25,
+      6.0
+    ],
+    "equal_time_chord_max_midpoint_deviation": {
+      "4": 0.3125,
+      "8": 0.078125,
+      "16": 0.01953125
+    },
+    "point_at_time_2_1_instead_of_2": [
+      16.8,
+      3.150000000000002,
+      6.300000000000001
+    ],
+    "time_mismatch_distance": 1.2051970793193942
+  },
+  "does_not_prove": [
+    "engine sampling equivalence",
+    "collision correctness",
+    "visible width/depth/occlusion",
+    "moving-target prediction",
+    "current SOP correctness",
+    "network fairness",
+    "performance",
+    "production suitability"
+  ]
+}
