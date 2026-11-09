@@ -19,8 +19,8 @@ Static review of each is in MECHANICS_REVIEW.md. All untested. SOP and moving-pi
 
 ## 1. Free Bow & Arrow System (R6) - FILES-IN-REPO
 - Files + partial source review and static scan: [bow-arrow-system/REVIEW.md](bow-arrow-system/REVIEW.md). Source: https://builtbybit.com/resources/free-bow-arrow-system.91392/ (1.1 MB, 2,065 downloads, published 2026-01-26). Demo: https://youtu.be/1He8pOUybGg
-- What it does (from reading the scripts - not run or tested): right mouse holds aim (FOV zoom, slow walk), release fires an arcing arrow; left mouse is a fast shot with a 1s cooldown. Server-side arrow physics (speed 90, gravity arc), 15 damage on hit. Aim/draw animations, SFX included.
-- Why it's worth reading: it is a complete ranged-weapon loop (input, projectile arc, damage, camera feel) in a small, readable client-server split.
+- What the files show (not run or tested): mouse/LockCenter and hold gates start aiming; RMB fire readiness depends on the Aim animation stopping, while fast fire depends on a Shoot marker. The one-second fast-shot cooldown is client-side. Server code moves an anchored arrow along an arc and applies 15 damage in its touch handler. This is not validated physical collision or shot eligibility.
+- Why it's worth reading: the small client-server split exposes the difference between input readiness, request acceptance, contact and cleanup. The [2026-11-09 review corrections](bow-arrow-system/REVIEW.md) distinguish a transport byte budget from gameplay cooldown, and clock cleanup from arrow cleanup. No complete or working weapon loop is established.
 - Candidate use for SOP: a ranged weapon with arc physics.
 - Cautions: R6 only, mouse-only input, and 6 fix-first items in the review (no server rate limit on firing, hits any humanoid, client-sent direction, Touched hit detection). It is an always-equipped system, not a Tool item.
 
