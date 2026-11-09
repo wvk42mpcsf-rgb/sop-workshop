@@ -43,6 +43,7 @@ Copy one block per observed attempt:
 ```text
 Attempt label/time marker:
 Item/version:
+Equip instance/lifetime and character lifetime, if known:
 Input/device/camera:
 Player's intended world target:
 Visible world-space preview and any uncertainty:
@@ -56,6 +57,10 @@ Consequence expected under existing rules:
 Actual target assembly/owner/state if relevant:
 Actual consequence observed:
 Victim feedback and readable recovery:
+Interruption/release event and state it actually ended:
+Eligibility rule that intentionally persisted:
+Late completion/result and whether it still owned its destination:
+Next legitimate attempt accepted/denied/unknown, with reason:
 First boundary where expected and observed differ:
 Unknown or contradictory evidence:
 ```
@@ -73,10 +78,12 @@ Start with the smallest existing case. Each comparison changes one condition; re
 | Is it eligibility or failure? | Existing valid state vs an existing rule-denied state | Explicit decision and player-readable denial, without weakening the rule |
 | Is it target-state dependent? | Same accepted action on a still vs moving target | Target state at the decision and consequence, not just at button press |
 | Is it simulation dependent? | Bot vs consenting player under recorded ownership/call context | Same accepted-hit contract, assembly and observed response |
-| Is it recovery interference? | Isolated accepted hit vs another hit before recovery ends | Which action owns the current recovery and whether stale cleanup wins |
+| Is it recovery interference? | Ordinary completion vs one relevant interruption, then the next legitimate attempt | Separate ended presentation, persistent eligibility and accepted consequence; identify any stale write into a newer lifetime |
 | Is it a readability problem? | Same accepted result, inspect player/victim views | Can both people explain what happened without investigator commentary? |
 
 Do not use many successful easy-AI hits to claim player-vs-player reliability or good difficulty. Conversely, one failed networked case does not establish the physics API as the cause.
+
+For the exact API boundaries and a fictional overlapping-attempt trace, use [Recovery can break the next attempt](ITEM_RELIABILITY_CLINIC.md#recovery-can-break-the-next-attempt). Do not reset a cooldown merely because the visual preview ended.
 
 ## 5. Diagnose before proposing
 
