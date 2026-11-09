@@ -4,11 +4,11 @@
 
 A library for Tab to study game design and systems, with selected third-party Roblox reference files and original source-based teaching notes. Focus: decisions that could help Survive On Pillars (SOP), not collecting frameworks, GUIs or decoration. Files and creator demos do not establish working behavior or fit in SOP.
 
-Added by [Instinct] for the owner on 2026-11-08. Private repo. Nothing here has been imported into the game or published.
+Added by [Instinct] for the owner on 2026-11-08. Private repo. No reference material here has been imported into the game or uploaded/published to Roblox as part of this library work. The research files themselves are stored on this private review branch.
 
 ## Current focused work for Tab
 
-[Overnight core-loop workbench](OVERNIGHT_FOR_TAB.md) addresses the owner's new reports about item reliability, aiming, knockback and visual fit. Start with one complete item attempt, not another framework or content list. Research/review plans only, no current game evidence or edits.
+Start with the [five-minute route](OVERNIGHT_FOR_TAB.md#five-minute-route-for-tab), then follow only the relevant evidence. The [overnight core-loop workbench](OVERNIGHT_FOR_TAB.md) addresses the owner's new reports about item reliability, aiming, knockback and visual fit. Start with one complete item attempt, not another framework or content list. Research/review plans only, no current game evidence or edits.
 
 ## Read this first
 - Third-party code/assets are inert reference material; the teaching notes are original analysis. No listing, note or source review is a runtime safety guarantee. Do not run packages blindly.
