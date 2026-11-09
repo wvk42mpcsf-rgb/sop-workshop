@@ -12,11 +12,43 @@ class SearchTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         for name in ('free_models_for_tab', 'knowledge_for_tab'):
             (self.root / name).mkdir()
+        (self.root / 'knowledge_for_tab/INDEX.md').write_text('# Index')
+        bow = self.root / 'free_models_for_tab/bow-arrow-system'
+        bow.mkdir()
+        (bow / 'REVIEW.md').write_text('# Bow')
         self.file = self.root / 'free_models_for_tab/TEST.md'
         self.file.write_text('# Item\n## Recovery\nA callback survives cancellation.\n', encoding='utf-8')
 
     def run_search(self, query, limit=5):
         return search(self.root, query, limit)
+
+    def test_missing_review_is_not_clean(self):
+        (self.root / 'free_models_for_tab/bow-arrow-system/REVIEW.md').unlink()
+        with self.assertRaises(ValueError):
+            self.run_search('word')
+
+    def test_broken_review_symlink_is_not_clean(self):
+        review = self.root / 'free_models_for_tab/bow-arrow-system/REVIEW.md'
+        review.unlink()
+        review.symlink_to(self.root / 'absent.md')
+        with self.assertRaises(ValueError):
+            self.run_search('word')
+
+    def test_review_parent_symlink_rejected(self):
+        bow = self.root / 'free_models_for_tab/bow-arrow-system'
+        (bow / 'REVIEW.md').unlink()
+        bow.rmdir()
+        alternate = self.root / 'other'
+        alternate.mkdir()
+        (alternate / 'REVIEW.md').write_text('# Outside\nuniqueword')
+        bow.symlink_to(alternate, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.run_search('uniqueword')
+
+    def test_empty_library_is_not_clean(self):
+        (self.root / 'knowledge_for_tab/INDEX.md').unlink()
+        with self.assertRaises(ValueError):
+            self.run_search('word')
 
     def test_casefold(self):
         self.assertEqual(self.run_search('CALLBACK')['matches_total'], 1)
@@ -61,7 +93,6 @@ class SearchTests(unittest.TestCase):
 
     def test_bow_review(self):
         d = self.root / 'free_models_for_tab/bow-arrow-system'
-        d.mkdir()
         (d / 'REVIEW.md').write_text('# Bow\nsecretword')
         self.assertEqual(self.run_search('secretword')['results'][0]['path'], 'free_models_for_tab/bow-arrow-system/REVIEW.md')
 
@@ -85,6 +116,7 @@ class SearchTests(unittest.TestCase):
             self.run_search('???')
 
     def test_missing_library(self):
+        (self.root / 'knowledge_for_tab/INDEX.md').unlink()
         (self.root / 'knowledge_for_tab').rmdir()
         with self.assertRaises(ValueError):
             self.run_search('word')
