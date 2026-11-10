@@ -32,10 +32,20 @@ Regenerate the source this was traced from with `tools_for_tab/sync/` (pull + ex
 
 ## 4. Live wiring gaps (from the v1004 audit, still true at v1005)
 
-- Live pool wiring VERIFIED (Nov 10 ~6:31 PM ET, against the v1005 place tree + code): all 13 Tools in ServerStorage.Items have defs with exactly matching `tool` names (ExtraDefs_Nov9 x12, ExtraDefs_Movement:223 Hover Board), and all 13 mechs are registered into `Lab.HANDLERS` - the 12 `n9_*` via the PillarItemsNov9Server:973-978 loop, `mv_board` via the MovementItemsServer:1538 loop. Both loops first wait up to 90 s for `_G.SOPLabItems` (PillarItemsNov9Server:26-32, MovementItemsServer:24-30) and `Lab.perform` resolves handlers at call time, so there is no startup-order race on this path. The startup self-check in tools_for_tab should print its OK line on the live pool today.
+- Live pool static wiring CHECKED (Nov 10 ~6:31 PM ET, against the v1005 place tree + code): the 13 Tool instance names in ServerStorage.Items match def `tool` fields 1:1 (ExtraDefs_Nov9 x12, ExtraDefs_Movement:223 Hover Board), and all 13 mechs appear in the `Lab.HANDLERS` registration loops (12 `n9_*` via PillarItemsNov9Server:973-978, `mv_board` via MovementItemsServer:1538). Because both loops wait up to 90 s for `_G.SOPLabItems` and `Lab.perform` resolves handlers at call time, a fixed-registration-order issue on this path is ruled out. This is a static check only: it does not prove every live item works in play (wait timeouts, use before registration completes, runtime errors, and FX/feel are out of scope).
 - `cgull` (Gull Call): def + handler function exist, never assigned into `HANDLERS` (LabItemsServer:733-734). Dormant while its Tool is shelved. One-line fix proposed in this PR, NOT applied.
 - ItemFeel.HIT covers the 25 ItemDefs entries (+2 stale: Sword, CycloneMachete) and no live-pool Tool - but that is cosmetic table coverage only: Nov9 items render through their own `n9hit` path (section 2 step 8), so there is no live feedback gap. Remaining real deltas: 8/12 Nov9 items share one default impact sound; one `power >= 90` big/small threshold vs the old 4 weight classes.
 - Leave/leak sweep: one remaining candidate, low severity - `PurchaseHandler.playerPurchases:13` (UserId-keyed, no PlayerRemoving). See V1005_DELTA_AND_LEAVE_SWEEP.md.
+
+## 4b. v1005 changed scripts - lifecycle wiring CHECKED (static, Nov 10 ~6:33 PM ET)
+
+The three scripts changed in v1005 were traced end to end. All switches exist in the live place and are ON (ReplicatedStorage: EconomyNov10=true, DamagePercent=true, NecroV2=true).
+
+- Economy (EconomyNov10 module + SOPEconomyNov10Server): pays 2nd 50 / 3rd 25 / draw 50 / play 10 from OUTSIDE RoundSystem. Every signal it listens to exists and fires: RoundStateEvent is a real BindableEvent instance in ServerScriptService (also PlayerEliminated, RoundWon, RollSpent, KnockerEvent, DataLoadedEvent), fired by RoundSystem at :565 ("RoundStart", after bots are created at :500-501 and started at :561) and :285 ("Intermission"); player-outs arrive via the Losses attribute bump (RoundSystem:839, after InRound=false at :837); bot-outs via Necromancer.BotEliminated (created Necromancer.lua:826, fired RoundSystem:867-869). No double-pay: win stays with RoundSystem (:1027-1032), KO cash with CoinHandler (:36-53, new 15 s window via KnockTag:lastKnockAge when the switch is on), the economy script pays only 2nd/3rd/draw/play and writes the RoundCashParts breakdown attribute.
+- Damage percent: SOPDamagePercentServer only RESETS the SOPDamagePct attribute (spawn/death/round edges; self-creates the switch default true); CombatUtil.dmgHit owns the number (:347-355); SOPDamagePercentClient is display-only and honors the same switch + user settings.
+- Necromancer V2: Q goes KitAbilityHandler:424-430 doRaise -> Necromancer.RaiseSkeleton BindableFunction (:799) -> raiseV2 when NecroV2 is on; skeleton charges from player AND bot deaths (RoundSystem:863-869); the SOPNecroFX RemoteEvent self-creates (:92); client visuals in StarterPlayerScripts/SOPNecroV2FX.lua.
+
+Static wiring only: none of this proves in-play behavior (payment amounts mid-round, animation/FX appearance, timing under load). Not playtested here.
 
 ## 5. Support systems (live, one line each)
 
