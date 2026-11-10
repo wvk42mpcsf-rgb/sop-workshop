@@ -11,6 +11,8 @@ If you want it, paste it into ServerScriptService as a Script (proposal only - n
 1. Any lab def whose mech key has **no registered handler** in `_G.SOPLabItems.HANDLERS` (the click-and-nothing-happens bug class - v1004 had exactly one: Gull Call / `cgull`).
 2. The **live round pool** vs the def roster: Tools in `ServerStorage.Items` with no def, and defs whose Tool is not in the pool (v1004: 82 of 95 defs were outside the pool).
 3. Registered handlers no def uses (dead code).
+4. The v1005 signal bus: `RoundStateEvent`, `PlayerEliminated`, `RoundWon` and `Necromancer.BotEliminated` (the BindableEvents the Nov 10 economy / damage-% / NecroV2 wiring listens to). It waits up to 10 s and reports anything still absent as a finding to confirm in Studio, not a verdict - some events self-create later.
+5. The v1005 feature switches `EconomyNov10` / `DamagePercent` / `NecroV2` - observed values printed, never judged: OFF can be a deliberate rollback, and a missing switch is reported as information, not breakage.
 
 Handlers register from several server scripts, so instead of one fixed wait it takes 3 handler-table snapshots (5 s apart, after `_G.SOPLabItems` appears, 30 s timeout) and reports the last one; a mech that registers late is reported as "late registration", not as missing. It does **not** catch a handler that exists but misbehaves, or one registered after the final snapshot - that is the stated limit, not a guarantee of full coverage.
 
