@@ -2,26 +2,38 @@
 
 Functional tooling for the SOP Test place, built from the live v1004 build (2026-11-10). Nothing here touches the game by itself.
 
-## SOPStartupAudit.lua - startup wiring check (drop-in)
+## SOPStartupAudit.lua - startup wiring check (drop-in proposal)
 
-Review the source here first. If you want it, paste it into ServerScriptService as a Script (proposal only - nothing has been installed). On server start it reads the game's own live tables and reports:
+**Review the source before installing** - it `require()`s ItemDefs, which runs that module's top-level table-building code, so it is not a zero-effects paste. It was **not run in Roblox Studio by us** (we have no Studio); its checks were exercised against mocked tables plus the manual greps behind the v1004 audit, so treat the first Studio run as its real test.
+
+If you want it, paste it into ServerScriptService as a Script (proposal only - nothing has been installed). On server start it reads the game's own live tables and reports:
 
 1. Any lab def whose mech key has **no registered handler** in `_G.SOPLabItems.HANDLERS` (the click-and-nothing-happens bug class - v1004 had exactly one: Gull Call / `cgull`).
 2. The **live round pool** vs the def roster: Tools in `ServerStorage.Items` with no def, and defs whose Tool is not in the pool (v1004: 82 of 95 defs were outside the pool).
 3. Registered handlers no def uses (dead code).
 
-It prints a one-line OK when everything is wired. Warnings only; changes nothing; safe to leave in during testing.
+Handlers register from several server scripts, so instead of one fixed wait it takes 3 handler-table snapshots (5 s apart, after `_G.SOPLabItems` appears, 30 s timeout) and reports the last one; a mech that registers late is reported as "late registration", not as missing. It does **not** catch a handler that exists but misbehaves, or one registered after the final snapshot - that is the stated limit, not a guarantee of full coverage.
 
-Run it after every item add/rename - it turns "item silently dead in a round" into a line in the Output window at startup.
+It prints a one-line OK when everything is wired. Warnings only; changes nothing; safe to leave in during testing. Run it after every item add/rename - it turns "item silently dead in a round" into a line in the Output window at startup.
 
 ## sync/ - pull the live place and export its scripts
 
 Reproduces how the v1004 audit and `audits/v1004_2026-11-10/live_scripts_manifest_v1004.csv` were made:
 
 ```bash
-export OC_KEY=...   # the owner's Roblox Open Cloud key (never commit it)
-./pull_live_place.sh            # downloads the latest published place to ./latest.rbxl + prints its version
-lune run extract_scripts.luau   # writes extracted_*.lua + scripts_index.tsv next to it
+# key: put your Roblox Open Cloud key in ./.oc-key (gitignored - never commit it)
+# or set OC_KEY / OC_KEY_FILE. The scripts never print or log the key.
+./pull_live_place.sh                # finds the newest version, downloads THAT version to ./place_v<N>.rbxl
+lune run extract_scripts.luau place_v<N>.rbxl extracted   # mirrors the DataModel tree + scripts_index.tsv
+./make_manifest.sh                  # adds sha256 -> live_scripts_manifest.csv
 ```
 
-Needs [lune](https://github.com/lune-org/lune) (0.8.9 works). Use it to refresh the repo's script export or diff live against any older copy (`live-v508/`, handoffs) instead of guessing which version is current.
+Needs [lune](https://github.com/lune-org/lune) (0.8.9 works), bash, curl, python3. Tested end-to-end on Linux against the live Open Cloud API (that is how the v1004 pull and the 1,646-row manifest were made); not yet run on macOS/Windows shells.
+
+Notes on behavior you can rely on:
+
+- **pull_live_place.sh** only treats HTTP 400/404 as "version absent". Rejected keys (401/403), throttling (429) and network errors abort with a clear message instead of being misread as a version number. There is no hardcoded version ceiling. The download is pinned to the resolved version, so the file always matches the version it prints.
+- **extract_scripts.luau** never overwrites: Roblox allows duplicate sibling names, and those get `__2`/`__3` suffixes with a warning and a `collision` column in `scripts_index.tsv`. Check that column before diffing two extractions.
+- **make_manifest.sh** fails loudly if the index references a missing file.
+
+Use the sync kit to refresh the repo's script export or diff live against any older copy (`live-v508/`, handoffs) instead of guessing which version is current.
