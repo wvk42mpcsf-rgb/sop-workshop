@@ -10,7 +10,7 @@ Compared all 1,646 extracted script sources byte-for-byte, plus the contents of 
 - `ServerScriptService/SOPEconomyNov10Server` - `goneOut` takes `left`; a quitting player is still counted out for place order but no longer paid 2nd/3rd/play cash on the way out (your task f38ca646 note).
 - `StarterPlayer/StarterPlayerScripts/SOPDamagePercentClient` - `sndAt` now weak-keyed (old bodies not held).
 
-No scripts added or removed. `ServerStorage.Items` still holds the same 13 Tools (12 Nov 9 + Hover Board), `ShelvedItems_Nov9` still holds 82, and CombatItemsServer/ExtraDefs_Combat are untouched - so every v1004 audit finding (the 13-item pool, the unregistered `cgull` handler, the feel-table inversion) is unchanged in v1005.
+No scripts added or removed. `ServerStorage.Items` still holds the same 13 Tools (12 Nov 9 + Hover Board), `ShelvedItems_Nov9` still holds 82, and CombatItemsServer/ExtraDefs_Combat are untouched - so every v1004 audit finding (the 13-item pool, the unregistered `cgull` handler, the hit-feel coverage note) is unchanged in v1005. Note: the v1004 audit's hit-feel bullet was corrected on Nov 10 evening - Nov9 items have their own bespoke knock feedback via PillarItemsNov9Client.n9hit; see that audit for the corrected version.
 
 ## Follow-up sweep: one remaining candidate found in the inspected scope
 
