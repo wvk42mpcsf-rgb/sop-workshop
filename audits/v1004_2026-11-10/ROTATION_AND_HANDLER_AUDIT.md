@@ -2,6 +2,8 @@
 
 Static audit of the live **SOP Test** place, version **v1004** (pulled 2026-11-10 ~5:50 PM ET through the owner's Open Cloud read route; place last published 5:23 PM ET). No game changes were made. Everything below is static code/instance evidence, not a client playtest - where something needs an in-game look, it says so.
 
+> **v1005 update (Nov 10 ~6 PM ET):** v1005 changed only 3 scripts (Necromancer, SOPEconomyNov10Server, SOPDamagePercentClient - Tab's own bug sweep). Pool, Gull Call, and feel findings here are unchanged. See `audits/v1005_2026-11-10/V1005_DELTA_AND_LEAVE_SWEEP.md`.
+
 Companion files:
 - `live_scripts_manifest_v1004.csv` - path, class, byte size and SHA-256 of all 1,646 scripts in the published place, so repo copies can be diffed against live.
 - `../../tools_for_tab/SOPStartupAudit.lua` - a proposed drop-in startup check (review it here on GitHub first; no installation has happened or is implied).
