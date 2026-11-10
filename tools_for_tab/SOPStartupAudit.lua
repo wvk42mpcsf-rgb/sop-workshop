@@ -12,6 +12,11 @@
 --   2. Defs whose Tool is missing from ServerStorage.Items, and Tools in Items with no def
 --      (v1004: 82 Tools sat in ShelvedItems_Nov9 while every giver reads only ServerStorage.Items).
 --   3. Registered handlers no def uses (dead code, e.g. v1004's "cyclone").
+--   4. The v1005 signal bus (RoundStateEvent / PlayerEliminated / RoundWon /
+--      Necromancer.BotEliminated) - with a bounded wait, and "not present after N s"
+--      is a finding to confirm, never a verdict (some events self-create).
+--   5. The v1005 feature switches (EconomyNov10 / DamagePercent / NecroV2) - observed
+--      values only; OFF can be a deliberate rollback and is never flagged.
 --
 -- What it does NOT catch:
 --   - A handler that exists but misbehaves (only missing wiring is checked).
@@ -131,6 +136,59 @@ local function poolCheck(items)
 	end
 end
 
+-- 4. v1005 signal bus: the BindableEvents the economy / damage-% / NecroV2 wiring
+--    listens to. In v1005 all four exist as instances; RoundStateEvent also self-creates
+--    in RoundSystem if absent. So a missing event is NOT proven breakage at t=0: the
+--    audit waits up to BUS_WAIT seconds, then reports only what is still absent, as a
+--    finding to confirm - not a verdict.
+local BUS_WAIT = 10
+local function signalCheck()
+	local sss = game:GetService("ServerScriptService")
+	local function busPresent()
+		local missing = {}
+		for _, n in ipairs({ "RoundStateEvent", "PlayerEliminated", "RoundWon" }) do
+			local ev = sss:FindFirstChild(n)
+			if not (ev and ev:IsA("BindableEvent")) then
+				table.insert(missing, n)
+			end
+		end
+		local necro = sss:FindFirstChild("Necromancer")
+		local be = necro and necro:FindFirstChild("BotEliminated")
+		if not (be and be:IsA("BindableEvent")) then
+			table.insert(missing, "Necromancer.BotEliminated")
+		end
+		return missing
+	end
+	local t0 = os.clock()
+	local missing = busPresent()
+	while #missing > 0 and os.clock() - t0 < BUS_WAIT do
+		task.wait(0.5)
+		missing = busPresent()
+	end
+	if #missing == 0 then
+		print("[SOPAudit] signal bus present: RoundStateEvent, PlayerEliminated, RoundWon, Necromancer.BotEliminated")
+	else
+		warn("[SOPAudit] signal bus not present after " .. BUS_WAIT .. " s: " .. table.concat(missing, ", ")
+			.. " - some events self-create later or live only in the full place; confirm in Studio before treating as breakage")
+	end
+end
+
+-- 5. v1005 feature switches in ReplicatedStorage. Observed values only: OFF can be a
+--    deliberate rollback, so nothing here is judged. MISSING is informational too
+--    (feature reads as off, except DamagePercent which self-creates on).
+local function switchCheck()
+	local states = {}
+	for _, n in ipairs({ "EconomyNov10", "DamagePercent", "NecroV2" }) do
+		local b = RS:FindFirstChild(n)
+		if b and b:IsA("BoolValue") then
+			table.insert(states, n .. "=" .. tostring(b.Value))
+		else
+			table.insert(states, n .. "=MISSING")
+		end
+	end
+	print("[SOPAudit] switches (observed, off can be deliberate): " .. table.concat(states, " "))
+end
+
 local function main()
 	local items = loadDefs()
 	if not items then
@@ -182,6 +240,8 @@ local function main()
 	end
 
 	poolCheck(items)
+	signalCheck()
+	switchCheck()
 	print("[SOPAudit] done")
 end
 
