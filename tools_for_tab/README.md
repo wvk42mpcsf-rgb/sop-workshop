@@ -21,12 +21,14 @@ It prints a one-line OK when everything is wired. Warnings only; changes nothing
 Reproduces how the v1004 audit and `audits/v1004_2026-11-10/live_scripts_manifest_v1004.csv` were made:
 
 ```bash
+cd tools_for_tab/sync   # the scripts live here; run them with bash (the repo does not carry exec bits)
+
 # key: put your Roblox Open Cloud key in ./.oc-key (covered by this folder's .gitignore -
 # never commit it) or set OC_KEY / OC_KEY_FILE. The scripts never print or log the key, and
 # curl reads it from stdin (-K -), so it never appears in a process command line either.
-./pull_live_place.sh                # finds the newest version, downloads THAT version to ./place_v<N>.rbxl
+bash pull_live_place.sh                 # finds the newest version, downloads THAT version to ./place_v<N>.rbxl
 lune run extract_scripts.luau place_v<N>.rbxl extracted   # mirrors the DataModel tree + scripts_index.tsv
-cd extracted && ../make_manifest.sh   # adds sha256 -> live_scripts_manifest.csv
+cd extracted && bash ../make_manifest.sh   # adds sha256 -> live_scripts_manifest.csv
 ```
 
 Needs [lune](https://github.com/lune-org/lune) (0.8.9 works), bash, curl, python3. Tested end-to-end on Linux against the live Open Cloud API (that is how the v1004 pull and the 1,646-row manifest were made); not yet run on macOS/Windows shells.
