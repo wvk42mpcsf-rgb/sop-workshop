@@ -1,109 +1,173 @@
--- SOPStartupAudit (ServerScriptService, Script) - drop-in startup self-check. FOR TAB.
--- Read-only: it prints and warns, and changes nothing. Safe to leave in while testing; delete or
--- Disabled = true for release if the warnings get noisy.
+-- SOPStartupAudit (ServerScriptService, Script) - drop-in startup wiring check. FOR TAB.
 --
--- What it catches, using the game's own live tables (all three happened in v1004):
+-- SOURCE REVIEW REQUIRED BEFORE INSTALL. This script require()s ItemDefs to read the def
+-- roster, and require runs that module's top-level code (the ExtraDefs merge loops). By
+-- inspection those loops only build tables, but "require a module" is not a zero-effects
+-- action, so read the source here and in ItemDefs before pasting this in. The audit itself
+-- writes no game state, fires no events, and changes nothing - it prints and warns only.
+--
+-- What it checks, using the game's own live tables (all three happened in v1004):
 --   1. A lab def whose mech has NO registered handler in _G.SOPLabItems.HANDLERS
 --      (v1004: GullCall / "cgull" - the handler function existed but was never assigned).
---   2. A def whose Tool is missing from ServerStorage.Items, and a Tool in Items with no def
+--   2. Defs whose Tool is missing from ServerStorage.Items, and Tools in Items with no def
 --      (v1004: 82 Tools sat in ShelvedItems_Nov9 while every giver reads only ServerStorage.Items).
 --   3. Registered handlers no def uses (dead code, e.g. v1004's "cyclone").
--- It does NOT catch a handler that exists but misbehaves - only missing wiring.
 --
--- Install: paste as a Script in ServerScriptService. Check the Output window after Play Solo / server start.
+-- What it does NOT catch:
+--   - A handler that exists but misbehaves (only missing wiring is checked).
+--   - A handler registered AFTER the readiness window closes (see below).
+--
+-- Readiness: handlers are registered from several server scripts at startup, and a single
+-- fixed wait can false-positive a slow registration. The audit waits up to WAIT_FOR_LAB
+-- seconds for _G.SOPLabItems to appear, then takes SAMPLES handler-table snapshots
+-- SAMPLE_GAP seconds apart and reports the LAST one. If a mech is missing early but
+-- registered by the last sample, it says "late registration" instead of crying wolf.
+-- A handler registered after the final sample is simply out of scope.
+--
+-- Install (after source review): paste as a Script in ServerScriptService. Check the
+-- Output window after Play Solo / server start. Disable or delete for release if noisy.
 
 local RS = game:GetService("ReplicatedStorage")
 local SS = game:GetService("ServerStorage")
 
 local WAIT_FOR_LAB = 30 -- seconds to wait for LabItemsServer to publish _G.SOPLabItems
-local SETTLE = 3 -- extra seconds for Combat/Movement/R4/Extras/Nov9 servers to plug their handlers in
+local SAMPLES = 3 -- handler-table snapshots
+local SAMPLE_GAP = 5 -- seconds between snapshots (final read ~10-15 s after lab appears)
 
-local function report()
-	local ItemSystem = RS:FindFirstChild("ItemSystem")
-	if not ItemSystem then warn("[SOPAudit] ReplicatedStorage.ItemSystem missing - audit skipped") return end
-	local okD, Defs = pcall(require, ItemSystem:FindFirstChild("ItemDefs"))
-	if not okD or type(Defs) ~= "table" or type(Defs.Items) ~= "table" then
+local function loadDefs()
+	local itemSystem = RS:FindFirstChild("ItemSystem")
+	if not itemSystem then
+		warn("[SOPAudit] ReplicatedStorage.ItemSystem missing - audit skipped")
+		return nil
+	end
+	local okD, defs = pcall(require, itemSystem:FindFirstChild("ItemDefs"))
+	if not okD or type(defs) ~= "table" or type(defs.Items) ~= "table" then
 		warn("[SOPAudit] ItemDefs did not load - audit skipped")
-		return
+		return nil
 	end
-	-- the ExtraDefs hook inside ItemDefs merges every ExtraDefs_* module into Defs.Items on require
+	-- the ExtraDefs hook inside ItemDefs merges every ExtraDefs_* module into defs.Items on require
+	return defs.Items
+end
 
-	local Lab
+local function waitForLab()
 	local t0 = os.clock()
-	while os.clock() - t0 < WAIT_FOR_LAB do
-		Lab = _G.SOPLabItems
-		if Lab and Lab.HANDLERS then break end
-		task.wait(0.2)
+	while not (_G.SOPLabItems and type(_G.SOPLabItems.HANDLERS) == "table") do
+		if os.clock() - t0 > WAIT_FOR_LAB then
+			return false
+		end
+		task.wait(0.5)
 	end
-	if not (Lab and Lab.HANDLERS) then
-		warn("[SOPAudit] _G.SOPLabItems.HANDLERS never appeared - LabItemsServer not running? lab items would be inert")
-		return
-	end
-	task.wait(SETTLE)
+	return true
+end
 
-	-- 1. defs -> handlers
-	local missing, mechSeen = {}, {}
-	local total, mechTotal = 0, 0
-	for id, def in pairs(Defs.Items) do
-		total += 1
-		if def.lab and type(def.lab) == "table" and type(def.lab.mech) == "string" then
+-- analyze: pure check of one snapshot. Returns missing (defs with no handler) and orphans.
+local function analyze(items, handlers)
+	local mechTotal, missing, used = 0, {}, {}
+	for id, d in pairs(items) do
+		if type(d) == "table" and d.lab and d.lab.mech then
 			mechTotal += 1
-			mechSeen[def.lab.mech] = id
-			if Lab.HANDLERS[def.lab.mech] == nil then
-				table.insert(missing, id .. " (mech \"" .. def.lab.mech .. "\")")
+			used[d.lab.mech] = true
+			if handlers[d.lab.mech] == nil then
+				table.insert(missing, tostring(id) .. "/" .. tostring(d.lab.mech))
 			end
 		end
 	end
-	if #missing > 0 then
-		warn("[SOPAudit] " .. #missing .. " def(s) have NO registered handler - clicking them does nothing: " .. table.concat(missing, ", "))
-	else
-		print(("[SOPAudit] handlers OK: all %d mech keys across %d defs are registered"):format(mechTotal, total))
+	local orphans = {}
+	for k in pairs(handlers) do
+		if not used[k] then
+			table.insert(orphans, tostring(k))
+		end
+	end
+	table.sort(missing)
+	table.sort(orphans)
+	return mechTotal, missing, orphans
+end
+
+local function poolCheck(items)
+	local pool = SS:FindFirstChild("Items")
+	if not pool then
+		warn("[SOPAudit] ServerStorage.Items missing - pool check skipped")
+		return
+	end
+	local poolNames = {}
+	for _, t in pool:GetChildren() do
+		poolNames[t.Name] = true
+	end
+	local noPoolTool = {}
+	local total = 0
+	for id, d in pairs(items) do
+		if type(d) == "table" and d.tool then
+			total += 1
+			if not poolNames[d.tool] then
+				table.insert(noPoolTool, tostring(id))
+			end
+		end
+	end
+	table.sort(noPoolTool)
+	local poolN = 0
+	for _ in pairs(poolNames) do
+		poolN += 1
+	end
+	print(("[SOPAudit] live round pool: %d Tools in ServerStorage.Items; %d of %d defs have their Tool in the pool"):format(
+		poolN, total - #noPoolTool, total))
+	if #noPoolTool > 0 then
+		print("[SOPAudit] " .. #noPoolTool .. " def(s) NOT in the round pool (shelved or missing Tool):")
+		print("[SOPAudit]   not in pool: " .. table.concat(noPoolTool, ", "))
+	end
+end
+
+local function main()
+	local items = loadDefs()
+	if not items then
+		return
+	end
+	if not waitForLab() then
+		warn("[SOPAudit] _G.SOPLabItems.HANDLERS never appeared within " .. WAIT_FOR_LAB .. " s - LabItemsServer not running? Audit skipped.")
+		return
 	end
 
-	-- orphan handlers (registered, no def points at them): dead code, informational only
-	local orphans = {}
-	for key in pairs(Lab.HANDLERS) do
-		if mechSeen[key] == nil then table.insert(orphans, key) end
+	local handlers = _G.SOPLabItems.HANDLERS
+	local mechTotal, missing, orphans
+	local everMissing = {}
+	for i = 1, SAMPLES do
+		if i > 1 then
+			task.wait(SAMPLE_GAP)
+		end
+		mechTotal, missing, orphans = analyze(items, handlers)
+		for _, m in missing do
+			everMissing[m] = true
+		end
+	end
+
+	local late = {}
+	for m in pairs(everMissing) do
+		local still = false
+		for _, cur in missing do
+			if cur == m then
+				still = true
+				break
+			end
+		end
+		if not still then
+			table.insert(late, m)
+		end
+	end
+	table.sort(late)
+
+	if #missing == 0 then
+		print(("[SOPAudit] handlers OK: all %d mech keys across the defs are registered (final of %d samples)"):format(mechTotal, SAMPLES))
+	else
+		warn("[SOPAudit] " .. #missing .. " def(s) have NO registered handler (still missing in final sample): " .. table.concat(missing, ", "))
+	end
+	if #late > 0 then
+		print("[SOPAudit] late registration detected (missing early, registered by final sample - fine, but note the startup delay): " .. table.concat(late, ", "))
 	end
 	if #orphans > 0 then
-		table.sort(orphans)
 		print("[SOPAudit] " .. #orphans .. " registered handler(s) with no def (dead code, harmless): " .. table.concat(orphans, ", "))
 	end
 
-	-- 2. defs <-> the live round pool (ServerStorage.Items: the only folder RoundSystem,
-	--    ItemPace5s, CenterLootSpawner, BotManager, ItemsV2Server and Necromancer hand out from)
-	local pool, poolN = {}, 0
-	local folder = SS:FindFirstChild("Items")
-	if folder then
-		for _, inst in folder:GetChildren() do
-			if inst:IsA("Tool") then pool[inst.Name] = true poolN += 1 end
-		end
-	end
-	local byTool = {}
-	for id, def in pairs(Defs.Items) do
-		if type(def.tool) == "string" then byTool[def.tool] = id end
-	end
-	local noPoolTool, noDefTool = {}, {}
-	for id, def in pairs(Defs.Items) do
-		if type(def.tool) == "string" and not pool[def.tool] then
-			table.insert(noPoolTool, id)
-		end
-	end
-	for toolName in pairs(pool) do
-		if byTool[toolName] == nil then table.insert(noDefTool, toolName) end
-	end
-	table.sort(noPoolTool) table.sort(noDefTool)
-	print(("[SOPAudit] live round pool: %d Tools in ServerStorage.Items; %d of %d defs have their Tool in the pool"):format(poolN, total - #noPoolTool, total))
-	if #noDefTool > 0 then
-		warn("[SOPAudit] Tools in Items with NO def (handed out but inert?): " .. table.concat(noDefTool, ", "))
-	end
-	if #noPoolTool > 0 then
-		-- not necessarily a bug: shelving is the supported way to shrink the rotation. Print, don't warn.
-		print(("[SOPAudit] %d def(s) are NOT in the round pool (shelved or missing Tool)"):format(#noPoolTool))
-		print("[SOPAudit]   not in pool: " .. table.concat(noPoolTool, ", "))
-	end
+	poolCheck(items)
 	print("[SOPAudit] done")
 end
 
-task.spawn(report)
-return nil
+main()
