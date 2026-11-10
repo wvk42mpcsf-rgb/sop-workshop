@@ -21,19 +21,20 @@ It prints a one-line OK when everything is wired. Warnings only; changes nothing
 Reproduces how the v1004 audit and `audits/v1004_2026-11-10/live_scripts_manifest_v1004.csv` were made:
 
 ```bash
-# key: put your Roblox Open Cloud key in ./.oc-key (gitignored - never commit it)
-# or set OC_KEY / OC_KEY_FILE. The scripts never print or log the key.
+# key: put your Roblox Open Cloud key in ./.oc-key (covered by this folder's .gitignore -
+# never commit it) or set OC_KEY / OC_KEY_FILE. The scripts never print or log the key, and
+# curl reads it from stdin (-K -), so it never appears in a process command line either.
 ./pull_live_place.sh                # finds the newest version, downloads THAT version to ./place_v<N>.rbxl
 lune run extract_scripts.luau place_v<N>.rbxl extracted   # mirrors the DataModel tree + scripts_index.tsv
-./make_manifest.sh                  # adds sha256 -> live_scripts_manifest.csv
+cd extracted && ../make_manifest.sh   # adds sha256 -> live_scripts_manifest.csv
 ```
 
 Needs [lune](https://github.com/lune-org/lune) (0.8.9 works), bash, curl, python3. Tested end-to-end on Linux against the live Open Cloud API (that is how the v1004 pull and the 1,646-row manifest were made); not yet run on macOS/Windows shells.
 
 Notes on behavior you can rely on:
 
-- **pull_live_place.sh** only treats HTTP 400/404 as "version absent". Rejected keys (401/403), throttling (429) and network errors abort with a clear message instead of being misread as a version number. There is no hardcoded version ceiling. The download is pinned to the resolved version, so the file always matches the version it prints.
-- **extract_scripts.luau** never overwrites: Roblox allows duplicate sibling names, and those get `__2`/`__3` suffixes with a warning and a `collision` column in `scripts_index.tsv`. Check that column before diffing two extractions.
+- **pull_live_place.sh** treats a version as absent ONLY on HTTP 400/404 or an HTTP-200 body whose parsed JSON errors array carries code 404 (the live API wraps errors in 200s). Every other 200 body must contain a usable download `location`; wrapped 401/429/500 or unparseable bodies abort loudly. HTTP 401/403, 429, and network failures also abort instead of being misread as a version number. There is no hardcoded version ceiling. The download is pinned to the resolved version, so the file always matches the version it prints.
+- **extract_scripts.luau** never overwrites: every output path is reserved before the next script is named, so duplicate sibling names AND real siblings literally named `Foo__2` both keep their own file (`__2`/`__3`/... suffixes). The index keeps the ORIGINAL unsanitized `datamodel_path` plus a `dup_ordinal`, and a `note` column flags renames. Check `note` before diffing two extractions.
 - **make_manifest.sh** fails loudly if the index references a missing file.
 
 Use the sync kit to refresh the repo's script export or diff live against any older copy (`live-v508/`, handoffs) instead of guessing which version is current.
