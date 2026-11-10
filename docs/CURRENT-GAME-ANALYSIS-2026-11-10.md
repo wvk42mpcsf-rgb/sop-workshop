@@ -1,103 +1,65 @@
 # SOP - Full-Depth Current-Game Analysis (pre-release)
-**For Tab** | Prepared by Instinct | November 10, 2026, ~5:30 PM ET
-**Basis:** static analysis of the live private SOP Test place at **v1004** (published today ~5:23 PM ET - the build is moving, recheck before acting), the place's script tree (1,646 scripts), and Roblox's public thumbnail API for icon assets. **No live playtest** - Instinct has no Roblox client, so everything here is code/model/asset evidence plus Nguyen's stated feedback, not gameplay confirmation. Code comments that cite owner directives are noted as provenance only, not verified authority.
+**For Tab** | Prepared by Instinct | November 10, 2026, ~5:45 PM ET
+**Basis:** static analysis of the live private SOP Test place at **v1004** (published Nov 10 ~5:23 PM ET - the build is moving, recheck before acting), its full script tree (1,646 scripts), and Roblox's public thumbnail API for icon assets. Instinct cannot run a Roblox client, so nothing here is live-gameplay verification: it is code/model/asset evidence plus owner feedback relayed through Instinct. Treat every v723+ behavior as unverified in a real client until a playtest pass confirms it.
 
 ---
 
 ## 1. Executive summary
 
-The game has moved a lot since the last GitHub records (v723 / v747): tutorial, analytics, lobby arena screen, Luck Obby, sea/water rework, economy ladder, full 17-blessing balance pass, and 12 new items are all in v1004. The core systems (round loop, aim, knockback, feel) are more complete than the "boring/broken" verdict from Nov 8 suggests - the gap is now **verification and polish**, plus a few release gates.
+The game moved a lot since the last GitHub records (v723 / v747-era): tutorial, economy ladder, a 17-blessing balance pass with a kill switch, Luck Obby, lobby arena screen, sea/water rework, analytics funnel, and 12 new items are all live in v1004. The core engineering is more complete than the "items feel dull / sometimes never work" feedback suggests - the biggest risks are now **unverified behavior in a real client** and **focus**, not missing systems.
 
-**P0 - before release (Nov 13):**
-1. `RoundSystem.lua:38` still has `TEST_MODE = true` (published v1004). With it, rounds start with 1 real player. It's on the pre-release list - confirm it flips before go-public.
-2. DevKitGrant is live but owner-only (kits + 1000 rolls top-up for the owner account only). That's a deliberate dev tool, not a leak - just confirm it's wanted after release, since paying players stand next to it.
-3. Real-client playtest pass: everything since v723 is effectively untested in a live client. `/tc cycle`, `/tc auto`, `/tc report` (SOPTestItemCycle) is built for exactly this - run it and record which items do nothing.
-4. GitHub is ~280 versions behind the game. The repo stops at v635 exports / v723 handoff notes; Tab's v723->v1004 work isn't documented anywhere we can see. A CHANGELOG catch-up matters for handoffs.
+**Release configuration checks (confirm before go-public):**
+1. `RoundSystem.lua:38` - `TEST_MODE = true` in the published build (rounds can start with 1 real player; `MIN_PLAYERS` evaluates to 1). Already on the pre-release list - confirm the intended production value and flip.
+2. DevKitGrant - owner-only kits + rolls top-up (owner UserId only). Reads as a deliberate dev tool; confirm it should stay after release.
+3. PolicyGate (regional paid-random-item blocks) is live and fail-closed; confirm the odds popup opens from the current shop GUI in a live client.
+4. Client playtest pass with the in-game tools that already exist (`/tc cycle`, `/tc auto`, `/tc report` in SOPTestItemCycle; `/sopadebug` for analytics). Our review could not verify any client testing of the v723+ changes.
 
-**P1 - player experience (Nguyen's Nov 8 verdict: "boring", items "dull", "sometimes never rlly work"):**
-5. Roster is now ~90 items in the random rotation (13 core + 5 Lab + 3 LabR4 + 27 combat + 26 movement + 4 Nov7 + 12 Nov9). That fights "quality over quantity": with rarity weights Common 10 / Rare 6 / Epic 3 spread over ~90 items, any specific item shows up rarely, players can't learn what items do, and weak items dilute the pool. Recommend a curated **round pool of ~20-24 proven items** (the rest shelved to ServerStorage.ShelvedItems or a rotating weekly subset) - this is the single biggest "feel" win available.
-6. "Items sometimes never rlly work" is plausible from code: Nov9 items route through kind="lab" handlers in PillarItemsNov9Server (all 12 mech handlers present - good), but reliability depends on one handler per item across 4 different server scripts (ItemHandler, ItemsV2Server, CombatItemsServer, MovementItemsServer, LabItemsServer/R4, PillarItemsNov9Server). One missed `mech` key = a silent do-nothing item. A startup self-check that warns on any def without a handler would catch this class permanently (see section 5).
-7. The aim system is already the BedWars-style standard Nguyen asked for (AimIndicators: dotted real-ballistics arc + true-size landing ring; AimCrosshair: white/gold, pulse on fire, no assist tells). Make sure every aimed item actually uses it - item-by-item check is worth 30 minutes of playtest.
+**Design focus (tied to owner feedback that items feel dull/unreliable):**
+5. The random rotation draws from ~90 items across 6 def modules, with rarity weights (Common 10 / Rare 6 / Epic 3) spread over all of them - any one item appears rarely, so players can't build the "I know what this does" moments that make items feel good. Options: a curated proven core pool + a weekly featured item, or rebalanced weights - a design call, not a bug.
+6. Game feel is uneven across the pool by construction: ItemFeel's custom hit classes/palettes cover ~27 items (its own table, ItemFeel.lua:31-53); everything else falls back to a generic "medium" hit class. Feel parity on the core pool is the cheapest "not dull" upgrade available.
+7. Several item-path features are explicitly marked untested in code comments (e.g., the knock-confirmation pop, ItemHandler.lua "CANDIDATE (untested)" block). A handler-coverage self-check at server start would catch dead items cheaply (coverage is string-keyed across 4+ server scripts).
 
-**P2 - polish/retention:**
-8. Water/sea visuals reworked Nov 9 (plain Roblox terrain water 1280x1280, fog edge, decor pushed out) - verify in game that the "blocky edge / split surface" complaints are gone.
-9. Retention loop is now solid on paper (daily rewards, daily spin, quests, battle pass, luck obby, tutorial, analytics funnel). The analytics funnel (SOPAnalytics) is the tool to check whether the tutorial actually lifts day-1 retention after release - watch it.
+## 2. What's verified in the current build (v1004)
 
----
+- **Core loop:** intermission 15 s -> fighters placed frozen -> GO (one random item each) -> random item every 10 s to players and bots (bag cap 6) -> water rises over 120 s (terrain water core 480x480 + ring to 724) -> water speeds +35% from 50% -> Pillar Collapse from 52% (one outer pillar every 2.5 s, 1 s telegraph, 2 protected until 85%) -> Closing Pillars step 11 studs inward every 14 s -> draw window 30 s after the rise -> last-one-standing tiebreak. (RoundSystem, SuddenDeathPacing, PillarCollapse, ClosingPillars.)
+- **Arena:** 12 outer pillars on a ring ~170 studs from the center pillar, inside a ~710x710 walled sea (schematic: docs/arena-schematic-v1004.png in this branch, drawn from place coordinates - not a gameplay screenshot).
+- **Items:** ~90 in rotation - core 13, Lab 5 + LabR4 3, combat 27, movement 26, Nov7 4, Nov9 12. All knockback routes through one path (`ItemHandler.push` -> BodyVelocity, power up to 56 on a full Longbow draw, Tank takes 0.5x, Shield/parry/hex/burrow gates). Server-authoritative activation with shared gating (in-round, post-GO, frozen/silenced, uses left) via `_G.SOPLabItems.HANDLERS`; all 12 Nov9 `mech` handlers present; all 27 combat handlers present.
+- **Economy (EconomyNov10 + switch):** KO 50 (15 s attribution window, bots count), 1st 100 / 2nd 50 / 3rd 25 / draw 50 / play 10 (must move 10+ studs or fight - anti-AFK), Double Coins x2 / VIP x1.5 rounding to 5.
+- **Blessings:** 17 rebalanced via one config (BalanceNov10Config) with a kill-switch BoolValue restoring previous numbers instantly - a good release-safety pattern worth repeating elsewhere.
+- **Lobby/meta:** daily spin wheel, Luck Obby (2x luck orb, 5-min cooldown), arena live screen, daily rewards/quests, invite rewards, 4-card new-player tutorial (once per account, kill switch), analytics funnel (AnalyticsService, read-only).
+- **Icons:** 43 of 85 SOPIcons asset ids return completed thumbnails from the public API (the set reads cohesive and on-style); 42 return "Pending". Pending is not proof of failed or unmoderated assets (thumbnails lag) - but if icons show blank in game, this is the first place to check; GUIs have drawn fallbacks by design.
 
-## 2. Current state snapshot (v1004, verified from place)
+## 3. Code-level findings (with where to look)
 
-**Core loop:** 15s intermission -> fighters placed on 12 outer pillars (ring radius ~170 studs) + 1 middle -> one random item every 10s (bag cap 6) -> water rises over 120s (+35% speed from 50%) -> Pillar Collapse from 52% (one outer pillar every 2.5s, 2 protected until 85%) -> Closing Pillars step inward every 14s from early in the round -> last one standing; 30s post-rise draw window.
-**Arena:** verified top-down from the place model: 12 outer shafts + center pillar inside a 710x710 walled sea (map attached in PR).
-**Items:** ~90 in rotation (full list in section 4). Tools built from parts (no uploads), knockback-only (no HP damage), every push through CombatUtil (protection, shields, freeze, Tank 0.5x knockback).
-**Blessings:** 17, rebalanced Nov 10 via one config table (BalanceNov10Config) with a kill-switch BoolValue (BalanceNov10) that restores v999 numbers instantly - good release-safety pattern.
-**Economy:** KO 50 (15s attribution window) / 1st 100 / 2nd 50 / 3rd 25 / draw 50 / play 10 (anti-AFK move-or-fight check); Double Coins x2 / VIP x1.5 round to nearest 5. Cash -> rolls (Common 10 / Rare 6 / Epic 3 weights), RELEASE code path, PolicyGate regional paid-random-item blocks with fail-closed + retry.
-**Lobby/meta:** Daily Spin wheel (3D lobby wheel + GUI), Luck Obby (2x luck orb, 5-min server-locked cooldown), arena live screen (round state + kill feed), daily rewards/quests, invite rewards, BrainrotUI rewards panel, how-to-play + new 4-card tutorial (once per account, NewPlayerTutorial kill switch).
-**Analytics:** SOPAnalytics (AnalyticsService, read-only, pcall-wrapped) - onboarding funnel + low-volume custom events.
-**Bots:** full bot roster (names, AI, backpacks) fill rounds; KO on a bot pays same 50.
+1. **TEST_MODE still on** - `RoundSystem.lua:38`. Also confirms `MIN_PLAYERS = 1` while set. Release configuration check.
+2. **Knock feedback is marked untested** - the "+knockback" confirmation pop to the attacker is a `CANDIDATE (untested)` block in `ItemHandler.push` (fires only for player knockers, deduped by a boot+seq). If the pop feels absent or doubled in game, this is why - needs a client pass.
+3. **Feel coverage is a partial table** - `ItemFeel.HIT`/`COLOR` name ~27 items; the rest default to generic medium. Extending the table to the kept pool is low-risk (client-only visuals).
+4. **Handler coverage is string-keyed across servers** - defs in 6 modules (core/Lab/LabR4/combat/movement/Nov7/Nov9) map to handlers in LabItemsServer, LabItemsR4Server, CombatItemsServer, MovementItemsServer, MeterItemServer, PillarItemsNov9Server. All currently sampled keys resolve, but nothing checks that at startup: a startup audit (`warn` on any def whose kind/mech no server claims) would make "item does nothing" impossible to ship silently.
+5. **Water/death pacing** - drown takes 3 s (`WaterDeath`), respawn 0.6 s; the 120 s rise + collapse at 52% + closing pillars from early means constant pressure. Pacing reads well in code; the owner "boring" feedback points at item feel rather than round pacing.
+6. **Repo/place hygiene:** 1,180 of 1,646 scripts are ServerStorage archives (SOPv###_Removed / SOPovnB_Removed_ck1-6), inflating the ~41 MB place. GitHub docs stop at v635-723; a CHANGELOG catch-up would keep handoffs honest.
 
-## 3. Verified release gates
+## 4. Player journey read (from the code path)
 
-| Gate | State in v1004 | Note |
-|---|---|---|
-| TEST_MODE | `true` (RoundSystem.lua:38) | Must flip before public release; on the pre-release list already |
-| DevKitGrant | live, owner UserId only | Deliberate dev tool; confirm it stays post-release |
-| PolicyGate (paid random items) | live, fail-closed + retry | Good; restricted users keep free roll path |
-| Odds popup | present (per Nov 4 work) | Verify it opens from the current shop GUI in a live client |
-| Age questionnaire / game name | not observable in code | Confirm with owner |
-| GitHub CHANGELOG | stale (v723-era) | Catch up for handoff hygiene |
+- **First session:** 4-card tutorial (once per account) -> starter blessing pick -> lobby with spin wheel, luck obby, arena screen, quests. A new player faces ~90 possible items + 17 blessings; the tutorial covers the loop, not item literacy. The featured-item idea below exists to fix that gap without new systems.
+- **In round:** item every 10 s with a 6-bag cap forces triage ("drop what?") - good tension, but only if items are readable. Aim previews follow the requested standard (dotted real-ballistics arc + true-size landing ring; white/gold crosshair, no assist) - verify per item on touch, since coverage per item isn't verified here.
+- **Endgame:** collapse + closing pillars funnel onto few pillars; last-one-standing keeps draws near zero. This is the game's best moment on paper - the ideas below aim at making it a spectator moment too.
 
-**Icon assets:** 43 of 85 SOPIcons ids return completed thumbnails (the set looks cohesive and on-standard - glossy cartoon, distinct shapes); 42 still return "Pending" from the thumbnail API. Pending is not proof of a failed or unmoderated asset (thumbnails lag), but if icons show blank in game this is the first place to check; every HUD has a drawn fallback by design.
+## 5. Ideas worth stealing (mapped to systems that already exist)
 
-## 4. Item roster (as of v1004)
+1. **Blade Ball's one-button timing drama** -> a targeted Hot Potato mode that locks on and speeds up per pass (HotPotatoServer exists - a variant, not a new system). Pure endgame tension, readable by kids.
+2. **Hive PILLARS' one-obvious-thing rule** -> the stated Nov 9 direction; make it the bar for which items stay in the rotation. If a tooltip needs two lines, it's two items or it's cut.
+3. **BedWars' appointment events** -> Closing Pillars already fires every 14 s; give it the v681-style pop-up/horn treatment so rounds feel directed ("pillars close in 10...").
+4. **Fall Guys' podium moment** -> WinnerCrown exists; a top-3 walkout + crown drop is sequencing, not new art. Makes the arena screen worth watching.
+5. **Featured-item pedestal in the lobby** (Blox Fruits/Pet Sim style visible progression) -> sits next to the spin wheel (LobbyChampions precedent), rotates weekly, and doubles as item literacy for new players.
 
-- **Core 13:** Shield, Longbow, Fireball, SlamHammer, Hookshot, PhoenixFeather, LaunchPad, GustFan, SwapBlaster, TurboSoda, BlackHoleBomb, BananaPeel, FreezeRay
-- **Lab 5 + R4 3:** ThunderBat, FrostAxe, ShadowKnife, MagmaWrench, WindSword; BubbleWand, CometGauntlet, SpringGlove
-- **Combat 27:** ShockwaveDrum, AnvilDrop, TornadoJar, BowlingBall, KickMeSign, IronAnchor, LifeBuoy, Lasso, WreckingBall, GlueBottle, StickyBomb, BumperPost, BearTrap, WhoopeeCushion, ThunderCloud, SmokeBomb, Bola, FryingPan, FlashBomb, GrabbyHand, SpudBomb, WindUpChomper, CactusSuit, TripWire, SnowPlow, TideWave, GullCall
-- **Movement 26:** BlinkCrystal, CloudBottle, PlankBridge, SpringBoots, DashBoots, Jetpack, BalloonBundle, FrogCharm, PillarCannon, RecallBell, PogoStick, SkyStairs, ClimbingClaws, MoonMilk, ZiplineGun, WarpPads, UpdraftVent, HoverBoard, Trampoline, RopeLadder, SwingHook, StompBoots, RewindHourglass, CloudWalkers, PoleVault, BounceHelmet, PillarPop
-- **Nov7 4:** LilyPad, PaperGlider, BubbleShield, ShortDash
-- **Nov9 12:** ShockwaveOrb, BridgeRoll, BouncePad, BoxingGlove, BubbleTrap, SoapBar, ReelRod, PopUpFort, GrapplePlunger, Pufferfish, PartyBalloon, WhaleCall
+## 6. What still needs a real client (suggested Tab playtest list)
 
-All 12 Nov9 `mech` handlers verified present in PillarItemsNov9Server.
+`/tc cycle` + `/tc report` for every item firing and refunding; water edge/fog check on mobile; aim previews per throw item on touch; tutorial once-per-account + SKIP; shop odds popup + regional block messaging; a full round at 8+ players for collapse/closing/water interplay and endgame perf.
 
-## 5. Code findings worth fixing (recommendations - nothing changed)
+## 7. Suggested pre-release shape (Nov 11-13)
 
-1. **Handler coverage self-check (high value, tiny).** At server start, iterate ItemDefs.Items and warn (`[ItemAudit] <id> has no handler`) if no server claims its kind/mech. Kills the "item does nothing" class of bug permanently. ItemsV2Server already has the def table; the four handler servers can register into a shared `_G.SOPItemHandlers` set.
-2. **Curate the rotation.** Move unproven items to a `ShelvedItems` folder (the Nov9 pack already documents this rollback pattern) and keep ~20-24 in the round pool. Rotate a "featured item" weekly instead of growing the pool - every featured item is a content beat kids can actually find and learn.
-3. **Rarity weights vs pool size.** Common 10 / Rare 6 / Epic 3 over ~90 items makes Epics ~1-in-several-rounds. If the pool stays large, weights need rebalancing; if the pool is curated, current weights are fine. Pick one.
-4. **ServerStorage bloat.** 1,180 of 1,646 scripts are archived copies in ServerStorage (SOPv###_Removed, SOPovnB_Removed_ck1-6...). That inflates the 41 MB place file and every publish/download. Old versions live in git/Roblox version history - consider pruning to the last 2-3 archives. (Cosmetic, not a blocker.)
-5. **`/tc` tooling is excellent - use its output.** `/tc auto` + `/tc report` already tracks "items never seen used". Wire that list into the bug list before release.
+- **Nov 11:** client playtest (section 6), handler self-check, feel-table extension for the kept pool.
+- **Nov 12:** confirm TEST_MODE + DevKitGrant intent, odds popup + policy messaging in a live client, icon check in game, CHANGELOG catch-up.
+- **Nov 13:** go public on owner's call; analytics funnel live from minute one; hold a hotfix window.
 
-## 6. Player-experience read (code + owner's Nov 8 verdict)
-
-- **First 5 minutes:** tutorial (4 cards, once per account) + starter pick + free rolls + daily reward + bots that fill the round. This is the right shape for kids; the risk is HUD overload (shop, roll, battle pass, index, inventory, daily, quests, spectate, settings, brainrot, luck obby, arena screen). Consider a "first session" HUD subset - tutorial already has the hook to do it.
-- **Round pacing:** 120s rise + collapse from 52% + closing pillars from early = constant pressure; 15s intermission is snappy. Draw window 30s with last-one-standing keeps draws near 0. This is good - the boring complaint is about items/feel, not pacing.
-- **Feel:** ItemFeel (hit-stop, camera kick, target flash, sparks, per-item sound sets) covers the 23 core/lab items; the ~67 extra items mostly fall back to generic feel. Feel parity across the pool is the fastest "not dull" upgrade after curation.
-- **Aim:** already the requested standard (see summary #7).
-
-## 7. Creative ideas worth stealing (mapped to SOP's constraints: no paid/UGC assets, BedWars-kit art bar, mobile-first, kid-friendly, knockback-not-HP)
-
-1. **Blade Ball: one-button timing drama.** Its whole game is "ball comes, you tap at the right moment". SOP equivalent: a **Duel Ball / Hot Potato variant** that locks onto a player and speeds up per pass - pure timing, instantly readable, perfect for endgame 1v1s on the last two pillars. (HotPotatoServer exists - a targeted-ball mode is a variant, not a new system.)
-2. **The Hive PILLARS: every item does ONE huge obvious thing.** That's the stated Nov9 direction - extend it to a **rule for the curated pool**: if an item needs more than one line of tooltip, it's two items or it's cut.
-3. **BedWars: map events as appointment viewing.** BedWars trains players to watch the clock (diamond gen, bed destruction). SOP has the beats (closing pillars, collapse) but they're quiet - a **big readable "pillars close in 10s" horn + countdown** makes the round feel directed instead of slow. (v681 pop-up pattern exists; extend it.)
-4. **Fall Guys: crowd spectacle.** Kill feed + arena screen exist; add **podium moments** (top 3 walk out, crown drops on winner) - WinnerCrown exists, so this is sequencing, not new art.
-5. **Blox Fruits / Pet Sim: visible progression in lobby.** LobbyChampions exists; a **"this week's featured item/blessing" pedestal** next to the spin wheel ties the curated pool (idea 5.2) into the lobby.
-6. **Brawl Stars: endgame circle.** Closing Pillars is already this - keep tuning cadence (14s) against water rise so the last fight lands on 2-3 pillars as collapse finishes.
-
-## 8. What needs a real client (Tab playtest list)
-
-1. `/tc cycle` + `/tc report` full pass - every item fires, feels, refunds correctly.
-2. Water: blocky edges / surface split gone after Nov9 rework? Fog reads right on mobile?
-3. Aim previews on touch: arc + landing ring on every throw item; no forced center crosshair anywhere.
-4. Tutorial shows once for a fresh account, never for a veteran; SKIP works.
-5. Shop: odds popup opens; restricted-region block message reads right; cash roll purchases fire.
-6. Full round with 8+ players: collapse + closing pillars + water interplay; no pillar snaps home early; draw window triggers.
-7. Mobile performance near endgame (all VFX + water + 12 players).
-
-## 9. Suggested pre-release plan (Nov 11-13)
-
-- **Nov 11:** playtest pass (section 8), handler self-check (5.1), curate pool (5.2), fix what playtest proves broken.
-- **Nov 12:** flip TEST_MODE, decide DevKitGrant, odds popup + policy check in a live client, GitHub CHANGELOG catch-up, icon moderation check.
-- **Nov 13:** ship private->public per owner's call; analytics funnel live from minute one; hotfix window held.
-
-*Analysis by Instinct from the v1004 place file; recommendations only - no game changes were made.*
+*Read-only analysis of v1004; no game changes were made. Recommendations only - sequencing and design calls belong to the owner and Tab.*
