@@ -89,30 +89,45 @@ local function poolCheck(items)
 		warn("[SOPAudit] ServerStorage.Items missing - pool check skipped")
 		return
 	end
+	-- only real Tools count (folders/models stored in Items are ignored)
 	local poolNames = {}
+	local poolN = 0
 	for _, t in pool:GetChildren() do
-		poolNames[t.Name] = true
+		if t:IsA("Tool") then
+			poolNames[t.Name] = true
+			poolN += 1
+		end
 	end
+	-- direction 1: defs whose Tool is missing from the pool
+	local byTool = {}
 	local noPoolTool = {}
 	local total = 0
 	for id, d in pairs(items) do
 		if type(d) == "table" and d.tool then
 			total += 1
+			byTool[d.tool] = true
 			if not poolNames[d.tool] then
 				table.insert(noPoolTool, tostring(id))
 			end
 		end
 	end
-	table.sort(noPoolTool)
-	local poolN = 0
-	for _ in pairs(poolNames) do
-		poolN += 1
+	-- direction 2: Tools in the pool that no def claims (given out but undefined)
+	local noDef = {}
+	for name in pairs(poolNames) do
+		if not byTool[name] then
+			table.insert(noDef, name)
+		end
 	end
+	table.sort(noPoolTool)
+	table.sort(noDef)
 	print(("[SOPAudit] live round pool: %d Tools in ServerStorage.Items; %d of %d defs have their Tool in the pool"):format(
 		poolN, total - #noPoolTool, total))
 	if #noPoolTool > 0 then
 		print("[SOPAudit] " .. #noPoolTool .. " def(s) NOT in the round pool (shelved or missing Tool):")
 		print("[SOPAudit]   not in pool: " .. table.concat(noPoolTool, ", "))
+	end
+	if #noDef > 0 then
+		warn("[SOPAudit] " .. #noDef .. " Tool(s) in the pool have NO def (the giver can hand them out but nothing defines them): " .. table.concat(noDef, ", "))
 	end
 end
 
