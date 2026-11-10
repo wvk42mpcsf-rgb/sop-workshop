@@ -18,6 +18,17 @@ Handlers register from several server scripts, so instead of one fixed wait it t
 
 It prints a one-line OK when everything is wired. Warnings only; changes nothing; safe to leave in during testing. Run it after every item add/rename - it turns "item silently dead in a round" into a line in the Output window at startup.
 
+## regression/ - behavior tests that run the real game scripts
+
+`test_economy.luau` loads the REAL `EconomyNov10.lua` + `SOPEconomyNov10Server.lua` from an extracted place tree and drives whole rounds (start, eliminations, leavers, bots, draws) against mocked services, asserting exactly who gets paid what through the script's own `_G.SOPEconomyNov10.paid` test hook. Needs lune, no Roblox, changes nothing.
+
+```
+cd <your sop work folder>
+lune run tools_for_tab/regression/test_economy.luau v1005/extracted/ServerScriptService
+```
+
+8 scenarios, 22 assertions: placement 2nd 50 / 3rd 25, play 10 (moved 10+ studs, got a knock, or got hit - AFK gets nothing), draw 50 only at 90+ s, leaver counted-out-but-unpaid, last-two-out-together both get 2nd, bots count in the order but are never paid, switch off pays nothing, solo round pays nothing. Run it after ANY economy edit - it turns "did I just break round cash" into a 1-second answer. Not covered: CoinHandler's 15 s KO window and RoundSystem's winner 100 (different scripts).
+
 ## sync/ - pull the live place and export its scripts
 
 Reproduces how the v1004 audit and `audits/v1004_2026-11-10/live_scripts_manifest_v1004.csv` were made:
