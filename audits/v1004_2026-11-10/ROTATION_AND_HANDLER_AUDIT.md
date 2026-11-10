@@ -45,7 +45,7 @@ Suggested fix (NOT applied - no game edits from our side): add `Lab.HANDLERS.cgu
 ## Finding C (informational, code health)
 
 - **Orphan handler:** `cyclone` (CycloneMachete) is still registered (`LabItemsServer.lua:733`) but no def references it - dead code, harmless. Same for the `Sword`/`CycloneMachete` rows in `ItemFeel.HIT`/`COLOR`.
-- **Hit-feel coverage:** `ItemFeel.HIT` names 25 items - exactly the ItemDefs core+lab set. All 70 ExtraDefs items (combat, movement, Nov 7, Nov 9) fall back to the generic `"medium"` class (`Feel.class`, `ItemFeel.lua:55`). Fine as a default, but if "items feel dull" feedback persists, this table is the first place to extend: the weight class drives pop scale, shake and sfx per hit.
+- **Hit-feel coverage is inverted relative to the live pool:** `ItemFeel.HIT` has 27 keys; 2 are stale (`Sword`, `CycloneMachete` - both removed from the roster at v360), and the 25 current keys match exactly the 25 defs in the ItemDefs module. These are defined entries, not active Tools. Cross-checked the other way: **none of the 13 Tools in the live round pool** (12 Nov9 ids + HoverBoard) **has a Feel entry**, so where their hit feedback passes through `Feel.class`/`Feel.confirm` (LabItemsClient.lua:517,564) every live item renders the generic `"medium"` class (`Feel.class`, ItemFeel.lua:55), while all 25 custom-tuned entries belong to shelved items. If the "items feel dull" feedback persists, this is the first place to extend: the weight class drives pop scale, shake and sfx per hit.
 
 ## Resolved since the v1004 analysis doc (PR #5)
 
@@ -54,7 +54,7 @@ Suggested fix (NOT applied - no game edits from our side): add `Lab.HANDLERS.cgu
 
 ## Roster numbers (v1004, from the defs themselves)
 
-95 defs total: ItemDefs 25 (13 core + 6 lab weapons + 3 LabR4 + FireworkRocket/RubberBall/JellyWall/MirrorDecoy), ExtraDefs_Combat 27, ExtraDefs_Movement 27, ExtraDefs_Nov7 4, ExtraDefs_Nov9 12.
+95 defs total: ItemDefs 25 (13 core + 5 lab + 3 lab round-4 + 4 overhaul additions: FireworkRocket/RubberBall/JellyWall/MirrorDecoy - verified by counting `Defs.Items` keys after its three merge loops run; `Defs.LabOrder` lists exactly 5 lab ids and CycloneMachete was removed at v360), ExtraDefs_Combat 27, ExtraDefs_Movement 27, ExtraDefs_Nov7 4, ExtraDefs_Nov9 12.
 77 defs declare a `lab.mech`; 77 handler functions exist; 76 of the 77 mech keys are actually registered (Finding B is the one gap).
 
 *Audit method: place pulled via asset-delivery, scripts extracted with lune 0.8.9, defs/handlers/Tools cross-referenced by script, and instance properties (`Disabled`, folder membership) read from the place file itself (reproducible with `tools_for_tab/sync/`). Handler registration was verified against actual assignment statements and runtime lookup paths, not just function existence - that is why Finding B survives a naive grep.*
