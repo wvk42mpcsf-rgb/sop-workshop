@@ -5,11 +5,14 @@
 #
 # Key handling: the Open Cloud key comes from $OC_KEY, or from a local key file
 # ($OC_KEY_FILE, default ./.oc-key - gitignored, never commit it). The key is never
-# printed, never written to a log, and never passed as a command argument to anything
-# except curl's header flag.
+# printed, never written to a log, and never appears in a process command line
+# (curl reads the header from stdin via -K -, not an -H argument).
 #
-# Errors fail loudly: an unreachable/transient/rejected response is NOT treated as
-# "version does not exist". Only HTTP 400/404 on a versioned probe means absent.
+# Errors fail loudly. The live API wraps errors in HTTP 200 bodies
+# ({"errors":[{"code":404,...}]}), so every 200 body is parsed as JSON:
+#   - a usable location            -> the answer
+#   - an errors array with a 404/"asset not found" code -> version ABSENT
+#   - anything else (wrapped 401/429/500, bad JSON, new shape) -> abort, never guess
 set -euo pipefail
 
 PLACE_ID="${1:-124238640493920}"   # SOP Test place (universe 10770059892)
@@ -26,26 +29,37 @@ fi
 BASE="${OC_BASE:-https://apis.roblox.com/asset-delivery-api/v1}"
 
 # api PATH -> response body on stdout, or the literal ABSENT for a missing version.
-# The live API wraps errors in HTTP 200 ({"errors":[{"code":404,...}]}), so absence is
-# decided by the BODY: 200 with a non-empty location = exists; 200 with an errors array,
-# or HTTP 400/404 = absent. Any other failure exits non-zero with a message on stderr.
 api() {
-  local path="$1" out code
+  local path="$1" out code verdict
   out=$(mktemp)
-  if ! code=$(curl -sS -o "$out" -w '%{http_code}' -H "x-api-key: $KEY" "$BASE/$path"); then
+  if ! code=$(printf 'header = "x-api-key: %s"\n' "$KEY" | curl -sS -K - -o "$out" -w '%{http_code}' "$BASE/$path"); then
     echo "error: network/curl failure for $path - cannot tell which version is latest" >&2
     rm -f "$out"; exit 3
   fi
   case "$code" in
     200)
-      if grep -q '"location"' "$out"; then
-        cat "$out"; rm -f "$out"
-      elif grep -q '"errors"' "$out"; then
-        rm -f "$out"; printf 'ABSENT'
-      else
-        echo "error: HTTP 200 with neither location nor errors for $path - API shape changed, refusing to guess:" >&2
-        head -c 500 "$out" >&2; echo >&2; rm -f "$out"; exit 6
-      fi ;;
+      verdict=$(python3 - "$out" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    print("OTHER"); sys.exit()
+loc = d.get("location")
+if isinstance(loc, str) and loc.startswith("http"):
+    print("OK")
+elif isinstance(d.get("errors"), list) and any(
+        e.get("code") == 404 or e.get("customErrorCode") == 14 for e in d["errors"] if isinstance(e, dict)):
+    print("ABSENT")
+else:
+    print("OTHER")
+PY
+)
+      case "$verdict" in
+        OK) cat "$out"; rm -f "$out" ;;
+        ABSENT) rm -f "$out"; printf 'ABSENT' ;;
+        *) echo "error: HTTP 200 with an unexpected body for $path (not a plain version answer) - refusing to guess:" >&2
+           head -c 500 "$out" >&2; echo >&2; rm -f "$out"; exit 6 ;;
+      esac ;;
     400|404) rm -f "$out"; printf 'ABSENT' ;;
     401|403) echo "error: API key rejected (HTTP $code) - fix the key, this is not a missing version" >&2; rm -f "$out"; exit 4 ;;
     429) echo "error: rate limited (HTTP 429) - wait and retry; aborting rather than guessing versions" >&2; rm -f "$out"; exit 5 ;;
