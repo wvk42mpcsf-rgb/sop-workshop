@@ -20,14 +20,18 @@ It prints a one-line OK when everything is wired. Warnings only; changes nothing
 
 ## regression/ - behavior tests that run the real game scripts
 
-`test_economy.luau` loads the REAL `EconomyNov10.lua` + `SOPEconomyNov10Server.lua` from an extracted place tree and drives whole rounds (start, eliminations, leavers, bots, draws) against mocked services, asserting exactly who gets paid what through the script's own `_G.SOPEconomyNov10.paid` test hook. Needs lune, no Roblox, changes nothing.
+Each harness loads the REAL scripts from an extracted place tree into mocked services and asserts behavior end to end. Needs lune, no Roblox, changes nothing. Run them after ANY edit to the covered script - they turn "did I just break this" into a 1-second answer.
 
 ```
 cd <your sop work folder>
-lune run tools_for_tab/regression/test_economy.luau v1005/extracted/ServerScriptService
+lune run tools_for_tab/regression/test_economy.luau       v1005/extracted/ServerScriptService
+lune run tools_for_tab/regression/test_ko_window.luau     v1005/extracted/ServerScriptService
+lune run tools_for_tab/regression/test_damage_reset.luau  v1005/extracted/ServerScriptService
 ```
 
-8 scenarios, 22 assertions: placement 2nd 50 / 3rd 25, play 10 (moved 10+ studs, got a knock, or got hit - AFK gets nothing), draw 50 only at 90+ s, leaver counted-out-but-unpaid, last-two-out-together both get 2nd, bots count in the order but are never paid, switch off pays nothing, solo round pays nothing. Run it after ANY economy edit - it turns "did I just break round cash" into a 1-second answer. Not covered: CoinHandler's 15 s KO window and RoundSystem's winner 100 (different scripts).
+- `test_economy.luau` (8 scenarios, 22 assertions): the Nov 10 round cash. Placement 2nd 50 / 3rd 25, play 10 (moved 10+ studs, got a knock, or got hit - AFK gets nothing), draw 50 only at 90+ s, leaver counted-out-but-unpaid, last-two-out-together both get 2nd, bots count in the order but are never paid, switch off pays nothing, solo round pays nothing. Reads the script's own `_G.SOPEconomyNov10.paid` test hook. Not covered: RoundSystem's winner 100 and DataManager saving (different scripts).
+- `test_ko_window.luau` (8 scenarios, 11 assertions): the 15 s KO cash window in CoinHandler. Fresh hit pays 50, old hit pays nothing, unknown age pays as before, bot victims count, switch off = old unconditional 50, pass math (x2 / x1.5 / both = 100 / 75 / 150), KnockTag absent = paid, self-knock and no-knocker never pay. Not covered: leaderstats creation and kill credit (unchanged v1000 code).
+- `test_damage_reset.luau` (4 scenarios, 7 assertions): the damage-% resets. Reset on RoundStart / Intermission / death / InRound change / spawn, bots included; switch OFF clears the attribute instead of zeroing. Not covered: the client display (looks-only) and knockback scaling.
 
 ## sync/ - pull the live place and export its scripts
 
