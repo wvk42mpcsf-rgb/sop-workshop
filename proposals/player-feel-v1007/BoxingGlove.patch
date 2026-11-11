@@ -1,0 +1,170 @@
+--- a/ServerScriptService/PillarItemsNov9Server.lua
++++ b/ServerScriptService/PillarItemsNov9Server.lua
+@@ -263,7 +263,63 @@
+ end
+ 
+ -- ===================== 2. BOXING GLOVE =====================
++-- PROPOSAL ONLY: opt-in per Tool. No attribute = original behavior below.
++local glovePending = setmetatable({}, { __mode = "k" })
++local function gloveDuel(char, root, def, a, knocker, ownerId, player, tool, isBot)
++	if not isUse(a) or Lab.onCd(char, def.id) or glovePending[char] then return false end
++	local ih = _G.SOPItemHandler
++	if not ih or not tool or tool.Parent ~= char then return false end
++	local hum = char:FindFirstChildOfClass("Humanoid")
++	if not hum or hum.Health <= 0 then return false end
++	local _, dir = aimOf(char, root, a)
++	local look = unitFlat(dir, unitFlat(root.CFrame.LookVector))
++	local body = unitFlat(root.CFrame.LookVector, look)
++	local generation = ih.roundGen
++	local token = {}
++	glovePending[char] = token
++	-- Start cooldown now, not after impact. Misses never spend a use.
++	Lab.setCd(char, def.id, def.lab.cooldown or def.cooldown or 0.9, player)
++	fxAll("n9duelGlove", char, look)
++	task.delay(0.25, function() -- SOPWorldClock task: pauses if a freeze begins after the press
++		if glovePending[char] ~= token then return end
++		glovePending[char] = nil
++		if _G.SOPItemHandler ~= ih or ih.roundGen ~= generation then return end
++		if not char.Parent or not root.Parent or hum.Health <= 0 or tool.Parent ~= char then return end
++		if tool:GetAttribute("UsedUp") or tool:GetAttribute("SOPGloveDuel") ~= true then return end
++		if player then
++			if player.Character ~= char or player:GetAttribute("InRound") ~= true or player:GetAttribute("RoundFrozen") then return end
++		else
++			local bots = Workspace:FindFirstChild("Bots")
++			if not isBot or not bots or char.Parent ~= bots or char:GetAttribute("Frozen") then return end
++		end
++		local e, best = nil, math.huge
++		-- Same existing 14-stud/cone/height rules, sampled NOW. No homing or camera movement.
++		for _, x in ipairs(CombatUtil.getTargets(char)) do
++			local v = x.root.Position - root.Position
++			local f = flat(v)
++			local d = f.Magnitude
++			local dot = d > 0.5 and math.max(f.Unit:Dot(look), f.Unit:Dot(body)) or 1
++			if d <= def.lab.reach and math.abs(v.Y) < 8 and dot >= (def.lab.dot or 0.35) and d < best then e, best = x, d end
++		end
++		if not e then
++			N9.stats.misses += 1
++			softCd(char, def, player, 0.2) -- 0.25 windup+travel + 0.20 recovery
++			return
++		end
++		-- Existing semantics: a selected shielded rival can still cost a use.
++		Lab.consume(tool, def, 0.45)
++		N9.stats.uses[def.id] = (N9.stats.uses[def.id] or 0) + 1
++		local to = unitFlat(e.root.Position - root.Position, look)
++		local hd = (to + look).Magnitude > 0.1 and (to + look).Unit or look
++		hit(e, hd, def.lab.power, def.lab.lift, knocker, ownerId, def.id, "glove")
++	end)
++	return true
++end
++
+ function Hn.n9_glove(char, root, def, a, knocker, ownerId, player, tool, isBot)
++	if tool and tool:GetAttribute("SOPGloveDuel") == true then
++		return gloveDuel(char, root, def, a, knocker, ownerId, player, tool, isBot)
++	end
+ 	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+ 	local L = def.lab
+ 	local _, dir = aimOf(char, root, a)
+--- a/StarterPlayer/StarterPlayerScripts/PillarItemsNov9Client.lua
++++ b/StarterPlayer/StarterPlayerScripts/PillarItemsNov9Client.lua
+@@ -436,6 +436,7 @@
+ -- ===================== firing (the hooks LabItemsClient calls) =====================
+ local lastGlove = 0
+ local gloveFx -- (defined below)
++local lastDuelGlove = -math.huge
+ local function send(c, extra)
+ 	local origin, dir = aimRay()
+ 	local root = myRoot()
+@@ -467,7 +468,11 @@
+ hook("n9_glove", function(c, root)
+ 	local _, dir = aimRay()
+ 	lastGlove = now()
+-	if gloveFx then gloveFx(player.Character, unitFlat(dir, unitFlat(root.CFrame.LookVector)), c.tool) end
++	if gloveFx then
++		local duel = c.tool:GetAttribute("SOPGloveDuel") == true
++		if duel then lastDuelGlove = now() end
++		gloveFx(player.Character, unitFlat(dir, unitFlat(root.CFrame.LookVector)), c.tool, duel)
++	end
+ end)
+ hook("n9_bubble", function(c) sound("Bubbles", api.handleOf(c.tool), 0.9, 1.2) end)
+ hook("n9_soap", function(c) sound("Throw", api.handleOf(c.tool), 0.8, 1.1) end)
+@@ -633,7 +638,7 @@
+ 	m.Band.CFrame = cf * CFrame.new(0, 0, 1.0) * CFrame.Angles(0, math.rad(90), 0)
+ 	m.Shine.CFrame = cf * CFrame.new(0.55, 0.85, -0.55)
+ end
+-gloveFx = function(char, look, tool)
++gloveFx = function(char, look, tool, duel)
+ 	local root = rootOf(char)
+ 	if not root then return end
+ 	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or root
+@@ -642,13 +647,36 @@
+ 	for k = 1, 7 do coils[k] = P({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.25, 1.1, 1.1), Color = C(205, 212, 224), Material = Enum.Material.Metal, Parent = m }) end
+ 	sound("Whoosh", root, 1.2, 1.2) sound("Boing", root, 0.8, 1.4)
+ 	local reach, t0 = 11, now()
++	local WINDUP = duel and 0.18 or 0
+ 	local OUT, HOLD, BACK = 0.07, 0.07, 0.16
++	-- Existing glove/spring compresses backward, then snaps forward. No new assets.
++	local stopAtStart = Workspace:GetAttribute("SOPTimeStoppedUntil")
++	local age, previous, burstDone = 0, now(), false
++	local function elapsed()
++		local t = now()
++		local stopped = duel and (Workspace:GetAttribute("SOPTimeStoppedUntil") or 0) > Workspace:GetServerTimeNow()
++		-- A new world stop pauses this cue. A cast begun during stasis belongs to the active caster.
++		if not stopped or (Workspace:GetAttribute("SOPTimeStoppedUntil") == stopAtStart) then age += math.max(0, t - previous) end
++		previous = t
++		return age
++	end
+ 	if tool then for _, p in ipairs(tool:GetDescendants()) do if p:IsA("BasePart") and p.Name ~= "Handle" then p.LocalTransparencyModifier = 1 end end end
+ 	local cn
+ 	cn = RunService.RenderStepped:Connect(function()
+-		local t = now() - t0
++		local age = elapsed()
++		local t = age - WINDUP
++		if not root.Parent or not char.Parent or (tool and tool.Parent ~= char) then
++			cn:Disconnect() m:Destroy()
++			if tool then for _, part in ipairs(tool:GetDescendants()) do if part:IsA("BasePart") then part.LocalTransparencyModifier = 0 end end end
++			return
++		end
++		if not burstDone and t >= OUT then
++			burstDone = true
++			local tip = root.Position + look * (reach + 1)
++			burst(tip, { cf = CFrame.lookAt(tip, tip + look), tex = TEX.streak or TEX.glow, c1 = WHITE, c2 = RED, n = 8, speed = 35, life = 0.2, s0 = 1.6, spread = 25, dir = Enum.NormalId.Front })
++		end
+ 		local s
+-		if t < OUT then s = t / OUT elseif t < OUT + HOLD then s = 1 elseif t < OUT + HOLD + BACK then s = 1 - (t - OUT - HOLD) / BACK else s = 0 end
++		if t < 0 then s = 0 elseif t < OUT then s = t / OUT elseif t < OUT + HOLD then s = 1 elseif t < OUT + HOLD + BACK then s = 1 - (t - OUT - HOLD) / BACK else s = 0 end
+ 		s = math.clamp(s, 0, 1)
+ 		local base = (hand.Parent and hand.Position or root.Position) + look * 0.8
+ 		local tip = base + look * (0.5 + reach * (1 - (1 - s) ^ 3))
+@@ -658,7 +686,7 @@
+ 		for k, cp in ipairs(coils) do
+ 			local q = base + span * ((k - 0.5) / #coils)
+ 			cp.CFrame = CFrame.lookAt(q, q + look) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(math.rad((k % 2 == 0) and 18 or -18), 0, 0)
+-			cp.Transparency = s < 0.05 and 1 or 0
++			cp.Transparency = (t < 0 or s >= 0.05) and 0 or 1
+ 		end
+ 		if t > OUT + HOLD + BACK + 0.02 then
+ 			cn:Disconnect()
+@@ -666,15 +694,19 @@
+ 			if tool then for _, p in ipairs(tool:GetDescendants()) do if p:IsA("BasePart") then p.LocalTransparencyModifier = 0 end end end
+ 		end
+ 	end)
+-	task.delay(OUT, function()
+-		local tip = root.Position + look * (reach + 1)
+-		burst(tip, { cf = CFrame.lookAt(tip, tip + look), tex = TEX.streak or TEX.glow, c1 = WHITE, c2 = RED, n = 8, speed = 35, life = 0.2, s0 = 1.6, spread = 25, dir = Enum.NormalId.Front })
+-	end)
++	
+ end
+ H.n9glove = function(char, look, target)
+ 	if isMe(char) and now() - lastGlove < 0.6 then return end -- (already drawn the moment you clicked)
+ 	local tool = char and char:FindFirstChildOfClass("Tool")
+ 	gloveFx(char, typeof(look) == "Vector3" and look or Vector3.new(0, 0, -1), tool)
++end
++
++-- Dedicated event keeps legacy n9glove behavior unchanged when opt-in is absent.
++H.n9duelGlove = function(char, look)
++	if isMe(char) and now() - lastDuelGlove < 0.9 then return end
++	local tool = char and char:FindFirstChildOfClass("Tool")
++	gloveFx(char, typeof(look) == "Vector3" and look or Vector3.new(0, 0, -1), tool, true)
+ end
+ 
+ -- REEL ROD: a gold hook on a white line flies out; on a hit the line goes tight and yanks
