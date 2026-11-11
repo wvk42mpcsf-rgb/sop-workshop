@@ -1,5 +1,7 @@
 # Player experience proposals: review map
 
+**Published1017 warning (Nov11,2026 about12:47AM ET): the glove v1013 and landing-preview v1013 packages below are now STALE. Their full server / server-oracle guards fail on newer Pop-Up Fort shove/gain code. Do not install either package or bypass its guards. No rebased replacement is offered yet. Follow, Skip and BotAI guarded Sources still match, which is not whole-game compatibility proof.**
+
 **Five separate, optional candidates. Nothing here is installed, adopted or playtested in Roblox.** Code checks are not gameplay proof. Approval to prepare these files is not approval to publish a game change. No live place, protected system, asset, purchase, odds or player-data change was made.
 
 The folder name is historical. The packages use different pinned bases and check their own edited Sources, not the folder name or the entire place. Newest source comparison: pinned1013 downloaded Nov10,2026 about10:46PM America/New_York, decompressed MD5 698abd73a01da1b0d0c7d75f9d15bc2f. Do not use that historical check as evidence of the current publish when installing.
@@ -58,3 +60,8 @@ All images here are labeled sketches or geometry mocks, not Roblox screenshots. 
 Pinned1014 adds12Tools to the previous13 (25serializedTools, ItemsBatch1Nov10=true). FournewSourcescompile. No earlierSourcechanged, and all five currentreviewpackages stillpass their ownSourceguards. That is not whole-game compatibility or live-server behavior proof. Do not change their pinned package manifests merely to rename them1014.
 
 [Read the1014integration findings](1-Batch1014Review.md) before deciding on a private comparison: mocked actualsource checks cover Hammer captured-target impact attempts, Snowball wall/target branch priority, and Swap preview range mismatch. Static traces identify missing newhazard carry integration with closing/sinkingpillars. No fixes or live adoption were made; the report preserves what has and has not been verified.
+
+
+## Published1017 reconciliation
+
+[Read the newer source reconciliation](1-Batch1017Review.md). It supersedes the1014 report as current code state: impact selection, wall ordering, shared Swap targeting and hazard carry code have changed upstream. Three updated extracted-source mocked checks pass and17changed/newSourcescompile, not a Roblox playtest. The serialized itempool is still25Tools, not40+additional completed items. The new rarity-weighted itempool path is separate from blessing roll odds. Protected blessing roll Sources did not change in this comparison.
