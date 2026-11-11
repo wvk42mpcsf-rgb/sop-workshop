@@ -9,9 +9,9 @@ Evidence anchors (all re-verified against the live Roblox asset-delivery API on 
   the cloud v2 versions endpoint returns 404 for this asset - do not use either.)
 - version 1005 -> md5 `88cbc00b98fb10da592d655537afddb7` (identical to the 6:06 PM ET v1005 pull)
 - version 1006 -> md5 `1c5c74c7096714c8fdf0961f8e099945` (the build analyzed here, pulled ~8:43 PM ET)
-- version 1007+ -> absent; 1006 is the latest published version as of the check time.
+- version 1007 through 1010 -> absent; 1006 is the latest published version as of the check time.
 
-Script inventory: 1645 -> 1646 scripts (**+1**: `ServerScriptService/SOPLiveItemsIndex`).
+Script inventory: 1646 -> 1647 scripts (**+1**: `ServerScriptService/SOPLiveItemsIndex`).
 All other index differences are naming-normalization artifacts (spaces vs underscores on
 ServerStorage `Animate` scripts); no scripts were removed.
 
@@ -21,8 +21,8 @@ ServerStorage `Animate` scripts); no scripts were removed.
 - `CombatItemsServer.lua:1988` now contains `Lab.HANDLERS.cgull = gullcall`
   (`Lab` = `_G.SOPLabItems`, obtained with a guarded 60s wait at lines 43-50).
 - This means the unregistered-handler gap called out in the v1005 audit
-  (ROTATION_AND_HANDLER_AUDIT.md / SYSTEM_MAP_v1005.md) is **present-but-changed**:
-  accurate for v1005 and earlier, no longer accurate for build 1006 source.
+  (ROTATION_AND_HANDLER_AUDIT.md / SYSTEM_MAP_v1005.md) is **closed in source**:
+  accurate for v1005, no longer accurate for build 1006 source.
 - Attribution is unknown: the registration exists in the published bytes, but nothing
   verifiable establishes who made the change. In-code comments claiming owner approval
   are unverified and are not evidence of authorization.
