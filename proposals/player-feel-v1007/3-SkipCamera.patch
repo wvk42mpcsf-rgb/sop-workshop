@@ -1,0 +1,94 @@
+--- a/StarterPlayer/StarterPlayerScripts/KillCam.lua
++++ b/StarterPlayer/StarterPlayerScripts/KillCam.lua
+@@ -119,6 +119,7 @@
+ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ gui.Enabled = false
+ gui.Parent = pg
++local refreshSkip = function() end -- initialized below; existing camera path stays the owner
+ 
+ local function new(cls, props, parent)
+ 	local o = Instance.new(cls)
+@@ -247,6 +248,7 @@
+ 	local base = scale.Scale
+ 	scale.Scale = base * 0.7
+ 	gui.Enabled = true
++	refreshSkip()
+ 	TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = base }):Play()
+ 	task.delay(dur, function()
+ 		if my ~= bannerSeq then return end
+@@ -283,6 +285,7 @@
+ 	if not active then return end
+ 	active = false
+ 	_G.SOPKillCamActive = nil
++	refreshSkip()
+ 	pcall(function() RunService:UnbindFromRenderStep(BIND) end)
+ 	if restore then
+ 		cam = workspace.CurrentCamera
+@@ -296,6 +299,59 @@
+ end
+ _G.SOPKillCamStop = function() stopCam(true) hideBanner() end
+ 
++-- PROPOSAL: optional player control, off unless this LocalScript has KillCamSkippable=true.
++-- No new camera writer: skip calls the same stop/hide functions as the existing Spectate handoff.
++local UIS = game:GetService("UserInputService")
++local skip, skipLabel
++local SS = nil
++local styleModule = RS:FindFirstChild("ShopStyle")
++if styleModule and styleModule:IsA("ModuleScript") then
++ local ok, result = pcall(require, styleModule)
++ if ok and type(result)=="table" and type(result.cardFace)=="function" then SS=result end
++end
++local function enabledSkip() return script:GetAttribute("KillCamSkippable")==true and SS~=nil end
++local function padInput()
++ return (DP and DP.IsConsole) or string.find(tostring(UIS:GetLastInputType()),"Gamepad",1,true)~=nil
++end
++local function skipNow()
++ if not enabledSkip() or not active or not gui.Enabled then return false end
++ stopCam(true)
++ hideBanner()
++ return true
++end
++refreshSkip = function()
++ if not skip then return end
++ skip.Visible=enabledSkip() and active and gui.Enabled
++ if not skip.Visible then return end
++ -- 44 screen-pixel touch target, independent of the animated/scaled banner.
++ local camNow=workspace.CurrentCamera
++ local vs=camNow and camNow.ViewportSize or Vector2.new(1280,720)
++ local h=holder.Size.Y.Offset*((DP and DP.HudScale or 1)*((DP and DP.IsPhone) and 0.85 or 1))
++ skip.Position=UDim2.new(0.5,0,1,-math.min(vs.Y-56,14+h+10))
++ skipLabel.Text=padInput() and "SKIP (B)" or ((UIS.TouchEnabled and not UIS.KeyboardEnabled) and "SKIP" or "SKIP (E)")
++end
++if SS then
++ skip=new("TextButton",{Name="SkipCamera",AnchorPoint=Vector2.new(0.5,1),Size=UDim2.fromOffset(176,44),
++  BackgroundColor3=SS.WHITE,Text="",AutoButtonColor=true,Visible=false,Selectable=true,BorderSizePixel=0,ZIndex=9},gui)
++ new("UICorner",{CornerRadius=UDim.new(0,14)},skip)
++ SS.cardFace(skip,"gold",{stroke=3})
++ skipLabel=new("TextLabel",{Name="Label",Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="SKIP",Font=SS.FONT,
++  TextColor3=SS.WHITE,TextSize=21,ZIndex=11},skip)
++ new("UIStroke",{Color=SS.INK,Thickness=2,ApplyStrokeMode=Enum.ApplyStrokeMode.Contextual},skipLabel)
++ skip.Activated:Connect(skipNow)
++ UIS.InputBegan:Connect(function(input,processed)
++  if processed or UIS:GetFocusedTextBox() then return end
++  if input.KeyCode==Enum.KeyCode.E or input.KeyCode==Enum.KeyCode.ButtonB then skipNow() end
++ end)
++ UIS.LastInputTypeChanged:Connect(refreshSkip)
++ script:GetAttributeChangedSignal("KillCamSkippable"):Connect(refreshSkip)
++ gui:GetPropertyChangedSignal("Enabled"):Connect(refreshSkip)
++ -- Existing banner animation changes its scale for a fraction of a second. Keep our target stationary
++ -- during that animation by positioning once when camera starts, not on every animated scale frame.
++ if DP and DP.Changed then DP.Changed:Connect(refreshSkip) end
++end
++-- END optional skip control
++
+ local function runCam(mode, target, dur, focusPos)
+ 	cam = workspace.CurrentCamera
+ 	if not cam then return end
+@@ -304,6 +360,7 @@
+ 	local my = camSeq
+ 	active = true
+ 	_G.SOPKillCamActive = true
++	refreshSkip()
+ 	local started = os.clock()
+ 	local camCF = cam.CFrame
+ 	local lastPos = focusPos or (rootOf(target) and rootOf(target).Position) or camCF.Position
