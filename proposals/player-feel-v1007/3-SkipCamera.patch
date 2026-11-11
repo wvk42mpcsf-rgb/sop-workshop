@@ -29,7 +29,7 @@
  _G.SOPKillCamStop = function() stopCam(true) hideBanner() end
  
 +-- PROPOSAL: optional player control, off unless this LocalScript has KillCamSkippable=true.
-+-- No new camera writer: skip calls the same stop/hide functions as the existing Spectate handoff.
++-- No new camera writer: skip calls the same stop/hide functions as its existing public stop hook.
 +local UIS = game:GetService("UserInputService")
 +local skip, skipLabel
 +local SS = nil
