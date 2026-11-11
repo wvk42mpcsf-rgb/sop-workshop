@@ -22,4 +22,4 @@ The published snapshot adds12Tools to the prior13, with ItemsBatch1Nov10=true. F
 
 ## Evidence limits
 
-Three actual extracted-source checks pass in check.luau with service doubles. Extracted blocks are alongside it for reproducibility. They prove code-path behavior, not physics, rendered pixels, multiplayer timing, replication or fun. Source line references are for this pinned snapshot only. Original13-item-only findings are historical and do not assess all25currentTools. No new fix candidate created.
+Three actual extracted-source checks pass in check.luau with service doubles. The checks and extracted blocks are in [the reproducibility archive](2-Batch1014Checks.zip). They prove code-path behavior, not physics, rendered pixels, multiplayer timing, replication or fun. Source line references are for this pinned snapshot only. Original13-item-only findings are historical and do not assess all25currentTools. No new fix candidate created.
