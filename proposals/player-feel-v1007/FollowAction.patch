@@ -1,0 +1,99 @@
+--- a/StarterGui/SpectateGUI/SpectateController.lua
++++ b/StarterGui/SpectateGUI/SpectateController.lua
+@@ -442,6 +442,7 @@
+ local setTargetByIndex
+ 
+ local function stopSpectating()
++	main:SetAttribute("FollowAction", false)
+ 	spectating = false
+ 	sendFocus(nil) -- v299
+ 	stopFreeCamera()
+@@ -568,6 +569,35 @@
+ 	setTargetByIndex(1)
+ end
+ 
++
++-- PROPOSAL: explicit player opt-in; manual arrows immediately leave Follow action.
++local director = nil
++local lastDirectorSwitch = -math.huge
++local directorModule = screen:FindFirstChild("ActionDirector")
++if directorModule and directorModule:IsA("ModuleScript") then
++	local ok, result = pcall(require, directorModule)
++	if ok and type(result) == "table" and type(result.choose) == "function" then director = result end
++end
++local function directAction()
++	if not director or main:GetAttribute("FollowAction") ~= true then return end
++	if not screen.Enabled or not spectating or player:GetAttribute("InRound") == true then return end
++	-- Reduced Motion users can opt in, but get fewer automatic changes.
++	local gap = player:GetAttribute("ReducedMotion") == true and 12 or 8
++	if os.clock() - lastDirectorSwitch < gap then return end
++	local list = getAliveTargets()
++	local entries = {}
++	for i, t in ipairs(list) do
++		local root = getTargetRoot(t)
++		entries[i] = { key = t.key, ready = targetReady(t), pos = root and root.Position or nil }
++	end
++	local index = director.choose(entries, currentTarget and currentTarget.key)
++	if index then
++		targets = list
++		lastDirectorSwitch = os.clock()
++		setTargetByIndex(index) -- reuse existing follow, streaming, death watchers, zoom and motion preference
++	end
++end
++
+ -- v412 (Tab, Oct 22 2026 — Nguyen 5:16 PM "ok fix it", sweep bug 1): the spectate camera keeps Roblox's own camera running
+ -- underneath (CameraType Custom, lines 69/109), and that camera ALSO read the mouse wheel. So scrolling to zoom the spectate view
+ -- zoomed your own camera too, and the next round you started in first person. While the panel is open your own zoom is now held
+@@ -618,6 +648,7 @@
+ 
+ -- v300: the arrows walk the (server's) alive list from the fighter you are watching now, loaded or not
+ local function stepTarget(d)
++	main:SetAttribute("FollowAction", false)
+ 	if not screen.Enabled then return end
+ 	if player:GetAttribute("InRound") == true then return end
+ 	local curKey = currentTarget and currentTarget.key
+@@ -732,7 +763,7 @@
+ task.spawn(function()
+ 	while true do
+ 		task.wait(1)
+-		local ok, err = pcall(tick1)
++		local ok, err = pcall(function() tick1() directAction() end)
+ 		if not ok then warn("[Spectate] " .. tostring(err)) end
+ 	end
+ end)
+@@ -745,3 +776,35 @@
+ 		stepTarget(d)
+ 	end
+ end)
++
++
++-- Explicit control above the existing bar. Nothing auto-opens and the default is OFF.
++if director then
++	local b = Instance.new("TextButton")
++	b.Name = "FollowActionButton"
++	b.AnchorPoint = Vector2.new(0.5, 1)
++	b.Position = UDim2.new(0.5, 0, 0, -32)
++	b.Size = UDim2.new(0.8, 0, 0, 44)
++	b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
++	b.TextColor3 = Color3.fromRGB(30, 42, 74)
++	b.Font = Enum.Font.FredokaOne
++	b.TextSize = 17
++	b.AutoButtonColor = true
++	b.ZIndex = 10
++	b.Parent = main
++	local corner = Instance.new("UICorner") corner.CornerRadius = UDim.new(0, 18) corner.Parent = b
++	local stroke = Instance.new("UIStroke") stroke.Color = Color3.fromRGB(220, 226, 236) stroke.Thickness = 2 stroke.Parent = b
++	local function showMode()
++		local on = main:GetAttribute("FollowAction") == true
++		b.Text = on and "Follow action: ON" or "Follow action: OFF"
++		b.BackgroundColor3 = on and Color3.fromRGB(245, 183, 59) or Color3.fromRGB(255, 255, 255)
++	end
++	b.Activated:Connect(function()
++		if not screen.Enabled or player:GetAttribute("InRound") == true then return end
++		main:SetAttribute("FollowAction", main:GetAttribute("FollowAction") ~= true)
++		lastDirectorSwitch = -math.huge
++		directAction()
++	end)
++	main:GetAttributeChangedSignal("FollowAction"):Connect(showMode)
++	showMode()
++end
