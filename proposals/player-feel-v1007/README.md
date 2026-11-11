@@ -1,6 +1,6 @@
 # Player experience proposals: review map
 
-**Published1034 warning (Nov11,2026 about2:49AM ET): THREE review packages are now STALE: glove v1013, landing-preview v1013, and bot-survival-comparison v1012. Glove and preview server guards fail on newer Pop-Up Fort shove/gain code; BotAI now has upstream polish changes, so the bot package's full-Source guard also fails. Do not install these packages or bypass their guards. No rebased replacement is offered. Follow and Skip guarded Sources still match, not whole-game compatibility proof.**
+**Published1060 warning (Nov11,2026 about4:00PM ET): FOUR review packages are STALE: glove v1013, landing-preview v1013, bot-survival-comparison v1012, and skip-killcam v1011. Newer glove/preview Sources contain upstream gameplay/FX changes; BotAI contains upstream polish; KillCam now docks its card above the hotbar/next-item timer. Do not install these old full-Source packages or bypass their guards: they would overwrite newer work. No rebased replacement is offered. Follow's guarded Source is unchanged, not whole-game compatibility proof.**
 
 **Five separate, optional candidates. Nothing here is installed, adopted or playtested in Roblox.** Code checks are not gameplay proof. Approval to prepare these files is not approval to publish a game change. No live place, protected system, asset, purchase, odds or player-data change was made.
 
@@ -72,3 +72,8 @@ Pinned1014 adds12Tools to the previous13 (25serializedTools, ItemsBatch1Nov10=tr
 Pinned1034 MD5 941db6085315ae588c7448c17f2450c4 has67serializedTools,42taggedRehaul11 additional to the prior25. That meets40+additional presence in this snapshot, not proof42items are working, distinct, polished or Roblox-playtested. All19changed/newSources versus1025compile. New shared rig-view framing/lighting/pixel-snap code and GUI/settings/bot/cutscene changes need actual rendered/input/performance checks.
 
 BotAI now conditionally changes idle/wander duration, hop/look frequency and in-place turns underPolishNov11. Its existing deliberatewalkoff branch remains, but copying the old bot candidate would erase the newer upstreamchanges. The old optional comparison is stale, not adopted or silently rebased. Earlier dated snapshot reports remain historical.
+
+
+## Published1060 package safety follow-up (Nov11,2026 about4:00PM ET)
+
+Pinned1060 decompressed MD5 3912311ac8b6be2c3714641bc5c551d9 changes KillCam placement, so the old skip-killcam-v1011 full-Source comparison is now stale too. Preserve the newer hotbar/next-item docking changes. This is a warning, not a rebase, installation, gameplay approval or runtime compatibility check. Earlier dated matches are historical.
