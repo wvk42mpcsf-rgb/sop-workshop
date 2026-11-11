@@ -92,16 +92,27 @@
  	m.Shine.CFrame = cf * CFrame.new(0.55, 0.85, -0.55)
  end
 -gloveFx = function(char, look, tool)
-+gloveFx = function(char, look, tool, duel)
++local legacyGloveFx = function(char, look, tool)
  	local root = rootOf(char)
  	if not root then return end
  	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or root
-@@ -642,13 +647,36 @@
- 	for k = 1, 7 do coils[k] = P({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.25, 1.1, 1.1), Color = C(205, 212, 224), Material = Enum.Material.Metal, Parent = m }) end
- 	sound("Whoosh", root, 1.2, 1.2) sound("Boing", root, 0.8, 1.4)
- 	local reach, t0 = 11, now()
+@@ -671,10 +676,81 @@
+ 		burst(tip, { cf = CFrame.lookAt(tip, tip + look), tex = TEX.streak or TEX.glow, c1 = WHITE, c2 = RED, n = 8, speed = 35, life = 0.2, s0 = 1.6, spread = 25, dir = Enum.NormalId.Front })
+ 	end)
+ end
++
++local duelGloveFx = function(char, look, tool)
++	local duel = true
++	local root = rootOf(char)
++	if not root then return end
++	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or root
++	local m = buildGlove()
++	local coils = {}
++	for k = 1, 7 do coils[k] = P({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.25, 1.1, 1.1), Color = C(205, 212, 224), Material = Enum.Material.Metal, Parent = m }) end
++	sound("Whoosh", root, 1.2, 1.2) sound("Boing", root, 0.8, 1.4)
++	local reach, t0 = 11, now()
 +	local WINDUP = duel and 0.18 or 0
- 	local OUT, HOLD, BACK = 0.07, 0.07, 0.16
++	local OUT, HOLD, BACK = 0.07, 0.07, 0.16
 +	-- Existing glove/spring compresses backward, then snaps forward. No new assets.
 +	local stopAtStart = Workspace:GetAttribute("SOPTimeStoppedUntil")
 +	local age, previous, burstDone = 0, now(), false
@@ -113,10 +124,9 @@
 +		previous = t
 +		return age
 +	end
- 	if tool then for _, p in ipairs(tool:GetDescendants()) do if p:IsA("BasePart") and p.Name ~= "Handle" then p.LocalTransparencyModifier = 1 end end end
- 	local cn
- 	cn = RunService.RenderStepped:Connect(function()
--		local t = now() - t0
++	if tool then for _, p in ipairs(tool:GetDescendants()) do if p:IsA("BasePart") and p.Name ~= "Handle" then p.LocalTransparencyModifier = 1 end end end
++	local cn
++	cn = RunService.RenderStepped:Connect(function()
 +		local age = elapsed()
 +		local t = age - WINDUP
 +		if not root.Parent or not char.Parent or (tool and tool.Parent ~= char) then
@@ -129,31 +139,31 @@
 +			local tip = root.Position + look * (reach + 1)
 +			burst(tip, { cf = CFrame.lookAt(tip, tip + look), tex = TEX.streak or TEX.glow, c1 = WHITE, c2 = RED, n = 8, speed = 35, life = 0.2, s0 = 1.6, spread = 25, dir = Enum.NormalId.Front })
 +		end
- 		local s
--		if t < OUT then s = t / OUT elseif t < OUT + HOLD then s = 1 elseif t < OUT + HOLD + BACK then s = 1 - (t - OUT - HOLD) / BACK else s = 0 end
++		local s
 +		if t < 0 then s = 0 elseif t < OUT then s = t / OUT elseif t < OUT + HOLD then s = 1 elseif t < OUT + HOLD + BACK then s = 1 - (t - OUT - HOLD) / BACK else s = 0 end
- 		s = math.clamp(s, 0, 1)
- 		local base = (hand.Parent and hand.Position or root.Position) + look * 0.8
- 		local tip = base + look * (0.5 + reach * (1 - (1 - s) ^ 3))
-@@ -658,7 +686,7 @@
- 		for k, cp in ipairs(coils) do
- 			local q = base + span * ((k - 0.5) / #coils)
- 			cp.CFrame = CFrame.lookAt(q, q + look) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(math.rad((k % 2 == 0) and 18 or -18), 0, 0)
--			cp.Transparency = s < 0.05 and 1 or 0
++		s = math.clamp(s, 0, 1)
++		local base = (hand.Parent and hand.Position or root.Position) + look * 0.8
++		local tip = base + look * (0.5 + reach * (1 - (1 - s) ^ 3))
++		local cf = CFrame.lookAt(tip, tip + look)
++		placeGlove(m, cf)
++		local span = (tip - base)
++		for k, cp in ipairs(coils) do
++			local q = base + span * ((k - 0.5) / #coils)
++			cp.CFrame = CFrame.lookAt(q, q + look) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(math.rad((k % 2 == 0) and 18 or -18), 0, 0)
 +			cp.Transparency = (t < 0 or s >= 0.05) and 0 or 1
- 		end
- 		if t > OUT + HOLD + BACK + 0.02 then
- 			cn:Disconnect()
-@@ -666,15 +694,19 @@
- 			if tool then for _, p in ipairs(tool:GetDescendants()) do if p:IsA("BasePart") then p.LocalTransparencyModifier = 0 end end end
- 		end
- 	end)
--	task.delay(OUT, function()
--		local tip = root.Position + look * (reach + 1)
--		burst(tip, { cf = CFrame.lookAt(tip, tip + look), tex = TEX.streak or TEX.glow, c1 = WHITE, c2 = RED, n = 8, speed = 35, life = 0.2, s0 = 1.6, spread = 25, dir = Enum.NormalId.Front })
--	end)
++		end
++		if t > OUT + HOLD + BACK + 0.02 then
++			cn:Disconnect()
++			m:Destroy()
++			if tool then for _, p in ipairs(tool:GetDescendants()) do if p:IsA("BasePart") then p.LocalTransparencyModifier = 0 end end end
++		end
++	end)
 +	
- end
++end
++gloveFx = function(char, look, tool, duel)
++	if duel then return duelGloveFx(char, look, tool) end
++	return legacyGloveFx(char, look, tool)
++end
  H.n9glove = function(char, look, target)
  	if isMe(char) and now() - lastGlove < 0.6 then return end -- (already drawn the moment you clicked)
  	local tool = char and char:FindFirstChildOfClass("Tool")
