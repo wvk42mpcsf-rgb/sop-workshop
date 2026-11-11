@@ -1,6 +1,6 @@
 # Player experience proposals: review map
 
-**Published1017 warning (Nov11,2026 about12:47AM ET): the glove v1013 and landing-preview v1013 packages below are now STALE. Their full server / server-oracle guards fail on newer Pop-Up Fort shove/gain code. Do not install either package or bypass its guards. No rebased replacement is offered yet. Follow, Skip and BotAI guarded Sources still match, which is not whole-game compatibility proof.**
+**Published1034 warning (Nov11,2026 about2:49AM ET): THREE review packages are now STALE: glove v1013, landing-preview v1013, and bot-survival-comparison v1012. Glove and preview server guards fail on newer Pop-Up Fort shove/gain code; BotAI now has upstream polish changes, so the bot package's full-Source guard also fails. Do not install these packages or bypass their guards. No rebased replacement is offered. Follow and Skip guarded Sources still match, not whole-game compatibility proof.**
 
 **Five separate, optional candidates. Nothing here is installed, adopted or playtested in Roblox.** Code checks are not gameplay proof. Approval to prepare these files is not approval to publish a game change. No live place, protected system, asset, purchase, odds or player-data change was made.
 
@@ -65,3 +65,10 @@ Pinned1014 adds12Tools to the previous13 (25serializedTools, ItemsBatch1Nov10=tr
 ## Published1017 reconciliation
 
 [Read the newer source reconciliation](1-Batch1017Review.md). It supersedes the1014 report as current code state: impact selection, wall ordering, shared Swap targeting and hazard carry code have changed upstream. Three updated extracted-source mocked checks pass and17changed/newSourcescompile, not a Roblox playtest. The serialized itempool is still25Tools, not40+additional completed items. The new rarity-weighted itempool path is separate from blessing roll odds. Protected blessing roll Sources did not change in this comparison.
+
+
+## Published1034 follow-up (Nov11,2026 about2:49AM ET)
+
+Pinned1034 MD5 941db6085315ae588c7448c17f2450c4 has67serializedTools,42taggedRehaul11 additional to the prior25. That meets40+additional presence in this snapshot, not proof42items are working, distinct, polished or Roblox-playtested. All19changed/newSources versus1025compile. New shared rig-view framing/lighting/pixel-snap code and GUI/settings/bot/cutscene changes need actual rendered/input/performance checks.
+
+BotAI now conditionally changes idle/wander duration, hop/look frequency and in-place turns underPolishNov11. Its existing deliberatewalkoff branch remains, but copying the old bot candidate would erase the newer upstreamchanges. The old optional comparison is stale, not adopted or silently rebased. Earlier dated snapshot reports remain historical.
