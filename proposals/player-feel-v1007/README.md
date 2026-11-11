@@ -47,7 +47,14 @@ Owner review remains required before adoption. A comparison that makes rounds du
 ## Held, not ready or not proposed
 
 - Ordinary-jump bot crossing: HELD. Current gap plus approach/landing margins has no verified Roblox clearance at existing bot speeds/JumpPower. Geometry/state mocks do not prove physics. Not offered here as ready code.
-- Timed-grant charge interruption: traced cancellation path applies to shelved/future-roster charge items, not an established ordinary 13-item-pool failure. Hover Board ride is not equipment-owned. No current fix proposal shipped.
+- Timed-grant charge interruption: traced cancellation path applies to shelved/future-roster charge items in the previous13-item snapshot, not an established ordinary pool failure there. Published1014 expands the pool to25Tools; that earlier finding is historical, not a claim about all12newitems. Hover Board ride is not equipment-owned. No current fix proposal shipped.
 - Balloon's server nearest fallback may exceed its facing range. The preview mirrors that existing rule; changing the server range is a separate owner choice, not part of this package.
 
 All images here are labeled sketches or geometry mocks, not Roblox screenshots. Existing in-code owner/author comments are source content, not authenticated approval or proof of who made a change. Preserve the user's no-game-edit boundary throughout review.
+
+
+## Published1014 follow-up (Nov10,2026 about11:46PM ET)
+
+Pinned1014 adds12Tools to the previous13 (25serializedTools, ItemsBatch1Nov10=true). FournewSourcescompile. No earlierSourcechanged, and all five currentreviewpackages stillpass their ownSourceguards. That is not whole-game compatibility or live-server behavior proof. Do not change their pinned package manifests merely to rename them1014.
+
+[Read the1014integration findings](1-Batch1014Review.md) before deciding on a private comparison: mocked actualsource checks cover Hammer captured-target impact attempts, Snowball wall/target branch priority, and Swap preview range mismatch. Static traces identify missing newhazard carry integration with closing/sinkingpillars. No fixes or live adoption were made; the report preserves what has and has not been verified.
