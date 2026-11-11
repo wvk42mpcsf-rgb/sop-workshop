@@ -61,32 +61,42 @@
  		if not ok then warn("[Spectate] " .. tostring(err)) end
  	end
  end)
-@@ -745,3 +776,35 @@
+@@ -745,3 +776,45 @@
  		stepTarget(d)
  	end
  end)
 +
 +
 +-- Explicit control above the existing bar. Nothing auto-opens and the default is OFF.
-+if director then
++local shopStyle = nil
++local styleModule = RS299:FindFirstChild("ShopStyle")
++if styleModule and styleModule:IsA("ModuleScript") then
++	local ok, result = pcall(require, styleModule)
++	if ok and type(result) == "table" and type(result.cardFace) == "function" then shopStyle = result end
++end
++if director and shopStyle then
 +	local b = Instance.new("TextButton")
 +	b.Name = "FollowActionButton"
 +	b.AnchorPoint = Vector2.new(0.5, 1)
 +	b.Position = UDim2.new(0.5, 0, 0, -32)
 +	b.Size = UDim2.new(0.8, 0, 0, 44)
-+	b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-+	b.TextColor3 = Color3.fromRGB(30, 42, 74)
-+	b.Font = Enum.Font.FredokaOne
++	b.BackgroundColor3 = shopStyle.WHITE
++	b.TextColor3 = shopStyle.WHITE
++	b.Font = shopStyle.FONT
 +	b.TextSize = 17
 +	b.AutoButtonColor = true
 +	b.ZIndex = 10
 +	b.Parent = main
 +	local corner = Instance.new("UICorner") corner.CornerRadius = UDim.new(0, 18) corner.Parent = b
-+	local stroke = Instance.new("UIStroke") stroke.Color = Color3.fromRGB(220, 226, 236) stroke.Thickness = 2 stroke.Parent = b
++	local label = Instance.new("TextLabel")
++	label.Name = "ModeLabel" label.BackgroundTransparency = 1 label.Size = UDim2.fromScale(1, 1)
++	label.Font = shopStyle.FONT label.TextColor3 = shopStyle.WHITE label.TextSize = 17 label.ZIndex = 12 label.Parent = b
++	local outline = Instance.new("UIStroke") outline.Color = shopStyle.INK outline.Thickness = 2 outline.Parent = label
 +	local function showMode()
 +		local on = main:GetAttribute("FollowAction") == true
-+		b.Text = on and "Follow action: ON" or "Follow action: OFF"
-+		b.BackgroundColor3 = on and Color3.fromRGB(245, 183, 59) or Color3.fromRGB(255, 255, 255)
++		b.Text = ""
++		label.Text = on and "Follow action: ON" or "Follow action: OFF"
++		shopStyle.cardFace(b, on and "gold" or "grey", { stroke = 3 })
 +	end
 +	b.Activated:Connect(function()
 +		if not screen.Enabled or player:GetAttribute("InRound") == true then return end
