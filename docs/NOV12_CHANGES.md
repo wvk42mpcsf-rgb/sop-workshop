@@ -4,6 +4,16 @@ This is the full picture of what changed in Survive On Pillars on **Nov 11 night
 Newest test build: **SOP Test v1109** (private). Chain: v1077 → … → v1107 (new items) → v1108 (3D hotbar icons) → v1109 (Banana Peel / Bubble Wand / Trampoline back).
 Copies of every script named here (as they are in v1109) are in `live-v1109/` (same folder layout as the place: `ServerScriptService/…`, `StarterPlayer/StarterPlayerScripts/…`, `ReplicatedStorage/ItemSystem/…`).
 
+## Repo map (start here)
+| Path | What |
+|---|---|
+| `docs/NOV12_CHANGES.md` | this handbook |
+| `docs/SCRIPT_INDEX.md` | all 517 live scripts in v1109, grouped by service, with what each does + links |
+| `live-v1109/` | the source of every live script in v1109 (owner name/IDs scrubbed) |
+| `places/v1109/` | the real v1109 place file in 14 parts + how to join it |
+| `prompts/` | ready-to-paste jobs: 01 trio upgrade, 02 crosshair, 03 knockback, 04 pre-launch cleanup, 05 new item |
+| `templates/new-item/` | copy-paste starter for a new item (defs + server + client) |
+
 ---
 
 ## 0. Golden rules (don't break these)

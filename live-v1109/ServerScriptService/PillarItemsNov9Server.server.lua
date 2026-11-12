@@ -53,7 +53,7 @@ local function folder()
 	return f
 end
 local function log(s) print("[Nov9] " .. s) end
-local DBG_ALT = 11820914401
+local DBG_ALT = 0 --[[ID]]
 local function dbg(player, msg)
 	if game.PlaceId == 0 --[[ID]] and player and player.UserId == DBG_ALT then pcall(function() fxEv:FireClient(player, "n9testStats", "DBG " .. msg) end) end
 end
@@ -1037,7 +1037,7 @@ end
 --   /n9 stats    prints the use / hit / refuse counts
 if game.PlaceId == 0 --[[ID]] then
 	local TCS = game:GetService("TextChatService")
-	local ALT = 11820914401
+	local ALT = 0 --[[ID]]
 	local function allowed(p)
 		if not p then return false end
 		if p.UserId == ALT then return true end

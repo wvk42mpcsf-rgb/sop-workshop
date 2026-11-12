@@ -444,8 +444,8 @@ local function stepRides(dt, frozen)
 	end
 end
 local function autoAllowed(p)
-	if game.PlaceId ~= 0 --[[SOP_TEST_PLACE_ID]] or not p then return false end
-	return p.UserId == 0 --[[TEST_USER]] -- the shared test alt only (the auto playtest clears the tester's items; never the owner)
+	if game.PlaceId ~= 0 --[[ID]] or not p then return false end
+	return p.UserId == 0 --[[ID]] -- the shared test alt only (the auto playtest clears the tester's items; never the owner)
 end
 actEv.OnServerEvent:Connect(function(player, kind, why)
 	if kind == "autoGive" then

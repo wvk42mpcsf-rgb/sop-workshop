@@ -803,7 +803,7 @@ end)
 
 -- ===================== SOP Test auto playtest (owner / test alt only, keypad 9 pressed 3x) =====================
 -- Real-client proof for the Nov 12 items: asks the server for each tool, aims/steers by code, and prints [N12AUTO] lines + GLT_SHOT marks.
-if game.PlaceId == 0 --[[SOP_TEST_PLACE_ID]] and player.UserId == 0 --[[TEST_USER]] then -- the test alt only (never the owner: it clears the tester's items)
+if game.PlaceId == 0 --[[ID]] and player.UserId == 0 --[[ID]] then -- the test alt only (never the owner: it clears the tester's items)
 	local function A(...) print("[N12AUTO]", ...) end
 	local running, presses = false, {}
 	local function onTop()
