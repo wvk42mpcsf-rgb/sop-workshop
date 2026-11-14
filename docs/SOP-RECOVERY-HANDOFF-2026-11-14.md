@@ -93,7 +93,7 @@ The item problem was described as an unnatural overall feel: other games' items 
 
 The owner asked for a midnight-black treatment across non-Shop GUIs, less cramped Battle Pass, a Spin overhaul, better Invite/Group presentation, combined results, missing Index previews, avatar repairs, and broad item polish. Shop was to stay unchanged. Useful rarity, warning, action, and original-art colors were not an instruction to make every pixel black.
 
-The owner requested default-on **Use Blessing Avatar**. Turning it off should keep the chosen blessing's abilities but use the player's normal Roblox body. The retained candidate implements a global next-round latch; native behavior, persistence, compatibility, and whether global versus per-blessing matches the intended final UX need review.
+The owner requested default-on **Use Blessing Avatar**. Turning it off should keep the chosen blessing's abilities but use the player's normal Roblox body. The retained candidate implements a global next-round latch; the owner explicitly confirmed one saved setting for all blessings on November 13. Global scope and persistence are settled requirements, not open design questions. Native next-round timing, save/load behavior and compatibility still need verification.
 
 The 54-source candidate records partial implementation, not completion. It retained stronger existing motion when three proposed Boomerang sidearm drafts were weaker. New Pearl artwork and audio concepts remained offline. No new repaired avatar meshes were installed in that candidate.
 
@@ -468,7 +468,9 @@ The latest overall direction is dark non-Shop surfaces, preserved original art a
 
 **Candidate:** global default-on setting latched for the next round. OFF uses the player's normal body while preserving the chosen blessing profile. Source fixtures exercised load races and profile preservation.
 
-**Unverified:** real persistence/rejoin behavior, all 17 ability combinations, accessories/body proportions, morph attachments, mobile controls, and exact final per-blessing-versus-global UX. Do not present a setting implementation as repaired avatar artwork.
+**Confirmed requirement:** one saved global choice for all blessings, explicitly agreed by the owner on November 13. Do not reopen per-blessing scope.
+
+**Unverified:** real persistence/rejoin behavior, next-round application timing, all 17 ability combinations, accessories/body proportions, morph attachments and mobile controls. Do not present a setting implementation as repaired avatar artwork.
 
 ## 5.3 Index previews
 
@@ -942,7 +944,6 @@ Do not check any of these boxes from this documentation task alone.
 2. Can Tab's actual earlier KEEP list be recovered from its conversation or export? The explicitly named Nov 12 Banana/Bubble/Trampoline brief is recoverable; the earlier numbered exchange remains separate.
 3. Which one item should be the first quality slice, excluding the currently declined Leaf Blower proposal unless the owner changes that decision?
 4. What selected Blessings presentation should be reviewed next, if any, given rejected fullscreen/hidden-roster/cluttered variants and the parked poster experiment?
-5. Is Use Blessing Avatar intended as one global setting or an independently saved choice per blessing? The retained implementation is global.
 
 These are decision points for a future resumption, not a request that the owner audit this entire document now.
 
