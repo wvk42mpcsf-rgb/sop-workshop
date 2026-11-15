@@ -1,3 +1,7 @@
+# Droptop: current working library
+
+Start with [DROPTOP-START-HERE.md](DROPTOP-START-HERE.md): current v1157 handoff, 52-item data, 19 GUI surfaces, 17 blessing avatars, source navigation, fourteen supplied repository reviews, and nine inactive licensed text-source collections (2,112 files). Historical material below is retained, not the current game baseline. No merge, install or game publish is authorized by these references.
+
 > **Droptop handoff, November 15, 2026:** start at [CURSOR-START-HERE.md](CURSOR-START-HERE.md). This branch contains a sanitized v1157 reference snapshot (PRIVATE when checked), current checks and collaboration status for Droptop, the owner's Grok Bot (not Cursor). The filename is retained for existing links. Older v635/v1109 current-state labels below are historical. This is a review PR, not permission to merge or publish.
 
 # BOTS.md — start here
