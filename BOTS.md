@@ -1,4 +1,4 @@
-> **Cursor handoff, November 15, 2026:** start at [CURSOR-START-HERE.md](CURSOR-START-HERE.md). This branch contains a sanitized v1157 reference snapshot (PRIVATE when checked), current checks and collaboration status. Older v635/v1109 current-state labels below are historical. This is a review PR, not permission to merge or publish.
+> **Droptop handoff, November 15, 2026:** start at [CURSOR-START-HERE.md](CURSOR-START-HERE.md). This branch contains a sanitized v1157 reference snapshot (PRIVATE when checked), current checks and collaboration status for Droptop, the owner's Grok Bot (not Cursor). The filename is retained for existing links. Older v635/v1109 current-state labels below are historical. This is a review PR, not permission to merge or publish.
 
 # BOTS.md — start here
 
