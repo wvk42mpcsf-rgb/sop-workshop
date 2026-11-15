@@ -769,20 +769,42 @@ test("a missing or failed model asset falls back to the procedural tool", functi
 	eq(Models.visualPlan(42, true, ""), "model")
 	eq(Models.shouldLoad(0), false)
 	eq(Models.shouldLoad(42), true)
-	eq(Models.idOf(AssetIds, "bonk-hammer"), 0)
+	eq(Models.idOf(AssetIds, "bonk-hammer"), 126422002120031)
 	eq(Models.idOf({ bonk_hammer = 15.5 }, "bonk_hammer"), 0)
 	eq(Models.idOf({ bonk_hammer = 15 }, "bonk_hammer"), 15)
-	for _, slug in ipairs({ "speed_soda", "angel_wings", "ice_wall", "meteor_strike" }) do
+	local uploaded = {
+		stomp_boots = 72474491813129,
+		bonk_hammer = 126422002120031,
+		boom_blaster = 110118816648900,
+		punch_glove_gun = 94947882463166,
+		thunder_staff = 111131356780540,
+		rocket_dash = 95674252333596,
+		grapple_hook = 84221015122453,
+		bounce_pad = 78988805859377,
+		blink_crystal = 97863725251465,
+		banana_peel = 90902320845898,
+		snap_trap = 91188450737821,
+		spring_mine = 89491372379008,
+		fake_item_box = 124305375730339,
+		giant_potion = 75362957903059,
+		tornado_fan = 128716490919985,
+	}
+	for slug, id in pairs(uploaded) do
+		eq(AssetIds[slug], id)
+		eq(Models.shouldLoad(id), true)
+	end
+	for _, slug in ipairs({ "speed_soda", "angel_wings", "ice_wall", "meteor_strike", "bubble_shield" }) do
 		eq(AssetIds[slug], 0)
-		eq(Models.UNMADE[slug], true)
 		eq(Models.shouldLoad(Models.idOf(AssetIds, slug)), false)
+	end
+	for _, slug in ipairs({ "speed_soda", "angel_wings", "ice_wall", "meteor_strike" }) do
+		eq(Models.UNMADE[slug], true)
 	end
 	local count = 0
 	for tool, slug in pairs(Models.SLUG) do
 		count += 1
-		eq(AssetIds[slug], 0)
 		local spec = Assets.get(tool)
-		eq(spec.ModelAssetId, 0)
+		eq(spec.ModelAssetId, AssetIds[slug])
 		eq(spec.slug, slug)
 		local grip = Models.gripFor(slug)
 		eq(type(grip.hold[2]), "number")
