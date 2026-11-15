@@ -1,14 +1,16 @@
-# Survive On Pillars: current handoff for Cursor
+# Survive On Pillars: current handoff for Droptop
 
-Updated November 15, 2026, 8:54 AM America/New_York. Prepared by Instinct for the owner's Cursor setup. This is a review branch, not a merge or a new Roblox publish.
+Updated November 15, 2026, 8:54 AM America/New_York. Prepared by Instinct for Droptop, the owner's Grok Bot. Recipient updated November 15 at 9:04 AM America/New_York. This is a review branch, not a merge or a new Roblox publish.
 
 ## Start here, not at the old version labels
 
-The current Roblox test game was rechecked as v1157, PRIVATE at the time above. Its downloaded binary matched the verified v1157 release byte for byte. This document and the v1157 source package supersede older version statements for this snapshot only. Always check again before future game work: another editor may have published since then.
+The current Roblox test game was rechecked as v1157, PRIVATE at the time above. Its downloaded binary matched the verified v1157 release byte for byte. This Droptop handoff and the v1157 source package supersede older version statements for this snapshot only. Always check again before future game work: another editor may have published since then.
 
 `main` still has a v1109 export, while its root README and older handbook say v635. Neither is current game source. Do not use an old export or an unmerged trial as a game backup. This branch adds a current reference without deleting those historical files.
 
 ## Who is working on the game
+
+The owner now wants this handoff addressed to **Droptop**, their Grok Bot, not Cursor. The owner reports that Cursor hit a usage limit immediately while Grok Bot remains usable. This is an account-experience report, not a verified allowance, plan or billing diagnosis. Historical filenames and the branch still include `Cursor` for compatibility; they do not name the current recipient.
 
 - The owner makes the decisions. Repo access, a PR or this handoff is not permission to merge, upload assets, spend, read/write player data or publish Roblox changes.
 - Instinct has been helping with code, source review, bounded checks, models and approved private game updates. Its capabilities are limited: it cannot run a real Roblox gameplay/client playtest. It can make and privately publish authorized changes, but compile checks, source comparisons and isolated engine tests do not prove that the game looks or plays right.
@@ -95,7 +97,7 @@ The owner has not yet resolved the separate question of new repaired-avatar mesh
 
 For older design context, the separate unmerged [recovery handoff PR #7](https://github.com/wvk42mpcsf-rgb/sop-workshop/pull/7) has the longer item/GUI/avatar/reference history. Its older stop-state and version claims are superseded by this dated snapshot; its separate candidates must not be treated as current published code. Do not blindly merge historical PRs together.
 
-## First review for Cursor
+## First review for Droptop
 
 1. Read this document, source inventory and checks. Unpack the source ZIP or search the text bundles.
 2. Map startup/handler registration, item-use authority, round/death/switch cleanup and client preference gates. Separate disabled/historical scripts from live sources before reporting duplicates.
