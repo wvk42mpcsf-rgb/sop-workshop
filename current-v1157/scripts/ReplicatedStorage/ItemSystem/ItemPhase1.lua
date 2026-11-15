@@ -2,12 +2,21 @@
 -- Phase 1 roster, economy, nerf tuning, and the pure helpers behind the Nov 15 bugfixes.
 -- No game services and no Instances: Lune tests require this file directly.
 -- Switches (created by ItemPhase1Boot, default on, flip off to restore the previous behaviour):
---   ReplicatedStorage.ItemRoster24   BoolValue  shelve every Tool that is not one of the 24
+--   ReplicatedStorage.ItemRoster24   BoolValue  shelve every Tool that is not one of the 20
 --   ReplicatedStorage.ItemEconomy    BoolValue  cap 4, pause while full, no force-equip, role bag
 --   ReplicatedStorage.ItemPhase1Tune BoolValue  halfway Shockwave / Whale / Boomerang numbers + Leaf Blower re-tier
--- Centre loot is not changed here. Timed role-bag draws skip EVENT items; the centre orb still
--- rolls uniformly across whatever Tools are in ServerStorage.Items (the 24, once the roster switch shelves the rest).
+-- Centre loot is not changed here. With the roster switch on, ServerStorage.Items is the 20.
+-- Timed draws can roll an EVENT from the FLEX slot (rare). The centre orb still rolls uniformly.
+local function loadSibling(name)
+	if typeof(script) == "Instance" then
+		return require(script.Parent:WaitForChild(name))
+	end
+	return require("./" .. name)
+end
+
+local R20 = loadSibling("ItemRoster20")
 local M = {}
+M.Roster20 = R20
 
 M.CAP_ON = 4
 M.CAP_OFF = 6
@@ -58,44 +67,12 @@ M.PARITY = {
 	["Geyser Whistle"] = { cooldown = 2.0 },
 }
 
--- One card per kept tool. anims/sounds are never written by overlay.
--- retier: Leaf Blower's ui.rarity moves Epic -> Rare when the tune switch is on.
-M.ROSTER = {
-	["Hover Board"] = { role = "MOVE", tier = "Epic", counter = "a hit knocks you off the board", telegraph = "you are visibly riding", timed = true },
-	["Shockwave Orb"] = { role = "KNOCK", tier = "Epic", counter = "leave the ring or jump", telegraph = "ground ring as it slams", timed = true },
-	["Bridge Roll"] = { role = "MOVE", tier = "Rare", counter = "knock people off the planks", telegraph = "planks roll out before anyone crosses", timed = true },
-	["Soap Bar"] = { role = "CONTROL", tier = "Rare", counter = "leave the soapy pillar", telegraph = "the pillar top turns slick", timed = true },
-	["Grapple Plunger"] = { role = "MOVE", tier = "Rare", counter = "break line of sight to the pillar", telegraph = "the plunger flies before the zip", timed = true },
-	["Whale Call"] = { role = "EVENT", tier = "Legendary", counter = "leave that pillar", telegraph = "warn before the whale", timed = false },
-	["Boomerang"] = { role = "KNOCK", tier = "Rare", counter = "duck the throw, jump the return", telegraph = "the arc is visible both ways", timed = true },
-	["Swap"] = { role = "MOVE", tier = "Epic", counter = "break line of sight; a miss keeps the use", telegraph = "aim line on the target", timed = true },
-	["Leaf Blower"] = { role = "CONTROL", tier = "Rare", retier = true, counter = "step sideways out of the cone", telegraph = "the wind cone is visible", timed = true },
-	["Rolling Log"] = { role = "KNOCK", tier = "Epic", counter = "jump the log", telegraph = "shadow lane before the log", timed = true },
-	["Star Shower"] = { role = "EVENT", tier = "Legendary", counter = "step out of the shadow", telegraph = "per-star shadow", timed = false },
-	["Big Gust"] = { role = "EVENT", tier = "Legendary", counter = "walk against the arrow", telegraph = "arrow warn", timed = false },
-	["Snow Globe"] = { role = "EVENT", tier = "Legendary", counter = "stay off the ice or fight low", telegraph = "warn before the ice", timed = false },
-	["Shuffle"] = { role = "EVENT", tier = "Legendary", counter = "none; it is chaos", telegraph = "3-2-1 over every head", timed = false },
-	["Decoy Duck"] = { role = "CONTROL", tier = "Common", counter = "do not chase the duck", telegraph = "a giant duck stands there", timed = true },
-	["Shield"] = { role = "GUARD", tier = "Rare", counter = "flank the wall", telegraph = "the held wall is visible", timed = true },
-	["Warp Pearl"] = { role = "MOVE", tier = "Rare", counter = "hit them during the throw", telegraph = "the pearl arc", timed = true },
-	["Trampoline"] = { role = "MOVE", tier = "Common", counter = "do not land on it", telegraph = "the pad sits on the pillar", timed = true },
-	["Foam Bat"] = { role = "KNOCK", tier = "Common", counter = "step back or Shield", telegraph = "the bat swing", timed = true },
-	["Cherry Bomb"] = { role = "KNOCK", tier = "Common", counter = "run out of the blast", telegraph = "the thrown bomb", timed = true },
-	["Meteor Mitt"] = { role = "KNOCK", tier = "Rare", counter = "sidestep the lunge", telegraph = "the dash line", timed = true },
-	["Comet Caller"] = { role = "KNOCK", tier = "Epic", counter = "leave the ring", telegraph = "ground ring before the comet", timed = true },
-	["Snap Trap"] = { role = "CONTROL", tier = "Common", counter = "walk around the ring or Shield", telegraph = "armed ring on the ground", timed = true },
-	["Ice Wall"] = { role = "GUARD", tier = "Rare", counter = "shoot around the wall", telegraph = "the wall grows where it lands", timed = true },
-}
-
--- The 28 items leaving the live pool (19 Nov 15 cuts + 5 Nov 15 merges + 4 older). Not deleted.
--- Anything else that is not in ROSTER is shelved too (older historical Tools). This list is the known cut.
-M.SHELVED = {
-	"Rocket Ride", "Fishing Rod", "Bubble Wand", "Banana Peel",
-	"Anchor Line", "Balloon Buddy", "Boombox", "Coco Cannon", "Dash Sneakers", "Echo Bell",
-	"Firework Jar", "Frost Shard", "Geyser Whistle", "Gum Wad", "Jack Box", "Magnet Mitt",
-	"Party Popper", "Pogo Stick", "Slime Puddle", "Smoke Puff", "Snowball Roll", "Spring Boots",
-	"Storm Rod", "Tether Ball", "Tide Trident", "Tornado Totem", "Web Shot", "Zippy Bee",
-}
+-- Live roster is the 20. anims/sounds are never written by overlay.
+-- Leaf Blower's rarity still moves Epic -> Rare when the tune switch is on, even though it is shelved,
+-- so flipping the roster off does not bring the old Epic label back.
+M.ROSTER = R20.cards()
+M.SHELVED = R20.SHELVED
+M.RETIER = { ["Leaf Blower"] = "Rare" }
 
 M.BAG = { "KNOCK", "KNOCK", "MOVE", "CONTROL", "GUARD", "FLEX" }
 
@@ -148,15 +125,23 @@ function M.allowedInPool(name, rosterOn, starter)
 end
 
 -- tools: { name, starter, shelved, phase1 }. phase1 marks a Tool this switch parked.
+-- roster20 tools are the new 20. They live in Items while the switch is on, and park on the shelf when it is off.
+-- phase1 shelves (the old pool) come back only when the switch is off, and never if they are a roster20 tool.
 function M.planShelfMoves(tools, rosterOn)
 	local moves = {}
 	for _, t in ipairs(tools or {}) do
 		if rosterOn then
-			if not t.starter and not t.shelved and not M.inRoster(t.name) then
+			if t.roster20 and t.shelved and M.inRoster(t.name) then
+				moves[#moves + 1] = { name = t.name, to = "items" }
+			elseif not t.starter and not t.shelved and not M.inRoster(t.name) then
 				moves[#moves + 1] = { name = t.name, to = "shelf" }
 			end
-		elseif t.shelved and t.phase1 then
-			moves[#moves + 1] = { name = t.name, to = "items" }
+		else
+			if t.shelved and t.phase1 and not t.roster20 then
+				moves[#moves + 1] = { name = t.name, to = "items" }
+			elseif (not t.shelved) and t.roster20 then
+				moves[#moves + 1] = { name = t.name, to = "shelf" }
+			end
 		end
 	end
 	return moves
@@ -264,12 +249,14 @@ function M.pickWeighted(cands, rng)
 end
 
 local function tierWeight(card, spawn)
-	if not card or card.role == "EVENT" then return 0 end
-	if spawn and card.tier == "Epic" then return 0 end
+	if not card then return 0 end
+	-- Untimed events stay out of the drip. Timed events (Meteor, Tornado) use their tier weight.
+	if card.role == "EVENT" and card.timed ~= true then return 0 end
+	if spawn and (card.tier == "Epic" or card.tier == "Legendary") then return 0 end
 	return M.TIER_WEIGHT[card.tier] or 0
 end
 
--- economyOn: role bag, events excluded, first draw of a state (or opts.spawn) is never Epic.
+-- economyOn: role bag. FLEX sometimes draws a timed EVENT. First draw of a state (or opts.spawn) is never Epic.
 -- economy off: uniform over the names the caller already filtered.
 function M.pickName(state, names, opts)
 	opts = opts or {}
@@ -295,7 +282,7 @@ function M.pickName(state, names, opts)
 		if not state.bag or #state.bag == 0 then M.refillBag(state, rng) end
 		local role = table.remove(state.bag, 1)
 		if role == "FLEX" then
-			role = (rng() < 0.5) and "KNOCK" or "MOVE"
+			role = R20.flexRole(rng)
 		end
 		local picked = M.pickWeighted(candidates(role), rng)
 		if picked then return picked end
@@ -340,15 +327,17 @@ function M.overlay(Defs, opts)
 				d.counter = card.counter
 				d.telegraph = card.telegraph
 				d.timed = card.timed
-				if tune and card.retier and d.ui then
-					d.ui.rarity = card.tier
+				d.category = card.category
+			end
+			-- Knock fixes stay on the old defs even after those tools leave the live roster.
+			local numbers = M.TUNING[d.tool]
+			if tune and numbers and type(d.lab) == "table" then
+				for k, v in pairs(numbers) do
+					d.lab[k] = v
 				end
-				local numbers = M.TUNING[d.tool]
-				if tune and numbers and type(d.lab) == "table" then
-					for k, v in pairs(numbers) do
-						d.lab[k] = v
-					end
-				end
+			end
+			if tune and M.RETIER[d.tool] and d.ui then
+				d.ui.rarity = M.RETIER[d.tool]
 			end
 			local parity = M.PARITY[d.tool]
 			if parity then

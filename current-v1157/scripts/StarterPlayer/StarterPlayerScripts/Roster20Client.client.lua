@@ -1,0 +1,201 @@
+-- Roster20Client. Local input for the new mechs, plus the VFX listener.
+-- Bonk, Rocket, Snap and Meteor still fire through the Nov 15 client (same mech).
+-- Their generic neon pop is swallowed here and replaced by ItemVFX.
+local RS = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local IS = RS:WaitForChild("ItemSystem")
+local Defs = require(IS:WaitForChild("ItemDefs"))
+local VFX = require(IS:WaitForChild("ItemVFX"))
+
+local Lab
+for _ = 1, 600 do
+	Lab = _G.SOPLabClient
+	if Lab and Lab.H and Lab.ext and Lab.api and Lab.api.send then break end
+	task.wait(0.1)
+	Lab = _G.SOPLabClient
+end
+if not (Lab and Lab.H and Lab.ext and Lab.api) then
+	warn("[Roster20Client] LabItemsClient is not running")
+	return
+end
+
+local api = Lab.api
+
+local function isR20(v)
+	return type(v) == "string" and string.sub(v, 1, 4) == "R20_"
+end
+
+local prev = Lab.H["n15"]
+Lab.H["n15"] = function(action, ...)
+	local args = { ... }
+	local mine = false
+	for _, v in ipairs(args) do
+		if isR20(v) then
+			mine = true
+			break
+		end
+	end
+	if mine then
+		VFX.fromLegacy(action, ...)
+		return
+	end
+	if prev then prev(action, ...) end
+end
+
+Lab.H["r20"] = function(action, ...)
+	VFX.play(action, ...)
+end
+
+local fx = RS:WaitForChild("Roster20FX", 30)
+if fx then
+	fx.OnClientEvent:Connect(function(action, ...)
+		VFX.play(action, ...)
+	end)
+end
+
+local function fire(c)
+	api.playSwing(c)
+	local snd = c.def.sounds and c.def.sounds.swing
+	local FX = nil
+	pcall(function()
+		FX = require(IS:WaitForChild("LabFX"))
+	end)
+	if snd and FX and FX.sound then
+		local handle = api.handleOf and api.handleOf(c.tool)
+		FX.sound(snd, handle, 0.9)
+	end
+	api.send(c.id, { phase = "use", dir = api.camLook() })
+end
+
+local AIM = {
+	r20_glove = "line",
+	r20_thunder = "line",
+	r20_grapple = "line",
+	r20_fan = "line",
+	r20_blink = "line",
+	r20_boom = "arc",
+	r20_stomp = "self",
+	r20_bounce = "ground",
+	r20_banana = "ground",
+	r20_spring = "ground",
+	r20_fake = "ground",
+	r20_wall = "ground",
+}
+
+local aimFolder
+local aimParts = {}
+
+local function aimPart(name, shape)
+	local existing = aimParts[name]
+	if existing and existing.Parent then
+		return existing
+	end
+	if not aimFolder or not aimFolder.Parent then
+		aimFolder = Instance.new("Folder")
+		aimFolder.Name = "R20Aim"
+		aimFolder.Parent = Workspace.CurrentCamera
+	end
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Shape = shape or Enum.PartType.Block
+	p.Transparency = 1
+	p.Parent = aimFolder
+	aimParts[name] = p
+	return p
+end
+
+local function hide()
+	for _, p in pairs(aimParts) do
+		p.Transparency = 1
+	end
+end
+
+local function flatLook(root)
+	local look = api.camLook()
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.1 then
+		local facing = root.CFrame.LookVector
+		flat = Vector3.new(facing.X, 0, facing.Z)
+	end
+	if flat.Magnitude < 0.01 then
+		return Vector3.new(0, 0, -1)
+	end
+	return flat.Unit
+end
+
+local function showAim(c, root, ok)
+	hide()
+	if not (c and c.def and c.def.lab and root) then
+		return
+	end
+	local kind = AIM[c.def.lab.mech]
+	if not kind then
+		return
+	end
+	local col = c.def.color or Color3.fromRGB(255, 255, 255)
+	local card = c.def.lab
+	local fade = ok and 0.35 or 0.75
+	if kind == "line" then
+		local look = flatLook(root)
+		local len = math.clamp(card.range or card.dist or card.length or 18, 8, 40)
+		local line = aimPart("Line")
+		line.Color = col
+		line.Size = Vector3.new(0.16, 0.05, len)
+		local mid = root.Position - Vector3.new(0, 2.6, 0) + look * (len * 0.5 + 1.5)
+		line.CFrame = CFrame.lookAt(mid, mid + look)
+		line.Transparency = fade
+	elseif kind == "ground" or kind == "self" then
+		local look = flatLook(root)
+		local ahead = kind == "self" and 0 or (card.ahead or 6)
+		local radius = card.radius or card.blastR or card.trig or 3.2
+		local ring = aimPart("Ring", Enum.PartType.Cylinder)
+		ring.Color = col
+		ring.Size = Vector3.new(0.1, radius * 2, radius * 2)
+		local spot = root.Position + look * ahead - Vector3.new(0, 2.7, 0)
+		ring.CFrame = CFrame.new(spot) * CFrame.Angles(0, 0, math.rad(90))
+		ring.Transparency = fade
+	elseif kind == "arc" then
+		local origin = root.Position + Vector3.new(0, 1.4, 0)
+		local look = api.camLook()
+		if look.Magnitude < 0.1 then
+			look = root.CFrame.LookVector
+		end
+		look = look.Unit
+		local speed = card.speed or 46
+		local grav = card.grav or 70
+		for i = 1, 6 do
+			local t = i * 0.12
+			local pos = origin + look * speed * t + Vector3.new(0, -0.5 * grav * t * t, 0)
+			local dot = aimPart("Arc" .. i, Enum.PartType.Ball)
+			dot.Color = col
+			dot.Size = Vector3.new(0.32, 0.32, 0.32)
+			dot.CFrame = CFrame.new(pos)
+			dot.Transparency = fade
+		end
+	end
+end
+
+for _, d in pairs(Defs.Items or {}) do
+	if d.roster20 and d.lab and d.lab.mech and string.sub(d.lab.mech, 1, 4) == "r20_" then
+		local mech = d.lab.mech
+		if not Lab.ext[mech] then
+			Lab.ext[mech] = {
+				fire = fire,
+				aim = showAim,
+				unequip = hide,
+			}
+		end
+	end
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	VFX.stepIdle(math.min(dt or 0.016, 0.05))
+end)

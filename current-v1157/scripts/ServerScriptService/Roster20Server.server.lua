@@ -1,0 +1,706 @@
+-- Roster20Server. Gameplay for the roster items whose mech is r20_*.
+-- Bonk Hammer, Rocket Dash, Snap Trap and Meteor Strike keep their old mechs
+-- (n15_foambat, n15_dash, n15_snaptrap, n15_comet) so the Phase 1 hit, trap and
+-- strike-cancel fixes still run. This script adds the rest, and wraps knockback
+-- and hits for Giant Potion and Bubble Shield.
+-- Hits go through N9.hit (Shield, %, kill credit). Clients only draw Roster20FX.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local SSS = game:GetService("ServerScriptService")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+
+local fxEv = RS:FindFirstChild("Roster20FX")
+if not fxEv then
+	fxEv = Instance.new("RemoteEvent")
+	fxEv.Name = "Roster20FX"
+	fxEv.Parent = RS
+end
+
+local Lab, N9
+for _ = 1, 900 do
+	Lab, N9 = _G.SOPLabItems, _G.SOPItemsNov9
+	if Lab and Lab.HANDLERS and Lab.consume and Lab.setCd and Lab.onCd and N9 and N9.hit then break end
+	task.wait(0.1)
+end
+if not (Lab and Lab.HANDLERS and N9 and N9.hit) then
+	warn("[Roster20] lab item system is not running")
+	return
+end
+
+local CombatUtil = require(SSS:WaitForChild("CombatUtil"))
+local Roster = require(RS:WaitForChild("ItemSystem"):WaitForChild("ItemRoster20"))
+
+local function now()
+	return os.clock()
+end
+
+local function fxAll(...)
+	fxEv:FireAllClients(...)
+end
+
+local function fxTo(player, ...)
+	if player then fxEv:FireClient(player, ...) end
+end
+
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function unitFlat(v)
+	local f = flat(v)
+	if f.Magnitude > 0.05 then return f.Unit end
+	return Vector3.new(0, 0, -1)
+end
+
+local function isUse(a)
+	return type(a) == "table" and (a.phase == "use" or a.phase == "release" or a.phase == "swing")
+end
+
+local function alive(model)
+	local hum = model and model.Parent and model:FindFirstChildOfClass("Humanoid")
+	return hum ~= nil and hum.Health > 0 and model:FindFirstChild("HumanoidRootPart") ~= nil
+end
+
+local function humOf(model)
+	return model and model:FindFirstChildOfClass("Humanoid")
+end
+
+local function attackerModel(knocker)
+	if typeof(knocker) ~= "Instance" then return nil end
+	if knocker:IsA("Player") then return knocker.Character end
+	if knocker:IsA("Model") then return knocker end
+	return nil
+end
+
+local function spend(char, def, player, tool)
+	Lab.setCd(char, def.id, def.lab.cooldown or def.cooldown or 0.8, player)
+	Lab.consume(tool, def, 0.35)
+end
+
+local function aimOf(char, root, a)
+	local head = char:FindFirstChild("Head")
+	local hp = head and head.Position or (root.Position + Vector3.new(0, 1.5, 0))
+	local dir = (type(a) == "table" and typeof(a.dir) == "Vector3" and a.dir.Magnitude > 0.3) and a.dir.Unit or root.CFrame.LookVector
+	return hp, dir
+end
+
+local function rayExcl(ownerChar)
+	local prm = RaycastParams.new()
+	prm.FilterType = Enum.RaycastFilterType.Exclude
+	local ex = {}
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl.Character then ex[#ex + 1] = pl.Character end
+	end
+	local bots = Workspace:FindFirstChild("Bots")
+	if bots then ex[#ex + 1] = bots end
+	local folder = Workspace:FindFirstChild("Roster20World")
+	if folder then ex[#ex + 1] = folder end
+	if ownerChar then ex[#ex + 1] = ownerChar end
+	prm.FilterDescendantsInstances = ex
+	return prm
+end
+
+local worldFolder
+local function world()
+	if worldFolder and worldFolder.Parent then return worldFolder end
+	worldFolder = Workspace:FindFirstChild("Roster20World")
+	if not worldFolder then
+		worldFolder = Instance.new("Folder")
+		worldFolder.Name = "Roster20World"
+		worldFolder.Parent = Workspace
+	end
+	return worldFolder
+end
+
+local function hit(e, dir, power, lift, knocker, ownerId, id)
+	if not (e and e.root and alive(e.model)) then return false end
+	return N9.hit(e, dir, power, lift, knocker, ownerId, id, "r20") == true
+end
+
+local function ahead(char, pos, look, range, dot)
+	if not Lab.inFront then return nil end
+	local list = Lab.inFront(char, pos, look, range, dot, 8)
+	return list and list[1]
+end
+
+-- Giant hits harder. A bubble swallows one hit and bounces the attacker.
+local origHit = N9.hit
+N9.hit = function(e, dir, power, lift, knocker, ownerId, id, kind, gainPower)
+	if e and e.model and e.model:GetAttribute("R20Bubble") == true and e.root then
+		e.model:SetAttribute("R20Bubble", nil)
+		local bub = e.model:FindFirstChild("R20Bubble")
+		if bub then bub:Destroy() end
+		fxAll("bubblePop", e.model, e.root.Position)
+		local atk = attackerModel(knocker)
+		local ar = atk and atk:FindFirstChild("HumanoidRootPart")
+		if atk and ar and atk ~= e.model and alive(atk) then
+			local d = flat(ar.Position - e.root.Position)
+			local away = d.Magnitude > 0.2 and d.Unit or Vector3.new(0, 0.2, -1)
+			return origHit({ model = atk, root = ar }, away, 34, 0.6, e.model, ownerId, "R20_BubbleShield", "reflect", nil)
+		end
+		return false
+	end
+	local atk = attackerModel(knocker)
+	local mult = 1
+	if atk then
+		local untilT = atk:GetAttribute("R20GiantUntil")
+		if type(untilT) == "number" and untilT > now() then
+			mult = atk:GetAttribute("R20HitMult") or 1.35
+		end
+	end
+	local gain = gainPower
+	if type(gain) == "number" then gain = gain * mult end
+	return origHit(e, dir, (power or 0) * mult, lift, knocker, ownerId, id, kind, gain)
+end
+
+local prevScale = CombatUtil.knockbackScale
+if type(prevScale) == "function" then
+	function CombatUtil.knockbackScale(model)
+		local s = prevScale(model)
+		if typeof(model) == "Instance" then
+			local untilT = model:GetAttribute("R20GiantUntil")
+			if type(untilT) == "number" and untilT > now() then
+				s *= model:GetAttribute("R20KbMult") or 0.55
+			end
+		end
+		return s
+	end
+end
+
+local bombs = {}
+local placed = {}
+local watches = {}
+
+local function placePart(name, size, cf, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.Parent = world()
+	return p
+end
+
+local function nearList(pos, radius, exclude, ySlack)
+	local out = {}
+	for _, e in ipairs(CombatUtil.inRadius(pos, exclude, radius)) do
+		if e.root and math.abs(e.root.Position.Y - pos.Y) <= (ySlack or 6) and alive(e.model) then
+			out[#out + 1] = e
+		end
+	end
+	return out
+end
+
+local function blast(pos, radius, power, lift, char, knocker, ownerId, id)
+	for _, e in ipairs(CombatUtil.inRadius(pos, char, radius, CombatUtil.notProtected)) do
+		if alive(e.model) then
+			local d = flat(e.root.Position - pos)
+			local dir = d.Magnitude > 0.4 and d.Unit or Vector3.new(0, 0.3, -1)
+			hit(e, dir, power, lift, knocker, ownerId, id)
+		end
+	end
+end
+
+-- ---------- handlers ----------
+local Hn = {}
+
+function Hn.r20_boom(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	spend(char, def, player, tool)
+	local origin, dir = aimOf(char, root, a)
+	local speed = T.speed or 46
+	bombs[#bombs + 1] = {
+		pos = origin + dir * 1.2,
+		vel = dir * speed + Vector3.new(0, speed * 0.45, 0),
+		grav = T.grav or 70,
+		bounces = T.bounces or 2,
+		char = char,
+		def = def,
+		knocker = knocker,
+		ownerId = ownerId,
+		til = now() + 4.5,
+		fuseAt = nil,
+	}
+	fxAll("boomThrow", bombs[#bombs].pos, bombs[#bombs].vel)
+	return true
+end
+
+function Hn.r20_glove(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	spend(char, def, player, tool)
+	local e = ahead(char, root.Position, look, T.range or 18, T.dot or 0.7)
+	local tip = root.Position + look * (T.range or 18) + Vector3.new(0, 1.2, 0)
+	if e and e.root then tip = e.root.Position end
+	fxAll("glove", root.Position + Vector3.new(0, 1.2, 0), tip, e and e.model or nil)
+	if e then
+		hit(e, look, T.power, T.lift, knocker, ownerId, def.id)
+	end
+	return true
+end
+
+function Hn.r20_thunder(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	local e = ahead(char, root.Position, look, T.range or 38, T.dot or 0.6)
+	if not (e and e.root) then
+		Lab.setCd(char, def.id, 0.35, player)
+		fxTo(player, "whiff")
+		return false
+	end
+	spend(char, def, player, tool)
+	local from = root.Position + Vector3.new(0, 2, 0)
+	local to = e.root.Position
+	local victim, vroot = e.model, e.root
+	fxAll("thunderTell", to, T.stun or 0.24)
+	task.delay(0.24, function()
+		if not alive(victim) or not alive(char) then return end
+		local hum = humOf(victim)
+		if hum then CombatUtil.setMod(hum, "r20_stun", { mult = 0 }, T.stun or 0.55) end
+		local d = flat(vroot.Position - root.Position)
+		local push = d.Magnitude > 0.4 and d.Unit or look
+		hit({ model = victim, root = vroot }, push, T.power, T.lift, knocker, ownerId, def.id)
+		fxAll("thunderHit", from, vroot.Position)
+	end)
+	return true
+end
+
+function Hn.r20_stomp(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	spend(char, def, player, tool)
+	local hop = T.hop or 62
+	fxAll("stompHop", char)
+	fxTo(player, "selfHop", hop)
+	if player == nil then
+		root.AssemblyLinearVelocity = Vector3.new(0, hop, 0)
+	end
+	task.delay(T.air or 0.42, function()
+		if not alive(char) or not root.Parent then return end
+		local pos = root.Position
+		local params = rayExcl(char)
+		local ground = Workspace:Raycast(pos, Vector3.new(0, -30, 0), params)
+		local spot = ground and ground.Position or (pos - Vector3.new(0, 3, 0))
+		blast(spot, T.radius or 15, T.power, T.lift, char, knocker, ownerId, def.id)
+		fxAll("stompSlam", spot, T.radius or 15)
+	end)
+	return true
+end
+
+function Hn.r20_grapple(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local origin, dir = aimOf(char, root, a)
+	local range = T.range or 180
+	local hitR = Workspace:Raycast(origin, dir * range, rayExcl(char))
+	if not hitR then
+		Lab.setCd(char, def.id, 0.35, player)
+		fxTo(player, "whiff")
+		return false
+	end
+	spend(char, def, player, tool)
+	local dest = hitR.Position + hitR.Normal * 3.5
+	fxAll("grapple", origin, dest)
+	fxTo(player, "selfZip", dest, 0.35)
+	if player == nil then
+		root.CFrame = CFrame.new(dest)
+		root.AssemblyLinearVelocity = Vector3.new()
+	end
+	return true
+end
+
+function Hn.r20_bounce(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	local origin = root.Position + look * 3 + Vector3.new(0, 4, 0)
+	local ground = Workspace:Raycast(origin, Vector3.new(0, -14, 0), rayExcl(char))
+	local spot = ground and ground.Position or (root.Position + look * 3)
+	spend(char, def, player, tool)
+	local part = placePart("BouncePad", Vector3.new(T.radius * 1.6, 0.35, T.radius * 1.6), CFrame.new(spot + Vector3.new(0, 0.2, 0)), Color3.fromRGB(255, 92, 168))
+	part.Material = Enum.Material.SmoothPlastic
+	placed[#placed + 1] = {
+		kind = "pad", pos = spot, r = T.radius or 4.5, up = T.up or 78,
+		til = now() + (T.life or 10), part = part, owner = char, lock = {},
+	}
+	fxAll("pad", spot)
+	return true
+end
+
+function Hn.r20_blink(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	local dist = T.dist or 18
+	local cast = Workspace:Raycast(root.Position, look * dist, rayExcl(char))
+	local travel = dist
+	if cast then travel = math.max(3, (cast.Position - root.Position).Magnitude - 2.5) end
+	spend(char, def, player, tool)
+	local from = root.Position
+	local dest = from + look * travel
+	root.CFrame = CFrame.new(dest, dest + look)
+	root.AssemblyLinearVelocity = Vector3.new()
+	root.AssemblyAngularVelocity = Vector3.new()
+	fxAll("blink", from, dest)
+	return true
+end
+
+function Hn.r20_banana(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	local origin = root.Position + look * 3 + Vector3.new(0, 4, 0)
+	local ground = Workspace:Raycast(origin, Vector3.new(0, -14, 0), rayExcl(char))
+	local spot = ground and ground.Position or (root.Position + look * 3)
+	spend(char, def, player, tool)
+	local part = placePart("BananaPeel", Vector3.new(1.4, 0.25, 2.2), CFrame.new(spot + Vector3.new(0, 0.15, 0)), Color3.fromRGB(255, 214, 48))
+	placed[#placed + 1] = {
+		kind = "banana", pos = spot, r = T.radius or 2.4, slide = T.slide or 36,
+		til = now() + (T.life or 8), part = part, owner = char, armed = now() + 0.35,
+	}
+	fxAll("banana", spot)
+	return true
+end
+
+function Hn.r20_spring(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	local origin = root.Position + look * 3.2 + Vector3.new(0, 4, 0)
+	local ground = Workspace:Raycast(origin, Vector3.new(0, -14, 0), rayExcl(char))
+	local spot = ground and ground.Position or (root.Position + look * 3)
+	spend(char, def, player, tool)
+	local part = placePart("SpringMine", Vector3.new(1.6, 0.45, 1.6), CFrame.new(spot + Vector3.new(0, 0.25, 0)), Color3.fromRGB(150, 72, 220))
+	placed[#placed + 1] = {
+		kind = "spring", pos = spot, r = T.trig or 2.6, up = T.upPower or 72, lift = T.lift or 1.15,
+		til = now() + (T.life or 18), part = part, owner = char, armed = now() + (T.arm or 0.35),
+		knocker = knocker, ownerId = ownerId, id = def.id,
+	}
+	fxAll("spring", spot)
+	return true
+end
+
+function Hn.r20_fake(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	local origin = root.Position + look * 3.5 + Vector3.new(0, 4, 0)
+	local ground = Workspace:Raycast(origin, Vector3.new(0, -14, 0), rayExcl(char))
+	local spot = ground and ground.Position or (root.Position + look * 3.5)
+	spend(char, def, player, tool)
+	local part = placePart("FakeItemBox", Vector3.new(1.8, 1.6, 1.8), CFrame.new(spot + Vector3.new(0, 0.9, 0)), Color3.fromRGB(255, 196, 48))
+	part.Material = Enum.Material.SmoothPlastic
+	placed[#placed + 1] = {
+		kind = "fake", pos = spot, r = 2.2, blastR = T.blastR or 8, power = T.power or 36, lift = T.lift or 0.6,
+		til = now() + (T.life or 16), part = part, owner = char, armed = now() + (T.grace or 0.8),
+		knocker = knocker, ownerId = ownerId, id = def.id,
+	}
+	fxAll("fake", spot)
+	return true
+end
+
+function Hn.r20_giant(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	spend(char, def, player, tool)
+	local dur = T.time or 8
+	if char:GetAttribute("R20GiantUntil") == nil or char:GetAttribute("R20GiantUntil") < now() then
+		local base = 1
+		pcall(function()
+			base = char:GetScale()
+		end)
+		if type(base) ~= "number" or base <= 0 then base = 1 end
+		char:SetAttribute("R20BaseScale", base)
+		pcall(function()
+			char:ScaleTo(base * (T.scale or 1.45))
+		end)
+	end
+	char:SetAttribute("R20GiantUntil", now() + dur)
+	char:SetAttribute("R20HitMult", T.hitMult or 1.35)
+	char:SetAttribute("R20KbMult", T.kbMult or 0.55)
+	fxAll("giant", char, dur)
+	task.delay(dur, function()
+		if not char.Parent then return end
+		if (char:GetAttribute("R20GiantUntil") or 0) > now() + 0.05 then return end
+		local base = char:GetAttribute("R20BaseScale") or 1
+		pcall(function()
+			char:ScaleTo(base)
+		end)
+		char:SetAttribute("R20GiantUntil", nil)
+		char:SetAttribute("R20HitMult", nil)
+		char:SetAttribute("R20KbMult", nil)
+	end)
+	return true
+end
+
+function Hn.r20_bubble(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	spend(char, def, player, tool)
+	char:SetAttribute("R20Bubble", true)
+	local old = char:FindFirstChild("R20Bubble")
+	if old then old:Destroy() end
+	local bub = Instance.new("Part")
+	bub.Name = "R20Bubble"
+	bub.Shape = Enum.PartType.Ball
+	bub.Size = Vector3.new(6.5, 6.5, 6.5)
+	bub.Color = Color3.fromRGB(120, 220, 255)
+	bub.Material = Enum.Material.Glass
+	bub.Transparency = 0.45
+	bub.CanCollide = false
+	bub.CanQuery = false
+	bub.CanTouch = false
+	bub.Massless = true
+	bub.CFrame = root.CFrame
+	bub.Parent = char
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = root
+	w.Part1 = bub
+	w.Parent = bub
+	fxAll("bubble", char, T.time or 8)
+	task.delay(T.time or 8, function()
+		if char:GetAttribute("R20Bubble") == true then
+			char:SetAttribute("R20Bubble", nil)
+			if bub.Parent then bub:Destroy() end
+			fxAll("bubblePop", char, root.Position)
+		end
+	end)
+	return true
+end
+
+function Hn.r20_speed(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local hum = humOf(char)
+	if not hum then return false end
+	spend(char, def, player, tool)
+	CombatUtil.setMod(hum, "r20_speed", { mult = T.mult or 1.7 }, T.time or 5)
+	fxAll("speed", char, T.time or 5)
+	return true
+end
+
+function Hn.r20_wings(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	spend(char, def, player, tool)
+	watches[char] = {
+		y = root.Position.Y, til = now() + (T.time or 12), drop = T.drop or 10, up = T.up or 74, used = false,
+	}
+	fxAll("wings", char, T.time or 12)
+	return true
+end
+
+function Hn.r20_wall(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	local aheadPos = root.Position + look * (T.ahead or 4.5) + Vector3.new(0, 4, 0)
+	local ground = Workspace:Raycast(aheadPos, Vector3.new(0, -16, 0), rayExcl(char))
+	local spot = ground and ground.Position or (root.Position + look * (T.ahead or 4.5))
+	spend(char, def, player, tool)
+	local wall = Instance.new("Part")
+	wall.Name = "IceWall"
+	wall.Size = Vector3.new(T.width or 10, T.height or 6.5, T.thick or 1.3)
+	wall.CFrame = CFrame.new(spot + Vector3.new(0, wall.Size.Y / 2, 0), spot + look)
+	wall.Color = Color3.fromRGB(186, 230, 248)
+	wall.Material = Enum.Material.Glass
+	wall.Transparency = 0.2
+	wall.Anchored = true
+	wall.CanCollide = true
+	wall.CanQuery = true
+	wall.CanTouch = false
+	wall.Parent = world()
+	fxAll("wall", wall.Position, look, T.life or 6)
+	Debris:AddItem(wall, T.life or 6)
+	return true
+end
+
+function Hn.r20_fan(char, root, def, a, knocker, ownerId, player, tool)
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	spend(char, def, player, tool)
+	local ticks = T.ticks or 4
+	local every = T.every or 0.4
+	fxAll("fan", root.Position, look, T.length or 24, ticks * every)
+	for i = 0, ticks - 1 do
+		task.delay(every * i, function()
+			if not alive(char) or not root.Parent then return end
+			local origin = root.Position
+			local face = unitFlat(root.CFrame.LookVector.Magnitude > 0.2 and root.CFrame.LookVector or look)
+			for _, e in ipairs(CombatUtil.inRadius(origin + face * ((T.length or 24) * 0.5), char, (T.length or 24) * 0.6, CombatUtil.notProtected)) do
+				if alive(e.model) then
+					local to = flat(e.root.Position - origin)
+					if to.Magnitude > 0.5 and to.Magnitude <= (T.length or 24) and to.Unit:Dot(face) >= (T.dot or 0.55) then
+						hit(e, face, T.power, T.lift, knocker, ownerId, def.id)
+					end
+				end
+			end
+		end)
+	end
+	return true
+end
+
+for k, fn in pairs(Hn) do
+	Lab.HANDLERS[k] = function(...)
+		local ok, res = pcall(fn, ...)
+		if not ok then
+			warn("[Roster20] " .. k .. ": " .. tostring(res))
+			return false
+		end
+		return res
+	end
+end
+
+local function stepBombs(dt)
+	for i = #bombs, 1, -1 do
+		local b = bombs[i]
+		local dead = now() > b.til or not alive(b.char)
+		if b.fuseAt then
+			if now() >= b.fuseAt then
+				local T = b.def.lab
+				blast(b.pos, T.blastR or 10, T.power, T.lift, b.char, b.knocker, b.ownerId, b.def.id)
+				fxAll("boomBlast", b.pos, T.blastR or 10)
+				table.remove(bombs, i)
+			end
+		elseif dead then
+			table.remove(bombs, i)
+		else
+			b.vel = b.vel + Vector3.new(0, -(b.grav or 70) * dt, 0)
+			local nxt = b.pos + b.vel * dt
+			local cast = Workspace:Raycast(b.pos, nxt - b.pos, rayExcl(b.char))
+			local victim = nil
+			for _, e in ipairs(CombatUtil.inRadius(b.pos, b.char, 2.2)) do
+				if alive(e.model) and math.abs(e.root.Position.Y - b.pos.Y) < 4 then
+					victim = e
+					break
+				end
+			end
+			if victim then
+				b.pos = victim.root.Position
+				b.vel = Vector3.new()
+				b.fuseAt = now() + (b.def.lab.fuse or 0.5)
+				fxAll("boomFuse", b.pos, b.def.lab.fuse or 0.5)
+			elseif cast and cast.Normal.Y > 0.45 and b.bounces > 0 then
+				b.bounces -= 1
+				b.pos = cast.Position + cast.Normal * 0.45
+				b.vel = Vector3.new(b.vel.X * 0.72, math.abs(b.vel.Y) * 0.62, b.vel.Z * 0.72)
+				fxAll("boomBounce", b.pos)
+			elseif cast and cast.Normal.Y > 0.45 then
+				b.pos = cast.Position + Vector3.new(0, 0.4, 0)
+				b.vel = Vector3.new()
+				b.fuseAt = now() + (b.def.lab.fuse or 0.5)
+				fxAll("boomFuse", b.pos, b.def.lab.fuse or 0.5)
+			else
+				b.pos = nxt
+			end
+		end
+	end
+end
+
+local function launchUp(e, power, player)
+	if not (e and e.root) then return end
+	e.root.AssemblyLinearVelocity = Vector3.new(e.root.AssemblyLinearVelocity.X * 0.2, power, e.root.AssemblyLinearVelocity.Z * 0.2)
+	local pl = Players:GetPlayerFromCharacter(e.model)
+	if pl then fxTo(pl, "selfHop", power) end
+end
+
+local function stepPlaced()
+	for i = #placed, 1, -1 do
+		local p = placed[i]
+		if now() > p.til or (p.part and not p.part.Parent) then
+			if p.part and p.part.Parent then p.part:Destroy() end
+			table.remove(placed, i)
+		elseif p.kind == "pad" then
+			for _, e in ipairs(nearList(p.pos, p.r, nil, 4)) do
+				local lock = p.lock[e.model]
+				if (not lock or lock < now()) and e.root.AssemblyLinearVelocity.Y < 8 then
+					p.lock[e.model] = now() + 0.8
+					launchUp(e, p.up)
+					fxAll("padPop", p.pos)
+				end
+			end
+		elseif now() >= (p.armed or 0) then
+			local exclude = (p.kind == "fake") and nil or p.owner
+			-- banana, spring and the fake box can catch the owner after the arm delay
+			if p.kind ~= "fake" then exclude = nil end
+			for _, e in ipairs(nearList(p.pos, p.r, nil, 4)) do
+				if e.model ~= p.owner or now() >= (p.armed or 0) then
+					if p.kind == "banana" then
+						local look = unitFlat(e.root.CFrame.LookVector)
+						e.root.AssemblyLinearVelocity = look * (p.slide or 36) + Vector3.new(0, 12, 0)
+						e.root.AssemblyAngularVelocity = Vector3.new(0, 14, 0)
+						local hum = humOf(e.model)
+						if hum then CombatUtil.setMod(hum, "r20_slip", { mult = 0.35 }, 0.8) end
+						fxAll("bananaSlip", p.pos, e.model)
+						if p.part then p.part:Destroy() end
+						p.til = 0
+						break
+					elseif p.kind == "spring" then
+						hit(e, Vector3.new(0, 1, 0), 22, 0.35, p.knocker, p.ownerId, p.id)
+						launchUp(e, p.up)
+						fxAll("springPop", p.pos)
+						if p.part then p.part:Destroy() end
+						p.til = 0
+						break
+					elseif p.kind == "fake" and e.model ~= p.owner then
+						blast(p.pos, p.blastR, p.power, p.lift, p.owner, p.knocker, p.ownerId, p.id)
+						fxAll("fakeBoom", p.pos, p.blastR)
+						if p.part then p.part:Destroy() end
+						p.til = 0
+						break
+					end
+				end
+			end
+		end
+	end
+end
+
+local function stepWings()
+	for char, w in pairs(watches) do
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if w.used or now() > w.til or not alive(char) or not root then
+			watches[char] = nil
+		elseif root.Position.Y < w.y - w.drop then
+			w.used = true
+			root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X * 0.15, w.up, root.AssemblyLinearVelocity.Z * 0.15)
+			local pl = Players:GetPlayerFromCharacter(char)
+			if pl then fxTo(pl, "selfHop", w.up) end
+			fxAll("wingsSave", char, root.Position)
+			watches[char] = nil
+		end
+	end
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	dt = math.min(dt or 0.016, 0.05)
+	stepBombs(dt)
+	stepPlaced()
+	stepWings()
+end)
+
+-- Roster is referenced so a missing module fails at boot, not mid-round.
+if #Roster.ITEMS ~= 20 then
+	warn("[Roster20] expected 20 items, got " .. tostring(#Roster.ITEMS))
+end
+
+print("[Roster20] " .. tostring(#Roster.ITEMS) .. " items, handlers live")

@@ -1,22 +1,69 @@
-# Phase 1 sources to paste into a fresh place
+# Paste the roster of 20 into a place
 
-The live game for this handoff is the v1157 export in `6-SOP-v1157-CURSOR-SOURCES.zip` (service paths under `scripts/`). The loose files `8-` through `14-` are the same bytes for the Nov 15 modules. `main`'s `live-v1109/` and `scripts/work/` are older exports and were not edited. The text bundles `15-` through `26-` are the same ZIP with a two-line header; they were left as the pre-change snapshot so this diff stays reviewable.
+The live game for this handoff is the v1157 export. These steps add the 20-item roster on top of that place. Do this in Roblox Studio on a copy of the place. Do not publish from this repo, and do not merge this branch until you have playtested it.
 
-Apply, on a fresh untouched place, never by publishing this repo:
+Do not run anything inside `1-SOP-DROPTOP-LICENSED-REFERENCE-SOURCES.zip`.
 
-1. Replace these service scripts with the copies in this directory (same path under `scripts/`).
-2. Add `ReplicatedStorage/ItemSystem/ItemPhase1` and `ExtraDefs_Phase1` (new).
-3. Add `ServerScriptService/ItemPhase1Boot` (new). It creates `ItemRoster24`, `ItemEconomy`, and `ItemPhase1Tune` (BoolValues, default true) if the place does not already have them.
-4. Replace the Nov 15 modules from the loose files, which match these service paths:
-   - `8-SOP-v1157-ReplicatedStorage__ItemSystem__ExtraDefs_OvernightNov15.lua`
-   - `9-SOP-v1157-ReplicatedStorage__ItemSystem__N15Shared.lua`
-   - `11-SOP-v1157-ServerScriptService__LabItemsNov15Server.server.lua`
-   - `14-SOP-v1157-StarterPlayer__StarterPlayerScripts__LabItemsNov15Client.client.lua`
+## 1. Scripts to add or replace
 
-Flip a switch off to restore the previous behaviour. `ItemPhase1Tune` is read when `ItemDefs` loads, so flip it before the server starts. Nothing shelved is deleted (`ServerStorage.ShelvedItems_Phase1`, attribute `Phase1Shelved`).
+In `ReplicatedStorage.ItemSystem`, these are ModuleScripts. Replace the two that Phase 1 already added, and add the rest. The name of the ModuleScript is the file name without `.lua`.
 
-Shockwave and Whale power are halfway from the number the hit already uses. With `KnockFixNov10c` on, that is `OrbPower` / `WhalePower` (default 56), not the old def of 98 / 85. Radius, warn, and the boomerang legs are not behind that switch.
+| Studio path | Source file | New or replace |
+| --- | --- | --- |
+| `ReplicatedStorage.ItemSystem.ItemPhase1` | `scripts/ReplicatedStorage/ItemSystem/ItemPhase1.lua` | replace |
+| `ReplicatedStorage.ItemSystem.ExtraDefs_Phase1` | `scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Phase1.lua` | keep, already from Phase 1 |
+| `ReplicatedStorage.ItemSystem.ItemRoster20` | `scripts/ReplicatedStorage/ItemSystem/ItemRoster20.lua` | new |
+| `ReplicatedStorage.ItemSystem.ItemVFXData` | `scripts/ReplicatedStorage/ItemSystem/ItemVFXData.lua` | new |
+| `ReplicatedStorage.ItemSystem.ItemAssets` | `scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua` | new |
+| `ReplicatedStorage.ItemSystem.ItemVFX` | `scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua` | new |
+| `ReplicatedStorage.ItemSystem.ExtraDefs_Roster20` | `scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Roster20.lua` | new |
 
-Centre loot is unchanged: touch to claim, uniform among the Tools currently in `ServerStorage.Items`. With the roster switch on, that folder is the 24. It is not hold-to-claim and not Event-only.
+`ExtraDefs_Roster20` has to sort after `ExtraDefs_Phase1` and `ExtraDefs_OvernightNov15`. The `ExtraDefs_` prefix plus the name `Roster20` does that. Leave the Overnight Nov 15 module in place. It owns the animation aliases (`N15Slam` and the rest) and the old handlers this roster still calls.
 
-Do not run anything inside `1-SOP-DROPTOP-LICENSED-REFERENCE-SOURCES.zip`. See `README-LICENSED-ZIP.txt` inside that archive.
+In `ServerScriptService`:
+
+| Studio path | Source file | Class |
+| --- | --- | --- |
+| `ItemPhase1Boot` | `scripts/ServerScriptService/ItemPhase1Boot.server.lua` | Script (replace the Phase 1 one) |
+| `Roster20Tools` | `scripts/ServerScriptService/Roster20Tools.lua` | ModuleScript |
+| `Roster20Server` | `scripts/ServerScriptService/Roster20Server.server.lua` | Script |
+
+In `StarterPlayer.StarterPlayerScripts`:
+
+| Studio path | Source file | Class |
+| --- | --- | --- |
+| `Roster20Client` | `scripts/StarterPlayer/StarterPlayerScripts/Roster20Client.client.lua` | LocalScript |
+
+Leave the Nov 15 server and client scripts in the place. Bonk Hammer, Rocket Dash, Snap Trap, and Meteor Strike still run through those handlers. The new client wraps their generic neon pop and draws the roster effect instead.
+
+## 2. What you should see on play
+
+`ItemPhase1Boot` creates three BoolValues in `ReplicatedStorage` if they are missing, all defaulting to true:
+
+- `ItemRoster24` — on: only the 20 tools stay in `ServerStorage.Items`. Every other tool moves to `ServerStorage.ShelvedItems_Phase1` and gets the attribute `Phase1Shelved`. Off: the 20 park on that shelf and the previous tools come back. The switch name is still `ItemRoster24` from Phase 1. The roster it gates is the 20.
+- `ItemEconomy` — on: the role bag (two knocks, one move, one control, one guard, one flex). Flex is an event 15% of the time. Off: the old uniform draw among whatever is in the folder.
+- `ItemPhase1Tune` — on: Shockwave, Whale, and Boomerang keep their halfway numbers, and Leaf Blower stays Rare, even while those tools are shelved. Read when `ItemDefs` loads, so flip it before the server starts. Geyser Whistle cooldown parity (2.0 s) is always on.
+
+Snap Trap and Ice Wall keep their names and are rebuilt on boot, because the old model and the new one share a name. Everything else that leaves the pool is moved, not deleted. The place file on disk does not change until you save the running place. The boot script rebuilds the 20 every server start if the saved tool is not tagged `Roster20`.
+
+Centre loot is unchanged: touch to claim, uniform among the tools currently in `ServerStorage.Items`. With the roster switch on, that folder is the 20. It is not hold-to-claim and not event-only.
+
+What each item does, the controls, the numbers, and how it meets the ten VFX rules is in `ITEMS.md` at the repo root.
+
+## 3. Meshes start empty on purpose
+
+`ItemAssets` has `meshId = ""` and `textureId = ""` for every tool. An empty id means the server builds a chunky Part model: two or three flat colors, a Neon accent, an orbit ring, and a black Highlight (`DepthMode` Occluded) standing in for the outline.
+
+The real meshes are the FBX files in `art/export/`. Previews are in `art/previews/`, and `art/previews/contact-sheet.png` shows all 20. Each FBX is one mesh with the black inverted hull already joined in. Roblox will only show that hull as an outline if the MeshPart is single-sided. Leave `DoubleSided` off.
+
+When you are ready to use them:
+
+1. Upload each `art/export/*.fbx` through Studio’s asset manager (or as a MeshPart).
+2. Open `ItemAssets` and paste the mesh asset id into `BY_TOOL["Item Name"].meshId`. Paste a texture id into `textureId` if the upload has one. Vertex colors are already on the mesh (`Col`).
+3. Stop and start the server. `Roster20Tools` rebuilds a tool when its `R20Mesh` attribute does not match the id in `ItemAssets`.
+
+Until those ids are filled in, the procedural parts are the live look. SFX and animations are the existing keys (`Whoosh`, `Boom`, `N15Slam`, and the rest). This paste does not upload audio or animation clips.
+
+## 4. Sanity check
+
+In the server output you should see a line from `Roster20Server` that it is ready, and a line from the boot script about the shelf. Equip any item: a Neon ring should sit on it. Click: a mesh effect should snap in, flash, and shrink. Meteor shows a warning circle for about 1.2 seconds before the hit.

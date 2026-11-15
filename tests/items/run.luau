@@ -35,15 +35,15 @@ local function has(hay, needle)
 end
 
 -- ---------- roster ----------
-test("roster is 24 and the five roles", function()
+test("roster is 20 and the five roles", function()
 	local names = P.rosterNames()
-	eq(#names, 24, "roster size")
+	eq(#names, 20, "roster size")
 	local counts = P.roleCounts()
-	eq(counts.MOVE, 6)
-	eq(counts.KNOCK, 7)
+	eq(counts.MOVE, 4)
+	eq(counts.KNOCK, 5)
 	eq(counts.CONTROL, 4)
-	eq(counts.GUARD, 2)
-	eq(counts.EVENT, 5)
+	eq(counts.GUARD, 5)
+	eq(counts.EVENT, 2)
 	for _, name in ipairs(names) do
 		local card = P.ROSTER[name]
 		eq(type(card.counter), "string")
@@ -53,21 +53,29 @@ test("roster is 24 and the five roles", function()
 end)
 
 test("shelved list is disjoint and includes the known cuts", function()
-	eq(#P.SHELVED, 28, "shelved count")
+	eq(#P.SHELVED, 49, "shelved count")
 	local seen = {}
 	for _, name in ipairs(P.SHELVED) do
 		if P.inRoster(name) then error(name .. " is both roster and shelved") end
 		if seen[name] then error("duplicate shelved " .. name) end
 		seen[name] = true
 	end
-	for _, name in ipairs({ "Tether Ball", "Magnet Mitt", "Firework Jar", "Geyser Whistle", "Rocket Ride", "Banana Peel" }) do
+	for _, name in ipairs({
+		"Tether Ball", "Magnet Mitt", "Firework Jar", "Geyser Whistle", "Rocket Ride",
+		"Swap", "Decoy Duck", "Shuffle", "Snow Globe", "Star Shower", "Whale Call",
+		"Rolling Log", "Boomerang", "Meteor Mitt", "Hover Board", "Bridge Roll",
+		"Foam Bat", "Cherry Bomb", "Shield",
+	}) do
 		if not seen[name] then error("missing shelved " .. name) end
 	end
+	if seen["Banana Peel"] then error("Banana Peel is a live item") end
+	if seen["Bonk Hammer"] then error("Bonk Hammer was shelved") end
+	if not P.inRoster("Snap Trap") or not P.inRoster("Ice Wall") then error("kept names missing") end
 end)
 
 test("shelf moves park non-roster tools and restore only Phase1 shelves", function()
 	local tools = {
-		{ name = "Foam Bat", starter = false, shelved = false },
+		{ name = "Bonk Hammer", starter = false, shelved = false, roster20 = true },
 		{ name = "Rocket Ride", starter = false, shelved = false },
 		{ name = "Sword", starter = true, shelved = false },
 		{ name = "Longbow", starter = false, shelved = false },
@@ -80,23 +88,28 @@ test("shelf moves park non-roster tools and restore only Phase1 shelves", functi
 	end
 	eq(parked["Rocket Ride"], "shelf")
 	eq(parked["Longbow"], "shelf")
-	eq(parked["Foam Bat"], nil)
+	eq(parked["Bonk Hammer"], nil)
 	eq(parked["Sword"], nil)
 	local off = P.planShelfMoves({
 		{ name = "Rocket Ride", shelved = true, phase1 = true },
 		{ name = "Old Nov12", shelved = true, phase1 = false },
-		{ name = "Foam Bat", shelved = false, phase1 = false },
+		{ name = "Bonk Hammer", shelved = false, phase1 = false, roster20 = true },
 	}, false)
-	eq(#off, 1)
-	eq(off[1].name, "Rocket Ride")
-	eq(off[1].to, "items")
+	eq(#off, 2)
+	local back = {}
+	for _, m in ipairs(off) do
+		back[m.name] = m.to
+	end
+	eq(back["Rocket Ride"], "items")
+	eq(back["Bonk Hammer"], "shelf")
 end)
 
 test("pool filter and cap ignore the starter sword", function()
-	eq(P.allowedInPool("Foam Bat", true, false), true)
+	eq(P.allowedInPool("Bonk Hammer", true, false), true)
 	eq(P.allowedInPool("Rocket Ride", true, false), false)
+	eq(P.allowedInPool("Foam Bat", true, false), false)
 	eq(P.allowedInPool("Rocket Ride", false, false), true)
-	eq(P.allowedInPool("Foam Bat", true, true), false)
+	eq(P.allowedInPool("Bonk Hammer", true, true), false)
 	eq(P.cap(true), 4)
 	eq(P.cap(false), 6)
 	local tools = { { starter = true }, { starter = false }, { starter = false }, { starter = false }, { starter = false } }
@@ -146,20 +159,19 @@ test("overlay sets cards and tune, and does not touch anims or sounds", function
 	local shockAnims = tuned.Items.shock.anims
 	local shockSounds = tuned.Items.shock.sounds
 	P.overlay(tuned, { tune = true })
-	eq(tuned.Items.shock.role, "KNOCK")
-	eq(tuned.Items.shock.tier, "Epic")
-	eq(type(tuned.Items.shock.counter), "string")
+	eq(tuned.Items.shock.role, nil)
+	eq(tuned.Items.bat.role, nil)
 	near(tuned.Items.shock.lab.power, 73)
 	near(tuned.Items.shock.lab.radius, 17)
 	near(tuned.Items.shock.lab.lift, 0.62)
 	near(tuned.Items.whale.lab.power, 70.5)
 	near(tuned.Items.whale.lab.warn, 1.3)
-	eq(tuned.Items.whale.timed, false)
+	eq(tuned.Items.whale.timed, nil)
 	near(tuned.Items.boom.lab.outPower, 38)
 	near(tuned.Items.boom.lab.backPower, 33)
 	eq(tuned.Items.boom.lab.power, 46)
 	eq(tuned.Items.leaf.ui.rarity, "Rare")
-	eq(tuned.Items.leaf.tier, "Rare")
+	eq(tuned.Items.leaf.tier, nil)
 	eq(tuned.Items.bat.lab.power, 24)
 	eq(tuned.Items.geyser.cooldown, 2)
 	eq(tuned.Items.geyser.lab.cooldown, 2)
@@ -168,7 +180,7 @@ test("overlay sets cards and tune, and does not touch anims or sounds", function
 	local plain = sample()
 	P.overlay(plain, { tune = false })
 	eq(plain.Items.shock.lab.power, 98)
-	eq(plain.Items.shock.role, "KNOCK")
+	eq(plain.Items.shock.role, nil)
 	eq(plain.Items.leaf.ui.rarity, "Epic")
 	eq(plain.Items.geyser.cooldown, 2)
 	eq(plain.Items.geyser.lab.cooldown, 2)
@@ -234,7 +246,7 @@ test("legacy drip wastes grants and keeps the timer moving", function()
 	if state.nextAt <= 60 then error("legacy timer did not keep advancing") end
 end)
 
-test("role bag repeats, skips events and shelved names, and the first draw is not epic", function()
+test("role bag repeats, keeps events rare, skips shelved names, and the first draw is not epic", function()
 	local names = P.rosterNames()
 	for _, extra in ipairs(P.SHELVED) do
 		names[#names + 1] = extra
@@ -247,12 +259,13 @@ test("role bag repeats, skips events and shelved names, and the first draw is no
 		local name = P.pickName(state, names, { economyOn = true, rng = rng })
 		local card = P.ROSTER[name]
 		if not card then error("drew a non-roster name " .. tostring(name)) end
-		if card.role == "EVENT" then error("event in a timed draw: " .. name) end
 		counts[name] = (counts[name] or 0) + 1
 		roles[card.role] += 1
 	end
 	if roles.KNOCK < 3500 or roles.KNOCK > 7000 then error("knock share " .. roles.KNOCK) end
-	if (counts["Foam Bat"] or 0) < 500 then error("Foam Bat too rare to learn: " .. tostring(counts["Foam Bat"])) end
+	if roles.EVENT > 1200 then error("events too common " .. roles.EVENT) end
+	if roles.EVENT < 50 then error("events never showed up " .. roles.EVENT) end
+	if (counts["Bonk Hammer"] or 0) < 500 then error("Bonk Hammer too rare to learn: " .. tostring(counts["Bonk Hammer"])) end
 	local repeats = 0
 	for _ = 1, 400 do
 		local st = P.newGrantState(nil)
@@ -454,6 +467,25 @@ test("kept sources call the phase 1 helpers", function()
 	has(boot, "Phase1Shelved")
 	has(overlay, "Phase1.overlay")
 	has(hud, "SOPItemCap")
+	local roster = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemRoster20.lua")
+	local assets = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua")
+	local vfxData = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFXData.lua")
+	local vfx = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua")
+	local server = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Server.server.lua")
+	local tools = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Tools.lua")
+	local client = fs.readFile("current-v1157/scripts/StarterPlayer/StarterPlayerScripts/Roster20Client.client.lua")
+	local defs = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Roster20.lua")
+	has(roster, "Bonk Hammer")
+	has(roster, "Tornado Fan")
+	has(assets, "meshId = \"\"")
+	has(vfxData, "M.SNAP = 0.06")
+	has(vfx, "EasingStyle.Back")
+	has(server, "N9.hit")
+	has(server, "R20Bubble")
+	has(tools, "Highlight")
+	has(client, "fromLegacy")
+	has(defs, "Phase1.overlay")
+	has(boot, "Roster20Tools")
 	if fs.isFile("current-v1157/scripts/ServerScriptService/CenterLootSpawner.server.lua") then
 		error("centre loot was edited; Phase 1 keeps the current orb")
 	end
@@ -475,6 +507,14 @@ test("edited sources parse as Luau", function()
 		"14-SOP-v1157-StarterPlayer__StarterPlayerScripts__LabItemsNov15Client.client.lua",
 		"8-SOP-v1157-ReplicatedStorage__ItemSystem__ExtraDefs_OvernightNov15.lua",
 		"9-SOP-v1157-ReplicatedStorage__ItemSystem__N15Shared.lua",
+		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemRoster20.lua",
+		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua",
+		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFXData.lua",
+		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua",
+		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Roster20.lua",
+		"current-v1157/scripts/ServerScriptService/Roster20Server.server.lua",
+		"current-v1157/scripts/ServerScriptService/Roster20Tools.lua",
+		"current-v1157/scripts/StarterPlayer/StarterPlayerScripts/Roster20Client.client.lua",
 	}
 	for _, path in ipairs(files) do
 		local ok, err = pcall(function()
@@ -489,6 +529,65 @@ test("licensed zip has no executable hooks or installers", function()
 	if not result.ok then
 		error(result.stderr ~= "" and result.stderr or result.stdout)
 	end
+end)
+
+-- ---------- roster 20 numbers, assets, vfx rules ----------
+local R20 = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemRoster20")
+local Assets = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAssets")
+local VFX = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFXData")
+
+test("every live item has a card, a cap-legal hit, a windup and ten vfx rules", function()
+	eq(#R20.ITEMS, 20)
+	local cats = { Combat = 0, Mobility = 0, Trap = 0, Buff = 0, Event = 0 }
+	for _, item in ipairs(R20.ITEMS) do
+		eq(P.inRoster(item.tool), true)
+		eq(type(item.control), "string")
+		eq(type(item.desc), "string")
+		eq(type(item.source), "string")
+		eq(type(item.sounds), "table")
+		eq(type(item.anim), "string")
+		if not R20.powerOk(item) then error(item.tool .. " power over the tier cap") end
+		if not R20.verticalOk(item) then error(item.tool .. " vertical over the cap") end
+		if not R20.ccOk(item) then error(item.tool .. " cc over 1.5s") end
+		if not R20.windupOk(item) then error(item.tool .. " windup out of range") end
+		if not R20.rulesOk(item) then error(item.tool .. " needs 10 vfx rule lines") end
+		cats[item.category] = (cats[item.category] or 0) + 1
+		local comp = VFX.get(item.vfx)
+		if not comp then error(item.tool .. " missing vfx composition") end
+		if not VFX.timingOk(comp) then error(item.tool .. " vfx timing") end
+		if math.abs(comp.anticipation - item.windup) > 1e-6 then
+			error(item.tool .. " windup does not match its vfx anticipation")
+		end
+		local spec = Assets.get(item.tool)
+		if not spec then error(item.tool .. " missing asset") end
+		if not Assets.idsEmpty(spec) then error(item.tool .. " mesh id should start empty") end
+		if not Assets.fallbackOk(spec) then error(item.tool .. " procedural fallback is incomplete") end
+	end
+	eq(cats.Combat, 5)
+	eq(cats.Mobility, 4)
+	eq(cats.Trap, 4)
+	eq(cats.Buff, 5)
+	eq(cats.Event, 2)
+	eq(R20.get("Snap Trap").lab.root, 1.5)
+	eq(R20.get("Boom Blaster").lab.fuse, 0.5)
+	eq(R20.get("Meteor Strike").lab.delay, 1.2)
+	eq(R20.get("Bonk Hammer").mech, "n15_foambat")
+	eq(R20.get("Rocket Dash").mech, "n15_dash")
+	eq(R20.get("Meteor Strike").mech, "n15_comet")
+	eq(R20.get("Grapple Hook").mech, "r20_grapple")
+end)
+
+test("vfx snap is one to two frames and dissipation shrinks", function()
+	eq(VFX.SNAP, 0.06)
+	if VFX.DISSIPATE < 0.5 then error("dissipate too short") end
+	local vfx = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua")
+	has(vfx, "EasingStyle.Back")
+	has(vfx, "Size = full * 0.04")
+	has(vfx, "PointLight")
+	has(vfx, "ParticleEmitter")
+	has(vfx, "Highlight")
+	local assets = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua")
+	has(assets, "Inverted hull")
 end)
 
 print(string.format("items fixtures: %d passed, %d failed", passed, failed))
