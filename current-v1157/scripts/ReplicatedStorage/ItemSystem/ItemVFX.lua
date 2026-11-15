@@ -656,6 +656,49 @@ end
 
 local idleAngle = 0
 local idleRings = {}
+
+local function accentOf(tool)
+	local accent = tool:GetAttribute("R20Accent")
+	if typeof(accent) == "Color3" then
+		return accent
+	end
+	return Color3.fromRGB(255, 220, 120)
+end
+
+local function trackTool(tool, seen)
+	local handle = tool:FindFirstChild("Handle")
+	if not (handle and handle:IsA("BasePart")) then
+		return
+	end
+	seen[tool] = true
+	local color = accentOf(tool)
+	local ring = idleRings[tool]
+	if not ring or not ring.Parent then
+		ring = part(Vector3.new(0.045, 2.4, 2.4), handle.CFrame, color, Enum.Material.Neon, Enum.PartType.Cylinder)
+		ring.Name = "ClientOrbit"
+		idleRings[tool] = ring
+	end
+	ring.Color = color
+	-- Thin ring, tilted, orbiting outside the mesh so it does not cover the silhouette.
+	ring.CFrame = handle.CFrame * CFrame.new(0, 0.85, 0) * CFrame.Angles(math.rad(68), idleAngle, math.rad(90))
+	local equipped = tool.Parent and tool.Parent:FindFirstChildOfClass("Humanoid") ~= nil
+	local glow = tool:FindFirstChild("PickupGlow")
+	if equipped then
+		if glow then
+			glow:Destroy()
+		end
+	elseif not glow then
+		glow = Instance.new("Highlight")
+		glow.Name = "PickupGlow"
+		glow.FillTransparency = 0.85
+		glow.OutlineTransparency = 0.35
+		glow.FillColor = color
+		glow.OutlineColor = color
+		glow.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow.Parent = tool
+	end
+end
+
 function M.stepIdle(dt)
 	idleAngle += dt * 2.2
 	local seen = {}
@@ -664,24 +707,21 @@ function M.stepIdle(dt)
 		if char then
 			for _, child in ipairs(char:GetChildren()) do
 				if child:IsA("Tool") and child:GetAttribute("Roster20") == true then
-					local handle = child:FindFirstChild("Handle")
-					if handle and handle:IsA("BasePart") then
-						seen[child] = true
-						local ring = idleRings[child]
-						if not ring or not ring.Parent then
-							ring = part(Vector3.new(0.08, 1.3, 1.3), handle.CFrame, Color3.fromRGB(255, 220, 120), Enum.Material.Neon, Enum.PartType.Cylinder)
-							ring.Name = "ClientOrbit"
-							idleRings[child] = ring
-						end
-						ring.CFrame = handle.CFrame * CFrame.new(0, 1.1, 0) * CFrame.Angles(0, idleAngle, math.rad(90))
-					end
+					trackTool(child, seen)
 				end
 			end
+		end
+	end
+	for _, child in ipairs(Workspace:GetChildren()) do
+		if child:IsA("Tool") and child:GetAttribute("Roster20") == true then
+			trackTool(child, seen)
 		end
 	end
 	for tool, ring in pairs(idleRings) do
 		if not seen[tool] then
 			if ring then ring:Destroy() end
+			local glow = tool.Parent and tool:FindFirstChild("PickupGlow")
+			if glow then glow:Destroy() end
 			idleRings[tool] = nil
 		end
 	end

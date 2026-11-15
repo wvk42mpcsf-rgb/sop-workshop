@@ -52,9 +52,9 @@ What each item does, the controls, the numbers, and how it meets the ten VFX rul
 
 ## 3. Meshes start empty on purpose
 
-`ItemAssets` has `meshId = ""` and `textureId = ""` for every tool. An empty id means the server builds a chunky Part model: two or three flat colors, a Neon accent, an orbit ring, and a black Highlight (`DepthMode` Occluded) standing in for the outline.
+`ItemAssets` has `meshId = ""` and `textureId = ""` for every tool. An empty id means the server builds a chunky Part model: several flat colors and one Neon accent. There is no orbit ring welded to the tool and no black Highlight.
 
-The real meshes are the FBX files in `art/export/`. Previews are in `art/previews/`, and `art/previews/contact-sheet.png` shows all 20. Each FBX is one mesh with the black inverted hull already joined in. Roblox will only show that hull as an outline if the MeshPart is single-sided. Leave `DoubleSided` off.
+The real meshes are the FBX files in `art/export/`. Previews are in `art/previews/`. `art/previews/contact-sheet.png` shows all 20, and `art/previews/comparison-heroes.png` puts Bonk Hammer, Punch Glove Gun, and Thunder Staff beside the reference craft. Each FBX is one smooth bevelled mesh with weighted normals and no inverted-hull outline. Upload it as a single-sided MeshPart.
 
 When you are ready to use them:
 
@@ -62,8 +62,8 @@ When you are ready to use them:
 2. Open `ItemAssets` and paste the mesh asset id into `BY_TOOL["Item Name"].meshId`. Paste a texture id into `textureId` if the upload has one. Vertex colors are already on the mesh (`Col`).
 3. Stop and start the server. `Roster20Tools` rebuilds a tool when its `R20Mesh` attribute does not match the id in `ItemAssets`.
 
-Until those ids are filled in, the procedural parts are the live look. SFX and animations are the existing keys (`Whoosh`, `Boom`, `N15Slam`, and the rest). This paste does not upload audio or animation clips.
+Until those ids are filled in, the procedural parts are the live look. SFX and animations are the existing keys (`Whoosh`, `Boom`, `N15Slam`, and the rest). This paste does not upload audio or animation clips. The client draws a thin accent ring outside the item, and a subtle accent Highlight only while the tool is in the world.
 
 ## 4. Sanity check
 
-In the server output you should see a line from `Roster20Server` that it is ready, and a line from the boot script about the shelf. Equip any item: a Neon ring should sit on it. Click: a mesh effect should snap in, flash, and shrink. Meteor shows a warning circle for about 1.2 seconds before the hit.
+In the server output you should see a line from `Roster20Server` that it is ready, and a line from the boot script about the shelf. Equip any item: a thin Neon ring should orbit outside it, not cover it. Click: a mesh effect should snap in, flash, and shrink. Meteor shows a warning circle for about 1.2 seconds before the hit. A tool sitting in the world gets a soft accent Highlight; that highlight goes away once someone equips it.

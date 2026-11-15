@@ -20,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EXPORT = ROOT / "export"
 PREVIEW = ROOT / "previews"
 
-# Hard-edge bevel. One segment keeps the tri count inside a Roblox tool budget.
+# Smooth chamfer. Two segments on small parts, three on the big forms. Angle-limited.
 BEVEL = 0.028
-BEVEL_SEGS = 1
+BEVEL_SEGS = 2
 
 
 def reset_scene():
@@ -37,26 +37,27 @@ def _link(obj):
     return obj
 
 
-def _material(name, rgb, emit=0.0, roughness=0.45):
+def _material(name, rgb, emit=0.0, roughness=0.42, metal=0.0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     mat.use_backface_culling = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    r, g, b = rgb
-    color = (r, g, b, 1.0)
+    color = (rgb[0], rgb[1], rgb[2], 1.0)
     bsdf.inputs["Base Color"].default_value = color
     bsdf.inputs["Roughness"].default_value = roughness
+    metallic = bsdf.inputs.get("Metallic")
+    if metallic is not None:
+        metallic.default_value = metal
     spec = bsdf.inputs.get("Specular IOR Level") or bsdf.inputs.get("Specular")
     if spec is not None:
-        spec.default_value = 0.2
+        spec.default_value = 0.45 if metal > 0.2 else 0.28
     if emit > 0:
         emission = bsdf.inputs.get("Emission Color") or bsdf.inputs.get("Emission")
         if emission is not None:
             emission.default_value = color
         strength = bsdf.inputs.get("Emission Strength")
         if strength is not None:
-            # Standard view clips strong emission to white. Keep the accent colour.
-            strength.default_value = min(emit, 1.6)
+            strength.default_value = emit
     return mat
 
 
@@ -72,67 +73,161 @@ def _paint(obj, rgb):
 def _bevel(obj):
     dims = obj.dimensions
     smallest = min(dims.x, dims.y, dims.z)
-    if smallest < 0.09:
-        return
+    if smallest < 0.03:
+        return False
     mod = obj.modifiers.new("Bevel", "BEVEL")
-    mod.width = min(BEVEL, smallest * 0.22)
-    mod.segments = BEVEL_SEGS
+    mod.width = min(BEVEL, smallest * 0.14)
+    mod.segments = 3 if smallest > 0.22 else BEVEL_SEGS
     mod.limit_method = "ANGLE"
-    mod.angle_limit = math.radians(40)
+    mod.angle_limit = math.radians(32)
+    mod.harden_normals = True
+    mod.miter_outer = "MITER_ARC"
+    bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.modifier_apply(modifier=mod.name)
     obj.select_set(False)
+    return True
 
 
-def _shade_flat(obj):
+def _shade_smooth(obj):
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
     for poly in obj.data.polygons:
-        poly.use_smooth = False
+        poly.use_smooth = True
+    wn = obj.modifiers.new("WN", "WEIGHTED_NORMAL")
+    wn.keep_sharp = True
+    wn.weight = 50
+    wn.thresh = math.radians(45)
+    bpy.ops.object.modifier_apply(modifier=wn.name)
+    obj.select_set(False)
 
 
-def _finish_piece(obj, rgb, emit):
-    _bevel(obj)
-    _shade_flat(obj)
+def _taper_z(obj, amount):
+    mesh = obj.data
+    zs = [v.co.z for v in mesh.vertices]
+    z0, z1 = min(zs), max(zs)
+    span = z1 - z0
+    if span < 1e-6:
+        return
+    for vert in mesh.vertices:
+        t = (vert.co.z - z0) / span
+        scale = 1.0 - amount * t
+        vert.co.x *= scale
+        vert.co.y *= scale
+    mesh.update()
+
+
+def _finish_piece(obj, rgb, emit, roughness=0.42, metal=0.0, bevel=True):
+    if bevel:
+        _bevel(obj)
+    _shade_smooth(obj)
     _paint(obj, rgb)
-    mat = _material(obj.name, rgb, emit)
+    mat = _material(obj.name, rgb, emit, roughness, metal)
     obj.data.materials.append(mat)
     return obj
 
 
-def box(name, loc, size, rgb, emit=0.0):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+def box(name, loc, size, rgb, rot=(0, 0, 0), emit=0.0, roughness=0.48, metal=0.0, taper=0.0):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0))
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = size
     bpy.ops.object.transform_apply(scale=True)
-    return _finish_piece(obj, rgb, emit)
+    if taper:
+        _taper_z(obj, taper)
+    obj.rotation_euler = rot
+    obj.location = loc
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.transform_apply(rotation=True)
+    return _finish_piece(obj, rgb, emit, roughness, metal)
 
 
-def cyl(name, loc, radius, depth, rgb, rot=(0, 0, 0), emit=0.0, verts=12):
+def cyl(name, loc, radius, depth, rgb, rot=(0, 0, 0), emit=0.0, verts=10, roughness=0.4, metal=0.0, bevel=True):
     bpy.ops.mesh.primitive_cylinder_add(
         vertices=verts, radius=radius, depth=depth, location=loc, rotation=rot
     )
     obj = bpy.context.active_object
     obj.name = name
-    return _finish_piece(obj, rgb, emit)
+    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=bevel)
 
 
-def ball(name, loc, radius, rgb, emit=0.0, segs=12, rings=8):
+def ball(name, loc, radius, rgb, emit=0.0, segs=12, rings=8, roughness=0.4, metal=0.0, scale=(1, 1, 1)):
     bpy.ops.mesh.primitive_uv_sphere_add(
         segments=segs, ring_count=rings, radius=radius, location=loc
     )
     obj = bpy.context.active_object
     obj.name = name
-    return _finish_piece(obj, rgb, emit)
+    obj.scale = scale
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.transform_apply(scale=True)
+    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=False)
 
 
-def cone(name, loc, r1, r2, depth, rgb, rot=(0, 0, 0), emit=0.0, verts=10):
+def cord(name, z0, z1, radius, turns, rgb, depth=0.018, emit=0.0, roughness=0.45, metal=0.0):
+    """One bevelled spiral cord. This is the wrap, not a scatter of bars."""
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = depth
+    curve.bevel_resolution = 2
+    spline = curve.splines.new("POLY")
+    steps = max(12, int(turns * 18))
+    spline.points.add(steps)
+    for i in range(steps + 1):
+        t = i / steps
+        ang = t * turns * math.pi * 2
+        z = z0 + (z1 - z0) * t
+        spline.points[i].co = (math.cos(ang) * radius, math.sin(ang) * radius, z, 1)
+    obj = bpy.data.objects.new(name, curve)
+    _link(obj)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    _shade_smooth(obj)
+    _paint(obj, rgb)
+    obj.data.materials.append(_material(name, rgb, emit, roughness, metal))
+    return obj
+
+
+def helix(prefix, z0, z1, radius, turns, rgb, emit=0.0, thickness=0.04, roughness=0.5, metal=0.0):
+    """Overlapping bars lying on a cylinder so a wrap reads as one cord."""
+    count = max(6, int(turns * 6))
+    for i in range(count):
+        t = i / max(count - 1, 1)
+        ang = t * turns * math.pi * 2
+        z = z0 + (z1 - z0) * t
+        length = max(0.12, (z1 - z0) / count * 2.4)
+        box(
+            f"{prefix}{i}",
+            (math.cos(ang) * radius, math.sin(ang) * radius, z),
+            (length, thickness, thickness * 0.65),
+            rgb,
+            rot=(turns * 0.15, 0, ang + math.pi / 2),
+            emit=emit,
+            roughness=roughness,
+            metal=metal,
+        )
+
+
+def rock(name, loc, radius, rgb, roughness=0.72):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=radius, location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    return _finish_piece(obj, rgb, 0.0, roughness, 0.0, bevel=False)
+
+
+def cone(name, loc, r1, r2, depth, rgb, rot=(0, 0, 0), emit=0.0, verts=8, roughness=0.35, metal=0.0):
     bpy.ops.mesh.primitive_cone_add(
         vertices=verts, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot
     )
     obj = bpy.context.active_object
     obj.name = name
-    return _finish_piece(obj, rgb, emit)
+    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=False)
 
 
 def torus(name, loc, major, minor, rgb, rot=(0, 0, 0), emit=0.0):
@@ -146,10 +241,9 @@ def torus(name, loc, major, minor, rgb, rot=(0, 0, 0), emit=0.0):
     )
     obj = bpy.context.active_object
     obj.name = name
-    # A torus is already rounded. Skip the bevel so the ring stays under the tri budget.
-    _shade_flat(obj)
+    _shade_smooth(obj)
     _paint(obj, rgb)
-    obj.data.materials.append(_material(name, rgb, emit))
+    obj.data.materials.append(_material(name, rgb, emit, 0.32, 0.65 if emit <= 0 else 0.0))
     return obj
 
 
@@ -237,47 +331,93 @@ def _item_bounds():
     return center, max(radius, 0.3)
 
 
-def _preview_rig():
-    center, radius = _item_bounds()
+def _gradient_world():
     world = bpy.data.worlds.new("Studio")
     bpy.context.scene.world = world
     world.use_nodes = True
-    bg = world.node_tree.nodes.get("Background")
-    bg.inputs["Color"].default_value = (0.58, 0.7, 0.82, 1)
-    bg.inputs["Strength"].default_value = 0.55
+    nt = world.node_tree
+    bg = nt.nodes.get("Background")
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    grad = nt.nodes.new("ShaderNodeTexGradient")
+    grad.gradient_type = "LINEAR"
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.05
+    ramp.color_ramp.elements[0].color = (0.012, 0.02, 0.05, 1)
+    ramp.color_ramp.elements[1].position = 0.95
+    ramp.color_ramp.elements[1].color = (0.04, 0.07, 0.14, 1)
+    nt.links.new(coord.outputs["Window"], grad.inputs["Vector"])
+    nt.links.new(grad.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = 1.0
 
-    bpy.ops.mesh.primitive_plane_add(size=12, location=(0, 0, -0.02))
+
+def _freestyle():
+    scene = bpy.context.scene
+    scene.render.use_freestyle = True
+    scene.render.line_thickness_mode = "ABSOLUTE"
+    fs = bpy.context.view_layer.freestyle_settings
+    fs.crease_angle = math.radians(80)
+    if not fs.linesets:
+        fs.linesets.new("Ink")
+    for lineset in fs.linesets:
+        lineset.select_silhouette = True
+        lineset.select_crease = True
+        lineset.select_border = True
+        for flag, value in (
+            ("select_edge_mark", False),
+            ("select_contour", False),
+            ("select_external_contour", True),
+            ("select_material_boundary", False),
+            ("select_suggestive_contour", False),
+            ("select_ridge_valley", False),
+        ):
+            if hasattr(lineset, flag):
+                setattr(lineset, flag, value)
+        ink = lineset.linestyle
+        if ink is None:
+            ink = bpy.data.linestyles.new(lineset.name + "Style")
+            lineset.linestyle = ink
+        ink.color = (0.01, 0.01, 0.012)
+        ink.thickness = 2.4
+        ink.alpha = 1.0
+
+
+def _preview_rig():
+    center, radius = _item_bounds()
+    _gradient_world()
+
+    bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 0, -0.04))
     floor = bpy.context.active_object
     floor.name = "PreviewFloor"
-    floor.data.materials.append(_material("Floor", (0.46, 0.56, 0.66), 0, roughness=0.85))
+    floor.data.materials.append(_material("Floor", (0.02, 0.03, 0.055), 0, roughness=0.92))
 
-    direction = Vector((0.9, -1.05, 0.62)).normalized()
-    distance = radius * 3.15
+    direction = Vector((1.05, -0.92, 0.48)).normalized()
+    distance = radius * 3.05
 
     key = bpy.data.lights.new("Key", "AREA")
-    key.energy = 160
-    key.size = radius * 3.5
+    key.energy = 140
+    key.size = radius * 2.4
     key_obj = bpy.data.objects.new("Key", key)
     _link(key_obj)
-    key_obj.location = center + Vector((1.4, -1.1, 1.8)).normalized() * distance
+    key_obj.location = center + Vector((1.2, -1.3, 1.7)).normalized() * distance
     _look_at(key_obj, center)
 
     fill = bpy.data.lights.new("Fill", "AREA")
-    fill.energy = 70
+    fill.energy = 28
     fill.size = radius * 4
-    fill.color = (0.75, 0.85, 1.0)
+    fill.color = (0.7, 0.78, 1.0)
     fill_obj = bpy.data.objects.new("Fill", fill)
     _link(fill_obj)
-    fill_obj.location = center + Vector((-1.3, -0.4, 0.7)).normalized() * distance
+    fill_obj.location = center + Vector((-1.2, -0.2, 0.5)).normalized() * distance
     _look_at(fill_obj, center)
 
     rim = bpy.data.lights.new("Rim", "AREA")
-    rim.energy = 40
-    rim.size = radius * 2
-    rim.color = (1.0, 0.9, 0.75)
+    rim.energy = 55
+    rim.size = radius * 1.6
+    rim.color = (1.0, 0.92, 0.8)
     rim_obj = bpy.data.objects.new("Rim", rim)
     _link(rim_obj)
-    rim_obj.location = center + Vector((-0.4, 1.4, 0.9)).normalized() * distance
+    rim_obj.location = center + Vector((-0.3, 1.5, 0.8)).normalized() * distance
     _look_at(rim_obj, center)
 
     cam_data = bpy.data.cameras.new("Cam")
@@ -307,7 +447,7 @@ def render_preview(path):
     except TypeError:
         scene.render.engine = "BLENDER_EEVEE_NEXT"
     if hasattr(scene, "eevee"):
-        scene.eevee.taa_render_samples = 8
+        scene.eevee.taa_render_samples = 12
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     scene.render.filepath = str(path)
@@ -328,7 +468,7 @@ def export_fbx(path):
         use_selection=True,
         apply_scale_options="FBX_SCALE_ALL",
         object_types={"MESH"},
-        mesh_smooth_type="FACE",
+        mesh_smooth_type="OFF",
         use_mesh_modifiers=True,
         colors_type="SRGB",
         add_leaf_bones=False,
@@ -339,14 +479,17 @@ def export_fbx(path):
 
 
 def publish(name, stem):
-    """Outline, join, render a 3/4 preview, export FBX. Returns the tri count."""
-    add_outline()
+    """Render on the dark backdrop, then export the smooth mesh. No outline hull."""
+    meshes = _meshes()
+    names = [obj.name for obj in meshes]
+    print(f"{name} parts {len(meshes)}")
+    print("PARTS " + ", ".join(names))
+    render_preview(PREVIEW / f"{stem}.png")
     obj = join_named(name)
     count = tri_count(obj)
-    if count > 4000:
-        print(f"WARN {name} tris {count} over 4000")
-    else:
-        print(f"{name} tris {count}")
-    render_preview(PREVIEW / f"{stem}.png")
+    flag = "OK"
+    if count > 5200 or count < 1800:
+        flag = "WARN"
+    print(f"{flag} {name} tris {count}")
     export_fbx(EXPORT / f"{stem}.fbx")
     return count

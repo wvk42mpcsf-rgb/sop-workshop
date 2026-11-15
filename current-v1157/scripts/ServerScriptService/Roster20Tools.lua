@@ -1,6 +1,6 @@
 -- Roster20Tools. Builds the 20 live Tools.
--- Empty meshId: chunky Parts, one Neon accent, an OrbitRing, idle motes, and a black Highlight
--- (Roblox has no outline shader; the FBX bakes an inverted hull instead, used once meshId is set).
+-- Empty meshId: chunky Parts and one Neon accent. No outline hull and no black Highlight.
+-- Idle motes sit on the first Neon part. A thin orbit ring is client-only, outside the mesh.
 local M = {}
 
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
@@ -53,6 +53,8 @@ function M.buildTool(item, spec)
 	tool:SetAttribute("R20Id", item.id)
 	tool:SetAttribute("R20Category", item.category)
 	tool:SetAttribute("R20Mesh", spec.meshId or "")
+	local accent = spec.accent or { 255, 220, 120 }
+	tool:SetAttribute("R20Accent", Color3.fromRGB(accent[1], accent[2], accent[3]))
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
@@ -78,6 +80,7 @@ function M.buildTool(item, spec)
 		mesh.Parent = tool
 		weld(handle, mesh)
 	else
+		local motesHost = nil
 		for _, ps in ipairs(spec.parts or {}) do
 			local part
 			if ps.shape == "Wedge" then
@@ -96,32 +99,28 @@ function M.buildTool(item, spec)
 			part.CFrame = cf(ps.pos, ps.rot) * nfix
 			part.Parent = tool
 			weld(handle, part)
-			if ps.name == "OrbitRing" then
-				local pe = Instance.new("ParticleEmitter")
-				pe.Name = "IdleMotes"
-				pe.Rate = 4
-				pe.Lifetime = NumberRange.new(0.45, 0.8)
-				pe.Speed = NumberRange.new(0.3, 1)
-				pe.Acceleration = Vector3.new(0, 1.4, 0)
-				pe.Size = NumberSequence.new(0.12)
-				pe.Transparency = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, 0),
-					NumberSequenceKeypoint.new(0.7, 0),
-					NumberSequenceKeypoint.new(1, 1),
-				})
-				pe.LightEmission = 1
-				pe.Color = ColorSequence.new(part.Color)
-				pe.Texture = SPARK
-				pe.Parent = part
+			if ps.material == "Neon" and not motesHost then
+				motesHost = part
 			end
 		end
-		local hl = Instance.new("Highlight")
-		hl.Name = "Outline"
-		hl.FillTransparency = 1
-		hl.OutlineTransparency = 0.15
-		hl.OutlineColor = Color3.new(0, 0, 0)
-		hl.DepthMode = Enum.HighlightDepthMode.Occluded
-		hl.Parent = tool
+		if motesHost then
+			local pe = Instance.new("ParticleEmitter")
+			pe.Name = "IdleMotes"
+			pe.Rate = 4
+			pe.Lifetime = NumberRange.new(0.45, 0.8)
+			pe.Speed = NumberRange.new(0.3, 1)
+			pe.Acceleration = Vector3.new(0, 1.4, 0)
+			pe.Size = NumberSequence.new(0.12)
+			pe.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.7, 0),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			pe.LightEmission = 1
+			pe.Color = ColorSequence.new(motesHost.Color)
+			pe.Texture = SPARK
+			pe.Parent = motesHost
+		end
 	end
 
 	local g = spec.grip or {}

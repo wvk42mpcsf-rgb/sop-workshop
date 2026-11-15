@@ -46,7 +46,7 @@ M.ITEMS = {
 			"The crack and the chips shrink to nothing as they fade.",
 			"Anticipation 0.28 s hammer glow, then a white flash, shake and FOV kick, then 0.55 s shrink.",
 			"Orange hammer, cyan crack. One accent.",
-			"The export bakes an inverted-hull outline. The procedural tool uses a black Highlight (Occluded).",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Slate chips fly out of the crack and shrink as they fall.",
 			"The crack ring is stuck to the ground at your feet.",
 			"A cyan orbit ring spins on the hammer head while it is held."
@@ -75,7 +75,7 @@ M.ITEMS = {
 			"The cloud shrinks away instead of only fading.",
 			"Fuse ring 0.5 s, then flash, shake and FOV kick, then 0.55 s shrink.",
 			"Crimson bomb, gold fuse.",
-			"Inverted-hull outline baked in the export. Highlight fallback on the procedural bomb.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Brick chunks fly out and shrink.",
 			"A shockwave ring sits on the ground under the dome.",
 			"The fuse tip orbits a tiny ember while the bomb is held."
@@ -104,7 +104,7 @@ M.ITEMS = {
 			"Glove and disc shrink back to the barrel.",
 			"Spring gather 0.22 s, flash and shake on the hit, then 0.55 s shrink.",
 			"Red glove, black gun, gold spring.",
-			"Inverted hull on the export. Highlight on the procedural gun.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Small hard star chips burst at the fist.",
 			"A contact ring stamps the ground under the person who was hit.",
 			"A gold ring orbits the barrel while the gun is held."
@@ -133,7 +133,7 @@ M.ITEMS = {
 			"Shards shrink out.",
 			"Ground rune on the target for 0.24 s, then flash, shake, then 0.55 s shrink.",
 			"Cyan bolt on a dark staff, gold bands.",
-			"Inverted hull on the staff. Highlight fallback while the mesh id is empty.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Crystal shards spit out of the impact and shrink.",
 			"The warning rune is flat on the ground under the target.",
 			"The crystal on the staff orbits while held."
@@ -162,7 +162,7 @@ M.ITEMS = {
 			"Ring and pillars shrink into the ground.",
 			"The jump is the 0.42 s anticipation, then flash, shake and FOV kick, then 0.55 s shrink.",
 			"Yellow boot, orange shock.",
-			"Inverted hull on the boot. Highlight fallback in-game until the mesh is uploaded.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Rock chunks burst outward and shrink as they fall.",
 			"The ring is anchored to the landing point.",
 			"An orange rune orbits the sole while the boot is held."
@@ -191,7 +191,7 @@ M.ITEMS = {
 			"Flame chunks shrink behind you.",
 			"Nozzle gather 0.2 s, flash, then the trail shrinks over 0.55 s.",
 			"White body, orange fire.",
-			"Inverted hull on the export. Highlight on the procedural rocket.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Ember chunks drop and shrink.",
 			"A scorch line of hard marks sticks to the ground along the dash.",
 			"An orange ring orbits the nozzle while held."
@@ -220,7 +220,7 @@ M.ITEMS = {
 			"The rope shrinks away after you arrive.",
 			"A 0.2 s aim glint, latch flash and shake, then the rope shrinks over 0.55 s.",
 			"Teal hook, gold spool.",
-			"Inverted hull baked into the hook. Highlight fallback on the procedural tool.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"A few chips pop off the latch point and shrink.",
 			"A rune ring stamps the surface you grabbed.",
 			"A gold ring orbits the spool while held."
@@ -249,7 +249,7 @@ M.ITEMS = {
 			"The ring and the cubes shrink.",
 			"Coil squash 0.2 s as someone lands, flash, then 0.55 s shrink.",
 			"Pink pad, yellow spring.",
-			"Inverted hull on the pad mesh. Highlight on the procedural pad.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Hard cubes fly up and shrink.",
 			"The pad is a placed model sitting on the ground.",
 			"A yellow ring orbits the spring while the pad is held, and while it sits."
@@ -278,7 +278,7 @@ M.ITEMS = {
 			"Crystals shrink to a point.",
 			"Gather 0.2 s on the held crystal, flash at both ends, then 0.55 s shrink.",
 			"Void purple crystal, gold cap.",
-			"Inverted hull on the crystal. Highlight fallback in the hand.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Crystal shards scatter and shrink at both ends.",
 			"A rune ring marks the ground at the departure and the arrival.",
 			"A gold ring orbits the crystal while it is held."
@@ -307,7 +307,7 @@ M.ITEMS = {
 			"Ribbons shrink as they spin out.",
 			"The peel itself is the tell. The slip flash is instant, then 0.55 s of shrinking ribbons.",
 			"Yellow peel, brown stem.",
-			"Inverted hull on the peel. Highlight on the procedural peel.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Peel bits fly out and shrink.",
 			"The peel lies flat on the ground where everyone can see it.",
 			"A small ring orbits the stem while it is held."
@@ -336,7 +336,7 @@ M.ITEMS = {
 			"When the trap ends, the jaws shrink away.",
 			"Armed ring while it waits. On trip: flash and shake, then the clamp, then shrink.",
 			"Steel jaws, red base.",
-			"Inverted hull on the export. Highlight on the procedural trap.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Metal chips spit out when the jaws close.",
 			"The trap model sits on the ground, visible to everyone.",
 			"A red ring orbits the jaws while held."
@@ -365,7 +365,7 @@ M.ITEMS = {
 			"Casing pieces shrink as they fall.",
 			"The glowing cap is the tell. Trip flash, shake, then 0.55 s shrink.",
 			"Purple mine, yellow coil.",
-			"Inverted hull on the mine. Highlight fallback in-game.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"The casing throws real chunks that shrink.",
 			"The mine sits on the ground in plain sight.",
 			"A yellow ring orbits the cap while held and while armed."
@@ -394,7 +394,7 @@ M.ITEMS = {
 			"The dome and the panels shrink.",
 			"The box sits as the tell. A 0.2 s squash, then flash, shake, then 0.55 s shrink.",
 			"Gold box, pink ribbon. It reads as loot.",
-			"Inverted hull on the crate. Highlight on the procedural box.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Panel bricks fly out and shrink.",
 			"The crate sits on the ground. A crack ring stamps the floor on the blast.",
 			"A pink ring orbits the question mark while held and while the box waits."
@@ -423,7 +423,7 @@ M.ITEMS = {
 			"When the buff ends, the ring shrinks and you shrink back.",
 			"Bottle glow 0.25 s, flash as you grow, ring holds, then shrinks.",
 			"Toxic green bottle and aura.",
-			"Inverted hull on the bottle. A black Highlight outlines you while you are giant if no mesh shader is available.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Green droplets pop off and shrink when you drink.",
 			"The rune stays on the ground under your feet for the buff.",
 			"A green ring orbits the bottle while held, and orbits you while you are big."
@@ -452,7 +452,7 @@ M.ITEMS = {
 			"On the pop, shards shrink to nothing.",
 			"Shimmer 0.2 s, pop flash and shake, then 0.55 s of shrinking shards.",
 			"Cyan bubble, white flash.",
-			"Inverted hull on the held charm. The bubble reads by its silhouette.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Shard meshes fly out of the pop.",
 			"A ring sits on the ground under the bubble.",
 			"A white ring orbits the charm while held, and the bubble idles with a slow spin."
@@ -481,7 +481,7 @@ M.ITEMS = {
 			"Lines shrink as they fall behind.",
 			"Can flash 0.2 s, then lines for the buff, then they shrink off.",
 			"Red can, cyan lines.",
-			"Inverted hull on the can. Highlight fallback while running if the mesh is not uploaded.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Droplet meshes hop off the can and shrink.",
 			"Short tick marks stamp the ground under the run.",
 			"A cyan ring orbits the can while held."
@@ -510,7 +510,7 @@ M.ITEMS = {
 			"Rings shrink as you rise.",
 			"Wings unfold over 0.3 s. The save is a flash, shake, then 0.55 s of shrinking rings.",
 			"White wings, gold halo.",
-			"Inverted hull on the wing charm. Highlight outlines the wings in-game when the mesh id is empty.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Feather meshes drift off and shrink.",
 			"A gold ring stamps the ground where the save catches you.",
 			"A halo orbits above the charm while held, and above you while the save is armed."
@@ -539,7 +539,7 @@ M.ITEMS = {
 			"When it ends, bricks shrink and drop.",
 			"A ground line for 0.25 s, rise, flash, then the wall holds and later shrinks.",
 			"Ice cyan, white frost.",
-			"Inverted hull on the held seed. The wall reads by its chunky silhouette.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Ice bricks spill out and shrink when the wall breaks.",
 			"The wall is planted on the ground. A frost rune marks its base.",
 			"A cyan ring orbits the held ice seed."
@@ -568,7 +568,7 @@ M.ITEMS = {
 			"Meteor chunks and the crater shrink.",
 			"Warning circle fills for 1.2 s (long enough to leave), then flash, heavy shake, FOV kick, then 0.55 s shrink.",
 			"Dark rock, orange lava, gold ring.",
-			"Inverted hull on the held meteor charm. Highlight fallback until upload.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Rock debris throws out and shrinks as it falls.",
 			"The warning circle and the lava cracks are flat on the ground.",
 			"A gold ring orbits the held charm."
@@ -597,7 +597,7 @@ M.ITEMS = {
 			"The funnel shrinks back into the fan.",
 			"Gather 0.25 s, flash at the muzzle, shake, wind holds, then 0.55 s shrink.",
 			"Toxic green fan, white blades.",
-			"Inverted hull on the fan. Highlight fallback on the procedural fan.",
+			"No outline. Silhouette, smooth bevels, colour contrast, and one emissive accent carry the read.",
 			"Leaf cubes orbit out and shrink.",
 			"A swirl ring stays on the ground along the cone.",
 			"A pale ring orbits the fan hub while it is held."
