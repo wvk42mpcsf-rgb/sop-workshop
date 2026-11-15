@@ -236,7 +236,7 @@ return function(Defs)
 			bot = { use = "cannon", range = 50 },
 		}),
 		N15_GeyserWhistle = d({
-			tool = "Geyser Whistle", kind = "lab", v2 = true, uses = 2, cooldown = 1.3,
+			tool = "Geyser Whistle", kind = "lab", v2 = true, uses = 2, cooldown = 2.0, -- matches lab.cooldown (was 1.3; BotAI reads this and refused the item)
 			action = "act_aim", ui = { action = "act_aim", rarity = "Rare", verb = "erupt a spout under their feet" },
 			color = C(255, 150, 130), model = "conch-shell whistle, coral + seafoam",
 			desc = "Blow the whistle at a spot within 45 studs: 0.9 s later a water spout erupts and launches anyone there straight up. 2 blows.",

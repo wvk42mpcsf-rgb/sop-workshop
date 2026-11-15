@@ -252,7 +252,8 @@ local function popAt(id, pos, r, soundName, big)
 	if big then FX.pop(pos, col, (r or 4) * 0.8, 0.3) end
 	snd(soundName, pos, 0.9)
 end
-local function markAt(id, pos, r, dur, label)
+local strikeMarks = {} -- [token] = warning model, so a cancelled strike can drop the ring early
+local function markAt(id, pos, r, dur, label, token)
 	-- the pre-strike warning ring (same thin white dashed language as the wrench's geyser marks)
 	local col = colOf(id)
 	local n = fewer() and 10 or 18
@@ -266,6 +267,12 @@ local function markAt(id, pos, r, dur, label)
 		p.Transparency = 0.35
 	end
 	model.Parent = FX.folder()
+	if type(token) == "string" then
+		strikeMarks[token] = model
+		task.delay(dur + 0.2, function()
+			if strikeMarks[token] == model then strikeMarks[token] = nil end
+		end)
+	end
 	Debris:AddItem(model, dur + 0.1)
 	task.delay(math.max(dur - 0.25, 0.05), function()
 		for _, p in ipairs(model:GetChildren()) do FX.tween(p, 0.25, { Transparency = 1 }) end
@@ -313,6 +320,10 @@ local function clearLocalFx()
 		local z = zones[i]
 		if z.model and z.model.Parent then z.model:Destroy() end
 		table.remove(zones, i)
+	end
+	for token, model in pairs(strikeMarks) do
+		strikeMarks[token] = nil
+		if model and model.Parent then model:Destroy() end
 	end
 	for conn in pairs(selfMoves) do if conn.Connected then conn:Disconnect() end selfMoves[conn] = nil end
 	for _, p in pairs(aimCache) do p.Transparency = 1 end -- the aim helpers hide; nothing is orphaned
@@ -548,8 +559,14 @@ A.echoBack = function(char, pos)
 	if r then FX.burst(r.Position, { color = colOf("N15_EchoBell"), n = 12, speed = 10, life = 0.4 }) end
 end
 A.echoFizzle = function(char) snd("Splat", rootOf(char) and rootOf(char).Position or nil, 0.5, 0.7) end
-A.cometMark = function(id, spot, r, delay) markAt(id, spot, r or 7, delay or 1.1, true) snd("Rocket", spot, 0.6, 0.8) end
-A.geyserMark = function(id, spot, r, delay) markAt(id, spot, r or 5, delay or 0.9, true) end
+A.cometMark = function(id, spot, r, delay, token) markAt(id, spot, r or 7, delay or 1.1, true, token) snd("Rocket", spot, 0.6, 0.8) end
+A.geyserMark = function(id, spot, r, delay, token) markAt(id, spot, r or 5, delay or 0.9, true, token) end
+A.strikeCancel = function(token)
+	local model = type(token) == "string" and strikeMarks[token]
+	if not model then return end
+	strikeMarks[token] = nil
+	if model.Parent then model:Destroy() end
+end
 A.boomboxSet = function(id, spot, delay) snd("Drum", spot, 0.7, 0.9) end
 A.refuse = function(text) end -- the cooldown ring + deny toast already say it; keep the channel quiet
 

@@ -22,6 +22,7 @@ if not (Lab and Lab.HANDLERS and N9 and N9.hit) then warn("[N15] LabItemsServer 
 local CombatUtil = require(SSS:WaitForChild("CombatUtil"))
 local IS = RS:WaitForChild("ItemSystem")
 local Sh = require(IS:WaitForChild("N15Shared"))
+local Phase1 = require(IS:WaitForChild("ItemPhase1"))
 local WC = nil
 pcall(function() WC = require(SSS:WaitForChild("SOPWorldClock", 5)) end)
 
@@ -126,6 +127,11 @@ end
 
 -- ===================== projectiles (server-simmed, client-drawn) =====================
 local projs = {}
+local projStep = nil
+-- Spawns during stepProjs are queued (Firework Jar used to insert into `projs` mid-pairs).
+local function queueProj(p)
+	if projStep then Phase1.noteSpawn(projStep, p) else projs[p] = true end
+end
 -- cfg: speed, grav, radius, life, onFighter(p,e)->stop?, onLand(p,ray)->stop?, onStep(p,dt), onExpire(p), noFighters
 local function spawnProj(char, root, def, a, cfg)
 	local origin, dir = aimOf(char, root, a)
@@ -134,7 +140,7 @@ local function spawnProj(char, root, def, a, cfg)
 		til = now() + (cfg.life or 3), cfg = cfg, id = def.id, dist = 0 }
 	projSeq += 1
 	p.token = def.id .. "#" .. projSeq
-	projs[p] = true
+	queueProj(p)
 	fxAll("shot", def.id, o, v0, p.grav, cfg.life or 3, cfg.radius or 0.7, p.token)
 	return p
 end
@@ -144,7 +150,10 @@ local function killProj(p, why)
 	fxAll("shotEnd", p.token, p.pos, why or "gone") -- the client's visual cancels HERE, never flies on
 end
 local function stepProjs(dt)
-	for p in pairs(projs) do
+	local step = Phase1.beginStep(projs)
+	projStep = step
+	for _, p in ipairs(step.keys) do
+		if projs[p] then
 		if not p.char.Parent or stopped() then killProj(p, "gone")
 		else
 			local steps = 2
@@ -165,7 +174,9 @@ local function stepProjs(dt)
 						-- LOS: the sweep sphere reaches around thin walls; a world ray from the shot to the target decides
 						local losParams = RaycastParams.new()
 						losParams.FilterType = Enum.RaycastFilterType.Exclude
-						losParams.FilterDescendantsInstances = { p.char, e.model }
+						-- Same exclusion list as the movement ray (Bots, LabFX, item folders) plus the target.
+						-- Ice walls live in N15Items, which is not excluded, so they still block the shot.
+						losParams.FilterDescendantsInstances = Phase1.losExclude(rayExcl(p.char).FilterDescendantsInstances, e.model)
 						local losHit = Workspace:Raycast(p.pos, e.root.Position - p.pos, losParams)
 						if not losHit then
 							if p.cfg.onFighter and p.cfg.onFighter(p, e) ~= false then dead = true killProj(p, "hit") end
@@ -195,7 +206,10 @@ local function stepProjs(dt)
 				end
 			end
 		end
+		end
 	end
+	projStep = nil
+	Phase1.endStep(projs, step)
 end
 
 -- ===================== zones / traps / tethers / anchors / marks =====================
@@ -207,8 +221,36 @@ local marks = {}   -- [char] = { pos, t }
 local springWatch = {} -- [char] = { jumpsLeft, conn, hum }
 local charConns = setmetatable({}, { __mode = "k" }) -- per-char connections (balloon bot rides etc); declared BEFORE clearRound
 local switchLive = true -- switch edge detector: OFF clears pending state exactly once
+local cancelsByChar = {} -- [char] = { fn, ... } immediate FX cleanup when the owner dies or the round ends
+
+local function ownCancel(char, fn)
+	if not char or not fn then return end
+	local l = cancelsByChar[char]
+	if not l then l = {} cancelsByChar[char] = l end
+	table.insert(l, fn)
+end
+local function releaseCancel(char, fn)
+	local l = char and cancelsByChar[char]
+	if not l then return end
+	for i, f in ipairs(l) do
+		if f == fn then table.remove(l, i) return end
+	end
+end
+local function runCharCancels(char)
+	local l = cancelsByChar[char]
+	cancelsByChar[char] = nil
+	if l then for _, f in ipairs(l) do pcall(f) end end
+end
+local function runAllCancels()
+	local copy = cancelsByChar
+	cancelsByChar = {}
+	for _, l in pairs(copy) do
+		for _, f in ipairs(l) do pcall(f) end
+	end
+end
 
 local function clearRound()
+	runAllCancels() -- telegraphs and the boombox box go away with the round, not after the delay
 	for p in pairs(projs) do killProj(p, "round") end
 	for z in pairs(zones) do if z.onEnd then pcall(z.onEnd, z, true) end zones[z] = nil end -- fromCleanup: no damage
 	for t in pairs(traps) do if t.part and t.part.Parent then t.part:Destroy() end traps[t] = nil end
@@ -243,9 +285,13 @@ local function stepZonesTraps(dt)
 		elseif now() >= t.armAt then
 			local e = CombatUtil.nearest(t.pos, t.owner, t.r, CombatUtil.notProtected)
 			if e and alive(e.model) and math.abs(e.root.Position.Y - t.pos.Y) < 4 then
-				if t.part and t.part.Parent then t.part:Destroy() end
-				traps[t] = nil
-				pcall(t.onTrip, t, e)
+				-- Trip first. A Shield block returns false and the trap stays armed (it used to be destroyed first).
+				local okTrip, tripRet = pcall(t.onTrip, t, e)
+				local rejected = okTrip and tripRet == false
+				if Phase1.trapShouldConsume(rejected) then
+					if t.part and t.part.Parent then t.part:Destroy() end
+					traps[t] = nil
+				end
 			end
 		end
 	end
@@ -304,12 +350,25 @@ local function stepZonesTraps(dt)
 end
 
 -- delayed strike scheduler (respects the world clock's task wrapper)
-local function after(sec, fn, char)
+-- onCancel runs immediately if the owner dies or the round ends, and again only once.
+local function after(sec, fn, char, onCancel)
 	local g = gen
+	local strike = Phase1.newStrike()
+	local function cleanup()
+		Phase1.cancelStrike(strike, onCancel)
+	end
+	ownCancel(char, cleanup)
 	task.delay(sec, function()
-		if stopped() or g ~= gen or not liveOn() then return end -- round ended or the switch went OFF: the blast never lands
-		if char and not charActive(char) then return end -- owner died or left the round
-		pcall(fn)
+		local decision = Phase1.releaseStrike(strike, {
+			stopped = stopped(),
+			genMatch = g == gen,
+			liveOn = liveOn(),
+			hasOwner = char ~= nil,
+			ownerActive = char ~= nil and charActive(char) or false,
+			onCancel = onCancel,
+		})
+		releaseCancel(char, cleanup)
+		if decision == "fire" then pcall(fn) end
 	end)
 end
 
@@ -522,8 +581,9 @@ local function hJackBox(char, root, def, a, knocker, ownerId, player, tool)
 	local T = def.lab
 	if Lab.onCd(char, def.id) then return false end
 	return placeTrap(char, root, def, a, player, tool, T.trig, T.life, T.arm, function(t, e)
-		hit(e, Vector3.new(0, 1, 0), T.upPower, 1.0, knocker, ownerId, def.id, "spring")
+		local ok = hit(e, Vector3.new(0, 1, 0), T.upPower, 1.0, knocker, ownerId, def.id, "spring")
 		fxAll("spring", def.id, t.pos, e.model)
+		return ok == true
 	end)
 end
 local function hSnapTrap(char, root, def, a, knocker, ownerId, player, tool)
@@ -531,10 +591,11 @@ local function hSnapTrap(char, root, def, a, knocker, ownerId, player, tool)
 	local T = def.lab
 	if Lab.onCd(char, def.id) then return false end
 	return placeTrap(char, root, def, a, player, tool, T.trig, T.life, T.arm, function(t, e)
-		if blocked(e.model, t.pos) then fxAll("whiff", def.id, e.model) return end
+		if blocked(e.model, t.pos) then fxAll("whiff", def.id, e.model) return false end
 		local h = humOf(e.model)
 		if h then CombatUtil.freeze(h, e.root, T.root) end
 		fxAll("snap", def.id, t.pos, e.model, T.root)
+		return true
 	end)
 end
 
@@ -548,7 +609,7 @@ local function hSlimePuddle(char, root, def, a, knocker, ownerId, player, tool)
 		noFighters = true,
 		onLand = function(p)
 			local z
-			z = { pos = p.pos, r = T.zoneR, til = now() + T.zoneLife, id = def.id, tick = function(zz)
+			z = { pos = p.pos, r = T.zoneR, til = now() + T.zoneLife, id = def.id, owner = char, tick = function(zz)
 				for _, e in ipairs(CombatUtil.inRadius(zz.pos, char, zz.r)) do
 					local h = humOf(e.model)
 					if h and alive(e.model) and math.abs(e.root.Position.Y - zz.pos.Y) < 4 and not blocked(e.model, zz.pos) then
@@ -582,7 +643,7 @@ local function hTornadoTotem(char, root, def, a, knocker, ownerId, player, tool)
 	marker.Anchored = true marker.CanCollide = false marker.CanQuery = false marker.CanTouch = false marker.CastShadow = false
 	marker.Parent = worldFolder()
 	local z
-	z = { pos = spot, r = T.zoneR, til = now() + T.life, id = def.id, tick = function(zz, dt)
+	z = { pos = spot, r = T.zoneR, til = now() + T.life, id = def.id, owner = char, tick = function(zz, dt)
 		for _, e in ipairs(CombatUtil.inRadius(zz.pos, char, zz.r, CombatUtil.notProtected)) do
 			-- direct pull (not a push): respects the barrier and the Tank/Berserker knockback scale
 			if alive(e.model) and not blocked(e.model, zz.pos) then
@@ -616,7 +677,7 @@ local function hSmokePuff(char, root, def, a, knocker, ownerId, player, tool)
 		noFighters = true,
 		onLand = function(p)
 			local z
-			z = { pos = p.pos, r = T.zoneR, til = now() + T.zoneLife, id = def.id, tick = function(zz)
+			z = { pos = p.pos, r = T.zoneR, til = now() + T.zoneLife, id = def.id, owner = char, tick = function(zz)
 				for _, e in ipairs(CombatUtil.inRadius(zz.pos, nil, zz.r)) do
 					if alive(e.model) then e.model:SetAttribute("InSmokeUntil", now() + 0.5) end
 				end
@@ -793,13 +854,17 @@ local function hCometCaller(char, root, def, a, knocker, ownerId, player, tool)
 	local spot = pickSpot(char, root, a, T.range)
 	if not spot then return refuse(player, "no ground to mark") end
 	spend(char, def, player, tool)
-	fxAll("cometMark", def.id, spot, T.blastR, T.delay)
+	projSeq += 1
+	local token = def.id .. "#mark" .. projSeq
+	fxAll("cometMark", def.id, spot, T.blastR, T.delay, token)
 	after(T.delay, function()
 		for _, e in ipairs(CombatUtil.inRadius(spot, char, T.blastR, CombatUtil.notProtected)) do
 			if alive(e.model) then hit(e, Sh.blastDir(spot, e.root.Position), T.power, T.lift, knocker, ownerId, def.id, "comet") end
 		end
 		fxAll("cometHit", def.id, spot, T.blastR)
-	end, char)
+	end, char, function()
+		fxAll("strikeCancel", token)
+	end)
 	return true
 end
 local function hGeyserWhistle(char, root, def, a, knocker, ownerId, player, tool)
@@ -809,13 +874,17 @@ local function hGeyserWhistle(char, root, def, a, knocker, ownerId, player, tool
 	local spot = pickSpot(char, root, a, T.range)
 	if not spot then return refuse(player, "no ground to mark") end
 	spend(char, def, player, tool)
-	fxAll("geyserMark", def.id, spot, T.r, T.delay)
+	projSeq += 1
+	local token = def.id .. "#mark" .. projSeq
+	fxAll("geyserMark", def.id, spot, T.r, T.delay, token)
 	after(T.delay, function()
 		for _, e in ipairs(CombatUtil.inRadius(spot, char, T.r, CombatUtil.notProtected)) do
 			if alive(e.model) then hit(e, Vector3.new(0, 1, 0), T.power, T.lift, knocker, ownerId, def.id, "geyser") end
 		end
 		fxAll("geyser", def.id, spot, T.r)
-	end, char)
+	end, char, function()
+		fxAll("strikeCancel", token)
+	end)
 	return true
 end
 
@@ -876,7 +945,9 @@ local function hBoombox(char, root, def, a, knocker, ownerId, player, tool)
 			end
 		end
 		fxAll("bassDrop", def.id, spot, T.blastR)
-	end, char)
+	end, char, function()
+		if box.Parent then box:Destroy() end
+	end)
 	return true
 end
 
@@ -1007,7 +1078,9 @@ local function hIceWall(char, root, def, a, knocker, ownerId, player, tool)
 			wall.Anchored = true wall.CanCollide = true wall.CanQuery = true wall.CanTouch = false wall.CastShadow = true
 			wall.Parent = worldFolder()
 			fxAll("wallUp", def.id, base, dirF, T.wallLife)
-			after(T.wallLife, function() if wall.Parent then wall:Destroy() end end)
+			after(T.wallLife, function() if wall.Parent then wall:Destroy() end end, char, function()
+				if wall.Parent then wall:Destroy() end
+			end)
 			return true
 		end,
 	}))
@@ -1049,7 +1122,7 @@ local function hFireworkJar(char, root, def, a, knocker, ownerId, player, tool)
 					end,
 					onLand = function(m) fxAll("miniPop", def.id, m.pos) return true end,
 				} }
-			projs[mini] = true
+			queueProj(mini)
 			fxAll("mini", def.id, mini.pos, mini.vel, T.miniGrav, 1.6, mini.token)
 		end
 	end
@@ -1119,6 +1192,14 @@ local function clearChar(char)
 	end
 	local cc = charConns[char]
 	if cc then for _, c in ipairs(cc) do c:Disconnect() end charConns[char] = nil end
+	local zlist = {}
+	for z in pairs(zones) do zlist[#zlist + 1] = z end
+	for _, i in ipairs(Phase1.ownedIndexes(zlist, char)) do
+		local z = zlist[i]
+		if z.onEnd then pcall(z.onEnd, z, true) end -- fromCleanup: a totem must not pop-credit a dead owner
+		zones[z] = nil
+	end
+	runCharCancels(char) -- comet/geyser marks and the boombox box, immediately
 end
 addConn(Players.PlayerRemoving:Connect(function(p) if p.Character then clearChar(p.Character) end end))
 -- deaths free the leash: hook every humanoid that appears
@@ -1127,11 +1208,42 @@ local function hookChar(char)
 	if not h then return end
 	addConn(h.Died:Connect(function() clearChar(char) end))
 end
+local function botModels()
+	local bots = {}
+	local folder = Workspace:FindFirstChild("Bots")
+	if folder then
+		for _, b in ipairs(folder:GetChildren()) do
+			if b:IsA("Model") then bots[#bots + 1] = b end
+		end
+	end
+	return bots
+end
+local function playerChars()
+	local chars = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then chars[#chars + 1] = p.Character end
+	end
+	return chars
+end
+for _, m in ipairs(Phase1.bodiesToHook(playerChars(), botModels())) do
+	task.spawn(hookChar, m)
+end
 for _, p in ipairs(Players:GetPlayers()) do
-	if p.Character then task.spawn(hookChar, p.Character) end
 	addConn(p.CharacterAdded:Connect(hookChar))
 end
 addConn(Players.PlayerAdded:Connect(function(p) addConn(p.CharacterAdded:Connect(hookChar)) end))
+local function hookBotFolder(folder)
+	if not folder or folder:GetAttribute("N15BotHook") then return end
+	folder:SetAttribute("N15BotHook", true)
+	addConn(folder.ChildAdded:Connect(function(b)
+		if b:IsA("Model") then task.spawn(hookChar, b) end
+	end))
+end
+local botsFolder = Workspace:FindFirstChild("Bots")
+if botsFolder then hookBotFolder(botsFolder) end
+addConn(Workspace.ChildAdded:Connect(function(c)
+	if c.Name == "Bots" then hookBotFolder(c) end
+end))
 
 -- round lifecycle: the existing RoundStateEvent (no invented globals)
 local rse = SSS:FindFirstChild("RoundStateEvent") or SSS:WaitForChild("RoundStateEvent", 10)
