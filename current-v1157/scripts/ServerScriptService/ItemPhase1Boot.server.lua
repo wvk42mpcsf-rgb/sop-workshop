@@ -1,13 +1,17 @@
--- ItemPhase1Boot. Creates the three Phase 1 switches (default ON, only if missing) and shelves
--- non-roster Tools into ServerStorage.ShelvedItems_Phase1. Nothing is destroyed.
--- Flip ItemRoster24 off and every Tool this script parked (attribute Phase1Shelved) returns to Items.
+-- ItemPhase1Boot. Creates the three switches (default ON, only if missing), builds the 20 roster
+-- tools (procedural, until mesh ids are pasted), and shelves everything else into
+-- ServerStorage.ShelvedItems_Phase1. Old tools are moved, not destroyed, except Snap Trap and
+-- Ice Wall: those names are rebuilt so the live tool is the new model.
+-- Flip ItemRoster24 off and the previous pool returns; the 20 park on the shelf (attribute Roster20).
 -- Flip ItemEconomy off for the old cap-6 / force-equip / uniform drip (ItemPace5s resumes).
 -- Flip ItemPhase1Tune off BEFORE a server start to keep the old Shockwave / Whale / Boomerang numbers.
--- Centre loot is not retargeted: it still clones a uniform Tool from ServerStorage.Items at spawn time.
+-- Centre loot is not retargeted: it still clones a uniform Tool from ServerStorage.Items (the 20).
 local RS = game:GetService("ReplicatedStorage")
 local SS = game:GetService("ServerStorage")
 
 local Phase1 = require(RS:WaitForChild("ItemSystem"):WaitForChild("ItemPhase1"))
+local Assets = require(RS:WaitForChild("ItemSystem"):WaitForChild("ItemAssets"))
+local Tools = require(script.Parent:WaitForChild("Roster20Tools"))
 
 local function ensureSwitch(name)
 	local sw = RS:FindFirstChild(name)
@@ -44,7 +48,8 @@ local function snapshot()
 				name = t.Name,
 				starter = t:GetAttribute("SOPStarter") == true,
 				shelved = false,
-				phase1 = false,
+				phase1 = t:GetAttribute("Phase1Shelved") == true,
+				roster20 = t:GetAttribute("Roster20") == true,
 				inst = t,
 			}
 		end
@@ -56,6 +61,7 @@ local function snapshot()
 				starter = t:GetAttribute("SOPStarter") == true,
 				shelved = true,
 				phase1 = t:GetAttribute("Phase1Shelved") == true,
+				roster20 = t:GetAttribute("Roster20") == true,
 				inst = t,
 			}
 		end
@@ -88,6 +94,19 @@ local function applyShelf()
 	print("[ItemPhase1] roster " .. tostring(rosterSw.Value) .. ", economy " .. tostring(economySw.Value) .. ", " .. live .. " tools in Items")
 end
 
+local function buildRoster()
+	local items = folder("Items")
+	pcall(function()
+		Tools.preload(Assets)
+	end)
+	local built, errs = Tools.ensure(Phase1.Roster20, Assets, items)
+	if errs and #errs > 0 then
+		warn("[ItemPhase1] tool build: " .. table.concat(errs, "; "))
+	end
+	print("[ItemPhase1] roster tools ready (" .. tostring(built and #built or 0) .. " rebuilt)")
+end
+
+buildRoster()
 applyShelf()
 rosterSw.Changed:Connect(applyShelf)
 

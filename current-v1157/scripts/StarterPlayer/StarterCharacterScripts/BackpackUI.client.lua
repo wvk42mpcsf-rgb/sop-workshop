@@ -749,7 +749,126 @@ local function thumbSig(tool)
 	return n .. ":" .. v
 end
 
+local ROSTER_SLUG = {
+	["Bonk Hammer"] = "bonk_hammer", ["Boom Blaster"] = "boom_blaster", ["Punch Glove Gun"] = "punch_glove_gun",
+	["Thunder Staff"] = "thunder_staff", ["Stomp Boots"] = "stomp_boots", ["Rocket Dash"] = "rocket_dash",
+	["Grapple Hook"] = "grapple_hook", ["Bounce Pad"] = "bounce_pad", ["Blink Crystal"] = "blink_crystal",
+	["Banana Peel"] = "banana_peel", ["Snap Trap"] = "snap_trap", ["Spring Mine"] = "spring_mine",
+	["Fake Item Box"] = "fake_item_box", ["Giant Potion"] = "giant_potion", ["Bubble Shield"] = "bubble_shield",
+	["Speed Soda"] = "speed_soda", ["Angel Wings"] = "angel_wings", ["Ice Wall"] = "ice_wall",
+	["Meteor Strike"] = "meteor_strike", ["Tornado Fan"] = "tornado_fan",
+}
+
+local function rosterIconImage(tool)
+	if not tool or tool:GetAttribute("Roster20") ~= true then return nil end
+	local slug = tool:GetAttribute("R20Slug")
+	if type(slug) ~= "string" or slug == "" then
+		slug = ROSTER_SLUG[tool.Name]
+	end
+	if type(slug) ~= "string" then return nil end
+	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("ItemSystem")
+	local mod = folder and folder:FindFirstChild("VfxAssets")
+	if not mod then return nil end
+	local ok, manifest = pcall(require, mod)
+	if not ok or type(manifest) ~= "table" or type(manifest.icons) ~= "table" then return nil end
+	local id = manifest.icons[slug]
+	if type(id) == "number" and id > 0 then
+		return "rbxassetid://" .. tostring(id)
+	end
+	return nil
+end
+
+-- Roster fallback when icons[slug] is 0: frame the mesh at a 3/4 angle.
+local function renderRosterThumb(view, tool)
+	view:ClearAllChildren()
+	view.Ambient = Color3.fromRGB(168, 174, 188)
+	view.LightColor = Color3.fromRGB(255, 244, 226)
+	view.LightDirection = Vector3.new(-0.55, -1, -0.42)
+	view.BackgroundTransparency = 1
+	local model = Instance.new("Model")
+	local meshOnly = tool:FindFirstChild("Mesh", true)
+	local function take(d)
+		if not d:IsA("BasePart") then return end
+		if d.Name == "Handle" then return end
+		if meshOnly and d ~= meshOnly then return end
+		if thumbT(d) >= THUMB_HIDE_T and not meshOnly then return end
+		local p = d:Clone()
+		for _, ch in ipairs(p:GetChildren()) do
+			if not (ch:IsA("SpecialMesh") or ch:IsA("Decal") or ch:IsA("Texture") or ch:IsA("SurfaceAppearance")) then
+				ch:Destroy()
+			end
+		end
+		p.Anchored = true
+		p.CanCollide = false
+		p.LocalTransparencyModifier = 0
+		p:SetAttribute("SOPThumbFrame", true)
+		p.Parent = model
+	end
+	if meshOnly then
+		take(meshOnly)
+	else
+		for _, d in ipairs(tool:GetDescendants()) do take(d) end
+	end
+	if #model:GetChildren() == 0 then
+		model:Destroy()
+		return false
+	end
+	model.Parent = view
+	local center = worldAABB(model, true)
+	for _, p in ipairs(model:GetChildren()) do
+		if p:IsA("BasePart") then
+			p.CFrame = CFrame.new(-center) * p.CFrame
+		end
+	end
+	local _, size = worldAABB(model, true)
+	local radius = math.max(size.X, size.Y, size.Z) * 0.5
+	if radius < 0.2 then radius = 0.2 end
+	local fov = 30
+	local dir = Vector3.new(0.9, 0.7, 1.05).Unit -- 3/4
+	local dist = radius / math.tan(math.rad(fov * 0.5)) + radius
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = fov
+	cam.CFrame = CFrame.lookAt(dir * dist, Vector3.new())
+	cam.Parent = view
+	view.CurrentCamera = cam
+	view:SetAttribute("SOPThumbFor", tool.Name)
+	view:SetAttribute("SOPThumbVisible", #model:GetChildren())
+	task.spawn(function()
+		pcall(function()
+			game:GetService("ContentProvider"):PreloadAsync({ tool })
+		end)
+	end)
+	return true
+end
+
 local function renderThumb(view, tool)
+	local icon = rosterIconImage(tool)
+	local badge = view.Parent and view.Parent:FindFirstChild("RosterIcon")
+	if icon then
+		view:ClearAllChildren()
+		if not (badge and badge:IsA("ImageLabel")) then
+			badge = Instance.new("ImageLabel")
+			badge.Name = "RosterIcon"
+			badge.BackgroundTransparency = 1
+			badge.ScaleType = Enum.ScaleType.Fit
+			badge.AnchorPoint = view.AnchorPoint
+			badge.ZIndex = (view.ZIndex or 1) + 1
+			badge.Parent = view.Parent
+		end
+		badge.Image = icon
+		badge.Size = view.Size
+		badge.Position = view.Position
+		badge.Visible = true
+		view.Visible = false
+		view:SetAttribute("SOPThumbFor", tool.Name)
+		view:SetAttribute("SOPThumbVisible", 1)
+		return true
+	end
+	if badge then badge.Visible = false end
+	view.Visible = true
+	if tool:GetAttribute("Roster20") == true then
+		return renderRosterThumb(view, tool)
+	end
 	view:ClearAllChildren()
 	local function transform(model, cf)
 		for _,part in ipairs(model:GetChildren()) do if part:IsA("BasePart") then part.CFrame = cf * part.CFrame end end
@@ -955,6 +1074,7 @@ local function watchThumb(slot, tool)
  end
  for _,d in ipairs(tool:GetDescendants()) do part(d) end
  table.insert(connections,tool.DescendantAdded:Connect(function(d) part(d) redraw() end))
+ table.insert(connections,tool:GetAttributeChangedSignal("R20Mesh"):Connect(redraw))
  table.insert(connections,tool.DescendantRemoving:Connect(redraw))
  local flags = setmetatable({}, {__mode="k"})
  local function flag(v)
