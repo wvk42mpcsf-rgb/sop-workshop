@@ -1,5 +1,5 @@
 -- ItemVFXData. Pure timings and shape lists for the 20 item effects.
--- The Roblox player is ItemVFX (ModuleScript). This file is what the Lune tests check.
+-- The Roblox player is ItemVFX_Roster20 (ModuleScript). This file is what the Lune tests check.
 -- Snap is 1–2 frames (~0.06 s). Dissipation is a shrink, at least 0.5 s.
 -- Marked strikes (meteor) warn longer than the usual 0.2–0.5 s anticipation so you can leave the circle.
 local M = {}

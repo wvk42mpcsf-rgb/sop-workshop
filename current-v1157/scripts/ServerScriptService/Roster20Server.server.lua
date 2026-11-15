@@ -18,6 +18,67 @@ if not fxEv then
 	fxEv.Parent = RS
 end
 
+local animEv = RS:FindFirstChild("Roster20Anim")
+if not animEv then
+	animEv = Instance.new("RemoteEvent")
+	animEv.Name = "Roster20Anim"
+	animEv.Parent = RS
+end
+local function preloadVfxModels()
+	local ok, manifest = pcall(function()
+		return require(RS:WaitForChild("ItemSystem"):WaitForChild("VfxAssets"))
+	end)
+	if not ok or type(manifest) ~= "table" or type(manifest.models) ~= "table" then
+		return
+	end
+	local cache = RS:FindFirstChild("Roster20VfxTemplates")
+	if not cache then
+		cache = Instance.new("Folder")
+		cache.Name = "Roster20VfxTemplates"
+		cache.Parent = RS
+	end
+	local InsertService = game:GetService("InsertService")
+	for name, id in pairs(manifest.models) do
+		if type(id) == "number" and id > 0 and not cache:FindFirstChild(name) then
+			task.spawn(function()
+				local loadedOk, loaded = pcall(function()
+					return InsertService:LoadAsset(id)
+				end)
+				if not loadedOk or typeof(loaded) ~= "Instance" then
+					return
+				end
+				local mesh = loaded:IsA("MeshPart") and loaded or loaded:FindFirstChildWhichIsA("MeshPart", true)
+				if mesh and not cache:FindFirstChild(name) then
+					local copy = mesh:Clone()
+					copy.Name = name
+					copy.Anchored = true
+					copy.CanCollide = false
+					copy.Parent = cache
+				end
+				loaded:Destroy()
+			end)
+		end
+	end
+end
+preloadVfxModels()
+
+local lastAnim = {}
+animEv.OnServerEvent:Connect(function(player, action)
+	if typeof(player) ~= "Instance" or type(action) ~= "string" then return end
+	if #action < 1 or #action > 24 then return end
+	if string.find(action, "[^%w_]") then return end
+	local t = os.clock()
+	if lastAnim[player] and t - lastAnim[player] < 0.12 then return end
+	lastAnim[player] = t
+	local char = player.Character
+	if not char then return end
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl ~= player then
+			fxEv:FireClient(pl, "anim", char, action)
+		end
+	end
+end)
+
 local Lab, N9
 for _ = 1, 900 do
 	Lab, N9 = _G.SOPLabItems, _G.SOPItemsNov9

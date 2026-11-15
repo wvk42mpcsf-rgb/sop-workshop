@@ -35,29 +35,31 @@ M.UNMADE = {
 	meteor_strike = true,
 }
 
--- hold is the mesh center relative to the hand. rot is Tool.Grip in degrees.
--- attach "feet" and "back" move the mesh onto the body while the tool is equipped.
+-- hold moves the mesh center so the gripped end sits on the Handle.
+-- pos and rot are Tool.Grip in the R15 RightHand (studs and degrees). Each item is different.
+-- pose is the procedural animation. feet and back are worn, not held in the hand.
+-- A slug with no row uses boundsHold: the long axis, grip at one end.
 M.GRIP = {
-	bonk_hammer = { attach = "hand", hold = { 0, 1.15, 0 }, rot = { -80, 0, 0 } },
-	boom_blaster = { attach = "hand", hold = { 0, 0.15, 0.45 }, rot = { 0, 90, 0 } },
-	punch_glove_gun = { attach = "hand", hold = { 0, 0.1, 0.35 }, rot = { 0, 90, 0 } },
-	thunder_staff = { attach = "hand", hold = { 0, 0.9, 0 }, rot = { -80, 0, 0 } },
-	stomp_boots = { attach = "feet", hold = { 0, 0.35, 0.15 }, rot = { 0, 90, 0 } },
-	rocket_dash = { attach = "hand", hold = { 0, 0.1, 0.4 }, rot = { 0, 90, 0 } },
-	grapple_hook = { attach = "hand", hold = { 0, 0.35, 0.2 }, rot = { -20, 90, 0 } },
-	bounce_pad = { attach = "hand", hold = { 0, 0.25, 0 }, rot = { 0, 0, 0 } },
-	blink_crystal = { attach = "hand", hold = { 0, 0.45, 0 }, rot = { 0, 0, 0 } },
-	banana_peel = { attach = "hand", hold = { 0, 0.15, 0.2 }, rot = { 0, 90, 0 } },
-	snap_trap = { attach = "hand", hold = { 0, 0.2, 0 }, rot = { 0, 0, 0 } },
-	spring_mine = { attach = "hand", hold = { 0, 0.25, 0 }, rot = { 0, 0, 0 } },
-	fake_item_box = { attach = "hand", hold = { 0, 0.45, 0 }, rot = { 0, 20, 0 } },
-	giant_potion = { attach = "hand", hold = { 0, 0.35, 0 }, rot = { 0, 0, 0 } },
-	bubble_shield = { attach = "hand", hold = { 0, 0.2, 0.15 }, rot = { 0, 90, 0 } },
-	speed_soda = { attach = "hand", hold = { 0, 0.4, 0 }, rot = { 0, 0, 0 } },
-	angel_wings = { attach = "back", hold = { 0, 0.4, 0.35 }, rot = { 0, 0, 0 } },
-	ice_wall = { attach = "hand", hold = { 0, 0.35, 0 }, rot = { 0, 0, 0 } },
-	meteor_strike = { attach = "hand", hold = { 0, 0.35, 0 }, rot = { 0, 30, 0 } },
-	tornado_fan = { attach = "hand", hold = { 0, 0.15, 0.25 }, rot = { 0, 90, 0 } },
+	bonk_hammer = { attach = "hand", pose = "heavy", hold = { 0, 1.7, 0 }, pos = { 0, -0.12, -0.28 }, rot = { -98, 180, 4 } },
+	boom_blaster = { attach = "hand", pose = "throw", hold = { 0, 0.05, -0.35 }, pos = { 0.12, -0.18, -0.05 }, rot = { -6, 188, 14 } },
+	punch_glove_gun = { attach = "hand", pose = "pistol", hold = { 0, 0.08, -0.55 }, pos = { 0.02, -0.1, -0.12 }, rot = { 2, 176, -8 } },
+	thunder_staff = { attach = "hand", pose = "staff", hold = { 0, 0.15, 0 }, pos = { 0.08, -0.22, -0.18 }, rot = { -82, 6, 10 } },
+	stomp_boots = { attach = "feet", pose = "stomp", hold = { 0, 0.12, 0.05 }, pos = { 0, -4, 0 }, rot = { 0, 90, 0 } },
+	rocket_dash = { attach = "hand", pose = "pistol", hold = { 0, 0.05, -0.7 }, pos = { 0.18, -0.16, 0.05 }, rot = { -12, 168, 6 } },
+	grapple_hook = { attach = "hand", pose = "throw", hold = { 0, 0.25, -0.2 }, pos = { 0.05, -0.2, -0.42 }, rot = { -28, 74, 18 } },
+	bounce_pad = { attach = "hand", pose = "throw", hold = { 0, 0.2, 0 }, pos = { -0.05, -0.22, -0.38 }, rot = { -42, 58, -12 } },
+	blink_crystal = { attach = "hand", pose = "palm", hold = { 0, 0.35, 0.02 }, pos = { 0.04, -0.06, -0.08 }, rot = { -18, 32, 14 } },
+	banana_peel = { attach = "hand", pose = "throw", hold = { 0, 0.08, 0.15 }, pos = { 0.1, -0.14, -0.36 }, rot = { -22, 96, 28 } },
+	snap_trap = { attach = "hand", pose = "throw", hold = { 0, 0.12, 0 }, pos = { 0, -0.24, -0.48 }, rot = { -48, 40, 8 } },
+	spring_mine = { attach = "hand", pose = "throw", hold = { 0, 0.16, 0.02 }, pos = { -0.08, -0.18, -0.4 }, rot = { -30, 110, -16 } },
+	fake_item_box = { attach = "hand", pose = "throw", hold = { 0, 0.4, 0 }, pos = { 0.06, -0.28, -0.5 }, rot = { -16, 24, 6 } },
+	giant_potion = { attach = "hand", pose = "drink", hold = { 0, 0.42, 0 }, pos = { 0.02, -0.04, -0.06 }, rot = { -12, -18, 8 } },
+	bubble_shield = { attach = "hand", pose = "self", hold = { 0, 0.15, 0.2 }, pos = { 0.1, -0.12, -0.22 }, rot = { -64, 96, -8 } },
+	speed_soda = { attach = "hand", pose = "drink", hold = { 0, 0.38, 0 }, pos = { -0.02, -0.05, -0.04 }, rot = { -8, 40, -6 } },
+	angel_wings = { attach = "back", pose = "self", hold = { 0, 0.35, 0.55 }, pos = { 0, 0.2, 0.7 }, rot = { 0, 180, 0 } },
+	ice_wall = { attach = "hand", pose = "throw", hold = { 0, 0.3, 0.04 }, pos = { 0.12, -0.2, -0.34 }, rot = { -36, 12, 20 } },
+	meteor_strike = { attach = "hand", pose = "staff", hold = { 0, 0.4, 0.1 }, pos = { 0, -0.16, -0.2 }, rot = { -74, -24, 12 } },
+	tornado_fan = { attach = "hand", pose = "fan", hold = { 0, 0.1, -0.35 }, pos = { 0.04, -0.14, -0.26 }, rot = { -6, 92, 78 } },
 }
 
 function M.normalizeSlug(slug)
@@ -101,12 +103,33 @@ function M.visualPlan(modelId, loadedOk, meshId)
 	return "procedural"
 end
 
-function M.gripFor(slug)
+-- Longest axis of the gameplay box. The grip sits at one end of that axis.
+function M.boundsHold(meshSize)
+	local x, y, z = M.scaleOf(meshSize)
+	local best, len, hold = "y", y, { 0, y * 0.5, 0 }
+	if x > len then
+		best, len, hold = "x", x, { x * 0.5, 0, 0 }
+	end
+	if z > len then
+		best, len, hold = "z", z, { 0, 0, -z * 0.5 }
+	end
+	return hold, best
+end
+
+function M.gripFor(slug, meshSize)
 	local g = M.GRIP[M.normalizeSlug(slug)]
 	if g then
 		return g
 	end
-	return { attach = "hand", hold = { 0, 0.3, 0 }, rot = { 0, 90, 0 } }
+	local hold, axis = M.boundsHold(meshSize)
+	return {
+		attach = "hand",
+		pose = "melee",
+		hold = hold,
+		pos = { 0, -0.1, -0.2 },
+		rot = { -90, 0, 0 },
+		axis = axis,
+	}
 end
 
 function M.scaleOf(meshSize)

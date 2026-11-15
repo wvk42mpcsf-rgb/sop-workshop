@@ -1,7 +1,7 @@
 -- Roster20Tools. Builds the 20 live Tools.
 -- Empty meshId and MeshId: chunky Parts and one Neon accent. No outline hull and no black Highlight.
 -- The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward.
--- Idle motes sit on the first Neon part. A thin orbit ring is client-only, outside the mesh.
+-- No idle ring and no halo on the held tool. Legendary items may carry a faint sparkle.
 local Models = require(game:GetService("ReplicatedStorage"):WaitForChild("ItemSystem"):WaitForChild("ItemModels"))
 
 local M = {}
@@ -114,9 +114,12 @@ function M.cachedMesh(id)
 end
 
 local function reweld(host, part)
-	for _, child in ipairs(part:GetChildren()) do
-		if child:IsA("WeldConstraint") and child.Name == "R20Wear" then
-			child:Destroy()
+	local root = part:FindFirstAncestorOfClass("Tool") or part.Parent
+	if root then
+		for _, d in ipairs(root:GetDescendants()) do
+			if (d:IsA("WeldConstraint") or d:IsA("Weld")) and (d.Part0 == part or d.Part1 == part) then
+				d:Destroy()
+			end
 		end
 	end
 	local w = Instance.new("WeldConstraint")
@@ -126,36 +129,69 @@ local function reweld(host, part)
 	w.Parent = part
 end
 
-local function bindWear(tool, handle, mesh, grip)
-	if not grip or grip.attach == "hand" then
+local function visualParts(tool)
+	local list = {}
+	for _, child in ipairs(tool:GetChildren()) do
+		if child:IsA("BasePart") and child.Name ~= "Handle" then
+			list[#list + 1] = child
+		end
+	end
+	return list
+end
+
+-- Boots weld one copy to each foot and leave the handle invisible.
+-- Wings weld to the upper back. The hand grip is not used while they are worn.
+local function bindWear(tool, handle, grip)
+	if not grip or grip.attach == "hand" or grip.attach == nil then
 		return
 	end
-	local home = mesh.CFrame
+	local parts = visualParts(tool)
+	local rel = {}
+	for _, p in ipairs(parts) do
+		rel[p] = handle.CFrame:ToObjectSpace(p.CFrame)
+	end
+	local function place(host, cluster, mirror)
+		if not (host and host:IsA("BasePart")) then
+			return
+		end
+		local basis
+		if grip.attach == "feet" then
+			basis = host.CFrame * CFrame.new(0, -host.Size.Y * 0.55, -0.04) * CFrame.Angles(0, math.rad(mirror and 180 or 0), 0)
+		else
+			basis = host.CFrame * CFrame.new(0, 0.25, host.Size.Z * 0.55 + 0.25) * CFrame.Angles(0, math.rad(180), 0)
+		end
+		for _, p in ipairs(cluster) do
+			local localCf = rel[p] or CFrame.new()
+			p.CFrame = basis * localCf
+			reweld(host, p)
+		end
+	end
 	tool.Equipped:Connect(function()
 		local char = tool.Parent
 		if not (char and char:IsA("Model")) then
 			return
 		end
+		handle.Transparency = 1
 		if grip.attach == "feet" then
 			local left = char:FindFirstChild("LeftFoot") or char:FindFirstChild("Left Leg")
 			local right = char:FindFirstChild("RightFoot") or char:FindFirstChild("Right Leg")
-			if left and left:IsA("BasePart") then
-				mesh.CFrame = left.CFrame * CFrame.new(-0.15, -0.35, -0.15)
-				reweld(left, mesh)
-			end
+			place(left, parts, false)
 			if right and right:IsA("BasePart") and not tool:FindFirstChild("MeshR") then
-				local twin = mesh:Clone()
-				twin.Name = "MeshR"
-				twin.CFrame = right.CFrame * CFrame.new(0.15, -0.35, -0.15)
-				twin.Parent = tool
-				reweld(right, twin)
+				local folder = Instance.new("Folder")
+				folder.Name = "MeshR"
+				folder.Parent = tool
+				local twins = {}
+				for _, p in ipairs(parts) do
+					local twin = p:Clone()
+					twin.Parent = folder
+					twins[#twins + 1] = twin
+					rel[twin] = rel[p] or CFrame.new()
+				end
+				place(right, twins, true)
 			end
 		elseif grip.attach == "back" then
 			local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-			if torso and torso:IsA("BasePart") then
-				mesh.CFrame = torso.CFrame * CFrame.new(0, 0.4, 0.85)
-				reweld(torso, mesh)
-			end
+			place(torso, parts, false)
 		end
 	end)
 	tool.Unequipped:Connect(function()
@@ -163,9 +199,23 @@ local function bindWear(tool, handle, mesh, grip)
 		if twin then
 			twin:Destroy()
 		end
-		mesh.CFrame = home
-		reweld(handle, mesh)
+		for _, p in ipairs(parts) do
+			if p.Parent then
+				p.CFrame = handle.CFrame * (rel[p] or CFrame.new())
+				reweld(handle, p)
+			end
+		end
 	end)
+end
+
+local function applyGrip(tool, spec)
+	local g = spec.modelGrip or {}
+	local pos = g.pos or (spec.grip and spec.grip.pos) or { 0, 0, 0 }
+	local rot = g.rot or (spec.grip and spec.grip.rot) or { 0, 0, 0 }
+	tool.Grip = cf(pos, rot)
+	tool:SetAttribute("R20Attach", g.attach or "hand")
+	tool:SetAttribute("R20Pose", g.pose or "melee")
+	tool:SetAttribute("R20Slug", spec.slug or "")
 end
 
 local function applyLoadedMesh(tool, handle, spec)
@@ -177,16 +227,12 @@ local function applyLoadedMesh(tool, handle, spec)
 	mesh.Name = "Mesh"
 	local sx, sy, sz = Models.scaleOf(spec.meshSize)
 	mesh.Size = Vector3.new(sx, sy, sz)
-	local hold = (spec.modelGrip and spec.modelGrip.hold) or { 0, 0.3, 0 }
+	local hold = (spec.modelGrip and spec.modelGrip.hold) or Models.boundsHold(spec.meshSize)
 	mesh.CFrame = CFrame.new(hold[1] or 0, hold[2] or 0, hold[3] or 0) * MESH_FIX
 	mesh.CastShadow = true
 	prepare(mesh)
 	mesh.Parent = tool
 	weld(handle, mesh)
-	local grip = spec.modelGrip or {}
-	tool.Grip = cf({ 0, 0, 0 }, grip.rot)
-	tool:SetAttribute("R20Attach", grip.attach or "hand")
-	bindWear(tool, handle, mesh, grip)
 	return true
 end
 
@@ -215,6 +261,8 @@ function M.buildTool(item, spec)
 	local meshId = meshIdOf(spec)
 	local plan = Models.visualPlan(spec.ModelAssetId or 0, M.cachedMesh(spec.ModelAssetId) ~= nil, meshId)
 	if plan == "model" and applyLoadedMesh(tool, handle, spec) then
+		applyGrip(tool, spec)
+		bindWear(tool, handle, spec.modelGrip)
 		return tool
 	end
 	if plan == "mesh" and meshId ~= "" then
@@ -256,28 +304,23 @@ function M.buildTool(item, spec)
 				motesHost = part
 			end
 		end
-		if motesHost then
+		if motesHost and item.tier == "Legendary" then
 			local pe = Instance.new("ParticleEmitter")
-			pe.Name = "IdleMotes"
-			pe.Rate = 4
-			pe.Lifetime = NumberRange.new(0.45, 0.8)
-			pe.Speed = NumberRange.new(0.3, 1)
-			pe.Acceleration = Vector3.new(0, 1.4, 0)
-			pe.Size = NumberSequence.new(0.12)
-			pe.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0),
-				NumberSequenceKeypoint.new(0.7, 0),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-			pe.LightEmission = 1
+			pe.Name = "PickupGlow"
+			pe.Rate = 2
+			pe.Lifetime = NumberRange.new(0.4, 0.7)
+			pe.Speed = NumberRange.new(0.2, 0.6)
+			pe.Size = NumberSequence.new(0.08)
+			pe.Transparency = NumberSequence.new(0.35)
+			pe.LightEmission = 0.25
 			pe.Color = ColorSequence.new(motesHost.Color)
 			pe.Texture = SPARK
 			pe.Parent = motesHost
 		end
 	end
 
-	local g = spec.grip or {}
-	tool.Grip = cf(g.pos, g.rot)
+	applyGrip(tool, spec)
+	bindWear(tool, handle, spec.modelGrip)
 	return tool
 end
 

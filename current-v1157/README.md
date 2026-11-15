@@ -17,7 +17,9 @@ In `ReplicatedStorage.ItemSystem`, these are ModuleScripts. Replace the two that
 | `ReplicatedStorage.ItemSystem.ItemAssets` | `scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua` | new |
 | `ReplicatedStorage.ItemSystem.ItemModels` | `scripts/ReplicatedStorage/ItemSystem/ItemModels.lua` | new |
 | `ReplicatedStorage.ItemSystem.AssetIds` | `art/ai/asset_ids.lua` | new. This is the file you fill after upload |
-| `ReplicatedStorage.ItemSystem.ItemVFX` | `scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua` | new |
+| `ReplicatedStorage.ItemSystem.ItemVFX_Roster20` | `scripts/ReplicatedStorage/ItemSystem/ItemVFX_Roster20.lua` | new. Do not replace the live `ItemVFX` |
+| `ReplicatedStorage.ItemSystem.VfxAssets` | `art/ai/vfx_assets.lua` | new. Texture, mesh, model, and icon ids |
+| `ReplicatedStorage.ItemSystem.ItemAnims` | `scripts/ReplicatedStorage/ItemSystem/ItemAnims.lua` | new |
 | `ReplicatedStorage.ItemSystem.ExtraDefs_Roster20` | `scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Roster20.lua` | new |
 
 `ExtraDefs_Roster20` has to sort after `ExtraDefs_Phase1` and `ExtraDefs_OvernightNov15`. The `ExtraDefs_` prefix plus the name `Roster20` does that. Leave the Overnight Nov 15 module in place. It owns the animation aliases (`N15Slam` and the rest) and the old handlers this roster still calls.
@@ -65,7 +67,7 @@ When the Model assets exist:
 2. Write the numeric id into `art/ai/asset_ids.lua` under that item's underscore slug. Leave `0` for anything that failed or is not uploaded yet.
 3. Paste `asset_ids.lua` over `ReplicatedStorage.ItemSystem.AssetIds` and restart the server. `Roster20Tools` loads each id once and rebuilds a tool when the cached id changes. The builder turns Z-up, -Y forward into Roblox Y-up, -Z forward, then scales the mesh to the gameplay size.
 
-Until those ids are filled in, the procedural parts are the live look. SFX and animations are the existing keys (`Whoosh`, `Boom`, `N15Slam`, and the rest). This paste does not upload audio or animation clips. The client draws a thin accent ring outside the item, and a subtle accent Highlight only while the tool is in the world.
+Fifteen model ids are already filled. Speed Soda, Angel Wings, Ice Wall, Meteor Strike, and Bubble Shield stay at `0`. Held items do not draw an idle ring. Each item has its own grip, and the client poses the arm in code. Hotbar slots use `VfxAssets.icons` when that id is set. SFX keys stay the existing clips (`Whoosh`, `Boom`, `N15Slam`, and the rest). This paste does not upload audio or animation clips.
 
 ## 4. How this repo becomes a playable place
 

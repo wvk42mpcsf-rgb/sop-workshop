@@ -1,14 +1,16 @@
 -- Roster20Client. Local input for the new mechs, plus the VFX listener.
 -- Bonk, Rocket, Snap and Meteor still fire through the Nov 15 client (same mech).
--- Their generic neon pop is swallowed here and replaced by ItemVFX.
+-- Their generic neon pop is swallowed here and replaced by ItemVFX_Roster20.
+-- The live place keeps its own ItemVFX toolkit. This client must not require that name.
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
 
 local IS = RS:WaitForChild("ItemSystem")
 local Defs = require(IS:WaitForChild("ItemDefs"))
 local Roster = require(IS:WaitForChild("ItemRoster20"))
-local VFX = require(IS:WaitForChild("ItemVFX"))
+local VFX = require(IS:WaitForChild("ItemVFX_Roster20"))
 
 local Lab
 for _ = 1, 600 do
@@ -70,6 +72,9 @@ if fx then
 end
 
 local function fire(c)
+	local char = Players.LocalPlayer and Players.LocalPlayer.Character
+	local pose = (c.tool and c.tool:GetAttribute("R20Pose")) or "melee"
+	VFX.play("anim", char, pose)
 	api.playSwing(c)
 	local snd = c.def.sounds and c.def.sounds.swing
 	local FX = nil

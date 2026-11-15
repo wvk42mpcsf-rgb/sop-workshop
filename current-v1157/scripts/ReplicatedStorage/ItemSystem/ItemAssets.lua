@@ -28,7 +28,8 @@ local function asset(meshSize, grip, parts, accent)
 	}
 end
 
--- Grip origin is the hand. Visuals grow up from there. No OrbitRing on the tool.
+-- Each tool's grip CFrame is assigned below from ItemModels (pos, rot, hold).
+-- No OrbitRing on the tool. Held items do not get an idle neon ring.
 M.BY_TOOL = {
 	["Bonk Hammer"] = asset({ 1.4, 3.2, 1.2 }, { pos = { 0, 0, 0 }, rot = { 0, 90, 0 } }, {
 		P("Cylinder", "Grip", { 0, 0.7, 0 }, { 0.28, 1.4, 0.28 }, { 92, 58, 36 }, "Wood"),
@@ -193,7 +194,7 @@ M.BY_TOOL = {
 	["Angel Wings"] = asset({ 1.8, 1.2, 0.4 }, { pos = { 0, 0, 0 }, rot = { 0, 90, 0 } }, {
 		P("Wedge", "WingL", { -0.45, 0.55, 0 }, { 0.7, 0.7, 0.12 }, { 245, 245, 250 }),
 		P("Wedge", "WingR", { 0.45, 0.55, 0 }, { 0.7, 0.7, 0.12 }, { 245, 245, 250 }),
-		P("Cylinder", "Halo", { 0, 1.15, 0 }, { 0.45, 0.06, 0.45 }, { 255, 214, 96 }, "Neon"),
+		P("Block", "Gem", { 0, 0.55, 0.08 }, { 0.16, 0.16, 0.1 }, { 255, 214, 96 }, "Neon"),
 		P("Block", "Grip", { 0, 0.15, 0 }, { 0.16, 0.35, 0.16 }, { 212, 168, 64 }, "Metal"),
 		P("Wedge", "FeatherL", { -0.7, 0.4, 0 }, { 0.45, 0.4, 0.08 }, { 250, 244, 230 }),
 		P("Wedge", "FeatherR", { 0.7, 0.4, 0 }, { 0.45, 0.4, 0.08 }, { 250, 244, 230 }),
@@ -261,7 +262,10 @@ for name, spec in pairs(M.BY_TOOL) do
 	local slug = Models.slugFor(name)
 	spec.slug = slug
 	spec.ModelAssetId = Models.idOf(ASSET_IDS, slug)
-	spec.modelGrip = Models.gripFor(slug)
+	local g = Models.gripFor(slug, spec.meshSize)
+	spec.modelGrip = g
+	-- Hand CFrame: offset plus rotation, one per item. Worn items ignore it while equipped.
+	spec.grip = { pos = g.pos, rot = g.rot }
 end
 
 function M.get(name)

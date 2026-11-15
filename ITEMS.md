@@ -8,7 +8,7 @@ The ten lines under each item follow `vfx-rules.md` in order: mesh volume, hard 
 
 The exports in `art/export/` have no inverted hull and no ink outline. Each mesh is smooth bevels with weighted normals, a dark navy or black metal base, one saturated colour, and one emissive accent (strength about 6–10 on gems, seams, and coils). Glass and crystal use transmission with a small glowing core. Wood, metal, crystal, and rubber are split by roughness and metallic. The previews are Eevee with bloom and a fog-glow glare on a dark blue gradient. Leave the MeshPart single-sided when you upload.
 
-While `meshId` and `MeshId` in `ItemAssets` are empty, the server builds the procedural parts below the mesh. Those parts have no `OrbitRing` and no black Highlight. The client draws a thin accent ring outside the silhouette, and a subtle accent Highlight only while the tool is sitting in the world, not while it is equipped. Sparks drift from the Neon accent. That is rule 10.
+While `meshId` and `MeshId` in `ItemAssets` are empty, the server builds the procedural parts below the mesh. Those parts have no `OrbitRing` and no black Highlight. Held items do not draw an idle neon ring. A legendary may show a faint sparkle. That is the idle rule.
 
 The AI meshes are listed in `art/ai/README.md`. The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward. Pasting `MeshId` and `TextureId` is the only change required after an upload. Empty ids keep the procedural parts.
 
