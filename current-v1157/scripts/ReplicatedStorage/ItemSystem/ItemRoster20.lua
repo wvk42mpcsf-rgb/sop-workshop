@@ -38,7 +38,7 @@ M.ITEMS = {
 		vfx = "bonk",
 		desc = "A giant hammer smash. Whoever it hits is launched, and a crack ring bursts at your feet.",
 		bot = { use = "melee", range = 8 },
-		lab = lab("n15_foambat", { range = 8, dot = 0.25, power = 40, lift = 1.2 }, 0.7),
+		lab = lab("n15_foambat", { range = 14, dot = 0.05, power = 40, lift = 0.9 }, 0.7),
 		rules = rules(
 			"Volume is a smash wedge plus a ground crack ring. Sparks are the only particles.",
 			"Crack marks are hard bars, on or off, never a soft disc.",
@@ -183,7 +183,7 @@ M.ITEMS = {
 		vfx = "rocket",
 		desc = "A forward jet burst with a fire trail. Anyone in the lane gets bumped.",
 		bot = { use = "plow", range = 22 },
-		lab = lab("n15_dash", { dist = 24, width = 3.5, power = 26, lift = 0.4 }, 0.7),
+		lab = lab("n15_dash", { dist = 32, width = 7, power = 36, lift = 0.55 }, 0.7),
 		rules = rules(
 			"The trail is a row of hard flame meshes. Embers are particles.",
 			"Each flame chunk has a hard edge.",
@@ -328,7 +328,7 @@ M.ITEMS = {
 		vfx = "snap",
 		desc = "Plant a trap. The first rival who steps on it is clamped in place for 1.5 seconds.",
 		bot = { use = "decoy" },
-		lab = lab("n15_snaptrap", { arm = 0.6, life = 20, trig = 2.4, root = 1.5 }, 0.9),
+		lab = lab("n15_snaptrap", { arm = 0.45, life = 20, trig = 4.5, root = 1.5 }, 0.9),
 		rules = rules(
 			"The jaws are meshes that clamp shut. A ring on the ground shows the trigger.",
 			"Jaw edges stay hard.",
@@ -605,12 +605,37 @@ M.ITEMS = {
 	},
 }
 
+-- One short line on the hotbar tooltip and the equip shout. Name is added by the tool.
+M.SHOUT = {
+	R20_BonkHammer = "SMASH: launch everyone near",
+	R20_BoomBlaster = "LOB: bomb that blows up",
+	R20_PunchGlove = "PUNCH: fire a huge glove",
+	R20_ThunderStaff = "ZAP: shock the one ahead",
+	R20_StompBoots = "STOMP: slam a shockwave",
+	R20_RocketDash = "DASH: jet straight forward",
+	R20_GrappleHook = "PULL: reel to a surface",
+	R20_BouncePad = "LAUNCH: spring anyone upward",
+	R20_BlinkCrystal = "BLINK: step instantly forward",
+	R20_BananaPeel = "SLIP: spin them off course",
+	R20_SnapTrap = "CLAMP: freeze whoever steps",
+	R20_SpringMine = "POP: fling them skyward",
+	R20_FakeBox = "TRICK: gift that explodes",
+	R20_GiantPotion = "GROW: get huge and heavy",
+	R20_BubbleShield = "BLOCK: bounce the next hit",
+	R20_SpeedSoda = "SPRINT: run much faster",
+	R20_AngelWings = "SAVE: float back onto land",
+	R20_IceWall = "WALL: raise a shot blocker",
+	R20_MeteorStrike = "METEOR: bomb the marked spot",
+	R20_TornadoFan = "BLOW: push the cone away",
+}
+
 M.BY_TOOL = {}
 M.BY_ID = {}
 -- Each item keeps its own sound keys. The value is the existing clip those keys play
 -- until a dedicated upload replaces it. ItemPhase1.overlay does not rewrite this table.
 M.SFX = {}
 for _, item in ipairs(M.ITEMS) do
+	item.shout = M.SHOUT[item.id] or item.verb
 	M.BY_TOOL[item.tool] = item
 	M.BY_ID[item.id] = item
 	local slug = string.lower(string.gsub(item.id, "^R20_", ""))

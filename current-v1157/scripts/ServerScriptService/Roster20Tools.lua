@@ -156,6 +156,20 @@ local function bindWear(tool, handle, grip)
 		end
 		local basis
 		if grip.attach == "feet" then
+			local foot = math.max(host.Size.X, host.Size.Y, host.Size.Z, 0.4)
+			local want = foot * 1.6
+			local longest = 0.05
+			for _, p in ipairs(cluster) do
+				if p:IsA("BasePart") then
+					longest = math.max(longest, p.Size.X, p.Size.Y, p.Size.Z)
+				end
+			end
+			local s = want / longest
+			for _, p in ipairs(cluster) do
+				if p:IsA("BasePart") then
+					p.Size = Vector3.new(math.max(p.Size.X * s, 0.05), math.max(p.Size.Y * s, 0.05), math.max(p.Size.Z * s, 0.05))
+				end
+			end
 			basis = host.CFrame * CFrame.new(0, -host.Size.Y * 0.55, -0.04) * CFrame.Angles(0, math.rad(mirror and 180 or 0), 0)
 		else
 			basis = host.CFrame * CFrame.new(0, 0.25, host.Size.Z * 0.55 + 0.25) * CFrame.Angles(0, math.rad(180), 0)
@@ -225,9 +239,14 @@ local function applyLoadedMesh(tool, handle, spec)
 	end
 	local mesh = template:Clone()
 	mesh.Name = "Mesh"
-	local sx, sy, sz = Models.scaleOf(spec.meshSize)
+	local native = mesh.Size
+	local sx, sy, sz = Models.fitSize(native, spec.targetLength or 4)
 	mesh.Size = Vector3.new(sx, sy, sz)
+	local ox, oy, oz = Models.scaleOf(spec.meshSize)
+	local oldLong = math.max(ox, oy, oz, 0.05)
+	local rel = (spec.targetLength or 4) / oldLong
 	local hold = (spec.modelGrip and spec.modelGrip.hold) or Models.boundsHold(spec.meshSize)
+	hold = { (hold[1] or 0) * rel, (hold[2] or 0) * rel, (hold[3] or 0) * rel }
 	mesh.CFrame = CFrame.new(hold[1] or 0, hold[2] or 0, hold[3] or 0) * MESH_FIX
 	mesh.CastShadow = true
 	prepare(mesh)
@@ -241,10 +260,14 @@ function M.buildTool(item, spec)
 	tool.Name = item.tool
 	tool.RequiresHandle = true
 	tool.CanBeDropped = false
-	tool.ToolTip = item.verb or item.tool
+	local shout = item.shout or item.verb or item.tool
+	tool.ToolTip = item.tool .. " — " .. shout
 	tool:SetAttribute("Roster20", true)
 	tool:SetAttribute("Rarity", item.tier)
+	tool:SetAttribute("ItemId", item.id)
 	tool:SetAttribute("R20Id", item.id)
+	tool:SetAttribute("R20Shout", shout)
+	tool:SetAttribute("R20Cooldown", item.cooldown or 0.8)
 	tool:SetAttribute("R20Category", item.category)
 	tool:SetAttribute("R20Mesh", tostring(spec.ModelAssetId or 0) .. ":" .. meshIdOf(spec))
 	local accent = spec.accent or { 255, 220, 120 }

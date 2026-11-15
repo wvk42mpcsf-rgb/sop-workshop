@@ -515,7 +515,7 @@ test("edited sources parse as Luau", function()
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFXData.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX_Roster20.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/VfxAssets.lua",
-		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAnims.lua",
+		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAnims_Roster20.lua",
 		"art/ai/vfx_assets.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Roster20.lua",
 		"current-v1157/scripts/ServerScriptService/Roster20Server.server.lua",
@@ -870,9 +870,12 @@ test("uploaded vfx ids, grips, and poses are wired", function()
 	local hold, axisName = Models.boundsHold({ 1, 4, 1 })
 	eq(axisName, "y")
 	near(hold[2], 2)
-	local Anims = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAnims")
-	eq(Anims.SEQUENCE[2].dur, 0.06)
+	local Anims = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAnims_Roster20")
+	eq(Anims.SEQUENCE[1].dur >= 0.12, true)
+	eq(Anims.SEQUENCE[2].dur, 0.05)
 	eq(Anims.SEQUENCE[2].ease, "BackOut")
+	eq(Anims.SEQUENCE[3].phase, "hold")
+	eq(Anims.SEQUENCE[3].dur, 0.06)
 	near(Anims.ease("BackOut", 1), 1)
 	near(Anims.ease("QuintOut", 0), 0)
 	eq(Anims.styleOf("bonk_hammer"), "heavy")
@@ -909,6 +912,72 @@ test("uploaded vfx ids, grips, and poses are wired", function()
 	if string.find(client, 'WaitForChild("ItemVFX")', 1, true) then
 		error("client still requires the live ItemVFX module")
 	end
+	if string.find(vfx, 'WaitForChild("ItemAnims")', 1, true) then
+		error("effects still require the live ItemAnims module")
+	end
+	has(vfx, "ItemAnims_Roster20")
+	has(vfx, "RegisterKeyframeSequence")
+	has(vfx, "swingTrail")
+	has(vfx, "crackLinger")
+end)
+
+test("every roster item is big, readable, and has a verb", function()
+	local Roster = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemRoster20")
+	local Anims = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAnims_Roster20")
+	eq(#Roster.ITEMS, 20)
+	for _, item in ipairs(Roster.ITEMS) do
+		local spec = Assets.get(item.tool)
+		if not spec then error(item.tool .. " has no asset") end
+		local target = spec.targetLength
+		if item.tool == "Bonk Hammer" then
+			near(target, 5)
+		elseif item.tool == "Stomp Boots" then
+			near(target, 2.2)
+		elseif type(target) ~= "number" or target < 3.5 or target > 5 then
+			error(item.tool .. " targetLength should sit between 3.5 and 5")
+		end
+		if type(item.shout) ~= "string" or not string.find(item.shout, ":", 1, true) then
+			error(item.tool .. " needs a short shout")
+		end
+		if type(item.cooldown) ~= "number" or item.cooldown <= 0 then
+			error(item.tool .. " needs a cooldown")
+		end
+		if type(item.telegraph) ~= "string" or item.telegraph == "" then
+			error(item.tool .. " needs a telegraph")
+		end
+		if type(item.vfx) ~= "string" then error(item.tool .. " needs vfx") end
+		if not (item.sounds and item.sounds.swing and item.sounds.hit) then
+			error(item.tool .. " needs swing and hit sounds")
+		end
+		local style = Anims.styleOf(spec.slug)
+		if not Anims.STYLES[style] then error(item.tool .. " has no pose") end
+		local clip = Anims.buildClip(style)
+		if #clip < 4 then error(style .. " clip is too short") end
+		if not Anims.angles(style, "windup").RootJoint then
+			error(style .. " is missing the body lean")
+		end
+	end
+	local sx, sy, sz = Models.fitSize({ X = 1, Y = 2, Z = 1 }, 5)
+	near(math.max(sx, sy, sz), 5)
+	near(sy, 5)
+	local tools = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Tools.lua")
+	has(tools, "targetLength")
+	has(tools, "ItemId")
+	has(tools, "1.6")
+	local server = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Server.server.lua")
+	has(server, "GetPartBoundsInRadius")
+	has(server, "PlatformStand")
+	has(server, "TrapLabel")
+	has(server, "AssemblyLinearVelocity")
+	has(server, "n15_foambat")
+	local vfx = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX_Roster20.lua")
+	has(vfx, "Trail")
+	has(vfx, "LightEmission = 1")
+	has(vfx, "ground_crack")
+	local client = fs.readFile("current-v1157/scripts/StarterPlayer/StarterPlayerScripts/Roster20Client.client.lua")
+	has(client, "R20Shout")
+	has(client, "TrapLabel")
+	has(client, "r20_wall")
 end)
 
 print(string.format("items fixtures: %d passed, %d failed", passed, failed))

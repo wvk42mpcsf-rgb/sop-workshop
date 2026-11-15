@@ -201,9 +201,66 @@ local function world()
 	return worldFolder
 end
 
+local HITSTOP = 0.06
+
+local function launch(e, dir, power, lift)
+	local root = e.root
+	if not (root and root.Parent) then return end
+	local flatDir = flat(dir)
+	local horiz = Vector3.new()
+	local up
+	if flatDir.Magnitude < 0.2 then
+		up = math.clamp(power or 64, 48, 90)
+	else
+		horiz = flatDir.Unit * math.clamp(power or 42, 36, 70)
+		up = math.clamp((lift or 0.75) * 46, 24, 78)
+	end
+	root.AssemblyLinearVelocity = horiz + Vector3.new(0, up, 0)
+	local hum = humOf(e.model)
+	if hum then
+		local was = hum.PlatformStand
+		hum.PlatformStand = true
+		task.delay(HITSTOP, function()
+			if hum.Parent then
+				hum.PlatformStand = was
+			end
+		end)
+	end
+end
+
 local function hit(e, dir, power, lift, knocker, ownerId, id)
 	if not (e and e.root and alive(e.model)) then return false end
-	return N9.hit(e, dir, power, lift, knocker, ownerId, id, "r20") == true
+	local ok = N9.hit(e, dir, power, lift, knocker, ownerId, id, "r20") == true
+	if ok and (power or 0) >= 16 then
+		launch(e, dir, power, lift)
+	end
+	return ok
+end
+
+local function bodiesNear(pos, radius, exclude)
+	local seen = {}
+	local out = {}
+	local function add(model)
+		if not model or model == exclude or seen[model] or not alive(model) then return end
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if not root then return end
+		seen[model] = true
+		out[#out + 1] = { model = model, root = root }
+	end
+	if CombatUtil and CombatUtil.inRadius then
+		for _, e in ipairs(CombatUtil.inRadius(pos, exclude, radius)) do
+			add(e.model)
+		end
+	end
+	local ok, parts = pcall(function()
+		return Workspace:GetPartBoundsInRadius(pos, radius)
+	end)
+	if ok and type(parts) == "table" then
+		for _, p in ipairs(parts) do
+			add(characterFrom(p))
+		end
+	end
+	return out
 end
 
 local function ahead(char, pos, look, range, dot)
@@ -318,6 +375,50 @@ local function placePart(name, size, cf, color, material)
 	return p
 end
 
+-- Owner and teammates get a floating name and a bright ring. Enemies still see the prop.
+local function markTrap(part, player, title, color, radius)
+	if not (part and part.Parent) then return end
+	part:SetAttribute("R20Owner", player and player.UserId or 0)
+	part:SetAttribute("R20Title", title)
+	part:SetAttribute("R20Radius", radius or 4)
+	part:SetAttribute("R20Deploy", true)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "TrapLabel"
+	bb.Size = UDim2.fromOffset(168, 42)
+	bb.StudsOffset = Vector3.new(0, part.Size.Y * 0.5 + 2.6, 0)
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 100
+	bb.Parent = part
+	local label = Instance.new("TextLabel")
+	label.Name = "Title"
+	label.BackgroundTransparency = 0.12
+	label.BackgroundColor3 = color
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.Size = UDim2.fromScale(1, 1)
+	label.Text = title
+	label.Parent = bb
+	local ring = Instance.new("Part")
+	ring.Name = "TrapDecal"
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.Transparency = 1
+	local wide = math.max((radius or 4) * 2, 4)
+	ring.Size = Vector3.new(wide, 0.08, wide)
+	ring.CFrame = CFrame.new(part.Position.X, part.Position.Y - part.Size.Y * 0.5 + 0.08, part.Position.Z)
+	ring.Parent = part
+	local dec = Instance.new("Decal")
+	dec.Name = "Ring"
+	dec.Face = Enum.NormalId.Top
+	dec.Texture = "rbxassetid://116412073988279"
+	dec.Color3 = color
+	dec.Transparency = 0.15
+	dec.Parent = ring
+end
+
 local function nearList(pos, radius, exclude, ySlack)
 	local out = {}
 	for _, e in ipairs(CombatUtil.inRadius(pos, exclude, radius)) do
@@ -329,7 +430,8 @@ local function nearList(pos, radius, exclude, ySlack)
 end
 
 local function blast(pos, radius, power, lift, char, knocker, ownerId, id)
-	for _, e in ipairs(CombatUtil.inRadius(pos, char, radius, CombatUtil.notProtected)) do
+	local reach = (radius or 8) + 2
+	for _, e in ipairs(bodiesNear(pos, reach, char)) do
 		if alive(e.model) then
 			local d = flat(e.root.Position - pos)
 			local dir = d.Magnitude > 0.4 and d.Unit or Vector3.new(0, 0.3, -1)
@@ -369,8 +471,13 @@ function Hn.r20_glove(char, root, def, a, knocker, ownerId, player, tool)
 	local _, dir = aimOf(char, root, a)
 	local look = unitFlat(dir)
 	spend(char, def, player, tool)
-	local e = ahead(char, root.Position, look, T.range or 18, T.dot or 0.7)
-	local tip = root.Position + look * (T.range or 18) + Vector3.new(0, 1.2, 0)
+	local reach = math.max(T.range or 18, 16)
+	local e = ahead(char, root.Position, look, reach, math.min(T.dot or 0.7, 0.2))
+	if not e then
+		local near = bodiesNear(root.Position + look * 7, 7, char)
+		e = near[1]
+	end
+	local tip = root.Position + look * reach + Vector3.new(0, 1.2, 0)
 	if e and e.root then tip = e.root.Position end
 	fxAll("glove", root.Position + Vector3.new(0, 1.2, 0), tip, e and e.model or nil)
 	if e then
@@ -384,7 +491,11 @@ function Hn.r20_thunder(char, root, def, a, knocker, ownerId, player, tool)
 	local T = def.lab
 	local _, dir = aimOf(char, root, a)
 	local look = unitFlat(dir)
-	local e = ahead(char, root.Position, look, T.range or 38, T.dot or 0.6)
+	local e = ahead(char, root.Position, look, math.max(T.range or 38, 28), math.min(T.dot or 0.6, 0.25))
+	if not (e and e.root) then
+		local near = bodiesNear(root.Position + look * 14, 9, char)
+		e = near[1]
+	end
 	if not (e and e.root) then
 		Lab.setCd(char, def.id, 0.35, player)
 		fxTo(player, "whiff")
@@ -481,13 +592,14 @@ function Hn.r20_bounce(char, root, def, a, knocker, ownerId, player, tool)
 	local ground = Workspace:Raycast(origin, Vector3.new(0, -14, 0), rayExcl(char))
 	local spot = ground and ground.Position or (root.Position + look * 3)
 	spend(char, def, player, tool)
-	local part = placePart("BouncePad", Vector3.new(T.radius * 1.6, 0.35, T.radius * 1.6), CFrame.new(spot + Vector3.new(0, 0.2, 0)), Color3.fromRGB(255, 92, 168))
+	local part = placePart("BouncePad", Vector3.new(5.5, 0.5, 5.5), CFrame.new(spot + Vector3.new(0, 0.28, 0)), Color3.fromRGB(255, 92, 168))
 	part.Material = Enum.Material.SmoothPlastic
 	placed[#placed + 1] = {
-		kind = "pad", pos = spot, r = T.radius or 4.5, up = T.up or 78,
+		kind = "pad", pos = spot, r = math.max(T.radius or 4.5, 5), up = T.up or 78,
 		til = now() + (T.life or 10), part = part, owner = char, lock = {},
 	}
-	fxAll("pad", spot)
+	markTrap(part, player, "LAUNCH", Color3.fromRGB(255, 92, 168), math.max(T.radius or 4.5, 5))
+	fxAll("pad", spot, math.max(T.radius or 4.5, 5))
 	return true
 end
 
@@ -519,12 +631,13 @@ function Hn.r20_banana(char, root, def, a, knocker, ownerId, player, tool)
 	local ground = Workspace:Raycast(origin, Vector3.new(0, -14, 0), rayExcl(char))
 	local spot = ground and ground.Position or (root.Position + look * 3)
 	spend(char, def, player, tool)
-	local part = placePart("BananaPeel", Vector3.new(1.4, 0.25, 2.2), CFrame.new(spot + Vector3.new(0, 0.15, 0)), Color3.fromRGB(255, 214, 48))
+	local part = placePart("BananaPeel", Vector3.new(2.4, 0.4, 4.6), CFrame.new(spot + Vector3.new(0, 0.22, 0)), Color3.fromRGB(255, 214, 48))
 	placed[#placed + 1] = {
-		kind = "banana", pos = spot, r = T.radius or 2.4, slide = T.slide or 36,
+		kind = "banana", pos = spot, r = math.max(T.radius or 2.4, 4.2), slide = math.max(T.slide or 36, 48),
 		til = now() + (T.life or 8), part = part, owner = char, armed = now() + 0.35,
 	}
-	fxAll("banana", spot)
+	markTrap(part, player, "SLIP", Color3.fromRGB(255, 214, 48), 4.2)
+	fxAll("banana", spot, 4.2)
 	return true
 end
 
@@ -537,13 +650,15 @@ function Hn.r20_spring(char, root, def, a, knocker, ownerId, player, tool)
 	local ground = Workspace:Raycast(origin, Vector3.new(0, -14, 0), rayExcl(char))
 	local spot = ground and ground.Position or (root.Position + look * 3)
 	spend(char, def, player, tool)
-	local part = placePart("SpringMine", Vector3.new(1.6, 0.45, 1.6), CFrame.new(spot + Vector3.new(0, 0.25, 0)), Color3.fromRGB(150, 72, 220))
+	local part = placePart("SpringMine", Vector3.new(4.4, 1.4, 4.4), CFrame.new(spot + Vector3.new(0, 0.7, 0)), Color3.fromRGB(150, 72, 220))
 	placed[#placed + 1] = {
-		kind = "spring", pos = spot, r = T.trig or 2.6, up = T.upPower or 72, lift = T.lift or 1.15,
+		kind = "spring", pos = spot, r = math.max(T.trig or 2.6, 4.5), up = math.max(T.upPower or 72, 78), lift = T.lift or 1.15,
 		til = now() + (T.life or 18), part = part, owner = char, armed = now() + (T.arm or 0.35),
 		knocker = knocker, ownerId = ownerId, id = def.id,
 	}
-	fxAll("spring", spot)
+	markTrap(part, player, "POP", Color3.fromRGB(150, 72, 220), 4.5)
+	fxAll("springTell", spot, 4.5)
+	fxAll("spring", spot, 4.5)
 	return true
 end
 
@@ -556,14 +671,15 @@ function Hn.r20_fake(char, root, def, a, knocker, ownerId, player, tool)
 	local ground = Workspace:Raycast(origin, Vector3.new(0, -14, 0), rayExcl(char))
 	local spot = ground and ground.Position or (root.Position + look * 3.5)
 	spend(char, def, player, tool)
-	local part = placePart("FakeItemBox", Vector3.new(1.8, 1.6, 1.8), CFrame.new(spot + Vector3.new(0, 0.9, 0)), Color3.fromRGB(255, 196, 48))
+	local part = placePart("FakeItemBox", Vector3.new(4.8, 4.2, 4.8), CFrame.new(spot + Vector3.new(0, 2.1, 0)), Color3.fromRGB(255, 196, 48))
 	part.Material = Enum.Material.SmoothPlastic
 	placed[#placed + 1] = {
-		kind = "fake", pos = spot, r = 2.2, blastR = T.blastR or 8, power = T.power or 36, lift = T.lift or 0.6,
+		kind = "fake", pos = spot, r = 4.6, blastR = math.max(T.blastR or 8, 11), power = T.power or 36, lift = T.lift or 0.6,
 		til = now() + (T.life or 16), part = part, owner = char, armed = now() + (T.grace or 0.8),
 		knocker = knocker, ownerId = ownerId, id = def.id,
 	}
-	fxAll("fake", spot)
+	markTrap(part, player, "TRICK", Color3.fromRGB(255, 196, 48), 4.6)
+	fxAll("fake", spot, 4.6)
 	return true
 end
 
@@ -665,10 +781,10 @@ function Hn.r20_bubble(char, root, def, a, knocker, ownerId, player, tool)
 	local bub = Instance.new("Part")
 	bub.Name = "R20Bubble"
 	bub.Shape = Enum.PartType.Ball
-	bub.Size = Vector3.new(0.55, 0.55, 0.55)
+	bub.Size = Vector3.new(7, 7, 7)
 	bub.Color = Color3.fromRGB(120, 220, 255)
-	bub.Material = Enum.Material.Neon
-	bub.Transparency = 0
+	bub.Material = Enum.Material.Glass
+	bub.Transparency = 0.45
 	local pe = Instance.new("ParticleEmitter")
 	pe.Name = "Emitter"
 	pe.Rate = 6
@@ -764,8 +880,8 @@ function Hn.r20_fan(char, root, def, a, knocker, ownerId, player, tool)
 	local vol = placePart("WindVolume", Vector3.new(length * 0.45, 5, length), CFrame.lookAt(mid, mid + look), Color3.fromRGB(64, 200, 72), Enum.Material.Neon)
 	vol.Transparency = 1
 	fans[#fans + 1] = {
-		char = char, root = root, look = look, length = length, dot = T.dot or 0.55,
-		power = T.power or 18, lift = T.lift or 0.2, til = now() + (T.time or 1.6),
+		char = char, root = root, look = look, length = length, dot = math.min(T.dot or 0.55, 0.32),
+		power = math.max(T.power or 18, 28), lift = T.lift or 0.2, til = now() + (T.time or 1.6),
 		knocker = knocker, ownerId = ownerId, id = def.id, vol = vol, credit = {},
 	}
 	fxAll("fan", root.Position, look, length, T.time or 1.6)
@@ -781,6 +897,56 @@ for k, fn in pairs(Hn) do
 		end
 		return res
 	end
+end
+
+local function isRoster(def)
+	return def and type(def.id) == "string" and string.sub(def.id, 1, 4) == "R20_"
+end
+
+-- The shared foam-bat swing launches mostly upward and uses a tight cone.
+-- The hammer instead smashes everyone in a wide front arc sideways off the pillar.
+local prevBat = Lab.HANDLERS.n15_foambat
+Lab.HANDLERS.n15_foambat = function(char, root, def, a, knocker, ownerId, player, tool)
+	if not isRoster(def) then
+		if prevBat then
+			return prevBat(char, root, def, a, knocker, ownerId, player, tool)
+		end
+		return false
+	end
+	if not isUse(a) or Lab.onCd(char, def.id) then return false end
+	local T = def.lab or {}
+	local _, dir = aimOf(char, root, a)
+	local look = unitFlat(dir)
+	spend(char, def, player, tool)
+	local reach = math.max(T.range or 14, 12)
+	local list = bodiesNear(root.Position + look * (reach * 0.45), reach * 0.7, char)
+	local hitAny = false
+	for _, e in ipairs(list) do
+		local to = flat(e.root.Position - root.Position)
+		if to.Magnitude < 0.3 or to.Unit:Dot(look) > -0.15 then
+			hit(e, (to.Magnitude > 0.3) and to.Unit or look, T.power or 40, T.lift or 0.9, knocker, ownerId, def.id)
+			hitAny = true
+		end
+	end
+	fxAll("bonk", char, root.Position + look * 3.5)
+	fxAll("melee", def.id, char, (hitAny and list[1] and list[1].model) or nil)
+	return true
+end
+
+local prevSnap = Lab.HANDLERS.n15_snaptrap
+Lab.HANDLERS.n15_snaptrap = function(char, root, def, a, knocker, ownerId, player, tool)
+	if not prevSnap then return false end
+	local ok = prevSnap(char, root, def, a, knocker, ownerId, player, tool)
+	if ok and isRoster(def) then
+		local part = Workspace:FindFirstChild(def.id .. "Trap", true)
+		if part and part:IsA("BasePart") then
+			local trig = math.max((def.lab and def.lab.trig) or 4.5, 4.5)
+			part.Size = Vector3.new(0.45, trig * 2, trig * 2)
+			markTrap(part, player, "CLAMP", Color3.fromRGB(220, 48, 48), trig)
+			fxAll("snapTell", part.Position, trig)
+		end
+	end
+	return ok
 end
 
 local function stepBombs(dt)

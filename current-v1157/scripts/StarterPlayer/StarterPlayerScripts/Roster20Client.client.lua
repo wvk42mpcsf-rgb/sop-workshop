@@ -159,7 +159,13 @@ local function showAim(c, root, ok)
 	if not kind then
 		return
 	end
-	local col = c.def.color or Color3.fromRGB(255, 255, 255)
+	local raw = c.def.color
+	local col = Color3.fromRGB(255, 255, 255)
+	if typeof(raw) == "Color3" then
+		col = raw
+	elseif type(raw) == "table" then
+		col = Color3.fromRGB(raw[1] or 255, raw[2] or 255, raw[3] or 255)
+	end
 	local card = c.def.lab
 	local fade = ok and 0.35 or 0.75
 	if kind == "line" then
@@ -171,6 +177,16 @@ local function showAim(c, root, ok)
 		local mid = root.Position - Vector3.new(0, 2.6, 0) + look * (len * 0.5 + 1.5)
 		line.CFrame = CFrame.lookAt(mid, mid + look)
 		line.Transparency = fade
+	elseif c.def.lab.mech == "r20_wall" then
+		local look = flatLook(root)
+		local ahead = card.ahead or 6
+		local ghost = aimPart("Wall")
+		ghost.Color = col
+		ghost.Material = Enum.Material.Ice
+		ghost.Size = Vector3.new(card.width or 10, card.height or 6.5, card.thick or 1.4)
+		local spot = root.Position + look * ahead
+		ghost.CFrame = CFrame.new(spot + Vector3.new(0, ghost.Size.Y * 0.5, 0), spot + look)
+		ghost.Transparency = 0.45
 	elseif kind == "ground" or kind == "self" then
 		local look = flatLook(root)
 		local ahead = kind == "self" and 0 or (card.ahead or 6)
@@ -214,6 +230,83 @@ for _, d in pairs(Defs.Items or {}) do
 		end
 	end
 end
+
+local function friendlyWith(ownerId)
+	local lp = Players.LocalPlayer
+	if not lp or type(ownerId) ~= "number" then return false end
+	if lp.UserId == ownerId then return true end
+	local owner = Players:GetPlayerByUserId(ownerId)
+	return owner ~= nil and lp.Team ~= nil and owner.Team == lp.Team
+end
+
+local function restyleTrap(part)
+	if not (part and part:IsA("BasePart") and part:GetAttribute("R20Deploy") == true) then return end
+	local friendly = friendlyWith(part:GetAttribute("R20Owner"))
+	local bb = part:FindFirstChild("TrapLabel")
+	if bb and bb:IsA("BillboardGui") then
+		bb.Enabled = friendly
+	end
+	local ring = part:FindFirstChild("TrapDecal")
+	local decal = ring and ring:FindFirstChild("Ring")
+	if decal and decal:IsA("Decal") then
+		decal.Transparency = friendly and 0 or 0.72
+	end
+	part.LocalTransparencyModifier = friendly and 0 or 0.28
+end
+
+local function shoutEquip(tool)
+	if not (tool and tool:GetAttribute("Roster20") == true) then return end
+	local text = tool:GetAttribute("R20Shout")
+	if type(text) ~= "string" or text == "" then return end
+	local char = Players.LocalPlayer and Players.LocalPlayer.Character
+	local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+	if not head then return end
+	local old = head:FindFirstChild("R20Shout")
+	if old then old:Destroy() end
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "R20Shout"
+	bb.Size = UDim2.fromOffset(280, 48)
+	bb.StudsOffset = Vector3.new(0, 2.4, 0)
+	bb.AlwaysOnTop = true
+	bb.Parent = head
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 0.2
+	label.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.Size = UDim2.fromScale(1, 1)
+	label.Text = tool.Name .. "  " .. text
+	label.Parent = bb
+	task.delay(2.2, function()
+		if bb.Parent then bb:Destroy() end
+	end)
+end
+
+local function watchChar(char)
+	char.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") then
+			shoutEquip(child)
+		end
+	end)
+	local held = char:FindFirstChildOfClass("Tool")
+	if held then shoutEquip(held) end
+end
+
+if Players.LocalPlayer then
+	Players.LocalPlayer.CharacterAdded:Connect(watchChar)
+	if Players.LocalPlayer.Character then
+		watchChar(Players.LocalPlayer.Character)
+	end
+end
+
+Workspace.DescendantAdded:Connect(function(inst)
+	if inst:IsA("BasePart") then
+		task.defer(function()
+			restyleTrap(inst)
+		end)
+	end
+end)
 
 RunService.Heartbeat:Connect(function(dt)
 	VFX.stepIdle(math.min(dt or 0.016, 0.05))

@@ -19,7 +19,7 @@ In `ReplicatedStorage.ItemSystem`, these are ModuleScripts. Replace the two that
 | `ReplicatedStorage.ItemSystem.AssetIds` | `art/ai/asset_ids.lua` | new. This is the file you fill after upload |
 | `ReplicatedStorage.ItemSystem.ItemVFX_Roster20` | `scripts/ReplicatedStorage/ItemSystem/ItemVFX_Roster20.lua` | new. Do not replace the live `ItemVFX` |
 | `ReplicatedStorage.ItemSystem.VfxAssets` | `art/ai/vfx_assets.lua` | new. Texture, mesh, model, and icon ids |
-| `ReplicatedStorage.ItemSystem.ItemAnims` | `scripts/ReplicatedStorage/ItemSystem/ItemAnims.lua` | new |
+| `ReplicatedStorage.ItemSystem.ItemAnims_Roster20` | `scripts/ReplicatedStorage/ItemSystem/ItemAnims_Roster20.lua` | new. Do not replace the live `ItemAnims` |
 | `ReplicatedStorage.ItemSystem.ExtraDefs_Roster20` | `scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Roster20.lua` | new |
 
 `ExtraDefs_Roster20` has to sort after `ExtraDefs_Phase1` and `ExtraDefs_OvernightNov15`. The `ExtraDefs_` prefix plus the name `Roster20` does that. Leave the Overnight Nov 15 module in place. It owns the animation aliases (`N15Slam` and the rest) and the old handlers this roster still calls.

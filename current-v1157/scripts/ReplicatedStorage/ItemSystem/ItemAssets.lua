@@ -264,6 +264,14 @@ for name, spec in pairs(M.BY_TOOL) do
 	spec.ModelAssetId = Models.idOf(ASSET_IDS, slug)
 	local g = Models.gripFor(slug, spec.meshSize)
 	spec.modelGrip = g
+	local TARGET = {
+		bonk_hammer = 5, boom_blaster = 3.6, punch_glove_gun = 4.2, thunder_staff = 5,
+		stomp_boots = 2.2, rocket_dash = 4.4, grapple_hook = 3.8, bounce_pad = 4.2,
+		blink_crystal = 3.5, banana_peel = 3.6, snap_trap = 4, spring_mine = 3.8,
+		fake_item_box = 4.2, giant_potion = 3.6, bubble_shield = 3.5, speed_soda = 3.5,
+		angel_wings = 4.8, ice_wall = 3.8, meteor_strike = 4.2, tornado_fan = 4,
+	}
+	spec.targetLength = TARGET[slug] or 4
 	-- Hand CFrame: offset plus rotation, one per item. Worn items ignore it while equipped.
 	spec.grip = { pos = g.pos, rot = g.rot }
 end

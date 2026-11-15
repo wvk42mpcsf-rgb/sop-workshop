@@ -12,7 +12,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local parent = script.Parent
-local Anims = require(parent:WaitForChild("ItemAnims"))
+local Anims = require(parent:WaitForChild("ItemAnims_Roster20"))
 local Assets = require(parent:WaitForChild("VfxAssets"))
 
 local M = {}
@@ -263,6 +263,7 @@ local function presentMesh(part, size, cf, color, image, meshName)
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
+	part.Material = Enum.Material.Neon
 	part.Parent = folder()
 	if part:IsA("MeshPart") then
 		part.TextureID = image
@@ -368,7 +369,7 @@ local function puff(pos, texName, color, count, speed)
 	pe.Lifetime = NumberRange.new(0.16, 0.32)
 	pe.Speed = NumberRange.new(speed or 12, (speed or 12) + 10)
 	pe.SpreadAngle = Vector2.new(32, 32)
-	pe.LightEmission = 0.4
+	pe.LightEmission = (string.find(texName, "smoke", 1, true) and 0.35) or 1
 	pe.RotSpeed = NumberRange.new(-80, 80)
 	pe.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.12),
@@ -512,12 +513,72 @@ function M.cast(pos, color)
 	decal(pos, "rune_a", color or COL.gold, 3.4, 0)
 end
 
+function M.crackLinger(pos, color, wide)
+	if typeof(pos) ~= "Vector3" then return end
+	local g = groundAt(pos) or pos
+	local size = wide or 12
+	local p = basePart(Vector3.new(size, 0.05, size), CFrame.new(g + Vector3.new(0, 0.06, 0)), color or COL.gold)
+	p.Transparency = 1
+	local d = Instance.new("Decal")
+	d.Name = "ground_crack"
+	d.Face = Enum.NormalId.Top
+	d.Texture = tex("ground_crack")
+	d.Color3 = color or COL.gold
+	d.Transparency = 0
+	d.Parent = p
+	TweenService:Create(d, TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 1 }):Play()
+	Debris:AddItem(p, 1.5)
+end
+
+function M.swingTrail(host, color)
+	if typeof(host) ~= "Instance" or not host:IsA("BasePart") then return end
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 1.1, 0)
+	a0.Parent = host
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -0.2, 0)
+	a1.Parent = host
+	local tr = Instance.new("Trail")
+	tr.Name = "SwingTrail"
+	tr.Attachment0 = a0
+	tr.Attachment1 = a1
+	tr.Texture = tex("slash_strip")
+	tr.Color = ColorSequence.new(color or COL.white)
+	tr.Lifetime = 0.22
+	tr.LightEmission = 1
+	tr.MinLength = 0.05
+	tr.WidthScale = NumberSequence.new(1.4)
+	tr.Parent = host
+	Debris:AddItem(tr, 0.4)
+	Debris:AddItem(a0, 0.45)
+	Debris:AddItem(a1, 0.45)
+end
+
+-- Four to six layers: flash, dark rim, bright mesh, sparks, smoke, crack, debris, shake.
 function M.impact(pos, color)
 	if typeof(pos) ~= "Vector3" then return end
-	M.flash(pos, color or Color3.new(1, 1, 1))
-	decal(pos, "shockwave_ring", color or COL.gold, 6, 0.4)
-	M.debris(pos, COL.rock, 6)
-	M.kick(pos, 0.55, 6)
+	local tint = color or COL.gold
+	local dark = Color3.new(tint.R * 0.25, tint.G * 0.25, tint.B * 0.25)
+	M.flash(pos, Color3.new(1, 1, 1))
+	decal(pos, "impact_burst", Color3.new(1, 1, 1), 8, 0)
+	meshFx("shockwave_torus", Vector3.new(11, 0.7, 11), CFrame.new((groundAt(pos) or pos) + Vector3.new(0, 0.15, 0)), dark, "shockwave_ring")
+	meshFx("shockwave_torus", Vector3.new(8.5, 0.45, 8.5), CFrame.new((groundAt(pos) or pos) + Vector3.new(0, 0.35, 0)), tint, "shockwave_ring")
+	meshFx("slash_arc_h", Vector3.new(7.5, 0.5, 3.6), CFrame.new(pos + Vector3.new(0, 1.6, 0)), tint, "slash_strip")
+	puff(pos, "flip_spark_burst", tint, 18, 22)
+	puff(pos, "flip_star_flash", COL.white, 12, 16)
+	puff(pos, "flip_smoke_puff", dark, 10, 6)
+	M.crackLinger(pos, tint, 14)
+	M.debris(pos, COL.rock, 8)
+	M.kick(pos, 0.9, 10)
+	if not calm() then
+		local cc = Instance.new("ColorCorrectionEffect")
+		cc.Name = "R20Pulse"
+		cc.Brightness = 0.18
+		cc.Contrast = 0.15
+		cc.TintColor = Color3.new(1, 0.94, 0.88)
+		cc.Parent = game:GetService("Lighting")
+		Debris:AddItem(cc, 0.1)
+	end
 end
 
 function M.ending(pos, color)
@@ -596,8 +657,8 @@ end
 function M.crescent(pos, color)
 	if typeof(pos) ~= "Vector3" then return end
 	local g = groundAt(pos) or pos
-	meshFx("slash_arc_h", Vector3.new(4.2, 0.35, 2.4), CFrame.new(g + Vector3.new(0, 1.3, 0)) * CFrame.Angles(0, 0.4, math.rad(70)), color or COL.gold, "slash_strip")
-	meshFx("slash_arc_v", Vector3.new(0.4, 2.8, 1.6), CFrame.new(g + Vector3.new(0.8, 1.6, 0)) * CFrame.Angles(0.2, -0.6, 0.4), color or COL.white, "slash_eroded")
+	meshFx("slash_arc_h", Vector3.new(8.4, 0.55, 4.2), CFrame.new(g + Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, 0.4, math.rad(70)), color or COL.gold, "slash_strip")
+	meshFx("slash_arc_v", Vector3.new(0.55, 6.2, 3.2), CFrame.new(g + Vector3.new(0.8, 2.2, 0)) * CFrame.Angles(0.2, -0.6, 0.4), color or COL.white, "slash_eroded")
 end
 
 function M.spiral(from, to, color)
@@ -696,13 +757,15 @@ end
 
 function M.glove(from, to, victim)
 	if typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" then return end
-	meshFx("slash_arc_v", Vector3.new(1.6, 1.6, 0.5), CFrame.lookAt(to, to + (to - from)), COL.red, "impact_burst")
-	decal(to, "shockwave_ring", COL.gold, 4.5, 0.3)
-	puff(to, "flip_star_flash", COL.gold, 12, 16)
-	M.flash(to, Color3.new(1, 1, 1))
+	local fist = meshFx("bubble_sphere", Vector3.new(2.8, 2.8, 2.8), CFrame.new(from), COL.red, "facet_hex")
+	if fist then
+		M.swingTrail(fist, COL.gold)
+		TweenService:Create(fist, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = CFrame.new(to) }):Play()
+	end
+	meshFx("slash_arc_v", Vector3.new(3.2, 3.2, 1.1), CFrame.lookAt(to, to + (to - from)), COL.red, "impact_burst")
+	M.impact(to, COL.gold)
 	M.debrisHighlight(victim, COL.red, 0.1)
-	M.kick(to, 0.8, 8)
-	beamBetween(from, to, "slash_strip", COL.gold, 0.35, 0.1, "GloveSpring")
+	beamBetween(from, to, "slash_strip", COL.gold, 0.7, 0.2, "GloveSpring")
 end
 
 function M.thunderTell(pos)
@@ -1029,14 +1092,13 @@ local held = {}
 local recent = {}
 
 local function findMotor(char, name)
-	local motor = char:FindFirstChild(name, true)
-	if motor and motor:IsA("Motor6D") then return motor end
-	if name == "RightShoulder" then
-		motor = char:FindFirstChild("Right Shoulder", true)
-	elseif name == "Waist" then
-		motor = char:FindFirstChild("Waist", true) or char:FindFirstChild("RootJoint", true)
+	local names = (Anims.ALIASES and Anims.ALIASES[name]) or { name }
+	for _, alias in ipairs(names) do
+		local motor = char:FindFirstChild(alias, true)
+		if motor and motor:IsA("Motor6D") then
+			return motor
+		end
 	end
-	if motor and motor:IsA("Motor6D") then return motor end
 	return nil
 end
 
@@ -1084,6 +1146,11 @@ function M.playPose(char, style)
 	if prev and prev.style == style and now - prev.t < 0.4 then return end
 	recent[char] = { style = style, t = now }
 	tracks[char] = { style = style, index = 1, t0 = now }
+	local tool = char:FindFirstChildOfClass("Tool")
+	local mesh = tool and tool:FindFirstChild("Mesh")
+	if mesh and mesh:IsA("BasePart") then
+		M.swingTrail(mesh, COL.gold)
+	end
 	local lp = Players.LocalPlayer
 	if lp and char == lp.Character then
 		local ev = game:GetService("ReplicatedStorage"):FindFirstChild("Roster20Anim")
@@ -1121,10 +1188,29 @@ local function stepMotors()
 				blended[joint] = Anims.blend(fromA[joint], toA[joint], alpha)
 			end
 			applyAngles(char, blended)
+			local tool = char:FindFirstChildOfClass("Tool")
+			local mesh = tool and tool:FindFirstChild("Mesh")
+			if mesh and mesh:IsA("BasePart") then
+				if mesh:GetAttribute("R20BaseX") == nil then
+					mesh:SetAttribute("R20BaseX", mesh.Size.X)
+					mesh:SetAttribute("R20BaseY", mesh.Size.Y)
+					mesh:SetAttribute("R20BaseZ", mesh.Size.Z)
+				end
+				local stretch, squash = 1, 1
+				if step.phase == "windup" then
+					stretch, squash = 0.82, 1.12
+				elseif step.phase == "snap" or step.phase == "hold" then
+					stretch, squash = 1.28, 0.82
+				end
+				mesh.Size = Vector3.new(mesh:GetAttribute("R20BaseX") * squash, mesh:GetAttribute("R20BaseY") * stretch, mesh:GetAttribute("R20BaseZ") * squash)
+			end
 			if now - tr.t0 >= step.dur then
 				tr.index += 1
 				tr.t0 = now
 				if tr.index > #seq then
+					if mesh and mesh:IsA("BasePart") and mesh:GetAttribute("R20BaseX") then
+						mesh.Size = Vector3.new(mesh:GetAttribute("R20BaseX"), mesh:GetAttribute("R20BaseY"), mesh:GetAttribute("R20BaseZ"))
+					end
 					tracks[char] = nil
 				end
 			end
@@ -1204,7 +1290,17 @@ function M.play(action, a, b, c, d)
 		M.ending(here, COL.green)
 	end
 	if action == "boomThrow" then
-		if typeof(a) == "Vector3" then M.sparks(a, COL.gold, 6) end
+		if typeof(a) == "Vector3" then
+			M.sparks(a, COL.gold, 6)
+			local bomb = meshFx("bubble_sphere", Vector3.new(2.8, 2.8, 2.8), CFrame.new(a), COL.crimson, "facet_hex")
+			if bomb then
+				M.swingTrail(bomb, COL.gold)
+				local vel = (typeof(b) == "Vector3") and b or Vector3.new(0, 24, -30)
+				TweenService:Create(bomb, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					CFrame = CFrame.new(a + vel * 0.28),
+				}):Play()
+			end
+		end
 	elseif action == "boomBounce" then
 		if typeof(a) == "Vector3" then M.ring(a, COL.gold, 3) end
 	elseif action == "boomFuse" then
@@ -1233,8 +1329,10 @@ function M.play(action, a, b, c, d)
 		M.banana(a)
 	elseif action == "bananaSlip" then
 		M.bananaSlip(a, b)
-	elseif action == "spring" then
-		if typeof(a) == "Vector3" then M.ring(a, Color3.fromRGB(150, 72, 220), 4) end
+	elseif action == "spring" or action == "springTell" or action == "snapTell" then
+		local diameter = (type(b) == "number" and b * 2) or 9
+		local tint = (action == "snapTell") and Color3.fromRGB(220, 48, 48) or Color3.fromRGB(150, 72, 220)
+		if typeof(a) == "Vector3" then M.ring(a, tint, diameter) end
 	elseif action == "springPop" then
 		M.springPop(a)
 	elseif action == "fake" then
@@ -1328,5 +1426,23 @@ function M.stepIdle(_dt)
 		end
 	end
 end
+
+-- Prefer a real KeyframeSequence when the live game allows registering one.
+-- If RegisterKeyframeSequence is missing or rejects the clip, the Motor6D poses above still play.
+task.spawn(function()
+	local ok, provider = pcall(function()
+		return game:GetService("AnimationClipProvider")
+	end)
+	if not ok or typeof(provider) ~= "Instance" then return end
+	if type(provider.RegisterKeyframeSequence) ~= "function" then return end
+	for style in pairs(Anims.STYLES) do
+		local built, ks = pcall(Anims.spawnSequence, style)
+		if built and typeof(ks) == "Instance" then
+			pcall(function()
+				provider:RegisterKeyframeSequence(ks)
+			end)
+		end
+	end
+end)
 
 return M

@@ -132,6 +132,22 @@ function M.gripFor(slug, meshSize)
 	}
 end
 
+-- Uniform scale so the longest axis of a loaded mesh equals targetLength. Zero axes stay at least 0.05.
+function M.fitSize(native, targetLength)
+	local x = 1
+	local y = 1
+	local z = 1
+	if type(native) == "table" then
+		x = native.X or native[1] or 1
+		y = native.Y or native[2] or 1
+		z = native.Z or native[3] or 1
+	end
+	local longest = math.max(x, y, z, 0.05)
+	local want = (type(targetLength) == "number" and targetLength > 0) and targetLength or 4
+	local s = want / longest
+	return math.max(x * s, 0.05), math.max(y * s, 0.05), math.max(z * s, 0.05), s
+end
+
 function M.scaleOf(meshSize)
 	if type(meshSize) ~= "table" then
 		return 2, 2, 2
