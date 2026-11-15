@@ -8,7 +8,11 @@ The ten lines under each item follow `vfx-rules.md` in order: mesh volume, hard 
 
 The exports in `art/export/` have no inverted hull and no ink outline. Each mesh is smooth bevels with weighted normals, a dark navy or black metal base, one saturated colour, and one emissive accent (strength about 6–10 on gems, seams, and coils). Glass and crystal use transmission with a small glowing core. Wood, metal, crystal, and rubber are split by roughness and metallic. The previews are Eevee with bloom and a fog-glow glare on a dark blue gradient. Leave the MeshPart single-sided when you upload.
 
-While `meshId` in `ItemAssets` is empty, the server builds the procedural parts below the mesh. Those parts have no `OrbitRing` and no black Highlight. The client draws a thin accent ring outside the silhouette, and a subtle accent Highlight only while the tool is sitting in the world, not while it is equipped. Sparks drift from the Neon accent. That is rule 10.
+While `meshId` and `MeshId` in `ItemAssets` are empty, the server builds the procedural parts below the mesh. Those parts have no `OrbitRing` and no black Highlight. The client draws a thin accent ring outside the silhouette, and a subtle accent Highlight only while the tool is sitting in the world, not while it is equipped. Sparks drift from the Neon accent. That is rule 10.
+
+The AI meshes are listed in `art/ai/README.md`. The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward. Pasting `MeshId` and `TextureId` is the only change required after an upload. Empty ids keep the procedural parts.
+
+Each item has its own sound keys (`r20_<id>_swing`, `_hit`, `_equip`). Those keys play the existing clip named on the card until a dedicated sound is uploaded. The names below are those clips.
 
 Every mesh below is at least 20 bevelled parts and about 2–5k triangles. The part list is the object names joined into that FBX.
 
@@ -124,7 +128,7 @@ A forward jet burst with a fire trail. Anyone in the lane gets bumped. Click. Yo
 
 Mesh: 21 parts, 2324 tris. Spool, Core, Cable0–2, Housing, Shank, Bill, Barb, Latch, Plate, Rivet, Rivet.001, Grip, Cable, BillB, BarbB, BarbC, Slot0–2. Theme: barbs and a wound cable.
 
-Fire the hook. If it hits a pillar or a wall, you zip there. A miss keeps the use (0.35 s cooldown). Click. Aim at a pillar or wall. 2 uses, cooldown 0.75 s, range 180, windup 0.2 s. Mech `r20_grapple` (Grapple Plunger). This is a ray zip, not the old plunger’s pillar-wrap. Anim `N15Throw`. Sounds Whoosh / Chain.
+A rope pulls you to the hook. Hitting a player yanks them to you. A miss keeps the use (0.35 s cooldown). Click. Aim at a surface or a player. 2 uses, cooldown 0.75 s, range 180, windup 0.2 s. Mech `r20_grapple` (Grapple Plunger). The rope is a beam plus a hard bar for the pull, then it shrinks. Anim `N15Throw`. Sounds Whoosh / Chain (`r20_grapplehook_swing` / `_hit`).
 
 1. The hook and the rope are meshes. A beam is only the bright core of the rope.
 2. The rope is a hard segmented bar.
@@ -249,7 +253,7 @@ Place a gift box that looks like loot. Whoever grabs it gets a shockwave. You ca
 
 Mesh: 20 parts, 3244 tris. Flask, Neck, Lip, Cork, Wax, Drip, Liquid, Fill, Label, Stem, Cap, Spot, SpotB, Gem, Vine, Leaf, LeafB, Foot, Arrow, Ring. Theme: round glass flask, glowing liquid, cork, mushroom emblem.
 
-Drink it and you grow for 8 seconds. Your hits are harder and knocks move you less. Click to drink. 1 use, cooldown 1.0 s, time 8 s, scale 1.45, hit multiplier 1.35, knockback multiplier 0.55, windup 0.25 s. Drinking again refreshes the timer and does not scale you a second time. `ScaleTo` is wrapped in `pcall` because some rigs reject it. Mech `r20_giant` (new). Anim `N15Use`. Sound Drink.
+Drink it and you grow for 8 seconds. Your hits are harder and knocks move you less. Click to drink. 1 use, cooldown 1.0 s, time 8 s, scale 1.45, hit multiplier 1.35, knockback multiplier 0.55, windup 0.25 s. Drinking again refreshes the timer and does not scale you a second time. `ScaleTo` is tried first. If `GetScale` does not match, R15 falls back to `BodyWidthScale`, `BodyHeightScale`, `BodyDepthScale`, and `HeadScale`. Mech `r20_giant` (new). Anim `N15Use`. Sound Drink (`r20_giantpotion_swing`).
 
 1. The growth is the volume. A rune ring on the ground is a mesh, not a particle circle.
 2. The rune is hard wedges.
@@ -266,7 +270,7 @@ Drink it and you grow for 8 seconds. Your hits are harder and knocks move you le
 
 Mesh: 20 parts, 1904 tris. Dome, Rim, Core, Base, Grip, Handle, Emitter, Hex0–6, Rivet0–5. Theme: translucent dome, hex pattern, glowing core, emitter base.
 
-A bubble blocks the next item hit and bounces the attacker away. One hit, then it pops. Click to raise the bubble. 1 use, cooldown 0.8 s, time 8 s, reflect power 34, lift 0.6, windup 0.2 s. It only intercepts `N9.hit` (item hits). Mech `r20_bubble` (Shield). Anim `N15Shield`. Sounds Equip / Pow.
+A bubble blocks the next knockback from any source and bounces the attacker away. One hit, then it pops. Click to raise the bubble. 1 use, cooldown 0.8 s, time 8 s, reflect power 34, lift 0.6, windup 0.2 s. It wraps `N9.hit`, `ItemHandler.push`, and `ItemHandler.pushItem`. Mech `r20_bubble` (Shield). Anim `N15Shield`. Sounds Equip / Pow (`r20_bubbleshield_swing` / `_hit`).
 
 1. The bubble is a faceted mesh sphere around you.
 2. Facets stay hard. Transparency steps, it does not blur.
@@ -355,7 +359,7 @@ Mark a spot. A warning circle fills, then a meteor hits and blasts everyone ther
 
 Mesh: 23 parts, 2120 tris. Hub, Core, Blade0–2, CageA, CageB, Bar0–7, Handle, Grip, Gem, Collar, Housing, Motor, GuardLip, GuardLipB. Theme: caged fan with a glowing hub.
 
-A wind blast pushes everyone in a cone in front of you. Click. The wind goes where the camera looks. 1 use, cooldown 1.4 s, length 24, dot 0.55, 4 hits of power 18 and lift 0.2 spread over 1.6 s (one every 0.4 s), windup 0.25 s. Mech `r20_fan` (Leaf Blower). Anim `N15Point`. Sound Wind.
+A wind volume pushes everyone in the cone for as long as it blows. Click. The wind goes where the camera looks. 1 use, cooldown 1.4 s, length 24, dot 0.55, power 18 studs per second and lift 0.2 for 1.6 s, windup 0.25 s. A translucent cone stays up for that time, then shrinks. Mech `r20_fan` (Leaf Blower). Anim `N15Point`. Sound Wind (`r20_tornadofan_swing`).
 
 1. The tornado is a low-poly funnel mesh with cubes orbiting it. Gust particles are accents.
 2. Funnel panels and cubes are hard.
@@ -367,6 +371,10 @@ A wind blast pushes everyone in a cone in front of you. Click. The wind goes whe
 8. Leaf cubes orbit out and shrink.
 9. A swirl ring stays on the ground along the cone.
 10. A thin accent ring in this item's colour orbits outside the silhouette while it is held, and while it sits in the world.
+
+## Centre loot
+
+The locked orb still spawns and is still touch to claim. While the roster switch is on, the tool inside that orb is rewritten to a weighted draw: Common 10, Rare 5, Epic 2, Legendary 1.
 
 ## What left the live pool
 

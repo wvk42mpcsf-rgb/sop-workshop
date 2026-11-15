@@ -1,5 +1,6 @@
 -- Roster20Tools. Builds the 20 live Tools.
--- Empty meshId: chunky Parts and one Neon accent. No outline hull and no black Highlight.
+-- Empty meshId and MeshId: chunky Parts and one Neon accent. No outline hull and no black Highlight.
+-- The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward.
 -- Idle motes sit on the first Neon part. A thin orbit ring is client-only, outside the mesh.
 local M = {}
 
@@ -42,6 +43,23 @@ local function prepare(part)
 	part.BottomSurface = Enum.SurfaceType.Smooth
 end
 
+local function meshIdOf(spec)
+	if type(spec.MeshId) == "string" and spec.MeshId ~= "" then
+		return spec.MeshId
+	end
+	return spec.meshId or ""
+end
+
+local function textureIdOf(spec)
+	if type(spec.TextureId) == "string" and spec.TextureId ~= "" then
+		return spec.TextureId
+	end
+	return spec.textureId or ""
+end
+
+-- Z-up and -Y forward become Y-up and -Z forward.
+local MESH_FIX = CFrame.Angles(math.rad(-90), math.rad(180), 0)
+
 function M.buildTool(item, spec)
 	local tool = Instance.new("Tool")
 	tool.Name = item.tool
@@ -52,7 +70,7 @@ function M.buildTool(item, spec)
 	tool:SetAttribute("Rarity", item.tier)
 	tool:SetAttribute("R20Id", item.id)
 	tool:SetAttribute("R20Category", item.category)
-	tool:SetAttribute("R20Mesh", spec.meshId or "")
+	tool:SetAttribute("R20Mesh", meshIdOf(spec))
 	local accent = spec.accent or { 255, 220, 120 }
 	tool:SetAttribute("R20Accent", Color3.fromRGB(accent[1], accent[2], accent[3]))
 
@@ -64,19 +82,20 @@ function M.buildTool(item, spec)
 	prepare(handle)
 	handle.Parent = tool
 
-	local meshId = spec.meshId or ""
+	local meshId = meshIdOf(spec)
 	if meshId ~= "" then
 		local mesh = Instance.new("MeshPart")
 		mesh.Name = "Mesh"
 		mesh.MeshId = meshId
-		if spec.textureId and spec.textureId ~= "" then
-			mesh.TextureID = spec.textureId
+		local textureId = textureIdOf(spec)
+		if textureId ~= "" then
+			mesh.TextureID = textureId
 		end
 		local s = spec.meshSize or { 2, 2, 2 }
 		mesh.Size = Vector3.new(s[1], s[2], s[3])
 		mesh.CastShadow = true
 		prepare(mesh)
-		mesh.CFrame = CFrame.new()
+		mesh.CFrame = MESH_FIX
 		mesh.Parent = tool
 		weld(handle, mesh)
 	else
@@ -140,7 +159,7 @@ function M.ensure(roster, assets, parent)
 			errs[#errs + 1] = item.tool .. " has no asset"
 		else
 			local existing = parent:FindFirstChild(item.tool)
-			local mesh = spec.meshId or ""
+			local mesh = meshIdOf(spec)
 			local current = existing and existing:GetAttribute("Roster20") == true and existing:GetAttribute("R20Mesh") == mesh
 			if not current then
 				if existing then existing:Destroy() end

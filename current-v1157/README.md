@@ -46,20 +46,20 @@ Leave the Nov 15 server and client scripts in the place. Bonk Hammer, Rocket Das
 
 Snap Trap and Ice Wall keep their names and are rebuilt on boot, because the old model and the new one share a name. Everything else that leaves the pool is moved, not deleted. The place file on disk does not change until you save the running place. The boot script rebuilds the 20 every server start if the saved tool is not tagged `Roster20`.
 
-Centre loot is unchanged: touch to claim, uniform among the tools currently in `ServerStorage.Items`. With the roster switch on, that folder is the 20. It is not hold-to-claim and not event-only.
+Centre loot is still the locked orb: touch to claim, 15 seconds, not hold-to-claim. `Roster20Loot` rewrites the tool the orb already spawned. While `ItemRoster24` is on, that rewrite is a weighted draw (Common 10, Rare 5, Epic 2, Legendary 1) among the roster tools in `ServerStorage.Items`. The locked spawner file is not replaced.
 
 What each item does, the controls, the numbers, and how it meets the ten VFX rules is in `ITEMS.md` at the repo root.
 
 ## 3. Meshes start empty on purpose
 
-`ItemAssets` has `meshId = ""` and `textureId = ""` for every tool. An empty id means the server builds a chunky Part model: several flat colors and one Neon accent. There is no orbit ring welded to the tool and no black Highlight.
+`ItemAssets` has `meshId`, `textureId`, `MeshId`, and `TextureId`, all `""`, for every tool. An empty id means the server builds a chunky Part model: several flat colors and one Neon accent. There is no orbit ring welded to the tool and no black Highlight. The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward. Slugs are in `art/ai/README.md`.
 
 The real meshes are the FBX files in `art/export/`. Previews are in `art/previews/`. `art/previews/contact-sheet.png` shows all 20, and `art/previews/comparison-heroes.png` puts Bonk Hammer beside a hammer, Punch Glove Gun beside a toy gun, and Thunder Staff beside a crystal sword, on the same dark blue ground. Each FBX is one smooth bevelled mesh with weighted normals and no inverted-hull outline. Upload it as a single-sided MeshPart.
 
 When you are ready to use them:
 
 1. Upload each `art/export/*.fbx` through Studio’s asset manager (or as a MeshPart).
-2. Open `ItemAssets` and paste the mesh asset id into `BY_TOOL["Item Name"].meshId`. Paste a texture id into `textureId` if the upload has one. Vertex colors are already on the mesh (`Col`).
+2. Open `ItemAssets` and paste the mesh asset id into `BY_TOOL["Item Name"].MeshId` (or `meshId`). Paste a texture id into `TextureId` if the upload has one. Vertex colors are already on the mesh (`Col`). The tool builder turns Z-up, -Y forward into Roblox Y-up, -Z forward.
 3. Stop and start the server. `Roster20Tools` rebuilds a tool when its `R20Mesh` attribute does not match the id in `ItemAssets`.
 
 Until those ids are filled in, the procedural parts are the live look. SFX and animations are the existing keys (`Whoosh`, `Boom`, `N15Slam`, and the rest). This paste does not upload audio or animation clips. The client draws a thin accent ring outside the item, and a subtle accent Highlight only while the tool is in the world.

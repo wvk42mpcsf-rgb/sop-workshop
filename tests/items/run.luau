@@ -507,12 +507,14 @@ test("edited sources parse as Luau", function()
 		"14-SOP-v1157-StarterPlayer__StarterPlayerScripts__LabItemsNov15Client.client.lua",
 		"8-SOP-v1157-ReplicatedStorage__ItemSystem__ExtraDefs_OvernightNov15.lua",
 		"9-SOP-v1157-ReplicatedStorage__ItemSystem__N15Shared.lua",
+		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemCombat.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemRoster20.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFXData.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Roster20.lua",
 		"current-v1157/scripts/ServerScriptService/Roster20Server.server.lua",
+		"current-v1157/scripts/ServerScriptService/Roster20Loot.server.lua",
 		"current-v1157/scripts/ServerScriptService/Roster20Tools.lua",
 		"current-v1157/scripts/StarterPlayer/StarterPlayerScripts/Roster20Client.client.lua",
 	}
@@ -575,6 +577,170 @@ test("every live item has a card, a cap-legal hit, a windup and ten vfx rules", 
 	eq(R20.get("Rocket Dash").mech, "n15_dash")
 	eq(R20.get("Meteor Strike").mech, "n15_comet")
 	eq(R20.get("Grapple Hook").mech, "r20_grapple")
+end)
+
+local Combat = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemCombat")
+
+test("grapple pulls to a surface and yanks a player", function()
+	local miss = Combat.grapplePlan("miss")
+	eq(miss.ok, false)
+	eq(miss.mode, "miss")
+	local pull = Combat.grapplePlan("surface")
+	eq(pull.ok, true)
+	eq(pull.mode, "pull")
+	local x, y, z = Combat.grapplePoint(10, 2, 4, 0, 1, 0, pull.standoff)
+	near(x, 10)
+	near(y, 2 + pull.standoff)
+	near(z, 4)
+	local yank = Combat.grapplePlan("player")
+	eq(yank.mode, "yank")
+	eq(yank.standoff, 4)
+	local server = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Server.server.lua")
+	has(server, "pullModel")
+	has(server, "rayHook")
+	has(server, "mode == \"yank\"")
+	local vfx = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua")
+	has(vfx, "GrappleRope")
+	has(vfx, "function M.rope")
+end)
+
+test("bubble blocks every knockback source", function()
+	for _, source in ipairs(Combat.KNOCK_SOURCES) do
+		eq(Combat.bubbleBlocks(source), true, source)
+	end
+	eq(Combat.bubbleBlocks(nil), true)
+	local server = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Server.server.lua")
+	has(server, "N9.hit")
+	has(server, "ih.push")
+	has(server, "ih.pushItem")
+	has(server, "R20Bubble")
+end)
+
+test("giant uses ScaleTo and falls back to R15 BodyScale", function()
+	local scaled = Combat.giantScale(1, 1.45, true)
+	eq(scaled.method, "ScaleTo")
+	near(scaled.scale, 1.45)
+	eq(Combat.scaleStuck(1.45, 1.45), true)
+	eq(Combat.scaleStuck(1.45, 1), false)
+	eq(Combat.scaleStuck(1.45, nil), false)
+	local body = Combat.giantScale(1, 1.45, false)
+	eq(body.method, "BodyScale")
+	near(body.BodyWidthScale, 1.45)
+	near(body.BodyHeightScale, 1.45)
+	near(body.BodyDepthScale, 1.45)
+	near(body.HeadScale, 1.45)
+	local server = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Server.server.lua")
+	has(server, "ScaleTo")
+	has(server, "BodyWidthScale")
+	has(server, "BodyHeightScale")
+	has(server, "BodyDepthScale")
+	has(server, "HeadScale")
+end)
+
+test("tornado is a continuous cone, not four full hits", function()
+	eq(Combat.inCone(0, 5, 0, 0, -1, 0, 5, -10, 24, 0.55, 6), true)
+	eq(Combat.inCone(0, 5, 0, 0, -1, 10, 5, 0, 24, 0.55, 6), false)
+	eq(Combat.inCone(0, 5, 0, 0, -1, 0, 5, -30, 24, 0.55, 6), false)
+	near(Combat.fanImpulse(18, 0.016), 18 * 0.016)
+	eq(Combat.fanImpulse(18, 0), 0)
+	local server = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Server.server.lua")
+	has(server, "WindVolume")
+	has(server, "stepFans")
+	has(server, "fanImpulse")
+	if string.find(server, "for i = 0, ticks - 1", 1, true) then
+		error("fan still uses discrete ticks")
+	end
+end)
+
+test("centre loot weights favour common over legendary", function()
+	local entries = {
+		{ name = "Bonk Hammer", tier = "Common" },
+		{ name = "Meteor Strike", tier = "Legendary" },
+	}
+	local counts = { ["Bonk Hammer"] = 0, ["Meteor Strike"] = 0 }
+	local n = 0
+	local function rng()
+		n += 1
+		return (n % 11) / 11
+	end
+	for _ = 1, 11 do
+		local name = Combat.weightedPick(entries, rng)
+		counts[name] += 1
+	end
+	eq(counts["Bonk Hammer"], 10)
+	eq(counts["Meteor Strike"], 1)
+	eq(Combat.lootWeight("Rare"), 5)
+	eq(Combat.lootWeight("Epic"), 2)
+	eq(Combat.weightedPick({}, rng), nil)
+	local loot = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Loot.server.lua")
+	has(loot, "weightedPick")
+	has(loot, "CenterLoot")
+	if fs.isFile("current-v1157/scripts/ServerScriptService/CenterLootSpawner.server.lua") then
+		error("centre loot spawner must stay the locked script")
+	end
+end)
+
+test("each item has its own sfx key aliased to an existing clip", function()
+	local seen = {}
+	for _, item in ipairs(R20.ITEMS) do
+		for _, slot in ipairs({ "swing", "hit", "equip" }) do
+			local key = item.sounds[slot]
+			if type(key) ~= "string" or string.sub(key, 1, 4) ~= "r20_" then
+				error(item.tool .. " " .. slot .. " is not a roster key")
+			end
+			if seen[key] then error("duplicate sfx key " .. key) end
+			seen[key] = true
+			local clip = R20.resolveSfx(key)
+			if type(clip) ~= "string" or clip == key then
+				error(item.tool .. " " .. slot .. " has no placeholder clip")
+			end
+		end
+	end
+	eq(R20.resolveSfx(R20.get("Bonk Hammer").sounds.swing), "Whoosh")
+	eq(R20.resolveSfx(R20.get("Grapple Hook").sounds.hit), "Chain")
+	local client = fs.readFile("current-v1157/scripts/StarterPlayer/StarterPlayerScripts/Roster20Client.client.lua")
+	has(client, "resolveSfx")
+end)
+
+test("mesh ids stay empty and document the AI orientation", function()
+	local assets = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua")
+	has(assets, "meshId = \"\"")
+	has(assets, "MeshId = \"\"")
+	has(assets, "The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward.")
+	local tools = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Tools.lua")
+	has(tools, "math.rad(-90), math.rad(180), 0")
+	local readme = fs.readFile("art/ai/README.md")
+	local slugs = {
+		"bonk-hammer", "boom-blaster", "punch-glove-gun", "thunder-staff", "stomp-boots",
+		"rocket-dash", "grapple-hook", "bounce-pad", "blink-crystal", "banana-peel",
+		"snap-trap", "spring-mine", "fake-item-box", "giant-potion", "bubble-shield",
+		"speed-soda", "angel-wings", "ice-wall", "meteor-strike", "tornado-fan",
+	}
+	eq(#slugs, 20)
+	for _, slug in ipairs(slugs) do
+		has(readme, slug)
+	end
+	for _, item in ipairs(R20.ITEMS) do
+		local spec = Assets.get(item.tool)
+		eq(spec.MeshId, "")
+		eq(spec.TextureId, "")
+		if not Assets.idsEmpty(spec) then error(item.tool .. " ids should be empty") end
+	end
+end)
+
+test("every item vfx has a cast, an impact and an end", function()
+	local vfx = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua")
+	has(vfx, "function M.cast")
+	has(vfx, "function M.impact")
+	has(vfx, "function M.ending")
+	has(vfx, "EasingStyle.Back")
+	has(vfx, "Size = full * 0.04")
+	for _, item in ipairs(R20.ITEMS) do
+		local comp = VFX.get(item.vfx)
+		if comp.cast == nil or comp.impact == nil or comp.ending ~= "shrink" then
+			error(item.tool .. " missing cast, impact, or end")
+		end
+	end
 end)
 
 test("vfx snap is one to two frames and dissipation shrinks", function()

@@ -1,6 +1,6 @@
 -- ItemRoster20. The live 20-item roster. Pure data: no game services, no Instances.
 -- ItemPhase1.ROSTER is built from this table. ExtraDefs_Roster20 copies the numbers onto ItemDefs.
--- SFX keys and anim aliases are existing clips (N15* / Whoosh / Boom / ...). Nothing here uploads audio.
+-- Each item has its own SFX keys. M.SFX maps those keys onto existing clips. Nothing here uploads audio.
 local M = {}
 
 M.POWER_CAP = { Common = 42, Rare = 48, Epic = 54, Legendary = 56 }
@@ -200,8 +200,8 @@ M.ITEMS = {
 	{
 		id = "R20_GrappleHook", tool = "Grapple Hook", category = "Mobility", role = "MOVE", tier = "Rare", timed = true,
 		uses = 2, cooldown = 0.75, windup = 0.2, cc = 0,
-		control = "Click. Aim at a pillar or wall.",
-		verb = "zip to the surface you hook",
+		control = "Click. Aim at a surface or a player.",
+		verb = "pull yourself to a surface, or yank a player",
 		counter = "break the line of sight before it latches",
 		telegraph = "the hook flies, then you zip",
 		source = "Grapple Plunger",
@@ -210,7 +210,7 @@ M.ITEMS = {
 		sounds = { swing = "Whoosh", hit = "Chain", equip = "Equip" },
 		color = { 36, 168, 156 }, accent = { 255, 204, 72 }, dark = { 24, 48, 52 },
 		vfx = "grapple",
-		desc = "Fire the hook. If it hits a pillar or a wall, you zip there. A miss keeps the use.",
+		desc = "A rope pulls you to the hook. Hitting a player yanks them to you. A miss keeps the use.",
 		bot = { use = "zap", range = 80 },
 		lab = lab("r20_grapple", { range = 180 }, 0.75),
 		rules = rules(
@@ -413,7 +413,7 @@ M.ITEMS = {
 		sounds = { swing = "Drink", hit = "Pow", equip = "Equip" },
 		color = { 64, 200, 72 }, accent = { 180, 255, 96 }, dark = { 24, 64, 32 },
 		vfx = "giant",
-		desc = "Drink it and you grow for 8 seconds. Your hits are harder and knocks move you less.",
+		desc = "Drink it and you grow for 8 seconds. Hits hit harder and knocks move you less. R15 uses ScaleTo, then BodyScale.",
 		bot = { use = "self" },
 		lab = lab("r20_giant", { time = 8, scale = 1.45, hitMult = 1.35, kbMult = 0.55 }, 1.0),
 		rules = rules(
@@ -442,7 +442,7 @@ M.ITEMS = {
 		sounds = { swing = "Equip", hit = "Pow", equip = "Equip" },
 		color = { 120, 220, 255 }, accent = { 255, 255, 255 }, dark = { 24, 64, 88 },
 		vfx = "bubble",
-		desc = "A bubble blocks the next hit and bounces the attacker away. One hit, then it pops.",
+		desc = "A bubble blocks the next knockback from any source and bounces the attacker. One hit, then it pops.",
 		bot = { use = "defend" },
 		lab = lab("r20_bubble", { time = 8, reflect = 34, lift = 0.6 }, 0.8),
 		rules = rules(
@@ -587,7 +587,7 @@ M.ITEMS = {
 		sounds = { swing = "Wind", hit = "Wind", equip = "Equip" },
 		color = { 48, 180, 96 }, accent = { 210, 255, 220 }, dark = { 20, 48, 32 },
 		vfx = "fan",
-		desc = "A wind blast pushes everyone in a cone in front of you.",
+		desc = "A wind volume pushes everyone in the cone for as long as it blows.",
 		bot = { use = "pulse", range = 22 },
 		lab = lab("r20_fan", { length = 24, dot = 0.55, time = 1.6, every = 0.4, power = 18, lift = 0.2, ticks = 4 }, 1.4),
 		rules = rules(
@@ -607,9 +607,29 @@ M.ITEMS = {
 
 M.BY_TOOL = {}
 M.BY_ID = {}
+-- Each item keeps its own sound keys. The value is the existing clip those keys play
+-- until a dedicated upload replaces it. ItemPhase1.overlay does not rewrite this table.
+M.SFX = {}
 for _, item in ipairs(M.ITEMS) do
 	M.BY_TOOL[item.tool] = item
 	M.BY_ID[item.id] = item
+	local slug = string.lower(string.gsub(item.id, "^R20_", ""))
+	local src = item.sounds
+	item.sounds = {
+		swing = "r20_" .. slug .. "_swing",
+		hit = "r20_" .. slug .. "_hit",
+		equip = "r20_" .. slug .. "_equip",
+	}
+	M.SFX[item.sounds.swing] = src.swing
+	M.SFX[item.sounds.hit] = src.hit
+	M.SFX[item.sounds.equip] = src.equip
+end
+
+function M.resolveSfx(key)
+	if type(key) ~= "string" then
+		return key
+	end
+	return M.SFX[key] or key
 end
 
 -- Everything that must leave the live pool. The 28 Phase 1 cuts, minus Banana Peel (it is back),

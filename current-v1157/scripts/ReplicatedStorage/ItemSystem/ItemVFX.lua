@@ -77,6 +77,72 @@ local function snapSize(p, full)
 	shrink(p, full or shown, 0.8)
 end
 
+local function holdThenShrink(p, full, hold)
+	local shown = full or p.Size
+	p.Size = shown * 0.05
+	TweenService:Create(p, SNAP, { Size = shown }):Play()
+	task.delay((hold or 0.45) + 0.06, function()
+		if p.Parent then
+			TweenService:Create(p, SHRINK, { Size = shown * 0.04, Transparency = 1 }):Play()
+		end
+	end)
+	Debris:AddItem(p, (hold or 0.45) + 0.75)
+end
+
+function M.cast(pos, color)
+	if typeof(pos) ~= "Vector3" then return end
+	M.rune(pos - Vector3.new(0, 2.5, 0), color or COL.gold, 3.4, 0.2)
+end
+
+function M.impact(pos, color)
+	if typeof(pos) ~= "Vector3" then return end
+	M.flash(pos, color or Color3.new(1, 1, 1))
+	M.ring(pos - Vector3.new(0, 2.5, 0), color or COL.gold, 5.5)
+	M.debris(pos, color or COL.rock, 6)
+	M.kick(pos, 0.55, 6)
+end
+
+function M.ending(pos, color)
+	if typeof(pos) ~= "Vector3" then return end
+	local shard = part(Vector3.new(1.4, 0.16, 1.4), CFrame.new(pos - Vector3.new(0, 2.4, 0)), color or COL.white, Enum.Material.Neon)
+	snapSize(shard, Vector3.new(1.4, 0.16, 1.4))
+end
+
+function M.rope(from, to, color, hold)
+	if typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" then return end
+	local tint = color or COL.teal
+	local a = part(Vector3.new(0.25, 0.25, 0.25), CFrame.new(from), tint, Enum.Material.Neon, Enum.PartType.Ball)
+	local b = part(Vector3.new(0.25, 0.25, 0.25), CFrame.new(to), tint, Enum.Material.Neon, Enum.PartType.Ball)
+	local att0 = Instance.new("Attachment")
+	att0.Parent = a
+	local att1 = Instance.new("Attachment")
+	att1.Parent = b
+	local beam = Instance.new("Beam")
+	beam.Name = "GrappleRope"
+	beam.Attachment0 = att0
+	beam.Attachment1 = att1
+	beam.Width0 = 0.28
+	beam.Width1 = 0.16
+	beam.Color = ColorSequence.new(tint)
+	beam.FaceCamera = true
+	beam.LightEmission = 1
+	beam.Segments = 3
+	beam.Parent = a
+	local life = hold or 0.45
+	task.delay(life, function()
+		if beam.Parent then
+			TweenService:Create(beam, SHRINK, { Width0 = 0.02, Width1 = 0.02 }):Play()
+		end
+	end)
+	Debris:AddItem(a, life + 0.6)
+	Debris:AddItem(b, life + 0.6)
+	local delta = to - from
+	local len = math.max(delta.Magnitude, 0.5)
+	local mid = from + delta * 0.5
+	local bar = part(Vector3.new(0.16, 0.16, len), CFrame.lookAt(mid, to), tint, Enum.Material.Neon)
+	holdThenShrink(bar, Vector3.new(0.16, 0.16, len), life)
+end
+
 local function calm()
 	local lp = Players.LocalPlayer
 	return lp and lp:GetAttribute("ReducedMotion") == true
@@ -342,12 +408,15 @@ function M.rocket(char, look, dist)
 	M.kick(r.Position, 0.45, 6)
 end
 
-function M.grapple(from, to)
+function M.grapple(from, to, dest, mode)
 	M.bolt(from, to, COL.teal)
-	if typeof(to) == "Vector3" then
-		M.rune(to, COL.gold, 3.5, 0.2)
-		M.debris(to, COL.rock, 5)
-		M.flash(to, COL.gold)
+	M.rope(from, typeof(dest) == "Vector3" and dest or to, COL.teal, 0.45)
+	local latch = typeof(to) == "Vector3" and to or dest
+	if typeof(latch) == "Vector3" then
+		M.rune(latch, COL.gold, 3.5, 0.2)
+		M.debris(latch, COL.rock, 5)
+		M.flash(latch, COL.gold)
+		M.kick(latch, mode == "yank" and 0.7 or 0.45, 6)
 	end
 end
 
@@ -531,8 +600,9 @@ function M.fan(origin, look, length, dur)
 	local len = length or 24
 	local mid = origin + dir * (len * 0.45) + Vector3.new(0, 1.2, 0)
 	local funnel = part(Vector3.new(4, 4, len * 0.7), CFrame.lookAt(mid, mid + dir), COL.green, Enum.Material.Neon, Enum.PartType.Ball)
-	funnel.Transparency = 0.4
-	snapSize(funnel, Vector3.new(5, 5, len * 0.8))
+	funnel.Name = "WindVolume"
+	funnel.Transparency = 0.45
+	holdThenShrink(funnel, Vector3.new(5, 5, len * 0.8), dur or 1.6)
 	M.ring(origin - Vector3.new(0, 2.4, 0), COL.green, 6)
 	M.sparks(origin, COL.green, 10)
 	M.flash(origin, COL.white)
@@ -575,7 +645,41 @@ function M.selfZip(dest, dur)
 	end)
 end
 
+local function beatPos(v)
+	if typeof(v) == "Vector3" then
+		return v
+	end
+	if typeof(v) == "Instance" then
+		local r = v:FindFirstChild("HumanoidRootPart")
+		if r then
+			return r.Position
+		end
+	end
+	return nil
+end
+
 function M.play(action, a, b, c, d)
+	local here = beatPos(a) or beatPos(b)
+	local there = beatPos(b) or here
+	if action == "giant" or action == "speed" then
+		M.cast(here, COL.green)
+		M.impact(here, COL.gold)
+		M.ending(here, COL.green)
+	elseif action == "boomThrow" or action == "stompHop" or action == "pad" or action == "banana" or action == "spring" or action == "fake" or action == "bubble" or action == "thunderTell" or action == "wings" then
+		M.cast(here, COL.gold)
+	elseif action == "blink" or action == "grapple" then
+		M.cast(here, COL.teal)
+		M.impact(there, COL.gold)
+		M.ending(there, COL.teal)
+	elseif action == "boomBlast" or action == "thunderHit" or action == "stompSlam" or action == "padPop" or action == "bananaSlip" or action == "springPop" or action == "fakeBoom" or action == "bubblePop" or action == "glove" or action == "wall" or action == "wingsSave" then
+		M.impact(here, COL.white)
+		M.ending(here, COL.gold)
+	elseif action == "fan" then
+		M.cast(here, COL.green)
+		M.impact(here, COL.white)
+	elseif action == "fanEnd" then
+		M.ending(here, COL.green)
+	end
 	if action == "boomThrow" then
 		if typeof(a) == "Vector3" then M.sparks(a, COL.gold, 6) end
 	elseif action == "boomBounce" then
@@ -595,7 +699,7 @@ function M.play(action, a, b, c, d)
 	elseif action == "stompSlam" then
 		M.stomp(a, b)
 	elseif action == "grapple" then
-		M.grapple(a, b)
+		M.grapple(a, b, c, d)
 	elseif action == "pad" then
 		M.pad(a)
 	elseif action == "padPop" then
@@ -630,6 +734,8 @@ function M.play(action, a, b, c, d)
 		M.wall(a, b)
 	elseif action == "fan" then
 		M.fan(a, b, c, d)
+	elseif action == "fanEnd" then
+		-- ending beat already ran above
 	elseif action == "selfHop" then
 		M.selfHop(a)
 	elseif action == "selfZip" then
@@ -641,16 +747,28 @@ function M.fromLegacy(action, ...)
 	local args = { ... }
 	if action == "melee" and args[1] == "R20_BonkHammer" then
 		M.bonk(args[2])
+		M.cast(args[2], COL.orange)
+		M.impact(args[2], COL.cyan)
+		M.ending(args[2], COL.orange)
 	elseif action == "dash" and args[4] == "R20_RocketDash" then
 		M.rocket(args[1], args[2], args[3])
+		M.cast(args[1], COL.lava)
+		M.impact(args[2], COL.gold)
+		M.ending(args[2], COL.lava)
 	elseif action == "cometMark" and args[1] == "R20_MeteorStrike" then
 		M.meteorTell(args[2], args[3], args[4])
+		M.cast(args[2], COL.lava)
 	elseif action == "cometHit" and args[1] == "R20_MeteorStrike" then
 		M.meteorHit(args[2], args[3])
+		M.impact(args[2], COL.lava)
+		M.ending(args[2], COL.gold)
 	elseif action == "snap" and args[1] == "R20_SnapTrap" then
 		M.snap(args[2], args[3])
+		M.impact(args[2], Color3.fromRGB(220, 48, 48))
+		M.ending(args[2], COL.gold)
 	elseif action == "place" and args[1] == "R20_SnapTrap" then
 		M.ring(args[2], Color3.fromRGB(220, 48, 48), 4)
+		M.cast(args[2], Color3.fromRGB(220, 48, 48))
 	end
 end
 

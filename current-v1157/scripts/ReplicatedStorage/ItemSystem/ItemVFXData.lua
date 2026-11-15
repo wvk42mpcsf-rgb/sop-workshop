@@ -17,6 +17,9 @@ local function comp(anticipation, shapes, palette, marked)
 		shapes = shapes,
 		palette = palette,
 		marked = marked == true,
+		cast = shapes[1],
+		impact = "flash",
+		ending = "shrink",
 	}
 end
 
@@ -58,6 +61,9 @@ function M.timingOk(comp)
 		return false
 	end
 	if type(comp.shapes) ~= "table" or #comp.shapes < 3 then return false end
+	if type(comp.cast) ~= "string" or type(comp.impact) ~= "string" or type(comp.ending) ~= "string" then
+		return false
+	end
 	return true
 end
 

@@ -1,6 +1,7 @@
 -- ItemAssets. One lookup for every roster tool's mesh.
--- meshId and textureId stay empty until the owner uploads art/export/*.fbx and pastes the ids.
--- An empty meshId means the game builds the procedural parts below (Neon accent, chunky colors).
+-- meshId / MeshId and textureId / TextureId stay empty until an uploaded AI mesh is pasted in.
+-- An empty id means the game builds the procedural parts below (Neon accent, chunky colors).
+-- The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward.
 -- No outline hull and no black Highlight. The FBX is smooth bevels plus one emissive accent.
 local M = {}
 
@@ -17,6 +18,8 @@ local function asset(meshSize, grip, parts, accent)
 	return {
 		meshId = "",
 		textureId = "",
+		MeshId = "",
+		TextureId = "",
 		meshSize = meshSize,
 		grip = grip,
 		parts = parts,
@@ -234,7 +237,9 @@ function M.get(name)
 end
 
 function M.idsEmpty(spec)
-	return type(spec) == "table" and spec.meshId == "" and spec.textureId == ""
+	return type(spec) == "table"
+		and spec.meshId == "" and spec.textureId == ""
+		and spec.MeshId == "" and spec.TextureId == ""
 end
 
 function M.fallbackOk(spec)

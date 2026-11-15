@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local IS = RS:WaitForChild("ItemSystem")
 local Defs = require(IS:WaitForChild("ItemDefs"))
+local Roster = require(IS:WaitForChild("ItemRoster20"))
 local VFX = require(IS:WaitForChild("ItemVFX"))
 
 local Lab
@@ -22,6 +23,19 @@ if not (Lab and Lab.H and Lab.ext and Lab.api) then
 end
 
 local api = Lab.api
+
+do
+	local ok, FX = pcall(function()
+		return require(IS:WaitForChild("LabFX"))
+	end)
+	if ok and type(FX) == "table" and type(FX.sound) == "function" and FX.__r20sfx ~= true then
+		local orig = FX.sound
+		FX.__r20sfx = true
+		FX.sound = function(name, ...)
+			return orig(Roster.resolveSfx(name), ...)
+		end
+	end
+end
 
 local function isR20(v)
 	return type(v) == "string" and string.sub(v, 1, 4) == "R20_"
@@ -64,7 +78,7 @@ local function fire(c)
 	end)
 	if snd and FX and FX.sound then
 		local handle = api.handleOf and api.handleOf(c.tool)
-		FX.sound(snd, handle, 0.9)
+		FX.sound(Roster.resolveSfx(snd), handle, 0.9)
 	end
 	api.send(c.id, { phase = "use", dir = api.camLook() })
 end

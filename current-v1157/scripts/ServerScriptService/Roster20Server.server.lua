@@ -31,6 +31,7 @@ end
 
 local CombatUtil = require(SSS:WaitForChild("CombatUtil"))
 local Roster = require(RS:WaitForChild("ItemSystem"):WaitForChild("ItemRoster20"))
+local Combat = require(RS:WaitForChild("ItemSystem"):WaitForChild("ItemCombat"))
 
 local function now()
 	return os.clock()
@@ -102,6 +103,31 @@ local function rayExcl(ownerChar)
 	return prm
 end
 
+-- Grapple must be able to hit another character. World FX stays out of the ray.
+local function rayHook(ownerChar)
+	local prm = RaycastParams.new()
+	prm.FilterType = Enum.RaycastFilterType.Exclude
+	local ex = {}
+	if ownerChar then ex[#ex + 1] = ownerChar end
+	local folder = Workspace:FindFirstChild("Roster20World")
+	if folder then ex[#ex + 1] = folder end
+	local fx = Workspace:FindFirstChild("Roster20FX")
+	if fx then ex[#ex + 1] = fx end
+	prm.FilterDescendantsInstances = ex
+	return prm
+end
+
+local function characterFrom(inst)
+	local m = inst
+	while m and m ~= Workspace do
+		if m:IsA("Model") and m:FindFirstChildOfClass("Humanoid") then
+			return m
+		end
+		m = m.Parent
+	end
+	return nil
+end
+
 local worldFolder
 local function world()
 	if worldFolder and worldFolder.Parent then return worldFolder end
@@ -125,21 +151,34 @@ local function ahead(char, pos, look, range, dot)
 	return list and list[1]
 end
 
--- Giant hits harder. A bubble swallows one hit and bounces the attacker.
-local origHit = N9.hit
-N9.hit = function(e, dir, power, lift, knocker, ownerId, id, kind, gainPower)
-	if e and e.model and e.model:GetAttribute("R20Bubble") == true and e.root then
-		e.model:SetAttribute("R20Bubble", nil)
-		local bub = e.model:FindFirstChild("R20Bubble")
-		if bub then bub:Destroy() end
-		fxAll("bubblePop", e.model, e.root.Position)
+-- Giant hits harder. A bubble swallows the next knockback from any source and bounces the attacker.
+local BODY_SCALES = { "BodyWidthScale", "BodyHeightScale", "BodyDepthScale", "HeadScale" }
+
+local function popBubble(model, root, knocker, reflect)
+	if not (model and model:GetAttribute("R20Bubble") == true and root) then
+		return false
+	end
+	model:SetAttribute("R20Bubble", nil)
+	local bub = model:FindFirstChild("R20Bubble")
+	if bub then bub:Destroy() end
+	fxAll("bubblePop", model, root.Position)
+	if reflect then
 		local atk = attackerModel(knocker)
 		local ar = atk and atk:FindFirstChild("HumanoidRootPart")
-		if atk and ar and atk ~= e.model and alive(atk) then
-			local d = flat(ar.Position - e.root.Position)
+		if atk and ar and atk ~= model and alive(atk) then
+			local d = flat(ar.Position - root.Position)
 			local away = d.Magnitude > 0.2 and d.Unit or Vector3.new(0, 0.2, -1)
-			return origHit({ model = atk, root = ar }, away, 34, 0.6, e.model, ownerId, "R20_BubbleShield", "reflect", nil)
+			reflect(ar, away, atk)
 		end
+	end
+	return true
+end
+
+local origHit = N9.hit
+N9.hit = function(e, dir, power, lift, knocker, ownerId, id, kind, gainPower)
+	if e and Combat.bubbleBlocks("N9.hit") and popBubble(e.model, e.root, knocker, function(ar, away, atk)
+		N9.hit({ model = atk, root = ar }, away, 34, 0.6, e.model, ownerId, "R20_BubbleShield", "reflect", nil)
+	end) then
 		return false
 	end
 	local atk = attackerModel(knocker)
@@ -172,6 +211,36 @@ end
 local bombs = {}
 local placed = {}
 local watches = {}
+local pulls = {}
+local fans = {}
+
+-- ItemHandler.push and pushItem are the knockback entries blessings and older items use.
+-- N9.hit is only the roster item path. Both go through the same bubble.
+task.spawn(function()
+	for _ = 1, 900 do
+		local ih = _G.SOPItemHandler
+		if ih and type(ih.push) == "function" and type(ih.pushItem) == "function" and ih.__r20Bubble ~= true then
+			local origPush = ih.push
+			local origPushItem = ih.pushItem
+			ih.__r20Bubble = true
+			local function wrap(source, orig)
+				return function(root, dir, power, lift, knocker, ignoreShield)
+					local model = typeof(root) == "Instance" and root.Parent or nil
+					if Combat.bubbleBlocks(source) and popBubble(model, root, knocker, function(ar, away)
+						ih.push(ar, away, 34, 0.6, model, true)
+					end) then
+						return false
+					end
+					return orig(root, dir, power, lift, knocker, ignoreShield)
+				end
+			end
+			ih.push = wrap("push", origPush)
+			ih.pushItem = wrap("pushItem", origPushItem)
+			break
+		end
+		task.wait(0.1)
+	end
+end)
 
 local function placePart(name, size, cf, color, material)
 	local p = Instance.new("Part")
@@ -299,26 +368,47 @@ function Hn.r20_stomp(char, root, def, a, knocker, ownerId, player, tool)
 	return true
 end
 
+local function pullModel(model, body, dest, dur)
+	if not (model and body) then return end
+	local pl = Players:GetPlayerFromCharacter(model)
+	if pl then
+		fxTo(pl, "selfZip", dest, dur)
+	end
+	pulls[#pulls + 1] = {
+		root = body, from = body.Position, dest = dest, t0 = now(), dur = dur, player = pl,
+	}
+end
+
 function Hn.r20_grapple(char, root, def, a, knocker, ownerId, player, tool)
 	if not isUse(a) or Lab.onCd(char, def.id) then return false end
 	local T = def.lab
 	local origin, dir = aimOf(char, root, a)
 	local range = T.range or 180
-	local hitR = Workspace:Raycast(origin, dir * range, rayExcl(char))
+	local hitR = Workspace:Raycast(origin, dir * range, rayHook(char))
 	if not hitR then
+		local miss = Combat.grapplePlan("miss")
 		Lab.setCd(char, def.id, 0.35, player)
 		fxTo(player, "whiff")
-		return false
+		return miss.ok
 	end
+	local victim = characterFrom(hitR.Instance)
+	local kind = (victim and victim ~= char and alive(victim)) and "player" or "surface"
+	local plan = Combat.grapplePlan(kind)
 	spend(char, def, player, tool)
-	local dest = hitR.Position + hitR.Normal * 3.5
-	fxAll("grapple", origin, dest)
-	fxTo(player, "selfZip", dest, 0.35)
-	if player == nil then
-		root.CFrame = CFrame.new(dest)
-		root.AssemblyLinearVelocity = Vector3.new()
+	local n = hitR.Normal
+	local px, py, pz = Combat.grapplePoint(hitR.Position.X, hitR.Position.Y, hitR.Position.Z, n.X, n.Y, n.Z, plan.standoff)
+	if plan.mode == "yank" then
+		local vroot = victim:FindFirstChild("HumanoidRootPart")
+		local face = unitFlat(root.CFrame.LookVector)
+		local dest = root.Position + face * plan.standoff + Vector3.new(0, 1, 0)
+		fxAll("grapple", origin, hitR.Position, dest, "yank")
+		pullModel(victim, vroot, dest, 0.4)
+	else
+		local dest = Vector3.new(px, py, pz)
+		fxAll("grapple", origin, hitR.Position, dest, "pull")
+		pullModel(char, root, dest, 0.4)
 	end
-	return true
+	return plan.ok
 end
 
 function Hn.r20_bounce(char, root, def, a, knocker, ownerId, player, tool)
@@ -416,6 +506,65 @@ function Hn.r20_fake(char, root, def, a, knocker, ownerId, player, tool)
 	return true
 end
 
+local function writeBodyScale(char, scale, storeBase)
+	local hum = humOf(char)
+	if not hum then return end
+	for _, name in ipairs(BODY_SCALES) do
+		local nv = hum:FindFirstChild(name)
+		if not nv then
+			nv = Instance.new("NumberValue")
+			nv.Name = name
+			nv.Value = 1
+			nv.Parent = hum
+		end
+		if storeBase and char:GetAttribute("R20Base" .. name) == nil then
+			char:SetAttribute("R20Base" .. name, nv.Value)
+		end
+		nv.Value = scale
+	end
+end
+
+local function applyGiantScale(char, base, factor)
+	local plan = Combat.giantScale(base, factor, true)
+	local ok = pcall(function()
+		char:ScaleTo(plan.scale)
+	end)
+	local observed
+	pcall(function()
+		observed = char:GetScale()
+	end)
+	if ok and Combat.scaleStuck(plan.scale, observed) then
+		char:SetAttribute("R20ScaleMethod", "ScaleTo")
+		return
+	end
+	local body = Combat.giantScale(base, factor, false)
+	writeBodyScale(char, body.scale, true)
+	char:SetAttribute("R20ScaleMethod", "BodyScale")
+end
+
+local function restoreGiantScale(char)
+	local method = char:GetAttribute("R20ScaleMethod")
+	local base = char:GetAttribute("R20BaseScale") or 1
+	if method == "BodyScale" then
+		local hum = humOf(char)
+		if hum then
+			for _, name in ipairs(BODY_SCALES) do
+				local nv = hum:FindFirstChild(name)
+				local stored = char:GetAttribute("R20Base" .. name)
+				if nv and type(stored) == "number" then
+					nv.Value = stored
+				end
+				char:SetAttribute("R20Base" .. name, nil)
+			end
+		end
+	else
+		pcall(function()
+			char:ScaleTo(base)
+		end)
+	end
+	char:SetAttribute("R20ScaleMethod", nil)
+end
+
 function Hn.r20_giant(char, root, def, a, knocker, ownerId, player, tool)
 	if not isUse(a) or Lab.onCd(char, def.id) then return false end
 	local T = def.lab
@@ -428,9 +577,7 @@ function Hn.r20_giant(char, root, def, a, knocker, ownerId, player, tool)
 		end)
 		if type(base) ~= "number" or base <= 0 then base = 1 end
 		char:SetAttribute("R20BaseScale", base)
-		pcall(function()
-			char:ScaleTo(base * (T.scale or 1.45))
-		end)
+		applyGiantScale(char, base, T.scale or 1.45)
 	end
 	char:SetAttribute("R20GiantUntil", now() + dur)
 	char:SetAttribute("R20HitMult", T.hitMult or 1.35)
@@ -439,10 +586,7 @@ function Hn.r20_giant(char, root, def, a, knocker, ownerId, player, tool)
 	task.delay(dur, function()
 		if not char.Parent then return end
 		if (char:GetAttribute("R20GiantUntil") or 0) > now() + 0.05 then return end
-		local base = char:GetAttribute("R20BaseScale") or 1
-		pcall(function()
-			char:ScaleTo(base)
-		end)
+		restoreGiantScale(char)
 		char:SetAttribute("R20GiantUntil", nil)
 		char:SetAttribute("R20HitMult", nil)
 		char:SetAttribute("R20KbMult", nil)
@@ -539,24 +683,16 @@ function Hn.r20_fan(char, root, def, a, knocker, ownerId, player, tool)
 	local _, dir = aimOf(char, root, a)
 	local look = unitFlat(dir)
 	spend(char, def, player, tool)
-	local ticks = T.ticks or 4
-	local every = T.every or 0.4
-	fxAll("fan", root.Position, look, T.length or 24, ticks * every)
-	for i = 0, ticks - 1 do
-		task.delay(every * i, function()
-			if not alive(char) or not root.Parent then return end
-			local origin = root.Position
-			local face = unitFlat(root.CFrame.LookVector.Magnitude > 0.2 and root.CFrame.LookVector or look)
-			for _, e in ipairs(CombatUtil.inRadius(origin + face * ((T.length or 24) * 0.5), char, (T.length or 24) * 0.6, CombatUtil.notProtected)) do
-				if alive(e.model) then
-					local to = flat(e.root.Position - origin)
-					if to.Magnitude > 0.5 and to.Magnitude <= (T.length or 24) and to.Unit:Dot(face) >= (T.dot or 0.55) then
-						hit(e, face, T.power, T.lift, knocker, ownerId, def.id)
-					end
-				end
-			end
-		end)
-	end
+	local length = T.length or 24
+	local mid = root.Position + look * (length * 0.5) + Vector3.new(0, 1.2, 0)
+	local vol = placePart("WindVolume", Vector3.new(length * 0.45, 5, length), CFrame.lookAt(mid, mid + look), Color3.fromRGB(64, 200, 72), Enum.Material.Neon)
+	vol.Transparency = 0.62
+	fans[#fans + 1] = {
+		char = char, root = root, look = look, length = length, dot = T.dot or 0.55,
+		power = T.power or 18, lift = T.lift or 0.2, til = now() + (T.time or 1.6),
+		knocker = knocker, ownerId = ownerId, id = def.id, vol = vol, credit = {},
+	}
+	fxAll("fan", root.Position, look, length, T.time or 1.6)
 	return true
 end
 
@@ -675,6 +811,68 @@ local function stepPlaced()
 	end
 end
 
+local function stepPulls()
+	for i = #pulls, 1, -1 do
+		local p = pulls[i]
+		if not p.root.Parent then
+			table.remove(pulls, i)
+		else
+			local t = (now() - p.t0) / p.dur
+			if p.player and t < 1 then
+				-- The owning client lerps. The server agrees when the pull finishes.
+			elseif t >= 1 then
+				p.root.CFrame = CFrame.new(p.dest, p.dest + p.root.CFrame.LookVector)
+				p.root.AssemblyLinearVelocity = Vector3.new()
+				table.remove(pulls, i)
+			else
+				local s = 1 - (1 - t) * (1 - t)
+				local at = p.from:Lerp(p.dest, s)
+				p.root.CFrame = CFrame.new(at, p.dest)
+			end
+		end
+	end
+end
+
+local function stepFans(dt)
+	for i = #fans, 1, -1 do
+		local f = fans[i]
+		if now() > f.til or not alive(f.char) or not f.root.Parent then
+			local endPos = f.root.Parent and f.root.Position or f.look
+			if f.vol and f.vol.Parent then f.vol:Destroy() end
+			fxAll("fanEnd", endPos)
+			table.remove(fans, i)
+		else
+			local face = unitFlat(f.root.CFrame.LookVector.Magnitude > 0.2 and f.root.CFrame.LookVector or f.look)
+			local origin = f.root.Position
+			local mid = origin + face * (f.length * 0.5)
+			if f.vol then
+				f.vol.CFrame = CFrame.lookAt(mid + Vector3.new(0, 1.2, 0), mid + face)
+			end
+			local impulse = Combat.fanImpulse(f.power, dt)
+			for _, e in ipairs(CombatUtil.inRadius(mid, f.char, f.length * 0.6, CombatUtil.notProtected)) do
+				if alive(e.model) and Combat.inCone(origin.X, origin.Y, origin.Z, face.X, face.Z, e.root.Position.X, e.root.Position.Y, e.root.Position.Z, f.length, f.dot, 6) then
+					if e.model:GetAttribute("R20Bubble") == true then
+						popBubble(e.model, e.root, f.knocker, function(ar, away)
+							local ih = _G.SOPItemHandler
+							if ih and ih.push then
+								ih.push(ar, away, 34, 0.6, e.model, true)
+							end
+						end)
+					else
+						local v = e.root.AssemblyLinearVelocity
+						e.root.AssemblyLinearVelocity = v + face * impulse + Vector3.new(0, impulse * f.lift, 0)
+						local last = f.credit[e.model] or 0
+						if now() - last >= 0.45 then
+							f.credit[e.model] = now()
+							hit(e, face, f.power * 0.25, f.lift, f.knocker, f.ownerId, f.id)
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 local function stepWings()
 	for char, w in pairs(watches) do
 		local root = char:FindFirstChild("HumanoidRootPart")
@@ -695,6 +893,8 @@ RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt or 0.016, 0.05)
 	stepBombs(dt)
 	stepPlaced()
+	stepPulls()
+	stepFans(dt)
 	stepWings()
 end)
 
