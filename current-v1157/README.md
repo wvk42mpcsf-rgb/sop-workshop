@@ -54,7 +54,7 @@ What each item does, the controls, the numbers, and how it meets the ten VFX rul
 
 `ItemAssets` has `meshId = ""` and `textureId = ""` for every tool. An empty id means the server builds a chunky Part model: several flat colors and one Neon accent. There is no orbit ring welded to the tool and no black Highlight.
 
-The real meshes are the FBX files in `art/export/`. Previews are in `art/previews/`. `art/previews/contact-sheet.png` shows all 20, and `art/previews/comparison-heroes.png` puts Bonk Hammer, Punch Glove Gun, and Thunder Staff beside the reference craft. Each FBX is one smooth bevelled mesh with weighted normals and no inverted-hull outline. Upload it as a single-sided MeshPart.
+The real meshes are the FBX files in `art/export/`. Previews are in `art/previews/`. `art/previews/contact-sheet.png` shows all 20, and `art/previews/comparison-heroes.png` puts Bonk Hammer beside a hammer, Punch Glove Gun beside a toy gun, and Thunder Staff beside a crystal sword, on the same dark blue ground. Each FBX is one smooth bevelled mesh with weighted normals and no inverted-hull outline. Upload it as a single-sided MeshPart.
 
 When you are ready to use them:
 

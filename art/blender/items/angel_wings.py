@@ -5,16 +5,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import style
 
-WHITE = (0.94, 0.95, 0.97)
-CREAM = (0.98, 0.93, 0.82)
-GOLD = (0.95, 0.75, 0.28)
-DARK = (0.2, 0.16, 0.1)
+WHITE = (0.93, 0.94, 0.97)
+CREAM = (0.98, 0.9, 0.7)
+GOLD = (0.95, 0.68, 0.08)
+DARK = (0.08, 0.06, 0.04)
 
 
 def build():
     style.reset_scene()
     style.box("Clasp", (0, 0, 0.42), (0.18, 0.12, 0.32), GOLD, metal=0.75, roughness=0.28)
-    style.cone("Gem", (0, -0.08, 0.55), 0.07, 0.014, 0.12, GOLD, rot=(1.5708, 0, 0), emit=4, verts=4)
+    style.cone("Gem", (0, -0.08, 0.55), 0.07, 0.014, 0.12, GOLD, rot=(1.5708, 0, 0), emit=8, verts=4)
+    style.torus("Halo", (0, 0, 0.95), 0.16, 0.012, GOLD, rot=(1.5708, 0.2, 0), emit=4, metal=0.8, roughness=0.18)
     style.box("Grip", (0, 0.02, 0.14), (0.1, 0.1, 0.22), DARK)
     # Long axis is local Z. A Y rotation swings each feather out while the root stays at the clasp.
     layers = (

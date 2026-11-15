@@ -5,9 +5,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import style
 
-RED = (0.72, 0.12, 0.12)
-STEEL = (0.7, 0.72, 0.76)
-DARK = (0.14, 0.15, 0.18)
+RED = (0.8, 0.04, 0.05)
+STEEL = (0.55, 0.58, 0.64)
+DARK = (0.05, 0.05, 0.07)
 
 
 def build():
@@ -21,7 +21,7 @@ def build():
         style.cone(f"ToothR{i}", (0.12, y, 0.22), 0.045, 0.01, 0.12, RED, rot=(0, -1.5708, 0), verts=4)
     style.cyl("Hinge", (0, 0, 0.2), 0.06, 0.78, DARK, rot=(0, 1.5708, 0), metal=0.6, verts=8)
     style.torus("Spring", (0, 0.22, 0.2), 0.1, 0.02, RED, rot=(0, 1.5708, 0))
-    style.ball("Gem", (0, -0.28, 0.14), 0.05, RED, emit=4, segs=8, rings=5)
+    style.ball("Gem", (0, -0.28, 0.14), 0.05, RED, emit=8, segs=8, rings=5)
     for x in (-0.4, 0.4):
         style.cyl("Bolt", (x, -0.22, 0.1), 0.03, 0.04, STEEL, metal=0.6, verts=6, bevel=False)
     for i, x in enumerate((-0.42, 0.42)):

@@ -8,7 +8,7 @@ import style
 PINK = (0.95, 0.28, 0.58)
 GOLD = (1.0, 0.78, 0.18)
 WHITE = (0.95, 0.95, 0.97)
-DARK = (0.16, 0.08, 0.12)
+DARK = (0.06, 0.02, 0.05)
 
 
 def build():
@@ -17,7 +17,7 @@ def build():
     style.cyl("Rim", (0, 0, 0.12), 0.4, 0.04, DARK, verts=16)
     for i in range(5):
         style.torus(f"Coil{i}", (0, 0, 0.22 + i * 0.07), 0.16, 0.02, GOLD)
-    style.ball("Core", (0, 0, 0.36), 0.06, GOLD, emit=6, segs=8, rings=5)
+    style.ball("Core", (0, 0, 0.36), 0.06, GOLD, emit=9, segs=8, rings=5)
     style.cyl("Top", (0, 0, 0.58), 0.4, 0.08, WHITE, verts=16)
     style.cyl("Lip", (0, 0, 0.63), 0.44, 0.035, PINK, verts=16)
     for i in range(6):

@@ -1,9 +1,7 @@
 """Shared stylized builder for the SOP item roster.
 
-Models are chunky, bevelled and flat-shaded. Two or three colours plus one
-emissive accent. An inverted hull (solidify, flipped normals, black) is joined
-into the mesh because Roblox has no outline shader. While mesh ids are empty,
-the game uses a Highlight instead (see ItemAssets.lua).
+Chunky bevelled hard-surface. Deep metal or navy bases, one vivid colour, and
+one emissive accent. No outline hull. Glass and crystal use transmission.
 
 Units: 1 Blender unit = 1 Roblox stud. Grip is the world origin. Blender is
 Z-up; the FBX export sets Y-up so the grip stays in the hand.
@@ -11,6 +9,7 @@ Z-up; the FBX export sets Y-up so the grip stays in the hand.
 from __future__ import annotations
 
 import math
+import random
 from pathlib import Path
 
 import bpy
@@ -37,10 +36,10 @@ def _link(obj):
     return obj
 
 
-def _material(name, rgb, emit=0.0, roughness=0.42, metal=0.0):
+def _material(name, rgb, emit=0.0, roughness=0.42, metal=0.0, transmission=0.0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
-    mat.use_backface_culling = True
+    mat.use_backface_culling = transmission <= 0
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     color = (rgb[0], rgb[1], rgb[2], 1.0)
     bsdf.inputs["Base Color"].default_value = color
@@ -50,7 +49,17 @@ def _material(name, rgb, emit=0.0, roughness=0.42, metal=0.0):
         metallic.default_value = metal
     spec = bsdf.inputs.get("Specular IOR Level") or bsdf.inputs.get("Specular")
     if spec is not None:
-        spec.default_value = 0.45 if metal > 0.2 else 0.28
+        spec.default_value = 0.7 if metal > 0.2 else (0.5 if transmission > 0 else 0.3)
+    if transmission > 0:
+        trans = bsdf.inputs.get("Transmission Weight")
+        if trans is not None:
+            trans.default_value = transmission
+        ior = bsdf.inputs.get("IOR")
+        if ior is not None:
+            ior.default_value = 1.45
+        mat.use_raytrace_refraction = True
+        mat.surface_render_method = "BLENDED"
+        mat.refraction_depth = 0.5
     if emit > 0:
         emission = bsdf.inputs.get("Emission Color") or bsdf.inputs.get("Emission")
         if emission is not None:
@@ -119,17 +128,17 @@ def _taper_z(obj, amount):
     mesh.update()
 
 
-def _finish_piece(obj, rgb, emit, roughness=0.42, metal=0.0, bevel=True):
+def _finish_piece(obj, rgb, emit, roughness=0.42, metal=0.0, bevel=True, transmission=0.0):
     if bevel:
         _bevel(obj)
     _shade_smooth(obj)
     _paint(obj, rgb)
-    mat = _material(obj.name, rgb, emit, roughness, metal)
+    mat = _material(obj.name, rgb, emit, roughness, metal, transmission)
     obj.data.materials.append(mat)
     return obj
 
 
-def box(name, loc, size, rgb, rot=(0, 0, 0), emit=0.0, roughness=0.48, metal=0.0, taper=0.0):
+def box(name, loc, size, rgb, rot=(0, 0, 0), emit=0.0, roughness=0.48, metal=0.0, taper=0.0, transmission=0.0):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0))
     obj = bpy.context.active_object
     obj.name = name
@@ -142,19 +151,19 @@ def box(name, loc, size, rgb, rot=(0, 0, 0), emit=0.0, roughness=0.48, metal=0.0
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.transform_apply(rotation=True)
-    return _finish_piece(obj, rgb, emit, roughness, metal)
+    return _finish_piece(obj, rgb, emit, roughness, metal, transmission=transmission)
 
 
-def cyl(name, loc, radius, depth, rgb, rot=(0, 0, 0), emit=0.0, verts=10, roughness=0.4, metal=0.0, bevel=True):
+def cyl(name, loc, radius, depth, rgb, rot=(0, 0, 0), emit=0.0, verts=10, roughness=0.4, metal=0.0, bevel=True, transmission=0.0):
     bpy.ops.mesh.primitive_cylinder_add(
         vertices=verts, radius=radius, depth=depth, location=loc, rotation=rot
     )
     obj = bpy.context.active_object
     obj.name = name
-    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=bevel)
+    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=bevel, transmission=transmission)
 
 
-def ball(name, loc, radius, rgb, emit=0.0, segs=12, rings=8, roughness=0.4, metal=0.0, scale=(1, 1, 1)):
+def ball(name, loc, radius, rgb, emit=0.0, segs=12, rings=8, roughness=0.4, metal=0.0, scale=(1, 1, 1), transmission=0.0):
     bpy.ops.mesh.primitive_uv_sphere_add(
         segments=segs, ring_count=rings, radius=radius, location=loc
     )
@@ -165,7 +174,7 @@ def ball(name, loc, radius, rgb, emit=0.0, segs=12, rings=8, roughness=0.4, meta
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.transform_apply(scale=True)
-    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=False)
+    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=False, transmission=transmission)
 
 
 def cord(name, z0, z1, radius, turns, rgb, depth=0.018, emit=0.0, roughness=0.45, metal=0.0):
@@ -221,16 +230,64 @@ def rock(name, loc, radius, rgb, roughness=0.72):
     return _finish_piece(obj, rgb, 0.0, roughness, 0.0, bevel=False)
 
 
-def cone(name, loc, r1, r2, depth, rgb, rot=(0, 0, 0), emit=0.0, verts=8, roughness=0.35, metal=0.0):
+def jagged(name, loc, radius, rgb, roughness=0.86, seed=1, subdiv=2):
+    """Ico rock with pushed vertices so the silhouette is broken, not a smooth ball."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=subdiv, radius=radius, location=(0, 0, 0))
+    obj = bpy.context.active_object
+    obj.name = name
+    rng = random.Random(seed)
+    for vert in obj.data.vertices:
+        direction = vert.co.normalized()
+        vert.co = direction * radius * (0.58 + rng.random() * 0.75)
+    obj.data.update()
+    obj.location = loc
+    return _finish_piece(obj, rgb, 0.0, roughness, 0.08, bevel=False)
+
+
+def strip(name, pts, width, thickness, rgb, emit=0.0, roughness=0.45, metal=0.0):
+    """Flat ribbon following a polyline. Used for peels and labels."""
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions = "3D"
+    curve.resolution_u = 3
+    curve.use_fill_caps = True
+    spline = curve.splines.new("POLY")
+    spline.points.add(len(pts) - 1)
+    for i, p in enumerate(pts):
+        spline.points[i].co = (p[0], p[1], p[2], 1)
+    profile = bpy.data.curves.new(name + "Prof", "CURVE")
+    profile.dimensions = "2D"
+    loop = profile.splines.new("POLY")
+    loop.points.add(3)
+    hw, hh = width * 0.5, thickness * 0.5
+    for i, co in enumerate(((-hw, -hh, 0, 1), (hw, -hh, 0, 1), (hw, hh, 0, 1), (-hw, hh, 0, 1))):
+        loop.points[i].co = co
+    loop.use_cyclic_u = True
+    prof = bpy.data.objects.new("Preview" + name, profile)
+    _link(prof)
+    obj = bpy.data.objects.new(name, curve)
+    _link(obj)
+    curve.bevel_object = prof
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    bpy.data.objects.remove(prof, do_unlink=True)
+    _shade_smooth(obj)
+    _paint(obj, rgb)
+    obj.data.materials.append(_material(name, rgb, emit, roughness, metal))
+    return obj
+
+
+def cone(name, loc, r1, r2, depth, rgb, rot=(0, 0, 0), emit=0.0, verts=8, roughness=0.35, metal=0.0, transmission=0.0):
     bpy.ops.mesh.primitive_cone_add(
         vertices=verts, radius1=r1, radius2=r2, depth=depth, location=loc, rotation=rot
     )
     obj = bpy.context.active_object
     obj.name = name
-    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=False)
+    return _finish_piece(obj, rgb, emit, roughness, metal, bevel=False, transmission=transmission)
 
 
-def torus(name, loc, major, minor, rgb, rot=(0, 0, 0), emit=0.0):
+def torus(name, loc, major, minor, rgb, rot=(0, 0, 0), emit=0.0, roughness=0.28, metal=0.7):
     bpy.ops.mesh.primitive_torus_add(
         major_segments=14,
         minor_segments=6,
@@ -243,7 +300,8 @@ def torus(name, loc, major, minor, rgb, rot=(0, 0, 0), emit=0.0):
     obj.name = name
     _shade_smooth(obj)
     _paint(obj, rgb)
-    obj.data.materials.append(_material(name, rgb, emit, 0.32, 0.65 if emit <= 0 else 0.0))
+    metal_v = 0.0 if emit > 1.5 else metal
+    obj.data.materials.append(_material(name, rgb, emit, roughness, metal_v))
     return obj
 
 
@@ -342,9 +400,9 @@ def _gradient_world():
     grad.gradient_type = "LINEAR"
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].position = 0.05
-    ramp.color_ramp.elements[0].color = (0.012, 0.02, 0.05, 1)
+    ramp.color_ramp.elements[0].color = (0.015, 0.03, 0.07, 1)
     ramp.color_ramp.elements[1].position = 0.95
-    ramp.color_ramp.elements[1].color = (0.04, 0.07, 0.14, 1)
+    ramp.color_ramp.elements[1].color = (0.05, 0.1, 0.22, 1)
     nt.links.new(coord.outputs["Window"], grad.inputs["Vector"])
     nt.links.new(grad.outputs["Fac"], ramp.inputs["Fac"])
     nt.links.new(ramp.outputs["Color"], bg.inputs["Color"])
@@ -395,15 +453,16 @@ def _preview_rig():
     distance = radius * 3.05
 
     key = bpy.data.lights.new("Key", "AREA")
-    key.energy = 140
-    key.size = radius * 2.4
+    key.energy = 70
+    key.size = radius * 2.2
+    key.color = (1.0, 0.96, 0.9)
     key_obj = bpy.data.objects.new("Key", key)
     _link(key_obj)
     key_obj.location = center + Vector((1.2, -1.3, 1.7)).normalized() * distance
     _look_at(key_obj, center)
 
     fill = bpy.data.lights.new("Fill", "AREA")
-    fill.energy = 28
+    fill.energy = 14
     fill.size = radius * 4
     fill.color = (0.7, 0.78, 1.0)
     fill_obj = bpy.data.objects.new("Fill", fill)
@@ -412,7 +471,7 @@ def _preview_rig():
     _look_at(fill_obj, center)
 
     rim = bpy.data.lights.new("Rim", "AREA")
-    rim.energy = 55
+    rim.energy = 26
     rim.size = radius * 1.6
     rim.color = (1.0, 0.92, 0.8)
     rim_obj = bpy.data.objects.new("Rim", rim)
@@ -447,7 +506,27 @@ def render_preview(path):
     except TypeError:
         scene.render.engine = "BLENDER_EEVEE_NEXT"
     if hasattr(scene, "eevee"):
-        scene.eevee.taa_render_samples = 12
+        scene.eevee.taa_render_samples = 24
+        scene.eevee.use_bloom = True
+        scene.eevee.bloom_threshold = 0.85
+        scene.eevee.bloom_knee = 0.4
+        scene.eevee.bloom_radius = 5.0
+        scene.eevee.bloom_intensity = 0.12
+        scene.eevee.bloom_clamp = 0
+        scene.eevee.use_raytracing = True
+    scene.use_nodes = True
+    tree = scene.node_tree
+    tree.nodes.clear()
+    layers = tree.nodes.new("CompositorNodeRLayers")
+    glare = tree.nodes.new("CompositorNodeGlare")
+    glare.glare_type = "FOG_GLOW"
+    glare.quality = "HIGH"
+    glare.threshold = 0.9
+    glare.size = 6
+    glare.mix = -0.35
+    out = tree.nodes.new("CompositorNodeComposite")
+    tree.links.new(layers.outputs["Image"], glare.inputs["Image"])
+    tree.links.new(glare.outputs["Image"], out.inputs["Image"])
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     scene.render.filepath = str(path)

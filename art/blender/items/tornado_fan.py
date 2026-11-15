@@ -6,17 +6,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import style
 
-GREEN = (0.12, 0.55, 0.32)
+GREEN = (0.02, 0.62, 0.22)
 WHITE = (0.94, 0.96, 0.95)
-DARK = (0.08, 0.1, 0.1)
-GLOW = (0.75, 1.0, 0.82)
-STEEL = (0.55, 0.6, 0.62)
+DARK = (0.04, 0.05, 0.06)
+GLOW = (0.6, 1.0, 0.7)
+STEEL = (0.2, 0.22, 0.26)
 
 
 def build():
     style.reset_scene()
     style.cyl("Hub", (0, 0, 0.42), 0.12, 0.14, GREEN, verts=12)
-    style.ball("Core", (0, -0.04, 0.42), 0.06, GLOW, emit=5, segs=20, rings=12)
+    style.ball("Core", (0, -0.04, 0.42), 0.06, GLOW, emit=9, segs=20, rings=12)
     for i in range(3):
         ang = i * math.pi / 3
         style.box(

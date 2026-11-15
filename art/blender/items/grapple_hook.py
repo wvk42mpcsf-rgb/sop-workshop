@@ -5,10 +5,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import style
 
-TEAL = (0.08, 0.62, 0.58)
-GOLD = (0.86, 0.66, 0.22)
-DARK = (0.1, 0.12, 0.14)
-STEEL = (0.68, 0.7, 0.74)
+TEAL = (0.0, 0.7, 0.62)
+GOLD = (0.95, 0.68, 0.1)
+DARK = (0.05, 0.06, 0.08)
+STEEL = (0.3, 0.32, 0.36)
 
 
 def build():
@@ -21,7 +21,7 @@ def build():
     style.box("Shank", (0, 0.02, 0.95), (0.1, 0.1, 0.55), TEAL, metal=0.55, roughness=0.32)
     style.box("Bill", (0.22, 0.02, 1.22), (0.4, 0.1, 0.1), TEAL, metal=0.55, roughness=0.32)
     style.cone("Barb", (0.42, 0.02, 1.14), 0.06, 0.015, 0.14, STEEL, rot=(0, 0.6, 1.2), metal=0.7, verts=4)
-    style.ball("Latch", (0.38, -0.02, 1.22), 0.055, GOLD, emit=5, segs=8, rings=5)
+    style.ball("Latch", (0.38, -0.02, 1.22), 0.055, GOLD, emit=8, segs=8, rings=5)
     style.box("Plate", (0, -0.1, 0.55), (0.12, 0.04, 0.18), GOLD, metal=0.6)
     for z in (0.48, 0.64):
         style.cyl("Rivet", (0.09, 0.02, z), 0.025, 0.03, STEEL, rot=(0, 1.5708, 0), metal=0.6, verts=6, bevel=False)

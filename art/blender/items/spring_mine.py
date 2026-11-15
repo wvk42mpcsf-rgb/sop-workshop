@@ -5,10 +5,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import style
 
-PURPLE = (0.42, 0.14, 0.72)
-GOLD = (1.0, 0.8, 0.16)
-DARK = (0.1, 0.06, 0.14)
-STEEL = (0.68, 0.7, 0.74)
+PURPLE = (0.5, 0.05, 0.85)
+GOLD = (1.0, 0.72, 0.08)
+DARK = (0.05, 0.03, 0.08)
+STEEL = (0.25, 0.26, 0.3)
 
 
 def build():
@@ -19,7 +19,7 @@ def build():
     for i in range(4):
         style.torus(f"Coil{i}", (0, 0, 0.38 + i * 0.07), 0.12, 0.02, GOLD)
     style.cyl("Neck", (0, 0, 0.66), 0.1, 0.08, STEEL, metal=0.7, verts=8)
-    style.ball("Cap", (0, 0, 0.76), 0.09, GOLD, emit=6, segs=8, rings=5)
+    style.ball("Cap", (0, 0, 0.76), 0.09, GOLD, emit=9, segs=8, rings=5)
     for x, y in ((0.28, 0.28), (-0.28, 0.28), (0.28, -0.28), (-0.28, -0.28)):
         style.cyl("Foot", (x, y, 0.05), 0.04, 0.08, STEEL, metal=0.65, verts=6, bevel=False)
     style.cone("Spike", (0.28, -0.28, 0.0), 0.04, 0.01, 0.08, GOLD, emit=2, verts=4)

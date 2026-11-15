@@ -6,7 +6,7 @@ The ten lines under each item follow `vfx-rules.md` in order: mesh volume, hard 
 
 ## Silhouette, no outline
 
-The exports in `art/export/` have no inverted hull and no ink outline. Each mesh is smooth bevels with weighted normals, a dark or metallic base, and one emissive accent. Readability comes from the silhouette, the bevel, and the colour split. Leave the MeshPart single-sided when you upload.
+The exports in `art/export/` have no inverted hull and no ink outline. Each mesh is smooth bevels with weighted normals, a dark navy or black metal base, one saturated colour, and one emissive accent (strength about 6–10 on gems, seams, and coils). Glass and crystal use transmission with a small glowing core. Wood, metal, crystal, and rubber are split by roughness and metallic. The previews are Eevee with bloom and a fog-glow glare on a dark blue gradient. Leave the MeshPart single-sided when you upload.
 
 While `meshId` in `ItemAssets` is empty, the server builds the procedural parts below the mesh. Those parts have no `OrbitRing` and no black Highlight. The client draws a thin accent ring outside the silhouette, and a subtle accent Highlight only while the tool is sitting in the world, not while it is equipped. Sparks drift from the Neon accent. That is rule 10.
 
@@ -52,7 +52,7 @@ Lob a bouncy bomb. It hops, burns a fuse, then pops a shockwave dome. Click to l
 
 ### Punch Glove Gun
 
-Mesh: 38 parts, 3276 tris. Grip, GripBack, Mag, Groove0–2, Body, BodyTop, Inlay, Panel, Vent0–2, Spike0–2, Barrel, Muzzle, Trigger, GuardA–C, Sight, Spring0–4, Cuff, Mitt, Thumb, Knuckle0–2, Lace, LaceB, Strap, Gem. Theme: gold spikes on a panelled blaster.
+Mesh: 44 parts, 3540 tris. Grip, GripBack, Mag, Groove0–2, Body, BodyTop, Inlay, Panel, Vent0–2, Spike0–2, Barrel, Muzzle, Trigger, GuardA–C, Sight, Spring0–4, Cuff, LaceC0–2, LaceD0–2, Mitt, Thumb, Knuckle0–2, Eye0–1, Strap, Gem. Theme: gold spikes on a panelled blaster, laced white cuff.
 
 A spring glove shoots out and clocks the first rival in front. One huge hit, then it snaps back. Click. Aim with the camera. 3 uses, cooldown 0.85 s, power 46, lift 0.5, range 18, dot 0.72, windup 0.22 s. Mech `r20_glove` (Tide Trident). Anim `N15Uppercut`. Sounds Whoosh / Pow.
 
@@ -69,7 +69,7 @@ A spring glove shoots out and clocks the first rival in front. One huge hit, the
 
 ### Thunder Staff
 
-Mesh: 21 parts, 3460 tris. Shaft, Wrap, BandLow, BandMid, WingL, WingR, FeatherL, FeatherR, GuardGem, Shard0–4, Core, Prong0–2, Ribbon, Pommel, PommelGem. Theme: crystal shards, winged guard, energy ribbon.
+Mesh: 20 parts, 3572 tris. Shaft, Wrap, BandLow, BandMid, FeatherL, FeatherR, WingL, WingR, GuardGem, Crystal, CrystalBase, Core, Prong0–4, Ribbon, Pommel, PommelGem. Theme: faceted crystal head, jagged gold prongs, winged guard, energy cord.
 
 A bolt zaps the nearest rival you are facing, stuns them briefly, and pops them backward. Click. Aim with the camera. A miss keeps the use and sets a 0.35 s cooldown. 3 uses, cooldown 1.0 s, power 34, lift 0.65, range 38, dot 0.62, stun 0.55 s (speed multiplier 0, so the pop still plays), windup 0.24 s. Mech `r20_thunder` (Storm Rod). Anim `N15Point`. Sounds Zap / Thunder.
 
@@ -86,7 +86,7 @@ A bolt zaps the nearest rival you are facing, stuns them briefly, and pops them 
 
 ### Stomp Boots
 
-Mesh: 24 parts, 2288 tris. Boot, Toe, ToeCap, Sole, Heel, Cuff, Lace0–2, Tongue, Strap, Buckle, Rune, Tread0–2, Spike, Crystal0–3, Seam, RivetL, RivetR. Theme: orange toe crystals.
+Mesh: 22 parts, 1852 tris. Sole, HeelBlock, Toe, ToeCap, Ankle, Cuff, Tongue, Lace0–3, Strap, Buckle, Rune, Nozzle0, Flame0, Nozzle1, Flame1, Tread0–2, Spike. Theme: chunky boot, glowing rune, rocket heel.
 
 Jump, then slam. A shockwave ring launches everyone around the landing. Click to jump, then you slam. 2 uses, cooldown 1.2 s, power 50, lift 0.85, radius 15, hop 62, air time 0.42 s, windup 0.42 s. Mech `r20_stomp` (Shockwave Orb). Anim `N15OrbSlam`. Sounds Whoosh / Pow.
 
@@ -177,7 +177,7 @@ Traps are placed in front of you and stay visible to everyone. The model on the 
 
 ### Banana Peel
 
-Mesh: 20 parts, 2564 tris. Stem, Crown, Petal0–3, Inner0–3, Tip0–3, Spot0–3, Gem, Band. Theme: splayed peel with spots.
+Mesh: 20 parts, 1816 tris. Fruit, Crown, Stem, SkinL, InnerL, SkinR, InnerR, SkinF, InnerF, TipL, TipR, TipF, Ridge0–3, Spot, SpotB, SpotC, Gem. Theme: curved banana, stem, three curled skins.
 
 Drop a banana peel. Anyone who steps on it spins and slides. Click to drop it in front of you. 3 uses, cooldown 0.6 s, life 8 s, radius 2.4, slide 36, spin 14, slow 0.8 s at speed ×0.35, windup 0.2 s. Mech `r20_banana` (Soap Bar). Anim `N15Place`. Sounds Squeak / Splat.
 
@@ -247,7 +247,7 @@ Place a gift box that looks like loot. Whoever grabs it gets a shockwave. You ca
 
 ### Giant Potion
 
-Mesh: 20 parts, 3620 tris. Bottle, Shoulder, Neck, Cork, Wax, Liquid, Label, Gem, Foot, Vine, Leaf0–2, Drip0–2, LabelGem, LabelBand, LabelBandB, Ring. Theme: vine and glowing liquid.
+Mesh: 20 parts, 3244 tris. Flask, Neck, Lip, Cork, Wax, Drip, Liquid, Fill, Label, Stem, Cap, Spot, SpotB, Gem, Vine, Leaf, LeafB, Foot, Arrow, Ring. Theme: round glass flask, glowing liquid, cork, mushroom emblem.
 
 Drink it and you grow for 8 seconds. Your hits are harder and knocks move you less. Click to drink. 1 use, cooldown 1.0 s, time 8 s, scale 1.45, hit multiplier 1.35, knockback multiplier 0.55, windup 0.25 s. Drinking again refreshes the timer and does not scale you a second time. `ScaleTo` is wrapped in `pcall` because some rigs reject it. Mech `r20_giant` (new). Anim `N15Use`. Sound Drink.
 
@@ -264,7 +264,7 @@ Drink it and you grow for 8 seconds. Your hits are harder and knocks move you le
 
 ### Bubble Shield
 
-Mesh: 25 parts, 2088 tris. Dome, Rim, Boss, Spike, Grip, Handle, Rivet, Rivet.001–005, Spike0–7, Seam, BossPlate, Back, Brace, BraceB. Theme: rim spikes and a cyan boss.
+Mesh: 20 parts, 1904 tris. Dome, Rim, Core, Base, Grip, Handle, Emitter, Hex0–6, Rivet0–5. Theme: translucent dome, hex pattern, glowing core, emitter base.
 
 A bubble blocks the next item hit and bounces the attacker away. One hit, then it pops. Click to raise the bubble. 1 use, cooldown 0.8 s, time 8 s, reflect power 34, lift 0.6, windup 0.2 s. It only intercepts `N9.hit` (item hits). Mech `r20_bubble` (Shield). Anim `N15Shield`. Sounds Equip / Pow.
 
@@ -281,7 +281,7 @@ A bubble blocks the next item hit and bounces the attacker away. One hit, then i
 
 ### Speed Soda
 
-Mesh: 21 parts, 2868 tris. Can, Top, Bottom, Label, Bolt, BoltB, Tab, TabRing, Stripe, Bubble0–3, Slot, Rim, BoltArm0, BoltArm1, LabelPlate, Dash0–2. Theme: cyan bolt and bubbles.
+Mesh: 22 parts, 2064 tris. Can, Top, Bottom, Rim, Band, BandTop, Label, Bolt, BoltB, BoltC, Tab, TabRing, Slot, Fizz0–5, LabelEdge, Stripe, StripeB. Theme: red can, lightning label, fizz.
 
 Drink it and you run fast for 5 seconds, with speed lines trailing behind you. Click to drink. 2 uses, cooldown 0.7 s, time 5 s, speed ×1.7, windup 0.2 s. Lines spawn about 7 times a second and shrink, so they do not flood the world. Mech `r20_speed` (new). Anim `N15Use`. Sound Drink.
 
@@ -298,7 +298,7 @@ Drink it and you run fast for 5 seconds, with speed lines trailing behind you. C
 
 ### Angel Wings
 
-Mesh: 21 parts, 2172 tris. Clasp, Gem, Grip, Feather0–4 on each side, TrimL, TrimR, Pin0–2 on each side. Theme: layered feathers and a gold gem.
+Mesh: 22 parts, 2340 tris. Clasp, Gem, Halo, Grip, Feather0–4 on each side, TrimL, TrimR, Pin0–2 on each side. Theme: layered feathers and a gold halo.
 
 One save. If a knock carries you off the pillar within 12 seconds, the wings float you back up. Click to wear the wings. 1 use, cooldown 1.0 s, time 12 s, drop 10 studs, upward launch 74, windup 0.3 s. Mech `r20_wings` (Anchor Line). This is the save, not the old thrown anchor. Anim `N15Feather`. Sound Wind.
 
@@ -336,7 +336,7 @@ Both events are Epic and timed, so they can drop. A flex draw rolls an event 15%
 
 ### Meteor Strike
 
-Mesh: 24 parts, 1820 tris. Core, CrustCore, CrustDark, Chunk0–7, Seam0–5, Heart, Crust0–5. Theme: lava seams in cracked rock.
+Mesh: 22 parts, 3132 tris. Core, Chunk, Crust, Seam0–5, Flame0–7, Heart, Crack0–2, Spike. Theme: jagged rock, lava seams, flame spikes.
 
 Mark a spot. A warning circle fills, then a meteor hits and blasts everyone there. Click the spot you are aiming at. 1 use, cooldown 1.6 s, power 52, lift 0.7, range 70, delay 1.2 s, blast radius 11, windup 1.2 s. If you die during the delay, the old comet strike-cancel still drops it. Mech `n15_comet` (Comet Caller). Anim `N15Point`. Sounds GravHum / Thunder.
 
