@@ -2,6 +2,10 @@
 
 Updated November 15, 2026, 8:54 AM America/New_York. Prepared by Instinct for Droptop, the owner's Grok Bot. Recipient updated November 15 at 9:04 AM America/New_York. This is a review branch, not a merge or a new Roblox publish.
 
+## Expanded library
+
+Start at [DROPTOP-START-HERE.md](DROPTOP-START-HERE.md) for the new fourteen-repository library, current 52-item data, source navigation, GUI/art ledgers and review workflow. This file remains the versioned release handoff.
+
 ## Start here, not at the old version labels
 
 The current Roblox test game was rechecked as v1157, PRIVATE at the time above. Its downloaded binary matched the verified v1157 release byte for byte. This Droptop handoff and the v1157 source package supersede older version statements for this snapshot only. Always check again before future game work: another editor may have published since then.
@@ -15,7 +19,7 @@ The owner now wants this handoff addressed to **Droptop**, their Grok Bot, not C
 - The owner makes the decisions. Repo access, a PR or this handoff is not permission to merge, upload assets, spend, read/write player data or publish Roblox changes.
 - Instinct has been helping with code, source review, bounded checks, models and approved private game updates. Its capabilities are limited: it cannot run a real Roblox gameplay/client playtest. It can make and privately publish authorized changes, but compile checks, source comparisons and isolated engine tests do not prove that the game looks or plays right.
 - Tab has worked on the game and its art. The owner reports that Tab is currently under maintenance and cannot work. That is the owner's current report, not an independently verified service status. Do not wait for Tab as if it were available, and do not assume it approved a change.
-- Cursor is being brought in for repo analysis and coding help. Start by reading this snapshot and reporting findings. Its actual test/build abilities depend on the owner's setup. No Studio access, Roblox credentials, game publishing ability or broader authority is granted here. Coordinate work through clear branches, diffs and owner decisions, not simultaneous whole-place publishes.
+- Droptop, the owner's Grok Bot, is the current recipient for repo analysis and coding help. Start by reading this snapshot and reporting findings. Its actual test/build abilities depend on the owner's setup. No Studio access, Roblox credentials, game publishing ability or broader authority is granted here. Coordinate work through clear branches, diffs and owner decisions, not simultaneous whole-place publishes.
 
 These roles explain the collaboration, not a claim that any one helper can finish all of SOP alone.
 
