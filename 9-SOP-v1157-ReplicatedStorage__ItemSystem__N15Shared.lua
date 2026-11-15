@@ -19,7 +19,9 @@ function M.unitFlat(v, fb)
 end
 
 function M.finite(v)
-	return typeof(v) == "Vector3" and v.X == v.X and v.Y == v.Y and v.Z == v.Z
+	-- Vector3 in Roblox; a metatable vector (the Lune fixture shim) is accepted too. A plain table is not.
+	local okType = typeof(v) == "Vector3" or (type(v) == "table" and type(v.X) == "number" and getmetatable(v) ~= nil)
+	return okType and v.X == v.X and v.Y == v.Y and v.Z == v.Z
 		and math.abs(v.X) < 1e6 and math.abs(v.Y) < 1e6 and math.abs(v.Z) < 1e6
 end
 
