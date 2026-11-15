@@ -188,6 +188,11 @@ function M.flash(pos, color)
 	light.Range = 18
 	light.Color = color or Color3.new(1, 1, 1)
 	light.Parent = host
+	local burst = Instance.new("Highlight")
+	burst.FillColor = Color3.new(1, 1, 1)
+	burst.FillTransparency = 0
+	burst.OutlineTransparency = 1
+	burst.Parent = host
 	TweenService:Create(host, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = Vector3.new(2.2, 2.2, 2.2),
 		Transparency = 1,
@@ -244,21 +249,30 @@ end
 
 function M.dome(pos, color, diameter)
 	local d = diameter or 10
-	local p = part(Vector3.new(d, d, d), CFrame.new(pos + Vector3.new(0, d * 0.15, 0)), color, Enum.Material.Neon, Enum.PartType.Ball)
-	p.Transparency = 0.35
-	snapSize(p, Vector3.new(d, d, d))
-	return p
+	for i = 1, 7 do
+		local ang = (i / 7) * math.pi * 2
+		local off = Vector3.new(math.cos(ang) * d * 0.22, (i % 3) * d * 0.08, math.sin(ang) * d * 0.22)
+		local s = d * (i == 1 and 0.42 or 0.22)
+		local p = part(Vector3.new(0.2, 0.2, 0.2), CFrame.new(pos + off), color, Enum.Material.Neon, Enum.PartType.Ball)
+		p.Transparency = 0
+		snapSize(p, Vector3.new(s, s, s))
+	end
 end
 
 function M.rune(pos, color, diameter, fill)
 	local d = diameter or 8
 	local cf = CFrame.new(pos + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	local p = part(Vector3.new(0.08, 0.4, 0.4), cf, color, Enum.Material.Neon, Enum.PartType.Cylinder)
-	p.Transparency = 0.15
-	TweenService:Create(p, TweenInfo.new(fill or 0.4, Enum.EasingStyle.Linear), {
+	p.Transparency = 0
+	TweenService:Create(p, TweenInfo.new(fill or 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 		Size = Vector3.new(0.1, d, d),
 	}):Play()
-	Debris:AddItem(p, (fill or 0.4) + 0.15)
+	task.delay(fill or 0.35, function()
+		if p.Parent then
+			TweenService:Create(p, SHRINK, { Size = Vector3.new(0.04, d * 0.04, d * 0.04), Transparency = 1 }):Play()
+		end
+	end)
+	Debris:AddItem(p, (fill or 0.35) + 0.7)
 	return p
 end
 
@@ -291,9 +305,9 @@ function M.debrisHighlight(model, color, dur)
 	if typeof(model) ~= "Instance" then return end
 	local h = Instance.new("Highlight")
 	h.FillColor = color or Color3.new(1, 1, 1)
-	h.FillTransparency = 0.35
+	h.FillTransparency = 0
 	h.OutlineColor = Color3.new(1, 1, 1)
-	h.OutlineTransparency = 0
+	h.OutlineTransparency = 1
 	h.DepthMode = Enum.HighlightDepthMode.Occluded
 	h.Parent = model
 	Debris:AddItem(h, dur or 0.12)
@@ -599,10 +613,13 @@ function M.fan(origin, look, length, dur)
 	dir = dir.Unit
 	local len = length or 24
 	local mid = origin + dir * (len * 0.45) + Vector3.new(0, 1.2, 0)
-	local funnel = part(Vector3.new(4, 4, len * 0.7), CFrame.lookAt(mid, mid + dir), COL.green, Enum.Material.Neon, Enum.PartType.Ball)
-	funnel.Name = "WindVolume"
-	funnel.Transparency = 0.45
-	holdThenShrink(funnel, Vector3.new(5, 5, len * 0.8), dur or 1.6)
+	for i = 1, 4 do
+		local side = (i - 2.5) * 1.4
+		local panel = part(Vector3.new(0.35, 3.2, len * 0.7), CFrame.lookAt(mid, mid + dir) * CFrame.new(side, 0, 0), COL.green, Enum.Material.Neon)
+		panel.Name = "WindVolume"
+		panel.Transparency = 0
+		holdThenShrink(panel, Vector3.new(0.35, 3.2, len * 0.8), dur or 1.6)
+	end
 	M.ring(origin - Vector3.new(0, 2.4, 0), COL.green, 6)
 	M.sparks(origin, COL.green, 10)
 	M.flash(origin, COL.white)
@@ -645,6 +662,164 @@ function M.selfZip(dest, dur)
 	end)
 end
 
+local MAX_FX = 24
+local fxCount = 0
+
+function M.crescent(pos, color)
+	if typeof(pos) ~= "Vector3" or fxCount >= MAX_FX then return end
+	for i = 1, 5 do
+		local ang = math.rad(-70 + i * 28)
+		local at = pos + Vector3.new(math.cos(ang) * 3.2, 1.2, math.sin(ang) * 3.2)
+		local blade = part(Vector3.new(0.22, 1.6, 0.7), CFrame.new(at) * CFrame.Angles(0, -ang, math.rad(70)), color or COL.gold, Enum.Material.Neon)
+		blade.Transparency = 0
+		snapSize(blade, Vector3.new(0.22, 1.6, 0.7))
+	end
+end
+
+function M.spiral(from, to, color)
+	if typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" then return end
+	local orb = part(Vector3.new(0.3, 0.3, 0.3), CFrame.new(from), color or COL.cyan, Enum.Material.Neon, Enum.PartType.Ball)
+	orb.Transparency = 0
+	snapSize(orb, Vector3.new(1.1, 1.1, 1.1))
+	local delta = to - from
+	for i = 1, 8 do
+		local t = i / 8
+		local at = from + delta * t
+		local spin = math.rad(i * 45)
+		local bead = part(Vector3.new(0.28, 0.28, 0.55), CFrame.lookAt(at, to) * CFrame.Angles(spin, 0, 0) * CFrame.new(0.55, 0, 0), color or COL.cyan, Enum.Material.Neon)
+		bead.Transparency = 0
+		snapSize(bead, Vector3.new(0.28, 0.28, 0.55))
+	end
+end
+
+function M.spikes(pos, color)
+	if typeof(pos) ~= "Vector3" then return end
+	M.rune(pos, color or COL.ice, 8, 0.25)
+	for i = 1, 6 do
+		local ang = (i / 6) * math.pi * 2
+		local at = pos + Vector3.new(math.cos(ang) * 2.4, 1.3, math.sin(ang) * 2.4)
+		local spike = part(Vector3.new(0.45, 2.6, 0.45), CFrame.new(at) * CFrame.Angles(0.15, ang, 0), color or COL.ice, Enum.Material.Neon)
+		spike.Transparency = 0
+		snapSize(spike, Vector3.new(0.45, 2.6, 0.45))
+	end
+end
+
+function M.brickBurst(pos, color)
+	if typeof(pos) ~= "Vector3" then return end
+	for i = 1, 8 do
+		local ang = (i / 8) * math.pi * 2
+		local brick = Instance.new("Part")
+		brick.Size = Vector3.new(0.7, 0.35, 0.35)
+		brick.Color = color or COL.ice
+		brick.Material = Enum.Material.Slate
+		brick.Transparency = 0
+		brick.Anchored = false
+		brick.CanCollide = false
+		brick.CanQuery = false
+		brick.CanTouch = false
+		brick.CFrame = CFrame.new(pos + Vector3.new(0, 1.2, 0))
+		brick.AssemblyLinearVelocity = Vector3.new(math.cos(ang) * 18, 14, math.sin(ang) * 18)
+		brick.Parent = folder()
+		TweenService:Create(brick, SHRINK, { Size = Vector3.new(0.04, 0.04, 0.04), Transparency = 1 }):Play()
+		Debris:AddItem(brick, 0.7)
+	end
+end
+
+function M.ascend(pos, color)
+	if typeof(pos) ~= "Vector3" then return end
+	for i = 1, 3 do
+		local y = 0.4 + i * 1.6
+		local ring = part(Vector3.new(0.16, 2.2 + i, 2.2 + i), CFrame.new(pos + Vector3.new(0, y, 0)) * CFrame.Angles(0, 0, math.rad(90)), color or COL.gold, Enum.Material.Neon, Enum.PartType.Cylinder)
+		ring.Transparency = 0
+		snapSize(ring, Vector3.new(0.16, 3.4 + i, 3.4 + i))
+	end
+end
+
+function M.bubbleDome(char, dur)
+	local root = rootOf(char)
+	if not root then return end
+	local life = dur or 8
+	local facets = {}
+	for i = 1, 10 do
+		local ang = (i / 10) * math.pi * 2
+		local elev = (i % 2 == 0) and 1.1 or 2.2
+		local at = root.Position + Vector3.new(math.cos(ang) * 3.1, elev, math.sin(ang) * 3.1)
+		local facet = part(Vector3.new(1.3, 1.3, 0.18), CFrame.lookAt(at, root.Position), COL.cyan, Enum.Material.Neon)
+		facet.Transparency = 0
+		holdThenShrink(facet, Vector3.new(1.3, 1.3, 0.18), life)
+		facets[#facets + 1] = { part = facet, ang = ang, elev = elev }
+	end
+	local t0 = os.clock()
+	local conn
+	conn = RunService.Heartbeat:Connect(function()
+		if os.clock() - t0 > life or not root.Parent then
+			conn:Disconnect()
+			return
+		end
+		for _, f in ipairs(facets) do
+			if f.part.Parent then
+				local at = root.Position + Vector3.new(math.cos(f.ang) * 3.1, f.elev, math.sin(f.ang) * 3.1)
+				f.part.CFrame = CFrame.lookAt(at, root.Position)
+			end
+		end
+	end)
+end
+
+function M.flourish(action, a, b, c)
+	if fxCount >= MAX_FX then
+		return
+	end
+	fxCount += 1
+	task.delay(1.3, function()
+		fxCount = math.max(0, fxCount - 1)
+	end)
+	local function at(v)
+		if typeof(v) == "Vector3" then
+			return v
+		end
+		if typeof(v) == "Instance" then
+			local r = v:FindFirstChild("HumanoidRootPart")
+			if r then
+				return r.Position
+			end
+			if v:IsA("BasePart") then
+				return v.Position
+			end
+		end
+		return nil
+	end
+	local here = at(a)
+	if action == "bonk" or action == "glove" then
+		M.crescent(here, COL.gold)
+		if here then
+			M.rune(here - Vector3.new(0, 2.6, 0), COL.gold, 6, 0.28)
+		end
+	elseif action == "boomThrow" then
+		local there = at(b) or (here and here + Vector3.new(0, 0, -8))
+		M.spiral(here, there, COL.crimson)
+	elseif action == "thunderTell" or action == "thunderHit" then
+		local there = at(b)
+		if here and there then
+			M.spiral(here, there, COL.cyan)
+		end
+		M.bolt(here, there or here, COL.cyan)
+	elseif action == "wall" then
+		M.spikes(here, COL.ice)
+	elseif action == "wallBreak" then
+		M.brickBurst(here, COL.ice)
+	elseif action == "wings" or action == "wingsSave" then
+		M.ascend(here or at(b), COL.gold)
+	elseif action == "bubble" then
+		M.bubbleDome(a, b)
+	elseif action == "meteorTell" or action == "stompHop" or action == "spring" or action == "pad" then
+		if here then
+			M.rune(here - Vector3.new(0, 2.6, 0), COL.gold, 7, 0.35)
+		end
+	elseif action == "meteorHit" or action == "stompSlam" then
+		M.debris(here, COL.rock, 8)
+	end
+end
+
 local function beatPos(v)
 	if typeof(v) == "Vector3" then
 		return v
@@ -659,6 +834,7 @@ local function beatPos(v)
 end
 
 function M.play(action, a, b, c, d)
+	M.flourish(action, a, b, c)
 	local here = beatPos(a) or beatPos(b)
 	local there = beatPos(b) or here
 	if action == "giant" or action == "speed" then
@@ -736,6 +912,8 @@ function M.play(action, a, b, c, d)
 		M.fan(a, b, c, d)
 	elseif action == "fanEnd" then
 		-- ending beat already ran above
+	elseif action == "wallBreak" then
+		-- brick burst already ran in flourish
 	elseif action == "selfHop" then
 		M.selfHop(a)
 	elseif action == "selfZip" then
@@ -747,6 +925,7 @@ function M.fromLegacy(action, ...)
 	local args = { ... }
 	if action == "melee" and args[1] == "R20_BonkHammer" then
 		M.bonk(args[2])
+		M.flourish("bonk", args[2])
 		M.cast(args[2], COL.orange)
 		M.impact(args[2], COL.cyan)
 		M.ending(args[2], COL.orange)
@@ -757,9 +936,11 @@ function M.fromLegacy(action, ...)
 		M.ending(args[2], COL.lava)
 	elseif action == "cometMark" and args[1] == "R20_MeteorStrike" then
 		M.meteorTell(args[2], args[3], args[4])
+		M.flourish("meteorTell", args[2])
 		M.cast(args[2], COL.lava)
 	elseif action == "cometHit" and args[1] == "R20_MeteorStrike" then
 		M.meteorHit(args[2], args[3])
+		M.flourish("meteorHit", args[2])
 		M.impact(args[2], COL.lava)
 		M.ending(args[2], COL.gold)
 	elseif action == "snap" and args[1] == "R20_SnapTrap" then
@@ -809,7 +990,7 @@ local function trackTool(tool, seen)
 		glow = Instance.new("Highlight")
 		glow.Name = "PickupGlow"
 		glow.FillTransparency = 0.85
-		glow.OutlineTransparency = 0.35
+		glow.OutlineTransparency = 1
 		glow.FillColor = color
 		glow.OutlineColor = color
 		glow.DepthMode = Enum.HighlightDepthMode.Occluded

@@ -15,6 +15,8 @@ In `ReplicatedStorage.ItemSystem`, these are ModuleScripts. Replace the two that
 | `ReplicatedStorage.ItemSystem.ItemRoster20` | `scripts/ReplicatedStorage/ItemSystem/ItemRoster20.lua` | new |
 | `ReplicatedStorage.ItemSystem.ItemVFXData` | `scripts/ReplicatedStorage/ItemSystem/ItemVFXData.lua` | new |
 | `ReplicatedStorage.ItemSystem.ItemAssets` | `scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua` | new |
+| `ReplicatedStorage.ItemSystem.ItemModels` | `scripts/ReplicatedStorage/ItemSystem/ItemModels.lua` | new |
+| `ReplicatedStorage.ItemSystem.AssetIds` | `art/ai/asset_ids.lua` | new. This is the file you fill after upload |
 | `ReplicatedStorage.ItemSystem.ItemVFX` | `scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua` | new |
 | `ReplicatedStorage.ItemSystem.ExtraDefs_Roster20` | `scripts/ReplicatedStorage/ItemSystem/ExtraDefs_Roster20.lua` | new |
 
@@ -27,6 +29,7 @@ In `ServerScriptService`:
 | `ItemPhase1Boot` | `scripts/ServerScriptService/ItemPhase1Boot.server.lua` | Script (replace the Phase 1 one) |
 | `Roster20Tools` | `scripts/ServerScriptService/Roster20Tools.lua` | ModuleScript |
 | `Roster20Server` | `scripts/ServerScriptService/Roster20Server.server.lua` | Script |
+| `Roster20Loot` | `scripts/ServerScriptService/Roster20Loot.server.lua` | Script |
 
 In `StarterPlayer.StarterPlayerScripts`:
 
@@ -52,18 +55,29 @@ What each item does, the controls, the numbers, and how it meets the ten VFX rul
 
 ## 3. Meshes start empty on purpose
 
-`ItemAssets` has `meshId`, `textureId`, `MeshId`, and `TextureId`, all `""`, for every tool. An empty id means the server builds a chunky Part model: several flat colors and one Neon accent. There is no orbit ring welded to the tool and no black Highlight. The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward. Slugs are in `art/ai/README.md`.
+`ItemAssets` has `meshId`, `textureId`, `MeshId`, and `TextureId`, all `""`, for every tool, plus `ModelAssetId`. The number comes from `art/ai/asset_ids.lua` (pasted as `AssetIds`). `0` means the server builds a chunky Part model: several flat colors and one Neon accent. A positive id is loaded once at server start with `InsertService:LoadAsset`. The MeshPart is cached, scaled to the gameplay size, and welded to the handle. Hammer sits in the hand by the handle, guns use a pistol grip, boots weld to the feet, and wings weld to the back. If the load fails, that tool stays procedural. There is no orbit ring welded to the tool and no black Highlight. The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward. Slugs are in `art/ai/README.md`. Speed Soda, Angel Wings, Ice Wall, and Meteor Strike have no model yet, so their ids stay `0`. Bubble Shield's held model can be small: the bubble the player sees is a hard cyan dome around a small emitter.
 
 The real meshes are the FBX files in `art/export/`. Previews are in `art/previews/`. `art/previews/contact-sheet.png` shows all 20, and `art/previews/comparison-heroes.png` puts Bonk Hammer beside a hammer, Punch Glove Gun beside a toy gun, and Thunder Staff beside a crystal sword, on the same dark blue ground. Each FBX is one smooth bevelled mesh with weighted normals and no inverted-hull outline. Upload it as a single-sided MeshPart.
 
-When you are ready to use them:
+When the Model assets exist:
 
-1. Upload each `art/export/*.fbx` through Studio’s asset manager (or as a MeshPart).
-2. Open `ItemAssets` and paste the mesh asset id into `BY_TOOL["Item Name"].MeshId` (or `meshId`). Paste a texture id into `TextureId` if the upload has one. Vertex colors are already on the mesh (`Col`). The tool builder turns Z-up, -Y forward into Roblox Y-up, -Z forward.
-3. Stop and start the server. `Roster20Tools` rebuilds a tool when its `R20Mesh` attribute does not match the id in `ItemAssets`.
+1. Upload each FBX or GLB with the Open Cloud Assets API as a Model (one MeshPart plus a texture).
+2. Write the numeric id into `art/ai/asset_ids.lua` under that item's underscore slug. Leave `0` for anything that failed or is not uploaded yet.
+3. Paste `asset_ids.lua` over `ReplicatedStorage.ItemSystem.AssetIds` and restart the server. `Roster20Tools` loads each id once and rebuilds a tool when the cached id changes. The builder turns Z-up, -Y forward into Roblox Y-up, -Z forward, then scales the mesh to the gameplay size.
 
 Until those ids are filled in, the procedural parts are the live look. SFX and animations are the existing keys (`Whoosh`, `Boom`, `N15Slam`, and the rest). This paste does not upload audio or animation clips. The client draws a thin accent ring outside the item, and a subtle accent Highlight only while the tool is in the world.
 
-## 4. Sanity check
+## 4. How this repo becomes a playable place
+
+This repository is not a Rojo project and it does not contain the live place. The old place file was removed. The v1157 sources are a sanitized script export, and the handoff says not to rebuild a place from that export. There is nothing here to `rojo build` into an `.rbxlx` of Survive On Pillars.
+
+Nguyen gets it into the live game from Studio, on a copy of the current place:
+
+1. Download the latest private place with the publish tools. Do not open an old export.
+2. Paste the modules and scripts in the tables above. `AssetIds` is `art/ai/asset_ids.lua`.
+3. After the models are uploaded, put each numeric Model id in `art/ai/asset_ids.lua`, paste that module again, and restart the server.
+4. Press Play in Studio. Do not publish until the playtest looks right.
+
+## 5. Sanity check
 
 In the server output you should see a line from `Roster20Server` that it is ready, and a line from the boot script about the shelf. Equip any item: a thin Neon ring should orbit outside it, not cover it. Click: a mesh effect should snap in, flash, and shrink. Meteor shows a warning circle for about 1.2 seconds before the hit. A tool sitting in the world gets a soft accent Highlight; that highlight goes away once someone equips it.

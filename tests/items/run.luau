@@ -508,6 +508,8 @@ test("edited sources parse as Luau", function()
 		"8-SOP-v1157-ReplicatedStorage__ItemSystem__ExtraDefs_OvernightNov15.lua",
 		"9-SOP-v1157-ReplicatedStorage__ItemSystem__N15Shared.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemCombat.lua",
+		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemModels.lua",
+		"art/ai/asset_ids.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemRoster20.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua",
 		"current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFXData.lua",
@@ -755,6 +757,58 @@ test("vfx snap is one to two frames and dissipation shrinks", function()
 	local assets = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemAssets.lua")
 	has(assets, "No outline")
 	has(vfx, "PickupGlow")
+end)
+
+local Models = require("../../current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemModels")
+local AssetIds = require("../../art/ai/asset_ids")
+
+test("a missing or failed model asset falls back to the procedural tool", function()
+	eq(Models.visualPlan(0, true, ""), "procedural")
+	eq(Models.visualPlan(0, false, "rbxassetid://1"), "mesh")
+	eq(Models.visualPlan(42, false, "rbxassetid://1"), "procedural")
+	eq(Models.visualPlan(42, true, ""), "model")
+	eq(Models.shouldLoad(0), false)
+	eq(Models.shouldLoad(42), true)
+	eq(Models.idOf(AssetIds, "bonk-hammer"), 0)
+	eq(Models.idOf({ bonk_hammer = 15.5 }, "bonk_hammer"), 0)
+	eq(Models.idOf({ bonk_hammer = 15 }, "bonk_hammer"), 15)
+	for _, slug in ipairs({ "speed_soda", "angel_wings", "ice_wall", "meteor_strike" }) do
+		eq(AssetIds[slug], 0)
+		eq(Models.UNMADE[slug], true)
+		eq(Models.shouldLoad(Models.idOf(AssetIds, slug)), false)
+	end
+	local count = 0
+	for tool, slug in pairs(Models.SLUG) do
+		count += 1
+		eq(AssetIds[slug], 0)
+		local spec = Assets.get(tool)
+		eq(spec.ModelAssetId, 0)
+		eq(spec.slug, slug)
+		local grip = Models.gripFor(slug)
+		eq(type(grip.hold[2]), "number")
+	end
+	eq(count, 20)
+	if Models.gripFor("bonk_hammer").hold[2] <= 0.5 then
+		error("the hammer head should sit above the hand")
+	end
+	eq(Models.gripFor("punch_glove_gun").attach, "hand")
+	eq(Models.gripFor("boom_blaster").attach, "hand")
+	eq(Models.gripFor("stomp_boots").attach, "feet")
+	eq(Models.gripFor("angel_wings").attach, "back")
+	local _, sy = Models.scaleOf(Assets.get("Bonk Hammer").meshSize)
+	near(sy, 3.2)
+	local tools = fs.readFile("current-v1157/scripts/ServerScriptService/Roster20Tools.lua")
+	has(tools, "InsertService")
+	has(tools, "LoadAsset")
+	has(tools, "procedural tool")
+	local vfx = fs.readFile("current-v1157/scripts/ReplicatedStorage/ItemSystem/ItemVFX.lua")
+	has(vfx, "EasingStyle.Quint")
+	has(vfx, "MAX_FX")
+	has(vfx, "function M.bubbleDome")
+	has(vfx, "function M.crescent")
+	has(vfx, "function M.spiral")
+	has(vfx, "function M.brickBurst")
+	has(vfx, "OutlineTransparency = 1")
 end)
 
 print(string.format("items fixtures: %d passed, %d failed", passed, failed))

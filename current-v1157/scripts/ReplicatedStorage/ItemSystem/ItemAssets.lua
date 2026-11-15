@@ -1,5 +1,6 @@
 -- ItemAssets. One lookup for every roster tool's mesh.
 -- meshId / MeshId and textureId / TextureId stay empty until an uploaded AI mesh is pasted in.
+-- ModelAssetId is the Open Cloud Model id from art/ai/asset_ids.lua. 0 keeps the procedural parts.
 -- An empty id means the game builds the procedural parts below (Neon accent, chunky colors).
 -- The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward.
 -- No outline hull and no black Highlight. The FBX is smooth bevels plus one emissive accent.
@@ -231,6 +232,37 @@ M.BY_TOOL = {
 		P("Ball", "Gem", { 0, 0.2, -0.12 }, { 0.1, 0.1, 0.1 }, { 210, 255, 220 }, "Neon"),
 	}, { 210, 255, 220 }),
 }
+
+local Models = require("./ItemModels")
+
+local function readAssetIds()
+	local okScript, scriptObj = pcall(function()
+		return script
+	end)
+	if okScript and typeof(scriptObj) == "Instance" and scriptObj.Parent then
+		local ok, ids = pcall(function()
+			return require(scriptObj.Parent:WaitForChild("AssetIds"))
+		end)
+		if ok and type(ids) == "table" then
+			return ids
+		end
+	end
+	local ok, ids = pcall(function()
+		return require("../../../../art/ai/asset_ids")
+	end)
+	if ok and type(ids) == "table" then
+		return ids
+	end
+	return {}
+end
+
+local ASSET_IDS = readAssetIds()
+for name, spec in pairs(M.BY_TOOL) do
+	local slug = Models.slugFor(name)
+	spec.slug = slug
+	spec.ModelAssetId = Models.idOf(ASSET_IDS, slug)
+	spec.modelGrip = Models.gripFor(slug)
+end
 
 function M.get(name)
 	return M.BY_TOOL[name]

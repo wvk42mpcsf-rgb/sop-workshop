@@ -1,6 +1,8 @@
 # AI item meshes
 
-Nguyen approved the AI-generated item models. These are the twenty slugs. Dropping an uploaded mesh in later is a config edit: set `MeshId` and `TextureId` on that tool in `ItemAssets`. Leave both empty and the game keeps the procedural parts.
+Nguyen approved the AI-generated item models. Upload each one as a Model (Open Cloud Assets API, FBX or GLB, one MeshPart plus a texture). Then put the numeric id in `asset_ids.lua` under the underscore slug. `0` keeps the procedural parts. Paste that file into Studio as `ReplicatedStorage.ItemSystem.AssetIds`.
+
+Speed Soda, Angel Wings, Ice Wall, and Meteor Strike have no model yet, so those four stay `0`. Bubble Shield's in-game bubble is a VFX dome around a small emitter.
 
 The FBX is Z-up, 1 unit tall, centred on the ground, with -Y forward. Roblox is Y-up and faces -Z. `Roster20Tools` applies that correction when an id is set. Nothing here is uploaded.
 

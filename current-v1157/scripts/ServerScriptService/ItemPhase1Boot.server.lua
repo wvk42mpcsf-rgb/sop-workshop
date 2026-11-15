@@ -96,6 +96,9 @@ end
 
 local function buildRoster()
 	local items = folder("Items")
+	pcall(function()
+		Tools.preload(Assets)
+	end)
 	local built, errs = Tools.ensure(Phase1.Roster20, Assets, items)
 	if errs and #errs > 0 then
 		warn("[ItemPhase1] tool build: " .. table.concat(errs, "; "))

@@ -604,10 +604,21 @@ function Hn.r20_bubble(char, root, def, a, knocker, ownerId, player, tool)
 	local bub = Instance.new("Part")
 	bub.Name = "R20Bubble"
 	bub.Shape = Enum.PartType.Ball
-	bub.Size = Vector3.new(6.5, 6.5, 6.5)
+	bub.Size = Vector3.new(0.55, 0.55, 0.55)
 	bub.Color = Color3.fromRGB(120, 220, 255)
-	bub.Material = Enum.Material.Glass
-	bub.Transparency = 0.45
+	bub.Material = Enum.Material.Neon
+	bub.Transparency = 0
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = "Emitter"
+	pe.Rate = 6
+	pe.Lifetime = NumberRange.new(0.25, 0.4)
+	pe.Speed = NumberRange.new(0.4, 1.2)
+	pe.Size = NumberSequence.new(0.12)
+	pe.Transparency = NumberSequence.new(0)
+	pe.LightEmission = 1
+	pe.Color = ColorSequence.new(bub.Color)
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Parent = bub
 	bub.CanCollide = false
 	bub.CanQuery = false
 	bub.CanTouch = false
@@ -665,15 +676,19 @@ function Hn.r20_wall(char, root, def, a, knocker, ownerId, player, tool)
 	wall.Size = Vector3.new(T.width or 10, T.height or 6.5, T.thick or 1.3)
 	wall.CFrame = CFrame.new(spot + Vector3.new(0, wall.Size.Y / 2, 0), spot + look)
 	wall.Color = Color3.fromRGB(186, 230, 248)
-	wall.Material = Enum.Material.Glass
-	wall.Transparency = 0.2
+	wall.Material = Enum.Material.Ice
+	wall.Transparency = 0
 	wall.Anchored = true
 	wall.CanCollide = true
 	wall.CanQuery = true
 	wall.CanTouch = false
 	wall.Parent = world()
 	fxAll("wall", wall.Position, look, T.life or 6)
+	local breakAt = wall.Position
 	Debris:AddItem(wall, T.life or 6)
+	task.delay(T.life or 6, function()
+		fxAll("wallBreak", breakAt)
+	end)
 	return true
 end
 
@@ -686,7 +701,7 @@ function Hn.r20_fan(char, root, def, a, knocker, ownerId, player, tool)
 	local length = T.length or 24
 	local mid = root.Position + look * (length * 0.5) + Vector3.new(0, 1.2, 0)
 	local vol = placePart("WindVolume", Vector3.new(length * 0.45, 5, length), CFrame.lookAt(mid, mid + look), Color3.fromRGB(64, 200, 72), Enum.Material.Neon)
-	vol.Transparency = 0.62
+	vol.Transparency = 1
 	fans[#fans + 1] = {
 		char = char, root = root, look = look, length = length, dot = T.dot or 0.55,
 		power = T.power or 18, lift = T.lift or 0.2, til = now() + (T.time or 1.6),

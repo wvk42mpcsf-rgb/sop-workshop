@@ -270,7 +270,7 @@ Drink it and you grow for 8 seconds. Your hits are harder and knocks move you le
 
 Mesh: 20 parts, 1904 tris. Dome, Rim, Core, Base, Grip, Handle, Emitter, Hex0–6, Rivet0–5. Theme: translucent dome, hex pattern, glowing core, emitter base.
 
-A bubble blocks the next knockback from any source and bounces the attacker away. One hit, then it pops. Click to raise the bubble. 1 use, cooldown 0.8 s, time 8 s, reflect power 34, lift 0.6, windup 0.2 s. It wraps `N9.hit`, `ItemHandler.push`, and `ItemHandler.pushItem`. Mech `r20_bubble` (Shield). Anim `N15Shield`. Sounds Equip / Pow (`r20_bubbleshield_swing` / `_hit`).
+A bubble blocks the next knockback from any source and bounces the attacker away. One hit, then it pops. Click to raise the bubble. 1 use, cooldown 0.8 s, time 8 s, reflect power 34, lift 0.6, windup 0.2 s. It wraps `N9.hit`, `ItemHandler.push`, and `ItemHandler.pushItem`. The held model is a small emitter. The bubble the player sees is a hard cyan dome of mesh facets around that emitter. Mech `r20_bubble` (Shield). Anim `N15Shield`. Sounds Equip / Pow (`r20_bubbleshield_swing` / `_hit`).
 
 1. The bubble is a faceted mesh sphere around you.
 2. Facets stay hard. Transparency steps, it does not blur.
