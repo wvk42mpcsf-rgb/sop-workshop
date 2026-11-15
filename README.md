@@ -1,3 +1,5 @@
+> **Cursor handoff, November 15, 2026:** start at [CURSOR-START-HERE.md](CURSOR-START-HERE.md). This branch contains a sanitized v1157 reference snapshot (PRIVATE when checked), current checks and collaboration status. Older v635/v1109 current-state labels below are historical. This is a review PR, not permission to merge or publish.
+
 # SOP Workshop (sandbox copy of Survive On Pillars)
 
 > **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
