@@ -19,17 +19,18 @@ These roles explain the collaboration, not a claim that any one helper can finis
 
 ## Source package and how to use it
 
-- `SOP-v1157-CURSOR-SOURCES.zip`: sanitized, individual source files for all 528 LuaSourceContainers outside ServerStorage, under `scripts/` by Roblox service path. This includes disabled scripts; it is not a claim that all 528 execute.
-- `SOP-v1157-REFERENCE-01.txt` through `12.txt`: the same 528 sources in searchable plain-text blocks. Each block names the original service path, class and Disabled flag. These are reference bundles, not executable combined scripts.
-- `SOP-v1157-SCRIPT-INVENTORY.json`: inventory of all 1,717 source containers, with class, Disabled flag, location, sanitized source hash and byte count. The 1,189 under ServerStorage are inventoried but their sources are excluded, because they include archives/templates, not the current execution base. A script inside a cloned Tool/template may run later, so location alone does not establish irrelevance. Ask for the particular template source if a diagnosis reaches one.
-- Seven `SOP-v1157-...lua` files expose the new item modules/server/client directly for easy review. Their canonical service paths appear in their filenames; the ZIP contains the same sources at ordinary paths.
-- `SOP-v1157-CHECKS.md`: evidence coverage, limits and the latest exact source diff.
-- `SOP-v1157-PACKAGE-SHA256.txt`: checksums for the delivered package files.
+The web upload added numeric filename prefixes. The exact repository filenames are listed below; prefixes are not Roblox service names. The files inside the ZIP retain ordinary service paths.
+
+- `6-SOP-v1157-CURSOR-SOURCES.zip`: sanitized, individual source files for all 528 LuaSourceContainers outside ServerStorage, under `scripts/` by Roblox service path. This includes disabled scripts; it is not a claim that all 528 execute.
+- `15-SOP-v1157-REFERENCE-01.txt` through `26-SOP-v1157-REFERENCE-12.txt`: the same 528 sources in searchable plain-text blocks. Each block names the original service path, class and Disabled flag. These are reference bundles, not executable combined scripts.
+- `7-SOP-v1157-SCRIPT-INVENTORY.json`: inventory of all 1,717 source containers, with class, Disabled flag, location, sanitized source hash and byte count. The 1,189 under ServerStorage are inventoried but their sources are excluded, because they include archives/templates, not the current execution base. A script inside a cloned Tool/template may run later, so location alone does not establish irrelevance. Ask for the particular template source if a diagnosis reaches one.
+- Seven files numbered `8-` through `14-` ending in `.lua` expose the new item modules/server/client directly for easy review. Their canonical service paths appear in their filenames; the ZIP contains the same sources at ordinary paths.
+- `4-SOP-v1157-CHECKS.md`: evidence coverage, limits and the latest exact source diff.
 
 To unpack locally or in a cloud coding workspace:
 
 ```sh
-python3 -m zipfile -e SOP-v1157-CURSOR-SOURCES.zip current-v1157
+python3 -m zipfile -e 6-SOP-v1157-CURSOR-SOURCES.zip current-v1157
 ```
 
 This extracts source only. It does not build, launch or publish the Roblox game. The archive contains no installation hooks, dependencies or CI workflow.
