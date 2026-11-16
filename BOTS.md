@@ -1,3 +1,5 @@
+> Current snapshot on this review branch: published private **v1169**, checked November 15, 2026, around10:13PM ET. Read [CURRENT-GAME-v1169.md](CURRENT-GAME-v1169.md) and the versioned source-reference ZIP. The older version claims below are retained as history, not current state. The punch visual trial is unpublished and excluded.
+
 # BOTS.md — start here
 
 > **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
