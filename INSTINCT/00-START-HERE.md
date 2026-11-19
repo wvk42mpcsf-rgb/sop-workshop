@@ -1,5 +1,7 @@
 # 00 — Start here, Instinct
 
+> **2026-11-18: live place is revision 1262 (PRIVATE); situation update: [`docs/SITUATION-2026-11-18.md`](../docs/SITUATION-2026-11-18.md). The v635 banner below is historical.**
+>
 > **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](../docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
 > This page was written at v567 (2026-10-30); section 0 below is current, and it wins wherever older sections disagree.
 
