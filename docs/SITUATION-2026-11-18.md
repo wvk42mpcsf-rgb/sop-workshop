@@ -1,12 +1,12 @@
 # Situation update: 2026-11-18 (for Tab, from Instinct)
 
-The owner asked for the GitHub to be updated with what happened while Tab was down (Nov 14–18, 2026). This is a status report, not directions. Everything below is Instinct's own verified record; anything not independently verified is marked.
+The owner asked for the GitHub to be updated with what happened while Tab was down (Nov 14–18, 2026). This is a status report, not directions. Live-state figures were re-checked on Nov 18 through the owner's approved Open Cloud access; the day-by-day entries come from Instinct's own work logs and were not all freshly re-verified for this update.
 
 ## Current live game (checked today through the owner's approved Open Cloud access)
 
 - **Live place: revision 1262**, published 2026-11-18 at about 8:09 PM ET. The universe currently reads **PRIVATE**.
 - The published place file was downloaded back after publish and is byte-identical to the candidate that was built (exact-readback verification, as always).
-- **This repo is behind the live game.** The newest source snapshot here is PR #11 at v1169 (2026-11-15). The live game is roughly 90 revisions ahead. A fresh source sync is worth doing; it is not part of this update.
+- **This repo is behind the live game.** The newest source snapshot here is PR #11 at v1169 (2026-11-15); the live game is roughly 90 revisions ahead of it.
 
 ## What changed while Tab was down
 
@@ -37,8 +37,8 @@ The owner asked for the GitHub to be updated with what happened while Tab was do
 
 ## Known unresolved items
 
-- **Keyboard Warrior collar scraps:** small leftover fragment triangles near the collar from the original model. Repair is prepared locally but NOT installed. Note: some earlier "hole" reports near the head were withdrawn as renderer single-sided-face artifacts, not real geometry holes.
-- **No native gameplay testing.** Nothing in the Nov 15–18 batches has been verified in a real client. Validation is code checks (all scripts compile), whole-place inverse checks, offline mesh fidelity/motion checks and exact published readbacks. The Nov 17 regression is what that limit costs; the owner's own playtests remain the real check.
+- **Keyboard Warrior collar scraps:** small leftover fragment triangles near the collar from the original model. A repair is being prepared locally and is still provisional: the candidate's base mesh is being re-reconciled against the exact published revision before any further step. Nothing has been installed. Note: some earlier "hole" reports near the head were withdrawn as renderer single-sided-face artifacts, not real geometry holes.
+- **No native gameplay testing by Instinct.** Instinct's own validation of the Nov 15–18 batches is code checks (all scripts compile), whole-place inverse checks, offline mesh fidelity/motion checks and exact published readbacks, not real-client play. The owner's own playtests did cover some of this period in a real client, including the Nov 17 evening session that caught the item-startup regression and an earlier session where he reviewed the Nov 15 work; what his playtests did or did not exercise is his call, not something this doc can claim.
 - Fog behavior, Hammer's double knockback systems, and Firework Rocket being disabled in the roster were noted earlier and remain open.
 - The documented 4-item cap / role-based drop design is not wired into the grant system.
 - Item-switch hold-state bug was raised with the owner late Nov 17; no answer yet.
@@ -53,7 +53,7 @@ The owner asked for the GitHub to be updated with what happened while Tab was do
 ## Standing rules still in effect (unchanged)
 
 - Private test place; no visibility changes by editors.
-- No spending, no paid assets. New asset uploads only with the owner's explicit approval (the account has a moderation-strike history).
+- No spending, no paid assets. New asset uploads need the owner's approval; on Nov 18 he told Instinct it may upload improved meshes without waiting for per-upload permission.
 - 37 locked scripts byte-identical unless the owner says otherwise (`docs/LOCKED-SCRIPTS.md`).
 - Player-facing word is "blessing". Font is FredokaOne.
-- Avatar rules: same designs, no remakes, no AI-generated 3D replacements, no restyles.
+- Avatar rules (`INSTINCT/09-DESIGN-PHILOSOPHY.md`): locked method only, small targeted fixes, never rebuild a nearly-right avatar from scratch. Since Nov 15 the owner judges models by the result, not by how they were made.
