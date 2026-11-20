@@ -1,3 +1,5 @@
+> Current snapshot on this review branch: published private **v1169**, checked November 15, 2026, around10:13PM ET. Read [CURRENT-GAME-v1169.md](CURRENT-GAME-v1169.md) and the versioned source-reference ZIP. The older version claims below are retained as history, not current state. The punch visual trial is unpublished and excluded.
+
 # SOP Workshop (sandbox copy of Survive On Pillars)
 
 > **2026-11-19 freshness check (added by Instinct):** the status line and code below are from Nov 2 (v635). The live game is many versions newer and is being edited right now; nothing in this repo is verified current. Newest in-repo starting points: `INSTINCT/00-READ-NOV12-FIRST.md` and `docs/NOV12_CHANGES.md` (Nov 12, matching the `live-v1109/` export). Roblox reference material for helper AIs lives in [`reference/roblox-craft-library/`](reference/roblox-craft-library/README.md) - start at its README. Confirm the current version with the owner before building on anything here. Also (2026-11-20): the helper-bot role called **Tab** in the older text below is now **Muse**; the role's scope and limits are unchanged.
