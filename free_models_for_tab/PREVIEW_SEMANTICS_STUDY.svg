@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="760" viewBox="0 0 960 760">
+<rect width="960" height="760" fill="#fff"/>
+<g font-family="Arial, sans-serif" fill="#251f21">
+<text x="40" y="52" font-size="28" font-weight="bold">FOR TAB: intent is not the same as reach</text>
+<text x="40" y="83" font-size="16" fill="#585254">Original semantic sketch. Not SOP art, a game screenshot or a chosen implementation.</text>
+<text x="40" y="126" font-size="18" font-weight="bold">A. One hypothesis to compare: retain intent, distinguish reachable space</text>
+<rect x="40" y="146" width="880" height="185" rx="10" fill="#f4efec"/>
+<path d="M 114 258 L 505 210" fill="none" stroke="#427f70" stroke-width="7"/>
+<path d="M 505 210 L 817 172" fill="none" stroke="#918a87" stroke-width="3"/>
+<circle cx="114" cy="258" r="11" fill="#427f70"/>
+<rect x="493" y="175" width="24" height="100" fill="#585254"/>
+<path d="M 480 198 L 530 225 M 480 225 L 530 198" stroke="#ae3333" stroke-width="4"/>
+<path d="M 817 159 L 830 172 L 817 185 L 804 172 Z" fill="white" stroke="#918a87" stroke-width="2"/>
+<text x="76" y="297" font-size="15">Release origin</text>
+<text x="233" y="274" font-size="15" fill="#345f54">Reachable segment</text>
+<text x="455" y="301" font-size="15">Obstruction</text>
+<text x="659" y="233" font-size="15">Intended aim beyond cover</text>
+<text x="659" y="256" font-size="15" fill="#585254">Not shown as a confirmed hit</text>
+<text x="40" y="363" font-size="18" font-weight="bold">B. The visual states carry different claims</text>
+<g font-size="16">
+<text x="54" y="404" font-weight="bold">Intent</text><text x="250" y="404">Where I want the action to go.</text>
+<line x1="40" y1="423" x2="920" y2="423" stroke="#eae9ea"/>
+<text x="54" y="455" font-weight="bold">Prediction / reach</text><text x="250" y="455">What the client can estimate from available state.</text>
+<line x1="40" y1="474" x2="920" y2="474" stroke="#eae9ea"/>
+<text x="54" y="506" font-weight="bold">Accepted result</text><text x="250" y="506">What the accepted action actually caused.</text>
+</g>
+<text x="40" y="555" font-size="18" font-weight="bold">C. What would make this hypothesis fail?</text>
+<g font-size="16" fill="#585254">
+<text x="40" y="590">The beyond-cover reference is still read as reachable, even with the distinction.</text>
+<text x="40" y="618">The line becomes too busy or loses the owner's continuous world-space read.</text>
+<text x="40" y="646">The comparison cannot retain a real item's actual origin and trajectory contract.</text>
+</g>
+<line x1="40" y1="679" x2="920" y2="679" stroke="#eae9ea"/>
+<text x="40" y="711" font-size="14" fill="#585254">Arbitrary geometry, no trajectory/range values. Colors and symbols are diagram labels, not a proposed palette.</text>
+<text x="40" y="735" font-size="14" fill="#585254">Compare against stopping the preview at obstruction. No code, gameplay, asset or HUD change is approved.</text>
+</g></svg>
