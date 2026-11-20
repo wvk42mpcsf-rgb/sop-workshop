@@ -36,8 +36,8 @@ download is on its front page.
 
 ## Notes on links
 
-These notes were written for Obsidian. `[[double bracket links]]` show as plain text on
-GitHub. A linked note that is not in this folder lives in the full library at the source repo.
+Links open the copied note in this folder when it is here, and the matching note
+in the full library at the source repo otherwise.
 
 ## License
 
