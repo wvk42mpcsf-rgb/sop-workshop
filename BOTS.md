@@ -1,5 +1,7 @@
 # BOTS.md — start here
 
+> **2026-11-20 freshness check (added by Instinct):** the status lines and folder table below are from Nov 2 (v635) and partly older - the table still points at the v508 export and calls v511 the live game. The live game is much newer (published v1275 as of Nov 19) and is being edited elsewhere; nothing in this repo is verified current. Newest in-repo starting points: `INSTINCT/00-READ-NOV12-FIRST.md` and `docs/NOV12_CHANGES.md` (Nov 12, matching the `live-v1109/` export). Roblox craft references for helper bots: [`reference/roblox-craft-library/`](reference/roblox-craft-library/README.md) - game design, coding patterns, and test/release workflows. Confirm the current version with the owner before building on anything here. Also: the helper-bot role called **Tab** in the older text below is now **Muse** (renamed 2026-11-20); the role's scope and limits are unchanged.
+
 > **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
 
 > **New editors (Instinct and others): read `INSTINCT/00-START-HERE.md` first, then `INSTINCT/01-SAFETY.md`.** `INSTINCT/` is the complete handbook: the owner's priorities and standards, how publishing works and the safe way to change the game, every system, one card per blessing, playbooks, and the current code in `INSTINCT/scripts/` (synced to v635). `live-v508/` and `place/` below are very old; never build from or publish them.
@@ -27,19 +29,24 @@ It prints the proven rules, the wins to copy, and the last thing the owner said 
 | `shared-memory/` | game facts (version, 17 blessings, odds, 25 items, locked systems) + the decisions log. **Start with `shared-memory/MEMORY.md`.** | always, first |
 | `learning-loop/` | lessons from what the owner loved and rejected, with scores; the preflight checklist | before every task |
 | `SCRIPT-INDEX.md` | map: system → script paths (blessings, items, UI, round flow, data) | when you need to find code |
-| `live-v508/` | the real game code exported from **v508**, one file per script. The live game is **v511**, so check `shared-memory/game-facts.md` for what changed since | reading or changing game code |
+| `live-v508/` | STALE: the v508 code export from Oct 25, kept for history only | history |
+| `live-v1109/` | the Nov 12 code export (matches SOP Test v1109) - the newest code here, but still not the live game | reading or changing game code |
+| `places/v1109/` | the Nov 12 place file copy | restoring or diffing the place |
+| `prompts/` | ready-made jobs for helper bots | picking up work |
+| `templates/` | starter templates (e.g. `templates/new-item/`) | adding an item or system |
+| `reference/roblox-craft-library/` | curated Roblox craft notes (game design, coding, workflows) with a usage README | before design or code proposals |
 | `place/` | a note only: the old v508 place file was removed for privacy (see `README.md`) | — |
 | `docs/` | art style (`SOP-ART-STYLE.md`), avatar rules (`AVATAR-RULES.md`), changelog (`SOP-TEST-CHANGELOG.md`), past bug hunts (`BUGHUNT-*.md`) | style, avatars, history |
 | `cutscenes/` | cutscene work: `cutscenes-all/kw-v7` and `cutscenes-all/chronos` are the approved ones | cutscene work |
 | `blender/` | Blender Python scripts for avatars, items and renders | 3D work |
-| `tools/`, `scripts/` | older helper scripts and scratch copies. **Not** the live code (use `live-v508/`) | rarely |
+| `tools/`, `scripts/` | older helper scripts and scratch copies. **Not** the live code (use `live-v1109/`) | rarely |
 | `ui/` | UI notes and mockup sources | UI work |
 
 ## Find a script fast
 - Open `SCRIPT-INDEX.md` and jump to the system.
-- Blessing `X` is usually `live-v508/ServerScriptService/XServer.server.lua` + `live-v508/StarterPlayer/StarterPlayerScripts/XClient.client.lua`.
-- Search every script by name or size: `live-v508/MANIFEST.csv`.
-- Search inside the code: `grep -rn "SomeName" live-v508/ --include=*.lua`.
+- Blessing `X` is usually `live-v1109/ServerScriptService/XServer.server.lua` + `live-v1109/StarterPlayer/StarterPlayerScripts/XClient.client.lua` (same layout in the dated `INSTINCT/scripts/` and `live-v508/` exports).
+- Search scripts by name or size: `MANIFEST.csv` in `live-v508/` and `INSTINCT/scripts/` (dated exports; `live-v1109/` has no manifest yet).
+- Search inside the code: `grep -rn "SomeName" live-v1109/ --include=*.lua`.
 - Skip `live-v508/ServerStorage/`: disabled archive copies and templates.
 
 ## Visual references
