@@ -4,7 +4,7 @@ Code export from the **published v1275 backup place file** (saved Nov 19, 2026).
 
 ## Contents
 
-- `sop-v1275-scripts.zip` — one `.lua` file per script, mirroring the DataModel tree (`ServerScriptService/...`, `ReplicatedStorage/...`, etc.). Naming: `.server.lua` for Script, `.client.lua` for LocalScript, `.lua` for ModuleScript.
+- `6-sop-v1275-scripts.zip` (sha256 `2ce452f467aaa053d41e88fa085b4ce8cc628766d39e810d0968fcb34d82cbc0`; the `6-` prefix is a GitHub web-upload artifact — do not rename binary files via the web editor, it zeroes them) — one `.lua` file per script, mirroring the DataModel tree (`ServerScriptService/...`, `ReplicatedStorage/...`, etc.). Naming: `.server.lua` for Script, `.client.lua` for LocalScript, `.lua` for ModuleScript.
 - `MANIFEST.csv` — searchable index: `roblox_path, class, export_file, bytes, sha256`.
 
 **Search limitation:** GitHub's code search does not index inside the zip. Use `MANIFEST.csv` to find a script's path and hash, then read it from the zip. (Zip archive was the authorized bulk path; committing 587 individual files through the web editor was impractical.)
