@@ -7,7 +7,7 @@ status: researched
 
 # Live Ops and Update Cadence
 
-The chart shows 3–12-year-old games ([[Murder Mystery 2]], [[Adopt Me]], [[Blox Fruits]], [[Brookhaven RP]]) next to months-old tycoons, and what they share is a steady drumbeat of content, events and hype. This note gives Roblox's official cadence guidance, the update/event types top games use (weekly drops, admin-abuse events, countdowns, crossovers, holiday events), and a calendar template. Related: [[Retention and Progression Systems]], [[Thumbnails Icons and Titles]], [[Monetization Patterns]].
+The chart shows 3–12-year-old games ([Murder Mystery 2](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Murder%20Mystery%202.md), [Adopt Me](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Adopt%20Me.md), [Blox Fruits](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Blox%20Fruits.md), [Brookhaven RP](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Brookhaven%20RP.md)) next to months-old tycoons, and what they share is a steady drumbeat of content, events and hype. This note gives Roblox's official cadence guidance, the update/event types top games use (weekly drops, admin-abuse events, countdowns, crossovers, holiday events), and a calendar template. Related: [Retention and Progression Systems](Retention%20and%20Progression%20Systems.md), [Thumbnails Icons and Titles](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Thumbnails%20Icons%20and%20Titles.md), [Monetization Patterns](Monetization%20Patterns.md).
 
 ## Official guidance
 
@@ -23,15 +23,15 @@ The chart shows 3–12-year-old games ([[Murder Mystery 2]], [[Adopt Me]], [[Blo
 
 | Game | Live-ops signature | Evidence |
 |---|---|---|
-| [[Steal An Egg]] | Weekly updates, Sep 19 crossover event | Tracker reports 282K -> 1.6M between Aug and Sep 2026 ([StudioKrew](https://studiokrew.com/blog/top-roblox-games-september-2026/), unverified) |
-| [[Steal a Brainrot]] | Admin-abuse events, mock admin war with Grow a Garden (Aug 23, 2025), "Extinct Event" (Sep 13, 2025), concert (Jan 2026) | ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)) |
-| [[Grow a Garden]] | Five-minute shop restock, event weather/mutations, cross-game stunts | ([Fortune](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/), [Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)) |
-| [[Dress To Impress]] | Seasonal updates (Halloween story quests, Christmas code), brand collabs (Charli XCX, Lady Gaga, Wicked) | ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game))) |
-| [[Doors]] | Hotel+ revamp (Jan 2023), modifiers (Aug 2023), The Mines (Aug 2024), The Hunt event | ([Wikipedia: List of Roblox games](https://en.wikipedia.org/wiki/List_of_Roblox_games)) |
-| [[Adopt Me]] | Teasers via Easter-egg events; incremental innovation; June 2019 pets update gave 439K CCU the next day | ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
-| [[Blox Fruits]] | Big content drops; Sept 2022 update doubled concurrents | ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
-| [[Murder Mystery 2]] | Summer event spike then drop (~64% in a month per tracker) | ([StudioKrew](https://studiokrew.com/blog/top-roblox-games-september-2026/), unverified) |
-| [[99 Nights in the Forest]] | Fortnite partnership noted for August 2026 (details cut off in source) | ([Wikipedia: List of Roblox games](https://en.wikipedia.org/wiki/List_of_Roblox_games)) |
+| [Steal An Egg](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20An%20Egg.md) | Weekly updates, Sep 19 crossover event | Tracker reports 282K -> 1.6M between Aug and Sep 2026 ([StudioKrew](https://studiokrew.com/blog/top-roblox-games-september-2026/), unverified) |
+| [Steal a Brainrot](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20a%20Brainrot.md) | Admin-abuse events, mock admin war with Grow a Garden (Aug 23, 2025), "Extinct Event" (Sep 13, 2025), concert (Jan 2026) | ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)) |
+| [Grow a Garden](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Grow%20a%20Garden.md) | Five-minute shop restock, event weather/mutations, cross-game stunts | ([Fortune](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/), [Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)) |
+| [Dress To Impress](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dress%20To%20Impress.md) | Seasonal updates (Halloween story quests, Christmas code), brand collabs (Charli XCX, Lady Gaga, Wicked) | ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game))) |
+| [Doors](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Doors.md) | Hotel+ revamp (Jan 2023), modifiers (Aug 2023), The Mines (Aug 2024), The Hunt event | ([Wikipedia: List of Roblox games](https://en.wikipedia.org/wiki/List_of_Roblox_games)) |
+| [Adopt Me](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Adopt%20Me.md) | Teasers via Easter-egg events; incremental innovation; June 2019 pets update gave 439K CCU the next day | ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
+| [Blox Fruits](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Blox%20Fruits.md) | Big content drops; Sept 2022 update doubled concurrents | ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
+| [Murder Mystery 2](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Murder%20Mystery%202.md) | Summer event spike then drop (~64% in a month per tracker) | ([StudioKrew](https://studiokrew.com/blog/top-roblox-games-september-2026/), unverified) |
+| [99 Nights in the Forest](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/99%20Nights%20in%20the%20Forest.md) | Fortnite partnership noted for August 2026 (details cut off in source) | ([Wikipedia: List of Roblox games](https://en.wikipedia.org/wiki/List_of_Roblox_games)) |
 
 Trackers note many top games ship on fixed days, especially Fridays and Saturdays; Roblox says Home traffic peaks on Saturdays ([StudioKrew](https://studiokrew.com/blog/top-roblox-games-september-2026/), [DevForum: Boost your discovery](https://devforum.roblox.com/t/boost-your-discovery-by-building-games-people-want-to-play/4779042)). Aim for **Friday-evening releases** and Saturday events.
 
@@ -44,12 +44,12 @@ Time-boxed events where staff "abuse" admin powers (spawn rare items, weather, m
 
 ## Countdowns and hype
 
-- Public timers on the lobby board and in the title ([UPD 21] style), Experience Events with Notify Me, teaser areas in the world (Adopt Me's visible unreleased features, [Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)), teaser trailers via Shorts/TikTok ([[What Makes a Roblox Game Go Viral]]).
+- Public timers on the lobby board and in the title ([UPD 21] style), Experience Events with Notify Me, teaser areas in the world (Adopt Me's visible unreleased features, [Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)), teaser trailers via Shorts/TikTok ([What Makes a Roblox Game Go Viral](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/What%20Makes%20a%20Roblox%20Game%20Go%20Viral.md)).
 - Update announcements are capped at 60 characters; write like a headline.
 
 ## Halloween, holidays and seasonality
 
-- The chart snapshot was taken Halloween week and many titles carry 🎃 tags ([[Top Games Chart 2026-11-02]]).
+- The chart snapshot was taken Halloween week and many titles carry 🎃 tags ([Top Games Chart 2026-11-02](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Top%20Games%20Chart%202026-11-02.md)).
 - Roblox's discovery doc says seasonality has weekly, summer/back-to-school and holiday forms that affect impressions ([Discovery](https://create.roblox.com/docs/discovery)). Plan Q4 (Halloween, Black Friday, Christmas) and summer ahead.
 - Recurring seasonal content is popular because it returns several times a year ([LiveOps essentials](https://create.roblox.com/docs/en-us/production/game-design/liveops-essentials.md)).
 - Halloween content ideas: re-theme world and UI, limited ghost/candy currency, spooky variants of rarities, a story quest (Dress To Impress added Halloween 2024 quests with Lana ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game)))).
@@ -106,4 +106,4 @@ Compare against a normal day: concurrents, D1 of event joiners, spend per payer,
 - [Top Roblox games Sept 2026 (StudioKrew)](https://studiokrew.com/blog/top-roblox-games-september-2026/) — blog · release days, movers (unverified)
 - [Grow a Garden (Fortune)](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/) — press · shared restock
 
-Links: [[Game Design MOC]] · [[00 Home]]
+Links: [Game Design MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Game%20Design%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
