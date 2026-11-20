@@ -28,6 +28,14 @@ It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-p
 - `cutscenes/` - cutscene Lua and notes
 - `ui/` - UI notes and mockup sources
 - `docs/` - design docs, changelogs, bug hunts, item and avatar rules
+- `live-v1109/` - the Nov 12 code export (matches SOP Test v1109); newer than `INSTINCT/scripts/` but still not the live game
+- `places/v1109/` - the Nov 12 place file copy
+- `learning-loop/` - lessons from the owner's reactions (wins and rejects) plus the preflight checklist
+- `prompts/` - ready-made jobs for helper bots
+- `templates/` - starter templates (e.g. `templates/new-item/`)
+- `shared-memory/` - game facts and the decisions log
+- `BOTS.md` - the entry page for helper bots; start there
+- `SCRIPT-INDEX.md` - system-to-script map
 - `reference/roblox-vault/` - the owner's own research vault (game teardowns, platform trend scans); reference only
 - `reference/roblox-craft-library/` - curated Roblox craft library for helper AIs (game design, coding, workflows), copied with attribution from a public MIT-licensed vault; start at its README. Reference only, added 2026-11-19
 
