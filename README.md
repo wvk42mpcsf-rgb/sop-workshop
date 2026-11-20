@@ -1,3 +1,9 @@
+# Droptop: current working library
+
+Start with [DROPTOP-START-HERE.md](DROPTOP-START-HERE.md): current v1157 handoff, 52-item data, 19 GUI surfaces, 17 blessing avatars, source navigation, fourteen supplied repository reviews, and nine inactive licensed text-source collections (2,112 files). Historical material below is retained, not the current game baseline. No merge, install or game publish is authorized by these references.
+
+> **Droptop handoff, November 15, 2026:** start at [CURSOR-START-HERE.md](CURSOR-START-HERE.md). This branch contains a sanitized v1157 reference snapshot (PRIVATE when checked), current checks and collaboration status for Droptop, the owner's Grok Bot (not Cursor). The filename is retained for existing links. Older v635/v1109 current-state labels below are historical. This is a review PR, not permission to merge or publish.
+
 # SOP Workshop (sandbox copy of Survive On Pillars)
 
 > **2026-11-19 freshness check (added by Instinct):** the status line and code below are from Nov 2 (v635). The live game is many versions newer and is being edited right now; nothing in this repo is verified current. Newest in-repo starting points: `INSTINCT/00-READ-NOV12-FIRST.md` and `docs/NOV12_CHANGES.md` (Nov 12, matching the `live-v1109/` export). Roblox reference material for helper AIs lives in [`reference/roblox-craft-library/`](reference/roblox-craft-library/README.md) - start at its README. Confirm the current version with the owner before building on anything here. Also (2026-11-20): the helper-bot role called **Tab** in the older text below is now **Muse**; the role's scope and limits are unchanged.

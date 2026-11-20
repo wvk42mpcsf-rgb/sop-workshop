@@ -1,0 +1,2410 @@
+{
+  "snapshot": "v1157",
+  "scope": "52 saved ServerStorage.Items Tools resolved through ItemDefs/ByTool; sanitized identifiers; definitions are not gameplay proof",
+  "items": [
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N11BoardHop"
+          ]
+        },
+        "bot": {
+          "use": "leap"
+        },
+        "cooldown": 1,
+        "desc": "Hop on: for 6 s you surf a hover board. It holds you up at your height (sinking slowly over the gap), goes where you steer, fast, and rides up small ledges. Jump to ollie. Surf across gaps and around the arena. A hit knocks you off. 1 ride.",
+        "icon": "rbxassetid://0",
+        "id": "HoverBoard",
+        "kind": "lab",
+        "lab": {
+          "accel": 70,
+          "cooldown": 1,
+          "decel": 22,
+          "grav": 110,
+          "hop": 36,
+          "hover": 3.3,
+          "mech": "mv_board",
+          "sink": 2.5,
+          "speed": 38,
+          "stepUp": 4,
+          "time": 6,
+          "turn": 4
+        },
+        "movement": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Hover Board",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Epic",
+          "verb": "ride a hover board"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "HoverBoard",
+      "name": "Hover Board"
+    },
+    {
+      "definition": {
+        "action": "act_slam",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N11OrbSlam"
+          ]
+        },
+        "bot": {
+          "range": 15,
+          "use": "pulse"
+        },
+        "cooldown": 1,
+        "desc": "Smash it down: a shockwave blasts everyone near you up and away (adds lots of %), and launches YOU to the pillar you face. Attack and escape in one. 1 orb.",
+        "id": "ShockwaveOrb",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "lift": 0.62,
+          "mech": "n9_shock",
+          "power": 98,
+          "radius": 20,
+          "selfRange": 190
+        },
+        "nov9": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Shockwave Orb",
+        "ui": {
+          "action": "act_slam",
+          "rarity": "Epic",
+          "verb": "blast everyone near you flying, you too"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "ShockwaveOrb",
+      "name": "Shockwave Orb"
+    },
+    {
+      "definition": {
+        "action": "act_place",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N11BridgeRoll"
+          ]
+        },
+        "bot": {
+          "range": 200,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Face another pillar and click: a plank bridge rolls out from your pillar to it. It lasts 9 seconds, then crumbles. Anyone can use it, so be quick. 1 bridge.",
+        "id": "BridgeRoll",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "life": 9,
+          "mech": "n9_bridge",
+          "range": 210,
+          "width": 7
+        },
+        "movement": true,
+        "nov9": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Bridge Roll",
+        "ui": {
+          "action": "act_place",
+          "rarity": "Rare",
+          "verb": "roll a bridge to the pillar you face"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "BridgeRoll",
+      "name": "Bridge Roll"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N11SoapThrow"
+          ]
+        },
+        "bot": {
+          "range": 110,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Throw it at a pillar: the whole top turns soapy for 6 seconds. Everyone on it slides around, and every knock there hits 1.6x harder. 1 bar.",
+        "id": "SoapBar",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "life": 6,
+          "mech": "n9_soap",
+          "range": 130
+        },
+        "nov9": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Soap Bar",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Rare",
+          "verb": "turn a whole pillar slippery for 6 s"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "SoapBar",
+      "name": "Soap Bar"
+    },
+    {
+      "definition": {
+        "action": "act_grapple",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12PlungerShot"
+          ]
+        },
+        "bot": {
+          "range": 190,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Aim at another pillar and click: the plunger sticks and you ZIP over to its top. 2 zips.",
+        "id": "GrapplePlunger",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "mech": "n9_grapple",
+          "range": 190
+        },
+        "movement": true,
+        "nov9": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Grapple Plunger",
+        "ui": {
+          "action": "act_grapple",
+          "rarity": "Rare",
+          "verb": "fire at a pillar and zip over to it"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "GrapplePlunger",
+      "name": "Grapple Plunger"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12HornCall"
+          ]
+        },
+        "bot": {
+          "range": 200,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Aim at another pillar and blow the shell: a GIANT whale bursts out of the water beside it and launches everyone on it sky-high. 1 call.",
+        "id": "WhaleCall",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "lift": 1.35,
+          "mech": "n9_whale",
+          "power": 85,
+          "range": 230,
+          "warn": 1.1
+        },
+        "nov9": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Whale Call",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Legendary",
+          "verb": "a whale launches everyone off a pillar"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "WhaleCall",
+      "name": "Whale Call"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12BoomThrow"
+          ]
+        },
+        "batch1": true,
+        "bot": {
+          "range": 40,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Throw it: it flies out, curves and comes back. It bonks anyone it passes, going AND coming. 2 throws.",
+        "id": "B1Boomerang",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "lift": 0.45,
+          "mech": "b1_boom",
+          "out": 48,
+          "power": 46,
+          "radius": 3.6,
+          "time": 1.5
+        },
+        "model": "Smash Bros / Mario Kart 8 boomerang",
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Boomerang",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Rare",
+          "verb": "throw it out, it bonks them coming back"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "B1Boomerang",
+      "name": "Boomerang"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12SwapZap"
+          ]
+        },
+        "batch1": true,
+        "bot": {
+          "range": 90,
+          "use": "swap"
+        },
+        "cooldown": 1,
+        "desc": "Aim at a rival and click: you swap places in a flash. Escape a sinking pillar or drop them onto your edge. A miss keeps it.",
+        "id": "B1Swap",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "mech": "b1_swap",
+          "range": 120
+        },
+        "model": "Mario Party Warp Block",
+        "movement": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Swap",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Epic",
+          "verb": "swap places with the player you aim at"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "B1Swap",
+      "name": "Swap"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12Blower"
+          ]
+        },
+        "bot": {
+          "range": 18,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Click: 2.5 s of wind blows straight ahead and keeps pushing anyone in the lane. Step sideways out of it! 1 blow.",
+        "group": "A",
+        "id": "R11A_LeafBlower",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "every": 0.8,
+          "half": 2.6,
+          "length": 22,
+          "lift": 0.15,
+          "mech": "r11a_blow",
+          "power": 13,
+          "slow": 0.55,
+          "time": 2.5
+        },
+        "model": "Smash Bros F.L.U.D.D. / Fall Guys fans",
+        "rehaul11": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Leaf Blower",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Epic",
+          "verb": "blow a steady wind that pushes people"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "R11A_LeafBlower",
+      "name": "Leaf Blower"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N11LogShove"
+          ]
+        },
+        "bot": {
+          "range": 160,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Aim at a pillar and click: a shadow shows the way, then a big log rolls across the top once. Jump it or get swept! 1 log.",
+        "group": "C",
+        "id": "R11C_RollingLog",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "dia": 3,
+          "lift": 0.7,
+          "mech": "r11c_log",
+          "power": 44,
+          "range": 220,
+          "time": 4,
+          "warn": 0.8
+        },
+        "model": "Fall Guys rolling log",
+        "rehaul11": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Rolling Log",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Epic",
+          "verb": "a log rolls across a pillar, jump it"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "R11C_RollingLog",
+      "name": "Rolling Log"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12Summon"
+          ]
+        },
+        "bot": {
+          "use": "self"
+        },
+        "cooldown": 1,
+        "desc": "A big warning, then for 5 s stars fall on every pillar. Each one shows a shadow first: step out of it! Never hits you.",
+        "group": "C",
+        "id": "R11C_StarShower",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "every": 0.7,
+          "lift": 0.6,
+          "mech": "r11c_stars",
+          "power": 34,
+          "radius": 5,
+          "shadow": 1,
+          "time": 5,
+          "warn": 1.6
+        },
+        "model": "Smash Bros / Mario Party star rain",
+        "rehaul11": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Star Shower",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Legendary",
+          "verb": "stars rain down on every pillar"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "R11C_StarShower",
+      "name": "Star Shower"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12Summon"
+          ]
+        },
+        "bot": {
+          "use": "self"
+        },
+        "cooldown": 1,
+        "desc": "A big arrow shows the way, then for 3 s a wind blows everyone else that way (more at high %). Walk against it to hold on!",
+        "group": "C",
+        "id": "R11C_BigGust",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "edge": 3,
+          "maxSpeed": 11,
+          "mech": "r11c_gust",
+          "speed": 4.5,
+          "time": 3,
+          "warn": 1.4
+        },
+        "model": "Fall Guys wind",
+        "rehaul11": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Big Gust",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Legendary",
+          "verb": "a big wind blows everyone one way"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "R11C_BigGust",
+      "name": "Big Gust"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12Summon"
+          ]
+        },
+        "bot": {
+          "use": "self"
+        },
+        "cooldown": 1,
+        "desc": "A big warning, then for 5 s every pillar is slippery ice for everyone but you, and hits there push a bit more (x1.2).",
+        "group": "C",
+        "id": "R11C_SnowGlobe",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "grip": 0.06,
+          "mech": "r11c_ice",
+          "mult": 1.2,
+          "time": 5,
+          "warn": 1.4
+        },
+        "model": "Mario Party ice",
+        "rehaul11": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Snow Globe",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Legendary",
+          "verb": "every pillar turns icy for 5 s"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "R11C_SnowGlobe",
+      "name": "Snow Globe"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12Summon"
+          ]
+        },
+        "bot": {
+          "use": "self"
+        },
+        "cooldown": 1,
+        "desc": "3-2-1 over everyone's head, then every fighter on a pillar (you too) swaps to another fighter's spot.",
+        "group": "C",
+        "id": "R11C_Shuffle",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "count": 3,
+          "mech": "r11c_shuffle"
+        },
+        "model": "Mario Party shuffle",
+        "rehaul11": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Shuffle",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Legendary",
+          "verb": "everyone swaps places at random"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "R11C_Shuffle",
+      "name": "Shuffle"
+    },
+    {
+      "definition": {
+        "action": "act_place",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N11DuckPlace"
+          ]
+        },
+        "bot": {
+          "use": "decoy"
+        },
+        "cooldown": 1,
+        "desc": "Drop a giant rubber duck in your colours for 5 s. Bots and Homing Bees go after the duck instead of you. Anyone who bumps into it gets bonked back!",
+        "group": "D",
+        "id": "R11D_DecoyDuck",
+        "kind": "lab",
+        "lab": {
+          "ahead": 4,
+          "bumpR": 4.2,
+          "cooldown": 1,
+          "lift": 0.35,
+          "mech": "r11d_duck",
+          "power": 24,
+          "size": 5,
+          "time": 5
+        },
+        "model": "Mario Kart fake item box / Fortnite decoy",
+        "rehaul11": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Decoy Duck",
+        "ui": {
+          "action": "act_place",
+          "rarity": "Common",
+          "verb": "drop a duck that tricks bots"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "R11D_DecoyDuck",
+      "name": "Decoy Duck"
+    },
+    {
+      "definition": {
+        "action": "act_shield",
+        "anims": {
+          "equip": "ShieldEquip",
+          "idle": "ShieldIdle",
+          "use": "ShieldBlock"
+        },
+        "bot": {
+          "hold": [
+            1.6,
+            2.8
+          ],
+          "minMeter": 45,
+          "use": "defend"
+        },
+        "cooldown": 0.2,
+        "desc": "Hold to raise a big see-through wall in front of you. It blocks hits and shots from the front; hits from behind or the side still get you. It cracks as it blocks and shatters at 0, then recharges. You move slower while it's up.",
+        "id": "Shield",
+        "kind": "meter",
+        "sounds": {
+          "block": "ShieldBlock",
+          "equip": "Equip",
+          "use": "ShieldUp"
+        },
+        "tool": "Shield",
+        "ui": {
+          "action": "act_shield",
+          "rarity": "Rare",
+          "verb": "hold to block hits from the front"
+        },
+        "uses": 0,
+        "v2": true
+      },
+      "id": "Shield",
+      "name": "Shield"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "RvThrowRelease"
+          ]
+        },
+        "bot": {
+          "range": 80,
+          "use": "zap"
+        },
+        "cooldown": 0.9,
+        "desc": "Throw it in an arc: you blink to the pillar top it lands on and bump anyone right there. Works while you fall, so it can save you! Misses into the water do nothing. 2 pearls.",
+        "group": "N12",
+        "id": "N12_WarpPearl",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 0.9,
+          "grav": 55,
+          "lift": 0.35,
+          "mech": "n12_pearl",
+          "pop": 5.5,
+          "power": 22,
+          "range": 110,
+          "snap": 4,
+          "speed": 110
+        },
+        "model": "Minecraft Ender Pearl (original toy pearl)",
+        "nov12": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Warp Pearl",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Rare",
+          "verb": "throw it, blink to where it lands"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N12_WarpPearl",
+      "name": "Warp Pearl"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N11BoardHop"
+          ]
+        },
+        "bot": {
+          "range": 55,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Hop on a firework and steer it with move for 2.6 s. Ram a rival for a BIG knock! Jump to hop off. Don't run out of fuel over the water. 1 rocket.",
+        "group": "N12",
+        "id": "N12_RocketRide",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "glide": 0.8,
+          "lift": 0.6,
+          "mech": "n12_ride",
+          "power": 46,
+          "reach": 4.2,
+          "rise": 2.5,
+          "sink": 5,
+          "speed": 30,
+          "time": 2.6,
+          "turn": 120
+        },
+        "model": "Fortnite battle rocket ride (original cartoon firework)",
+        "nov12": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Rocket Ride",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Epic",
+          "verb": "ride a firework and ram someone off"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N12_RocketRide",
+      "name": "Rocket Ride"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "RvThrowRelease"
+          ]
+        },
+        "cooldown": 0.6,
+        "desc": "Stand at the edge and cast into the water. Wait for the bite and you reel up a random item! Get bumped or walk away and the line snaps. 1 cast.",
+        "group": "N12",
+        "id": "N12_FishingRod",
+        "kind": "lab",
+        "lab": {
+          "biteMax": 1.9,
+          "biteMin": 1.1,
+          "cooldown": 0.6,
+          "grav": 60,
+          "leash": 6,
+          "mech": "n12_fish",
+          "out": 19,
+          "up": 22
+        },
+        "model": "toy fishing rod (cork grip, gold reel, red and white bobber)",
+        "nov12": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Fishing Rod",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Rare",
+          "verb": "cast into the water and reel up an item"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N12_FishingRod",
+      "name": "Fishing Rod"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "charge": "RvThrowCharge",
+          "equip": "HoldSharedEquip",
+          "fire": "N12BananaUse",
+          "idle": "HoldShared",
+          "use": "N12BananaUse"
+        },
+        "bot": {
+          "use": "self"
+        },
+        "chargeTime": 0.5,
+        "cooldown": 0.6,
+        "desc": "Throw or place two peels. Anyone who steps on one slips, spins, and slides in their movement direction.",
+        "id": "BananaPeel",
+        "kind": "throw",
+        "minCharge": 0.4,
+        "place": {
+          "ahead": 3,
+          "armTime": 0.5,
+          "kind": "banana",
+          "life": 30,
+          "lift": 0.15,
+          "maxPerOwner": 2,
+          "radius": 3,
+          "scale": 3.823,
+          "scaleY": 2.2,
+          "slip": 38,
+          "stun": 0.9
+        },
+        "proj": {
+          "aimCat": "lob",
+          "assist": 0.4,
+          "gravity": 60,
+          "knock": 14,
+          "life": 3.5,
+          "lift": 0.2,
+          "onHit": "peel",
+          "radius": 0.6,
+          "speedMax": 85,
+          "speedMin": 40,
+          "spin": 540,
+          "visual": "BananaPeelThrown"
+        },
+        "sounds": {
+          "equip": "Equip",
+          "fire": "Throw",
+          "hit": "Whoosh",
+          "use": "Throw"
+        },
+        "tool": "Banana Peel",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Common",
+          "verb": "small knock, or a slip trap where it lands"
+        },
+        "useTime": 0.25,
+        "uses": 2
+      },
+      "id": "BananaPeel",
+      "name": "Banana Peel"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12BubbleUse"
+          ]
+        },
+        "bot": {
+          "range": 26,
+          "use": "melee"
+        },
+        "cooldown": 1.5,
+        "desc": "Cast a bubble. The first enemy it touches floats up and away for 2 seconds, then pops.",
+        "id": "BubbleWand",
+        "kind": "lab",
+        "lab": {
+          "castDelay": 0.15,
+          "cooldown": 1.5,
+          "drift": 11,
+          "escape": 1.5,
+          "hitRadius": 3.4,
+          "mech": "bubblewand",
+          "popKnock": 24,
+          "popLift": 0.3,
+          "range": 40,
+          "rise": 10,
+          "riseTime": 0.7,
+          "speed": 30,
+          "trapTime": 2
+        },
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Bubble Wand",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Epic",
+          "verb": "blow a bubble that traps them and floats off"
+        },
+        "uses": 3,
+        "v2": true
+      },
+      "id": "BubbleWand",
+      "name": "Bubble Wand"
+    },
+    {
+      "definition": {
+        "action": "act_place",
+        "anims": {
+          "equip": "HoldSharedEquip",
+          "idle": "HoldShared",
+          "swing": [
+            "N12TrampolineUse"
+          ]
+        },
+        "bot": {
+          "range": 12,
+          "use": "melee"
+        },
+        "cooldown": 1,
+        "desc": "Place a trampoline. Anyone bounces high, enemies fly outward. Pops after 3 bounces or 8 seconds.",
+        "icon": "rbxassetid://0",
+        "id": "Trampoline",
+        "kind": "lab",
+        "lab": {
+          "add": 12,
+          "base": 70,
+          "chain": 1.6,
+          "cooldown": 1,
+          "downTol": 12,
+          "height": 1.4,
+          "life": 8,
+          "max": 106,
+          "mech": "mv_tramp",
+          "minDist": 0,
+          "radius": 3.6,
+          "range": 20,
+          "step": 2,
+          "upTol": 6,
+          "warn": 2
+        },
+        "movement": true,
+        "sounds": {
+          "equip": "Equip"
+        },
+        "tool": "Trampoline",
+        "ui": {
+          "action": "act_place",
+          "rarity": "Common",
+          "verb": "set up a trampoline"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "Trampoline",
+      "name": "Trampoline"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "range": 50,
+          "use": "self"
+        },
+        "cooldown": 1.5,
+        "desc": "Throw the anchor into a pillar: for 6 s its line watches you. If you fall, it yanks you back to the anchor once.",
+        "group": "N15",
+        "id": "N15_AnchorLine",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.5,
+          "drop": 8,
+          "grav": 45,
+          "life": 3,
+          "maxFlat": 60,
+          "mech": "n15_anchor",
+          "radius": 0.7,
+          "speed": 60,
+          "tether": 6
+        },
+        "model": "small ship anchor on a rope coil, navy + rope tan",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Chain",
+          "swing": "Throw"
+        },
+        "tool": "Anchor Line",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Rare",
+          "verb": "stick an anchor: one fall save"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_AnchorLine",
+      "name": "Anchor Line"
+    },
+    {
+      "definition": {
+        "action": "act_boost",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Use"
+          ]
+        },
+        "bot": {
+          "range": 14,
+          "use": "self"
+        },
+        "cooldown": 2,
+        "desc": "Inflate a balloon and float gently up for 2.5 s, steering a little. Then it pops. A soft way out of trouble.",
+        "group": "N15",
+        "id": "N15_BalloonBuddy",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 2,
+          "mech": "n15_balloon",
+          "rise": 3.5,
+          "time": 2.5
+        },
+        "model": "helium tank with one big balloon, red + white",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "swing": "Wind"
+        },
+        "tool": "Balloon Buddy",
+        "ui": {
+          "action": "act_boost",
+          "rarity": "Common",
+          "verb": "float up on a balloon"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_BalloonBuddy",
+      "name": "Balloon Buddy"
+    },
+    {
+      "definition": {
+        "action": "act_place",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Place"
+          ]
+        },
+        "bot": {
+          "range": 9,
+          "use": "pulse"
+        },
+        "cooldown": 1.5,
+        "desc": "Set it down: 1.2 s later the bass drops and everyone around it (you too, if you stand close) is blasted outward. 1 drop.",
+        "group": "N15",
+        "id": "N15_Boombox",
+        "kind": "lab",
+        "lab": {
+          "blastR": 9,
+          "cooldown": 1.5,
+          "delay": 1.2,
+          "lift": 0.5,
+          "mech": "n15_boombox",
+          "power": 30,
+          "selfPower": 18
+        },
+        "model": "retro boombox with big speakers, black + magenta glow",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Boom",
+          "swing": "Drum"
+        },
+        "tool": "Boombox",
+        "ui": {
+          "action": "act_place",
+          "rarity": "Rare",
+          "verb": "drop the bass on everyone"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_Boombox",
+      "name": "Boombox"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "min": 12,
+          "range": 55,
+          "use": "zap"
+        },
+        "cooldown": 0.9,
+        "desc": "Throw it in an arc: it bursts where it lands and blasts everyone nearby outward. 2 bombs.",
+        "group": "N15",
+        "id": "N15_CherryBomb",
+        "kind": "lab",
+        "lab": {
+          "blastR": 7,
+          "cooldown": 0.9,
+          "grav": 60,
+          "life": 3.5,
+          "lift": 0.5,
+          "mech": "n15_cherrybomb",
+          "power": 30,
+          "radius": 0.7,
+          "speed": 52
+        },
+        "model": "round red cherry bomb with a stem fuse, red + dark stem",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Boom",
+          "swing": "Throw"
+        },
+        "tool": "Cherry Bomb",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Common",
+          "verb": "throw it: it bursts where it lands"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_CherryBomb",
+      "name": "Cherry Bomb"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Point"
+          ]
+        },
+        "bot": {
+          "range": 55,
+          "use": "cannon"
+        },
+        "cooldown": 1.5,
+        "desc": "Fire a coconut in a flat fast line. A direct hit lands HARD; a near miss still splashes. 3 shots.",
+        "group": "N15",
+        "id": "N15_CocoCannon",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.5,
+          "grav": 6,
+          "life": 0.9,
+          "lift": 0.5,
+          "mech": "n15_cococannon",
+          "power": 38,
+          "radius": 0.8,
+          "speed": 140,
+          "splashPower": 18,
+          "splashR": 3.5
+        },
+        "model": "bamboo tube cannon with a coconut loaded, brown + leaf green",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Boom",
+          "swing": "Rocket"
+        },
+        "tool": "Coco Cannon",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Epic",
+          "verb": "fire a coconut in a flat fast line"
+        },
+        "uses": 3,
+        "v2": true
+      },
+      "id": "N15_CocoCannon",
+      "name": "Coco Cannon"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Point"
+          ]
+        },
+        "bot": {
+          "range": 50,
+          "use": "cannon"
+        },
+        "cooldown": 2,
+        "desc": "Mark ground within 55 studs: a warning ring appears, and 1.1 s later a comet slams it, blasting everyone there outward. 1 comet.",
+        "group": "N15",
+        "id": "N15_CometCaller",
+        "kind": "lab",
+        "lab": {
+          "blastR": 8,
+          "cooldown": 2,
+          "delay": 1.1,
+          "lift": 0.55,
+          "mech": "n15_comet",
+          "power": 34,
+          "range": 55
+        },
+        "model": "bronze hand telescope with a star dial, navy + gold glow",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Thunder",
+          "swing": "GravHum"
+        },
+        "tool": "Comet Caller",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Epic",
+          "verb": "call a comet onto a spot"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_CometCaller",
+      "name": "Comet Caller"
+    },
+    {
+      "definition": {
+        "action": "act_dash",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Swing"
+          ]
+        },
+        "bot": {
+          "range": 10,
+          "use": "plow"
+        },
+        "cooldown": 1.2,
+        "desc": "Dash 11 studs where you look. Every rival in your path gets bumped aside. 2 dashes.",
+        "group": "N15",
+        "id": "N15_DashSneakers",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.2,
+          "dist": 11,
+          "lift": 0.5,
+          "mech": "n15_dash",
+          "power": 18,
+          "width": 3
+        },
+        "model": "chunky sneakers with wing fins, white + red",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Pow",
+          "swing": "Whoosh"
+        },
+        "tool": "Dash Sneakers",
+        "ui": {
+          "action": "act_dash",
+          "rarity": "Rare",
+          "verb": "dash through them"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_DashSneakers",
+      "name": "Dash Sneakers"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Use"
+          ]
+        },
+        "bot": {
+          "range": 14,
+          "use": "self"
+        },
+        "cooldown": 0.6,
+        "desc": "Ring once to mark where you stand. Ring again within 7 s to snap back to the mark. Two rings.",
+        "group": "N15",
+        "id": "N15_EchoBell",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 0.6,
+          "maxDist": 400,
+          "mech": "n15_echo",
+          "window": 7
+        },
+        "model": "hand bell with a clock face on it, brass + soft blue glow",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "swing": "Warp"
+        },
+        "tool": "Echo Bell",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Epic",
+          "verb": "ring to mark, ring again to snap back"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_EchoBell",
+      "name": "Echo Bell"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "min": 12,
+          "range": 50,
+          "use": "zap"
+        },
+        "cooldown": 1.1,
+        "desc": "Throw the jar: where it lands it bursts into 5 mini-rockets that pop outward in every direction, each a small knock. 2 jars.",
+        "group": "N15",
+        "id": "N15_FireworkJar",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.1,
+          "grav": 55,
+          "life": 3,
+          "mech": "n15_firework",
+          "miniGrav": 40,
+          "miniLift": 0.4,
+          "miniPower": 10,
+          "miniR": 3,
+          "miniSpeedMax": 35,
+          "miniSpeedMin": 25,
+          "minis": 5,
+          "radius": 0.7,
+          "speed": 48
+        },
+        "model": "mason jar of bottle rockets, kraft brown + multicolor sticks",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Boom",
+          "swing": "Throw"
+        },
+        "tool": "Firework Jar",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Common",
+          "verb": "a jar of bursting rockets"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_FireworkJar",
+      "name": "Firework Jar"
+    },
+    {
+      "definition": {
+        "action": "act_sword",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Bat"
+          ]
+        },
+        "bot": {
+          "range": 6,
+          "use": "melee"
+        },
+        "cooldown": 0.9,
+        "desc": "Whack a rival and they pop straight UP into the air. Silly, soft and satisfying. 6 bops.",
+        "group": "N15",
+        "id": "N15_FoamBat",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 0.9,
+          "dot": 0.3,
+          "lift": 0.95,
+          "mech": "n15_foambat",
+          "power": 24,
+          "range": 6.5
+        },
+        "model": "oversized foam baseball bat, sky blue + white, chunky",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "BatHit",
+          "swing": "Whoosh"
+        },
+        "tool": "Foam Bat",
+        "ui": {
+          "action": "act_sword",
+          "rarity": "Common",
+          "verb": "bop someone straight UP"
+        },
+        "uses": 6,
+        "v2": true
+      },
+      "id": "N15_FoamBat",
+      "name": "Foam Bat"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "min": 8,
+          "range": 60,
+          "use": "zap"
+        },
+        "cooldown": 1.4,
+        "desc": "Throw it: the first rival it hits is frozen in an ice block for 1.3 s - they cannot move or act. 2 shards.",
+        "group": "N15",
+        "id": "N15_FrostShard",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.4,
+          "freeze": 1.3,
+          "grav": 40,
+          "life": 2.5,
+          "mech": "n15_frost",
+          "radius": 0.7,
+          "speed": 70
+        },
+        "model": "jagged ice crystal on a strap, pale blue + white glow",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "SnowHit",
+          "swing": "Throw"
+        },
+        "tool": "Frost Shard",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Rare",
+          "verb": "freeze them solid for a beat"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_FrostShard",
+      "name": "Frost Shard"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Use"
+          ]
+        },
+        "bot": {
+          "range": 40,
+          "use": "zap"
+        },
+        "cooldown": 1.3,
+        "desc": "Blow the whistle at a spot within 45 studs: 0.9 s later a water spout erupts and launches anyone there straight up. 2 blows.",
+        "group": "N15",
+        "id": "N15_GeyserWhistle",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 2,
+          "delay": 0.9,
+          "lift": 1.2,
+          "mech": "n15_geyser",
+          "power": 40,
+          "r": 4,
+          "range": 45
+        },
+        "model": "conch-shell whistle, coral + seafoam",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Bubbles",
+          "swing": "Wind"
+        },
+        "tool": "Geyser Whistle",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Rare",
+          "verb": "erupt a spout under their feet"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_GeyserWhistle",
+      "name": "Geyser Whistle"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "range": 35,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Fling a gum wad: it sticks to the first rival it hits. For 4 s their jumps are weak and they run a little slower. 3 wads.",
+        "group": "N15",
+        "id": "N15_GumWad",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "grav": 50,
+          "jumpMult": 0.35,
+          "life": 2.5,
+          "mech": "n15_gum",
+          "mult": 0.85,
+          "radius": 0.6,
+          "speed": 55,
+          "time": 4
+        },
+        "model": "pink gumball in a wrapper slingshot, bubblegum pink",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Splat",
+          "swing": "Throw"
+        },
+        "tool": "Gum Wad",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Common",
+          "verb": "gum up their jumps"
+        },
+        "uses": 3,
+        "v2": true
+      },
+      "id": "N15_GumWad",
+      "name": "Gum Wad"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "range": 25,
+          "use": "decoy"
+        },
+        "cooldown": 1.5,
+        "desc": "Throw it: a low ice wall grows where it lands and stands for 6 s, blocking movement and shots. 1 wall.",
+        "group": "N15",
+        "id": "N15_IceWall",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.5,
+          "grav": 55,
+          "life": 3,
+          "mech": "n15_icewall",
+          "radius": 0.7,
+          "speed": 45,
+          "wallH": 4,
+          "wallLife": 6,
+          "wallT": 1.5,
+          "wallW": 8
+        },
+        "model": "snow-globe brick, frosted blue + white",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "SnowHit",
+          "swing": "Throw"
+        },
+        "tool": "Ice Wall",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Rare",
+          "verb": "grow a wall where it lands"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_IceWall",
+      "name": "Ice Wall"
+    },
+    {
+      "definition": {
+        "action": "act_place",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Place"
+          ]
+        },
+        "bot": {
+          "use": "decoy"
+        },
+        "cooldown": 1,
+        "desc": "Set it down: it winds up, and the next rival who steps close gets sprung straight into the air. Lasts 20 s. 1 box.",
+        "group": "N15",
+        "id": "N15_JackBox",
+        "kind": "lab",
+        "lab": {
+          "arm": 0.8,
+          "cooldown": 1,
+          "life": 20,
+          "mech": "n15_jackbox",
+          "trig": 3,
+          "upPower": 45
+        },
+        "model": "wind-up toy box with a star crank, purple + yellow",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Boing",
+          "swing": "Squeak"
+        },
+        "tool": "Jack Box",
+        "ui": {
+          "action": "act_place",
+          "rarity": "Rare",
+          "verb": "plant a spring-loaded surprise"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_JackBox",
+      "name": "Jack Box"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Point"
+          ]
+        },
+        "bot": {
+          "range": 25,
+          "use": "self"
+        },
+        "cooldown": 1,
+        "desc": "Point and click: the nearest loose item on the ground within 40 studs flies into your hand. 2 yanks.",
+        "group": "N15",
+        "id": "N15_MagnetMitt",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "mech": "n15_magnet",
+          "range": 40
+        },
+        "model": "horseshoe magnet glove, red/silver poles + spark",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Pickup",
+          "swing": "Reel"
+        },
+        "tool": "Magnet Mitt",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Rare",
+          "verb": "yank a loose item into your hand"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_MagnetMitt",
+      "name": "Magnet Mitt"
+    },
+    {
+      "definition": {
+        "action": "act_slam",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Uppercut"
+          ]
+        },
+        "bot": {
+          "range": 8,
+          "use": "plow"
+        },
+        "cooldown": 1.3,
+        "desc": "Lunge 7 studs where you look and land a meteor punch on the first rival in the way. Leaves a crater ring. 3 lunges.",
+        "group": "N15",
+        "id": "N15_MeteorMitt",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.3,
+          "dash": 7,
+          "lift": 0.55,
+          "mech": "n15_meteormitt",
+          "power": 38,
+          "reach": 5.5
+        },
+        "model": "big boxing mitt with meteor cracks, dark red + orange glow",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Pow",
+          "swing": "Whoosh"
+        },
+        "tool": "Meteor Mitt",
+        "ui": {
+          "action": "act_slam",
+          "rarity": "Rare",
+          "verb": "lunge in with a meteor punch"
+        },
+        "uses": 3,
+        "v2": true
+      },
+      "id": "N15_MeteorMitt",
+      "name": "Meteor Mitt"
+    },
+    {
+      "definition": {
+        "action": "act_use",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Use"
+          ]
+        },
+        "bot": {
+          "range": 6,
+          "use": "pulse"
+        },
+        "cooldown": 0.8,
+        "desc": "POP! Confetti everywhere and a tiny shove for everyone right next to you. Pure celebration. 3 pops.",
+        "group": "N15",
+        "id": "N15_PartyPopper",
+        "kind": "lab",
+        "lab": {
+          "blastR": 5,
+          "cooldown": 0.8,
+          "lift": 0.35,
+          "mech": "n15_party",
+          "power": 6
+        },
+        "model": "stripey cone popper, rainbow confetti",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "swing": "Pow"
+        },
+        "tool": "Party Popper",
+        "ui": {
+          "action": "act_use",
+          "rarity": "Common",
+          "verb": "confetti burst around you"
+        },
+        "uses": 3,
+        "v2": true
+      },
+      "id": "N15_PartyPopper",
+      "name": "Party Popper"
+    },
+    {
+      "definition": {
+        "action": "act_boost",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Use"
+          ]
+        },
+        "bot": {
+          "use": "self"
+        },
+        "cooldown": 1,
+        "desc": "Boing high into the air and shove everyone right around you. 3 bounces.",
+        "group": "N15",
+        "id": "N15_PogoStick",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "mech": "n15_pogo",
+          "shockLift": 0.4,
+          "shockPower": 8,
+          "shockR": 4,
+          "up": 55
+        },
+        "model": "pogo stick with a fat spring, lime + chrome",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Pow",
+          "swing": "Boing"
+        },
+        "tool": "Pogo Stick",
+        "ui": {
+          "action": "act_boost",
+          "rarity": "Common",
+          "verb": "boing up and shove the crowd"
+        },
+        "uses": 3,
+        "v2": true
+      },
+      "id": "N15_PogoStick",
+      "name": "Pogo Stick"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "min": 6,
+          "range": 40,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Throw it: it lands as a sticky puddle for 10 s. Rivals in the goo are slowed and cannot jump. 2 throws.",
+        "group": "N15",
+        "id": "N15_SlimePuddle",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "grav": 55,
+          "life": 3,
+          "mech": "n15_slime",
+          "mult": 0.55,
+          "radius": 0.7,
+          "speed": 40,
+          "zoneLife": 10,
+          "zoneR": 4
+        },
+        "model": "jar of green slime; puddle is a flat goo disc",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Splat",
+          "swing": "Throw"
+        },
+        "tool": "Slime Puddle",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Common",
+          "verb": "throw sticky goo where they land"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_SlimePuddle",
+      "name": "Slime Puddle"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "range": 30,
+          "use": "decoy"
+        },
+        "cooldown": 1.2,
+        "desc": "Throw it: a dense smoke cloud sits there for 6 s. Fighters inside cannot see or be aimed at - bots refuse to shoot into it. 2 throws.",
+        "group": "N15",
+        "id": "N15_SmokePuff",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.2,
+          "grav": 55,
+          "life": 3,
+          "mech": "n15_smoke",
+          "radius": 0.7,
+          "speed": 42,
+          "zoneLife": 6,
+          "zoneR": 8
+        },
+        "model": "powder pouch with a tied knot, dusty lilac",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Wind",
+          "swing": "Throw"
+        },
+        "tool": "Smoke Puff",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Common",
+          "verb": "throw a smoke cloud that blinds"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_SmokePuff",
+      "name": "Smoke Puff"
+    },
+    {
+      "definition": {
+        "action": "act_place",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Place"
+          ]
+        },
+        "bot": {
+          "use": "decoy"
+        },
+        "cooldown": 1,
+        "desc": "Set it down: the first rival to step on it is held in place for 1.5 s. Perfect at a pillar edge. 2 traps.",
+        "group": "N15",
+        "id": "N15_SnapTrap",
+        "kind": "lab",
+        "lab": {
+          "arm": 0.6,
+          "cooldown": 1,
+          "life": 25,
+          "mech": "n15_snaptrap",
+          "root": 1.5,
+          "trig": 2.2
+        },
+        "model": "cartoon bear trap, steel gray + red base",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "TrapSnap",
+          "swing": "Squeak"
+        },
+        "tool": "Snap Trap",
+        "ui": {
+          "action": "act_place",
+          "rarity": "Common",
+          "verb": "plant a trap that roots them"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_SnapTrap",
+      "name": "Snap Trap"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "min": 10,
+          "range": 40,
+          "use": "zap"
+        },
+        "cooldown": 1.5,
+        "desc": "Roll a snowball across the pillar top: it grows as it goes, and the first rival it hits is bowled over - the bigger, the harder. 1 roll.",
+        "group": "N15",
+        "id": "N15_SnowballRoll",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.5,
+          "growDist": 45,
+          "life": 2.5,
+          "lift": 0.5,
+          "mech": "n15_snowball",
+          "powerMax": 40,
+          "powerMin": 20,
+          "r0": 1.2,
+          "r1": 3,
+          "speed": 34
+        },
+        "model": "mitten scoop + starter snowball, white + ice blue",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "SnowHit",
+          "swing": "Throw"
+        },
+        "tool": "Snowball Roll",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Rare",
+          "verb": "roll a snowball that grows"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_SnowballRoll",
+      "name": "Snowball Roll"
+    },
+    {
+      "definition": {
+        "action": "act_boost",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Use"
+          ]
+        },
+        "bot": {
+          "use": "self"
+        },
+        "cooldown": 2.5,
+        "desc": "Wind the coils: your next 3 jumps within 8 s launch at 2x height. 1 wind-up.",
+        "group": "N15",
+        "id": "N15_SpringBoots",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 2.5,
+          "jumpMult": 2,
+          "jumps": 3,
+          "mech": "n15_spring",
+          "time": 8
+        },
+        "model": "big boots with visible coils under the soles, orange + silver",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "swing": "Boing"
+        },
+        "tool": "Spring Boots",
+        "ui": {
+          "action": "act_boost",
+          "rarity": "Common",
+          "verb": "your next 3 jumps launch 2x"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_SpringBoots",
+      "name": "Spring Boots"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Point"
+          ]
+        },
+        "bot": {
+          "range": 40,
+          "use": "zap"
+        },
+        "cooldown": 1.5,
+        "desc": "Zap the nearest rival you are looking at (42 studs): the bolt knocks them and arcs to one more rival nearby for a lighter hit. 3 zaps.",
+        "group": "N15",
+        "id": "N15_StormRod",
+        "kind": "lab",
+        "lab": {
+          "chain": 12,
+          "chainPower": 14,
+          "cooldown": 1.5,
+          "dot": 0.75,
+          "lift": 0.4,
+          "mech": "n15_stormrod",
+          "power": 20,
+          "range": 42
+        },
+        "model": "short rod with a gold fork tip, storm gray + electric yellow glow",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Thunder",
+          "swing": "Zap"
+        },
+        "tool": "Storm Rod",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Rare",
+          "verb": "lightning that jumps to a second rival"
+        },
+        "uses": 3,
+        "v2": true
+      },
+      "id": "N15_StormRod",
+      "name": "Storm Rod"
+    },
+    {
+      "definition": {
+        "action": "act_throw",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Throw"
+          ]
+        },
+        "bot": {
+          "range": 32,
+          "use": "zap"
+        },
+        "cooldown": 2,
+        "desc": "Throw it at a rival within 35 studs: for 4 s neither of you can get more than 14 studs apart. If one of you is launched, both of you go. 1 ball.",
+        "group": "N15",
+        "id": "N15_TetherBall",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 2,
+          "grav": 45,
+          "life": 2.5,
+          "max": 14,
+          "mech": "n15_tether",
+          "pull": 24,
+          "radius": 0.8,
+          "speed": 65,
+          "time": 4
+        },
+        "model": "striped playground ball on a rope spool, orange + white",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Pow",
+          "swing": "Whip"
+        },
+        "tool": "Tether Ball",
+        "ui": {
+          "action": "act_throw",
+          "rarity": "Epic",
+          "verb": "tie yourself to a rival"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_TetherBall",
+      "name": "Tether Ball"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Thrust"
+          ]
+        },
+        "bot": {
+          "range": 9,
+          "use": "melee"
+        },
+        "cooldown": 1.1,
+        "desc": "A long thrust (11 studs, narrow): the first rival it reaches is shoved straight away from you, even across a small gap. 5 thrusts.",
+        "group": "N15",
+        "id": "N15_TideTrident",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.1,
+          "dot": 0.86,
+          "lift": 0.35,
+          "mech": "n15_tidetrident",
+          "power": 30,
+          "range": 11
+        },
+        "model": "toy trident, teal + sand gold, three stubby prongs",
+        "nov15": true,
+        "sounds": {
+          "equip": "Unsheath",
+          "hit": "Pow",
+          "swing": "Whoosh"
+        },
+        "tool": "Tide Trident",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Rare",
+          "verb": "long thrust that shoves them away"
+        },
+        "uses": 5,
+        "v2": true
+      },
+      "id": "N15_TideTrident",
+      "name": "Tide Trident"
+    },
+    {
+      "definition": {
+        "action": "act_place",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Place"
+          ]
+        },
+        "bot": {
+          "range": 10,
+          "use": "pulse"
+        },
+        "cooldown": 2,
+        "desc": "Plant it: for 6 s its vortex drags every rival within 10 studs toward it, then pops them outward. 1 totem.",
+        "group": "N15",
+        "id": "N15_TornadoTotem",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 2,
+          "life": 6,
+          "mech": "n15_totem",
+          "popLift": 0.35,
+          "popPower": 10,
+          "pull": 9,
+          "zoneR": 10
+        },
+        "model": "stacked totem with spiral top, sandstone + cyan glow",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Wind",
+          "swing": "Wind"
+        },
+        "tool": "Tornado Totem",
+        "ui": {
+          "action": "act_place",
+          "rarity": "Epic",
+          "verb": "plant a vortex that drags them in"
+        },
+        "uses": 1,
+        "v2": true
+      },
+      "id": "N15_TornadoTotem",
+      "name": "Tornado Totem"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Point"
+          ]
+        },
+        "bot": {
+          "range": 28,
+          "use": "zap"
+        },
+        "cooldown": 1,
+        "desc": "Shoot a web in a straight line (30 studs): the rival it hits is slowed and cannot jump for 3 s. 3 webs.",
+        "group": "N15",
+        "id": "N15_WebShot",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1,
+          "dot": 0.92,
+          "dy": 4,
+          "mech": "n15_web",
+          "mult": 0.55,
+          "range": 30,
+          "time": 3
+        },
+        "model": "wrist web shooter toy with a web cartridge, gray + white",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Splat",
+          "swing": "Whip"
+        },
+        "tool": "Web Shot",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Common",
+          "verb": "web them: slowed, no jumps"
+        },
+        "uses": 3,
+        "v2": true
+      },
+      "id": "N15_WebShot",
+      "name": "Web Shot"
+    },
+    {
+      "definition": {
+        "action": "act_aim",
+        "anims": {
+          "equip": "N15Equip",
+          "idle": "N15Hold",
+          "swing": [
+            "N15Use"
+          ]
+        },
+        "bot": {
+          "range": 45,
+          "use": "zap"
+        },
+        "cooldown": 1.2,
+        "desc": "Let the bee out: it buzzes after the nearest rival for 4 seconds. The sting is a small knock and a surprised hop. 2 bees.",
+        "group": "N15",
+        "id": "N15_ZippyBee",
+        "kind": "lab",
+        "lab": {
+          "cooldown": 1.2,
+          "life": 4,
+          "lift": 1.15,
+          "mech": "n15_zippybee",
+          "power": 12,
+          "seek": 60,
+          "speed": 9,
+          "stingR": 2.2,
+          "turn": 7
+        },
+        "model": "fat cartoon bee on a handheld flower pot, yellow + black",
+        "nov15": true,
+        "sounds": {
+          "equip": "Equip",
+          "hit": "Squeak",
+          "swing": "Flap"
+        },
+        "tool": "Zippy Bee",
+        "ui": {
+          "action": "act_aim",
+          "rarity": "Rare",
+          "verb": "release a bee that chases someone"
+        },
+        "uses": 2,
+        "v2": true
+      },
+      "id": "N15_ZippyBee",
+      "name": "Zippy Bee"
+    }
+  ]
+}
