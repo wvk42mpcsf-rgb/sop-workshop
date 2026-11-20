@@ -7,7 +7,7 @@ status: researched
 
 # Monetization Patterns
 
-How top Roblox games earn Robux, how Roblox pays creators, and the policy limits (paid random items, age labels, private servers). Prices below are common community patterns unless attributed. Pair with [[Retention and Progression Systems]] (monetization follows retention) and [[Steal and Collect Tycoon Formula]].
+How top Roblox games earn Robux, how Roblox pays creators, and the policy limits (paid random items, age labels, private servers). Prices below are common community patterns unless attributed. Pair with [Retention and Progression Systems](Retention%20and%20Progression%20Systems.md) (monetization follows retention) and [Steal and Collect Tycoon Formula](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Steal%20and%20Collect%20Tycoon%20Formula.md).
 
 ## Principle: retention first, then monetize
 
@@ -29,16 +29,16 @@ Items are durable (cosmetics) or consumable (boosts), and either *enhancement* (
 
 | Pattern | What | Example games | Notes |
 |---|---|---|---|
-| Convenience pass | Auto-collect, x2 speed, extra storage | [[Grow a Garden]], tycoons | Typically 50–150 Robux (community pattern) |
-| VIP pass | Cosmetics, XP boost, chat tag | [[Dress To Impress]], [[Brookhaven RP]]-style | 200–500 Robux typical (RoWatcher, unverified) |
-| Power pass | x2 damage, extra slots | [[Blox Fruits]] | Naavik: Blox Fruits sells power and convenience: soft currency, doublers, direct purchase of randomized items ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
-| Luck boosts | Better odds in hatches/rolls | [[Pet Simulator 99]], [[Steal An Egg]], [[Sols RNG]] | **Must disclose numeric odds and effect** ([Paid random items](https://create.roblox.com/docs/production/monetization/paid-random-items)) |
+| Convenience pass | Auto-collect, x2 speed, extra storage | [Grow a Garden](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Grow%20a%20Garden.md), tycoons | Typically 50–150 Robux (community pattern) |
+| VIP pass | Cosmetics, XP boost, chat tag | [Dress To Impress](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dress%20To%20Impress.md), [Brookhaven RP](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Brookhaven%20RP.md)-style | 200–500 Robux typical (RoWatcher, unverified) |
+| Power pass | x2 damage, extra slots | [Blox Fruits](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Blox%20Fruits.md) | Naavik: Blox Fruits sells power and convenience: soft currency, doublers, direct purchase of randomized items ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
+| Luck boosts | Better odds in hatches/rolls | [Pet Simulator 99](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Pet%20Simulator%2099.md), [Steal An Egg](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20An%20Egg.md), [Sols RNG](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Sols%20RNG.md) | **Must disclose numeric odds and effect** ([Paid random items](https://create.roblox.com/docs/production/monetization/paid-random-items)) |
 | Dev product currency packs | Repeatable cash/gems | Most simulators | Best when built into loop |
 | Starter pack | Early offer for new users | Many simulators | Roblox glossary includes Starter Pack, Bundle, Limited-time item ([Monetization foundations](https://create.roblox.com/docs/en-us/production/game-design/monetization-foundations.md)) |
-| Limited items / seasonal drops | Time-boxed exclusives | [[Dress To Impress]] collabs, [[Adopt Me]] | See [[Live Ops and Update Cadence]] |
+| Limited items / seasonal drops | Time-boxed exclusives | [Dress To Impress](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dress%20To%20Impress.md) collabs, [Adopt Me](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Adopt%20Me.md) | See [Live Ops and Update Cadence](Live%20Ops%20and%20Update%20Cadence.md) |
 | Subscription | Monthly drip of items/currency | Newer simulators | Official tiers: $2.99, $4.99, $7.99, $14.99 ([Subscription design](https://create.roblox.com/docs/en-us/production/game-design/subscription-design.md)) |
 | Season pass | Free + premium tracks | Many | One month, ~10 tiers ([Season pass design](https://create.roblox.com/docs/en-us/production/game-design/season-pass-design.md)) |
-| Private server | Monthly Robux rental | [[Blade Ball]], [[The Strongest Battlegrounds]] | See below |
+| Private server | Monthly Robux rental | [Blade Ball](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Blade%20Ball.md), [The Strongest Battlegrounds](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/The%20Strongest%20Battlegrounds.md) | See below |
 | Contextual offers | Pre-play, in-play, lobby, complementary, UI offers | Doors pre-run shop; Dress To Impress theme props; Adopt Me modal | ([Contextual purchases](https://create.roblox.com/docs/en-us/production/game-design/contextual-purchases.md)) |
 | Rewarded video / ads | Optional double reward | Many | Roblox staff list rewarded ads as optional monetization |
 | Paid access | Entry fee | Rare | Paid-access experiences are eligible for Creator Rewards |
@@ -68,11 +68,11 @@ Paid private servers are a monthly Robux subscription enabled in Audience > Acce
 
 ## Case examples
 
-- [[Adopt Me]]: strong ABPDAU thanks to a pet arms race, rotating gumball machine and trading; Naavik cited Roblox-wide ABPDAU of $0.164 in 2021 ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)).
-- [[Brookhaven RP]]: free customization, paid extras and on-demand disasters/music; low ARPDAU (about $0.02 in the same analysis) but huge scale.
-- [[Steal a Brainrot]]: gear/items by currency or Robux plus limited admin-abuse characters; criticized as pay-to-win by Polygon (per Wikipedia) ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)).
-- [[Dress To Impress]]: items via currency, Robux or codes; theme-prop contextual purchase in intermission; brand collabs ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game)), [Contextual purchases](https://create.roblox.com/docs/en-us/production/game-design/contextual-purchases.md)).
-- [[Doors]]: pre-run elevator shop; plush merch ([Wikipedia: List of Roblox games](https://en.wikipedia.org/wiki/List_of_Roblox_games)).
+- [Adopt Me](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Adopt%20Me.md): strong ABPDAU thanks to a pet arms race, rotating gumball machine and trading; Naavik cited Roblox-wide ABPDAU of $0.164 in 2021 ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)).
+- [Brookhaven RP](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Brookhaven%20RP.md): free customization, paid extras and on-demand disasters/music; low ARPDAU (about $0.02 in the same analysis) but huge scale.
+- [Steal a Brainrot](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20a%20Brainrot.md): gear/items by currency or Robux plus limited admin-abuse characters; criticized as pay-to-win by Polygon (per Wikipedia) ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)).
+- [Dress To Impress](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dress%20To%20Impress.md): items via currency, Robux or codes; theme-prop contextual purchase in intermission; brand collabs ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game)), [Contextual purchases](https://create.roblox.com/docs/en-us/production/game-design/contextual-purchases.md)).
+- [Doors](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Doors.md): pre-run elevator shop; plush merch ([Wikipedia: List of Roblox games](https://en.wikipedia.org/wiki/List_of_Roblox_games)).
 
 ## Ethics and age guidelines
 
@@ -92,8 +92,8 @@ Faucets/sinks: use a separate event currency; estimate event EV before launch (t
 - [ ] Starter pack for new users.
 - [ ] Subscription or season pass (after D7 is healthy).
 - [ ] Odds UI and PolicyService checks.
-- [ ] Analytics events for purchase funnel ([[Roblox Discovery Algorithm and Metrics]]).
-- [ ] Thumbnails/descriptions avoid misleading claims ([[Thumbnails Icons and Titles]]).
+- [ ] Analytics events for purchase funnel ([Roblox Discovery Algorithm and Metrics](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Roblox%20Discovery%20Algorithm%20and%20Metrics.md)).
+- [ ] Thumbnails/descriptions avoid misleading claims ([Thumbnails Icons and Titles](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Thumbnails%20Icons%20and%20Titles.md)).
 
 ## References
 
@@ -127,4 +127,4 @@ Faucets/sinks: use a separate event currency; estimate event EV before launch (t
 - [Dress to Impress (Wikipedia)](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game)) — encyclopedia · monetization
 - [List of Roblox games (Wikipedia)](https://en.wikipedia.org/wiki/List_of_Roblox_games) — encyclopedia · monetization examples
 
-Links: [[Game Design MOC]] · [[00 Home]]
+Links: [Game Design MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Game%20Design%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
