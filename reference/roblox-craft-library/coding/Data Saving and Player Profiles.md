@@ -7,7 +7,7 @@ status: researched
 
 # Data Saving and Player Profiles
 
-Persistent profiles need explicit ownership, failure handling and recovery. This note summarizes official documentation checked on 2026-11-02 and proposes acceptance tests; no profile module was installed or run in Studio. Use it alongside [[Networking and Remotes]], [[Security and Anti-Exploit]] and [[Release and Rollback Runbook]].
+Persistent profiles need explicit ownership, failure handling and recovery. This note summarizes official documentation checked on 2026-11-02 and proposes acceptance tests; no profile module was installed or run in Studio. Use it alongside [Networking and Remotes](Networking%20and%20Remotes.md), [Security and Anti-Exploit](Security%20and%20Anti-Exploit.md) and [Release and Rollback Runbook](../workflows/Release%20and%20Rollback%20Runbook.md).
 
 ## Choose the storage boundary
 
@@ -52,14 +52,14 @@ Standard-store versioning is not a backup of every write: Roblox describes hourl
 | Shutdown during throttling | Record completed saves and unresolved failures |
 | Migration then rollback | Old/new fixtures and recovery revision behave as specified |
 
-Record actual results in [[Playtest Record]] and [[Evidence Record]]. Ordered leaderboards, cross-player trades and a specific third-party profile library still need separate focused research and implementation tests.
+Record actual results in [Playtest Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Playtest%20Record.md) and [Evidence Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Evidence%20Record.md). Ordered leaderboards, cross-player trades and a specific third-party profile library still need separate focused research and implementation tests.
 
 ## Mentioned in
 
-- [[Anime Adventures]]
-- [[Fish It]]
-- [[Pet Simulator 99]]
-- [[What Every Roblox Game Needs]]
+- [Anime Adventures](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Anime%20Adventures.md)
+- [Fish It](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Fish%20It.md)
+- [Pet Simulator 99](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Pet%20Simulator%2099.md)
+- [What Every Roblox Game Needs](../game-design/What%20Every%20Roblox%20Game%20Needs.md)
 
 ## References
 - [Data stores](https://create.roblox.com/docs/cloud-services/data-stores) — official documentation · access, update semantics and test isolation.
@@ -68,4 +68,4 @@ Record actual results in [[Playtest Record]] and [[Evidence Record]]. Ordered le
 - [Error codes and limits](https://create.roblox.com/docs/cloud-services/data-stores/error-codes-and-limits) — official reference · current service constraints.
 - [Versioning, listing and caching](https://create.roblox.com/docs/cloud-services/data-stores/versioning-listing-and-caching) — official documentation · versions, snapshots and recovery limits.
 
-Links: [[Coding MOC]] · [[00 Home]]
+Links: [Coding MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/08%20Coding/Coding%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
