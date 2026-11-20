@@ -45,7 +45,7 @@ Then repeat. Every round, the checklist gets a little smarter.
 ## Example
 ```
 python3 learning-loop/add_feedback.py --area cutscene --signal -2 --source owner \
-    --about "Seraph v3 cutscene" --words "way too slow and boring" --by Tab --lesson G002
+    --about "Seraph v3 cutscene" --words "way too slow and boring" --by Muse --lesson G002
 python3 learning-loop/lessons.py
 python3 learning-loop/preflight.py cutscene
 ```

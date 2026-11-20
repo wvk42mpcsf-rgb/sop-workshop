@@ -2,10 +2,12 @@
 
 Game-only notes for helper bots working on Survive On Pillars. Last updated **2026-11-02** (test place **v635**, PRIVATE).
 
+> **2026-11-20 (added by Instinct):** the helper-bot role called Tab below is now **Muse**; same role, same limits.
+>
 > **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](../docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
 
 ## Current facts (2026-11-02)
-- **Editors:** Instinct is the main editor and publishes the test place itself. Tab works on the blessing avatars only right now.
+- **Editors:** Instinct is the main editor and publishes the test place itself. Muse works on the blessing avatars only right now (role renamed from Tab, 2026-11-20).
 - **Coexistence rule:** always start from the latest published version; never publish over a version newer than the one you built on; never roll back the other editor's work.
 - **Never make the game public** until the owner says so. Release target: **November 14, 2026**.
 - **37 locked scripts** stay byte-identical unless the owner says otherwise (`../docs/LOCKED-SCRIPTS.md`): Shop, DataSaveCore, DataManager, Battle Pass, purchase logic, KitAbilityUI/SOPActionHUD, CenterLootSpawner, Water*, FontEnforcer, RoundSystem, PillarCollapse, SOPRollCutscene/Server, RollView.
