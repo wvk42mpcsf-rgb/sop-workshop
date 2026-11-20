@@ -3,7 +3,7 @@
 > **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](../docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
 > This page was written at v567 (2026-10-30); section 0 below is current, and it wins wherever older sections disagree.
 >
-> **2026-11-20 update (added by Instinct):** the helper-bot role called **Tab** on this page is now **Muse**; same role, same limits. The Nov 2 status line above is left as written for history.
+> **2026-11-20 update (added by Instinct):** two things. (1) The helper-bot role called **Tab** on this page is now **Muse**; same role, same limits. (2) Section 0's "current state" is from **Nov 2 (v635)** - the live game is far newer (published **v1275** as of Nov 19) and nothing in this repo is verified current. Newest in-repo code: `live-v1109/` (Nov 12). The dated status lines above are left as written for history. Confirm the current version with the owner before building on anything here.
 
 You are now an editor of **Survive On Pillars** (SOP), a Roblox game. This page is the first thing to read. It tells you who you are working for, what the game is trying to be, what to work on, in what order, and how the owner likes to work. Everything else in `INSTINCT/` goes deeper.
 
