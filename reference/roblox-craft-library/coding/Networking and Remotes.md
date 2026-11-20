@@ -21,7 +21,7 @@ Roblox documents these transport distinctions and warns that `InvokeClient()` ma
 
 ## Original contract example: request to open a door
 
-This is a proposed design exercise, not a reconstruction of [[Doors]] or [[Pressure]].
+This is a proposed design exercise, not a reconstruction of [Doors](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Doors.md) or [Pressure](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Pressure.md).
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ flowchart LR
     D --> F[Notify clients of result]
 ```
 
-Define the following in [[Feature Build Contract]] before writing handlers:
+Define the following in [Feature Build Contract](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Feature%20Build%20Contract.md) before writing handlers:
 
 - **Request:** door identifier and an optional correlation identifier. Do not accept a client-selected reward, price or permission.
 - **Authority:** the server owns door state, access rules and any inventory changes. The client owns button feedback and presentation.
@@ -40,7 +40,7 @@ Define the following in [[Feature Build Contract]] before writing handlers:
 - **Repeat behavior:** two players opening one door should produce one state transition. Specify whether repeated requests return the existing result.
 - **Lifecycle:** define what happens when the requester disconnects, the room unloads, or the UI times out. A timeout alone does not prove the action failed.
 
-Use [[Security and Anti-Exploit]] for validation and [[Data Saving and Player Profiles]] when an action changes persistent progress.
+Use [Security and Anti-Exploit](Security%20and%20Anti-Exploit.md) for validation and [Data Saving and Player Profiles](Data%20Saving%20and%20Player%20Profiles.md) when an action changes persistent progress.
 
 ## Checks to run in the actual project
 
@@ -52,22 +52,22 @@ Use [[Security and Anti-Exploit]] for validation and [[Data Saving and Player Pr
 | Client leaves during request | No server thread or operation waits forever on that client |
 | Missing cosmetic messages | Authoritative state and rewards still correct |
 
-Record results in [[Playtest Record]]. Buffers, serialization libraries and compression choices need separate research and profiling; no universal packet budget is claimed here.
+Record results in [Playtest Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Playtest%20Record.md). Buffers, serialization libraries and compression choices need separate research and profiling; no universal packet budget is claimed here.
 
 ## Mentioned in
 
-- [[Audio Implementation in Luau]]
-- [[Combat and Impact Sounds]]
-- [[Cutscenes and Camera Work]]
-- [[Fisch]]
-- [[The Strongest Battlegrounds]]
-- [[VFX Implementation in Luau]]
-- [[What Every Roblox Game Needs]]
+- [Audio Implementation in Luau](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/06%20SFX%20and%20Audio/Audio%20Implementation%20in%20Luau.md)
+- [Combat and Impact Sounds](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/06%20SFX%20and%20Audio/Combat%20and%20Impact%20Sounds.md)
+- [Cutscenes and Camera Work](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/05%20Animation%20and%20Cutscenes/Cutscenes%20and%20Camera%20Work.md)
+- [Fisch](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Fisch.md)
+- [The Strongest Battlegrounds](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/The%20Strongest%20Battlegrounds.md)
+- [VFX Implementation in Luau](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/07%20VFX/VFX%20Implementation%20in%20Luau.md)
+- [What Every Roblox Game Needs](../game-design/What%20Every%20Roblox%20Game%20Needs.md)
 
 
 ## References
 
 - [Remote events and callbacks](https://create.roblox.com/docs/scripting/events/remote) — official guide · transport and callback behavior.
-- [[Feature Triage and Build Contract]] — original planning workflow · request ownership and acceptance.
+- [Feature Triage and Build Contract](../workflows/Feature%20Triage%20and%20Build%20Contract.md) — original planning workflow · request ownership and acceptance.
 
-Links: [[Coding MOC]] · [[00 Home]]
+Links: [Coding MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/08%20Coding/Coding%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
