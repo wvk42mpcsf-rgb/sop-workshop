@@ -1,0 +1,15 @@
+--- raw_v721/ReplicatedStorage.ItemSystem.ItemDefs
++++ candidate/ReplicatedStorage.ItemSystem.ItemDefs
+@@ -59,10 +59,10 @@
+ 	-- 5. SLAM HAMMER: v229 Hammer; wind-up 0.45 (was 0.35, the floor ring telegraphs it), knock 38 (was 40), lift 0.75.
+ 	SlamHammer = {
+ 		tool = "Slam Hammer", kind = "melee", uses = 3, consumeOnSwing = true, cooldown = 1.6, windup = 0.45, range = 8, arcDot = -1,
+-		knock = 38, lift = 0.75, maxTargets = 6, slam = true, heavy = true,
++		knock = 38, lift = 0.75, maxTargets = 6, slam = true, heavy = true, groundOnly = true, airClear = 2.5,
+ 		action = "act_slam", ui = { action = "act_slam", rarity = "Epic", verb = "SLAM: knocks everyone around you" },
+ 		color = Color3.fromRGB(150, 152, 160),
+-		desc = "Raise it and SLAM: everyone around you (8 studs, every side) gets popped up and away. 3 slams.",
++		desc = "Raise it and SLAM: everyone around you (8 studs, every side) gets popped up and away, unless you are well off the ground when it lands. 3 slams.",
+ 		anims = { idle = "HoldShared", swing = { "HammerSlam" }, equip = "HoldSharedEquip" },
+ 		sounds = { swing = "Whoosh", hit = "BatHit", equip = "Unsheath" },
+ 		bot = { range = 6 },

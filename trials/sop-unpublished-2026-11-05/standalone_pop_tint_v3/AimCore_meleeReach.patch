@@ -1,0 +1,34 @@
+--- base/153.lua	2026-11-05 12:04:53.230639414 -0500
++++ a1.lua	2026-11-05 12:04:42.586542515 -0500
+@@ -208,6 +208,7 @@
+ 	SlamHammer    = { type = "ring", radius = 8 },
+ 	TideWave      = { type = "ring", radius = "range" }, -- Nov 5: the wave slams 14 studs, every side (its real range)
+ }
++AimCore.MELEE_ROOT_SLACK = 2.5 -- mirrors ItemHandler melee: inRadius(root, def.range + 2.5)
+ -- reads "blastRadius" / "place.radius" / numbers from the item's own numbers (so the circle is always the real size)
+ local function lookup(def, key)
+ 	if type(key) == "number" then return key end
+@@ -263,5 +264,22 @@
+ 	return spec
+ end
+ 
+-return AimCore
++-- CANDIDATE (pure, unit-testable): is anyone the melee swing would reach? entries = { { pos = Vector3, protected = bool } }.
++-- Mirrors the shared melee test: 3D root distance <= range + 2.5 and |dy| <= 7 (ring items have arcDot = -1, every side).
++-- Returns "aligned" (someone in reach), "blocked" (everyone in reach is shielded / immune), or nil.
++function AimCore.meleeReachState(origin, range, entries)
++	local reach = range + AimCore.MELEE_ROOT_SLACK
++	local any, plain = false, false
++	for _, e in ipairs(entries) do
++		local to = e.pos - origin
++		if to.Magnitude <= reach and math.abs(to.Y) <= 7 then
++			any = true
++			if not e.protected then plain = true end
++		end
++	end
++	if plain then return "aligned" end
++	if any then return "blocked" end
++	return nil
++end
+ 
++return AimCore

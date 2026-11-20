@@ -1,0 +1,43 @@
+--- /tmp/v729src/ReplicatedStorage.ItemSystem.ItemDefs.lua	2026-11-05 19:56:08.942609861 -0500
++++ stage/ReplicatedStorage.ItemSystem.ItemDefs.chunkA.lua	2026-11-05 19:56:08.566606637 -0500
+@@ -182,7 +182,7 @@
+ 		duration = 1.5, shatter = 1.4,
+ 		action = "act_aim", ui = { action = "act_aim", rarity = "Rare", verb = "freeze them, then shatter the ice" },
+ 		color = Color3.fromRGB(120, 220, 255),
+-		desc = "Freeze someone in a block of ice for 1.5 s. Hit the ice and it shatters, sending them flying. 2 zaps.",
++		desc = "Freeze someone in a block of ice for 1.5 s. Hit the ice and it shatters, sending them flying - and their fresh cracks need a moment before ice can hold them again! 2 zaps.",
+ 		anims = { idle = "HoldShared", use = "GunFire", equip = "HoldSharedEquip" },
+ 		sounds = { use = "Zap", equip = "Equip" },
+ 		bot = { use = "zap", range = 42 },
+@@ -470,11 +470,11 @@
+ 			tool = "Bubble Wand", kind = "lab", v2 = true, uses = 3, cooldown = 1.5,
+ 			action = "act_aim", ui = { action = "act_aim", rarity = "Epic", verb = "blow a bubble that traps them and floats off" },
+ 			color = Color3.fromRGB(255, 122, 217),
+-			desc = "Blow a big wobbly bubble. Whoever it touches gets trapped inside, lifted up and floated away for 1.5 s, then POP! 3 bubbles.",
++			desc = "Blow a big wobbly bubble. Whoever it touches gets trapped inside, lifted up and floated away for 1.5 s, then POP! They can wiggle the drift a little while they float. 3 bubbles.",
+ 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "LabWandCast" } },
+ 			sounds = { equip = "Equip" },
+ 			lab = { mech = "bubblewand", castDelay = 0.15, speed = 30, range = 40, hitRadius = 3.4, trapTime = 1.5, rise = 7, riseTime = 0.5,
+-				drift = 6.5, popKnock = 24, popLift = 0.3, cooldown = 1.5 },
++				drift = 6.5, escape = 5, popKnock = 24, popLift = 0.3, cooldown = 1.5 },
+ 			bot = { use = "melee", range = 26 },
+ 		},
+ 		CometGauntlet = {
+@@ -773,7 +773,7 @@
+ 			trail = Color3.fromRGB(255, 90, 160), glow = Color3.fromRGB(255, 120, 200) },
+ 		action = "act_throw", ui = { action = "act_throw", rarity = "Common", verb = "bounce it off walls: trick shots hit harder" },
+ 		color = Color3.fromRGB(255, 90, 160),
+-		desc = "Throw a bouncy ball: it bounces off pillars and the ground up to 3 times. Every bounce before it hits someone makes the hit harder. 3 balls.",
++		desc = "Throw a bouncy ball: it bounces off pillars and the ground up to 3 times. Every NEW surface it banks off makes the hit harder - find fresh angles! 3 balls.",
+ 		anims = fb and table.clone(fb.anims) or { idle = "HoldShared", equip = "HoldSharedEquip" },
+ 		sounds = { fire = "Throw", hit = "Boing", equip = "Equip" },
+ 		bot = { range = 50, min = 4, minCharge = 1, maxCharge = 1 },
+@@ -825,7 +825,7 @@
+ 			trail = Color3.fromRGB(170, 230, 255) },
+ 		action = "act_dash", ui = { action = "act_dash", rarity = "Rare", verb = "throw it: a mirror copy of you runs off and pops on whoever hits it" },
+ 		color = Color3.fromRGB(170, 230, 255),
+-		desc = "Throw the mirror: a shiny copy of you appears where it lands and runs on for 4 s. The first enemy to touch or hit it makes it pop in a confetti blast that knocks everyone near it back. Never you.",
++		desc = "Throw the mirror: a shiny copy of you appears where it lands and runs the path you just took for 4 s. The first enemy to touch or hit it makes it pop in a confetti blast that knocks everyone near it back. Never you.",
+ 		anims = throwAnims,
+ 		sounds = { fire = "Throw", use = "Throw", hit = "BubblePop", equip = "Equip" },
+ 		bot = { range = 30, min = 8, minCharge = 0.5, maxCharge = 0.9 },

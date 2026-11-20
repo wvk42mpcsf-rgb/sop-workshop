@@ -1,0 +1,157 @@
+--- raw_v721/ItemVFXBoost
++++ wip/ItemVFXBoost
+@@ -236,10 +236,17 @@
+ local function nearShake(i, pos, r) V.shake(i, pos, r or 18) end
+ local SIG = {}
+ local SIG_OWN = { BubbleWand = true }
+-SIG.Longbow = function(pos, c, dir) -- a clean PIERCE: streaks punching through along the shot + a thin ring around the arrow line
+-	V.rays(pos, WHITE, 1.2, { dir = dir, spread = 18, n = 7 })
+-	V.ring(pos, 2.2, WHITE, { normal = dir, dur = 0.2, thick = 0.2 })
+-	task.delay(0.05, function() V.ring(pos + (dir or UP) * 2.5, 1.6, c, { normal = dir, dur = 0.2, thick = 0.2 }) end)
++SIG.Longbow = function(pos, c, dir, model, power) -- a clean PIERCE; how HARD you drew reads on the target: a light shot is a thin streak, a full draw punches through gold with a bullseye
++	local p = type(power) == "number" and power or 35 -- knock 20 (barely drawn) .. 50 (full draw)
++	local t = math.clamp((p - 20) / 30, 0, 1)
++	local gold = Color3.fromRGB(255, 215, 80)
++	V.rays(pos, t > 0.8 and gold or WHITE, 0.9 + t * 0.6, { dir = dir, spread = 18 - t * 6, n = 5 + math.floor(t * 4) })
++	V.ring(pos, 1.6 + t * 1.2, WHITE, { normal = dir, dur = 0.2, thick = 0.2 })
++	task.delay(0.05, function() V.ring(pos + (dir or UP) * (1.5 + t * 2), 1.2 + t * 0.8, c, { normal = dir, dur = 0.2, thick = 0.2 }) end)
++	if t > 0.8 then -- full draw: the bullseye, two rings snapping inward onto the hit
++		task.delay(0.1, function() V.ring(pos, 3.4, gold, { normal = dir, dur = 0.16, thick = 0.15 }) end)
++		task.delay(0.16, function() V.ring(pos, 1.7, gold, { normal = dir, dur = 0.14, thick = 0.15 }) end)
++	end
+ end
+ SIG.RubberBall = function(pos, c) -- BOING: two bouncy rings one after the other + a little pastel star
+ 	task.delay(0.08, function() V.ring(pos, 4.2, WHITE, { dur = 0.28, thick = 0.25 }) end)
+@@ -519,14 +526,80 @@
+ 			local g = pos - Vector3.new(0, 1.5, 0)
+ 			V.splat(g, Color3.fromRGB(40, 26, 20), 1.6, UP, { drops = 0 })
+ 			V.sparks(g, Color3.fromRGB(255, 140, 40), 12, UP, { speed = 24, spread = 25, life = 1.1, size = 0.3 })
++			V.ring(g, (tonumber(R) or 9) * 0.4, Color3.fromRGB(255, 220, 120), { dur = 0.22, thick = 0.2 }) -- the launch core (matches the marker's inner ring)
++		end
++	end
++end
++-- FIREBALL landing marker (OFFLINE TRIAL): while the fireball is in the air, its predicted ground landing shows a faint zone: the wide
++-- ring = the edge shove (blastRadius), the bright inner ring = the launch core (40% of the radius, where the linear falloff is strongest).
++-- Prediction only: same origin/v0/gravity the server sent, floor-facing hit or a fighter; a fighter in the way earlier changes where it lands.
++local fbMarkers, fbLive = {}, 0
++local function fbClear(sid)
++	local m = fbMarkers[sid]
++	if not m then return end
++	fbMarkers[sid] = nil
++	fbLive = math.max(0, fbLive - 1)
++	for _, p in ipairs(m) do if p.Parent then p:Destroy() end end
++end
++local function fbMark(sid, origin, v0, g, shooter)
++	if typeof(origin) ~= "Vector3" or typeof(v0) ~= "Vector3" or type(g) ~= "number" or fbMarkers[sid] then return end
++	if fbLive >= (V.low() and 1 or 3) then return end -- at most 3 markers at once (1 in Low Detail); extras are simply not drawn
++	local def = Defs and Defs.Items and Defs.Items.Fireball
++	local pr = def and def.proj
++	if not pr then return end
++	local R = pr.blastRadius or 9
++	local life = pr.life or 3.5
++	local rp = RaycastParams.new()
++	rp.FilterType = Enum.RaycastFilterType.Exclude
++	local ex = { V.folder() }
++	if typeof(shooter) == "Instance" then ex[2] = shooter end
++	rp.FilterDescendantsInstances = ex
++	rp.IgnoreWater = true
++	local prev, land, tHit = origin, nil, nil
++	for i = 1, math.floor(life / 0.05) do
++		local t = i * 0.05
++		local p = origin + v0 * t + Vector3.new(0, -0.5 * g * t * t, 0)
++		local res = Workspace:Raycast(prev, p - prev, rp)
++		if res then
++			local m = res.Instance and res.Instance:FindFirstAncestorOfClass("Model")
++			if res.Normal.Y > 0.5 or (m and m:FindFirstChildOfClass("Humanoid")) then land, tHit = res.Position, t end
++			break -- a wall/ceiling hit lands there too, but no ground zone is drawn for it
+ 		end
++		prev = p
++	end
++	if not land then return end
++	fbLive += 1
++	local parts = {}
++	fbMarkers[sid] = parts
++	local function disc(radius, transp, color)
++		local d = Instance.new("Part")
++		d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch, d.CastShadow = true, false, false, false, false
++		d.Shape = Enum.PartType.Cylinder
++		d.Material = Enum.Material.Neon
++		d.Color = color
++		d.Transparency = transp
++		d.Size = Vector3.new(0.12, radius * 2, radius * 2)
++		d.CFrame = CFrame.new(land + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.rad(90))
++		d.Parent = V.folder()
++		Debris:AddItem(d, tHit + 0.4) -- cleaned up by Debris even if projEnd never arrives
++		table.insert(parts, d)
++	end
++	disc(R, 0.88, Color3.fromRGB(255, 120, 40))
++	disc(R * 0.4, 0.7, Color3.fromRGB(255, 200, 90))
++	task.delay(tHit + 0.4, function() if fbMarkers[sid] == parts then fbMarkers[sid] = nil fbLive = math.max(0, fbLive - 1) end end)
++end
++ItemFXH.proj = function(serverId, id, origin, v0, g, shooter)
++	if serverId then
++		projItem[serverId] = id
++		task.delay(15, function() projItem[serverId] = nil end)
++		if id == "Fireball" then pcall(fbMark, serverId, origin, v0, g, shooter) end
+ 	end
+ end
+-ItemFXH.proj = function(serverId, id) if serverId then projItem[serverId] = id task.delay(15, function() projItem[serverId] = nil end) end end
+ ItemFXH.projEnd = function(serverId, pos, normal, how, model)
+ 	pos = v3(pos) if not pos then return end
+ 	local id = projItem[serverId]
+ 	projItem[serverId] = nil
++	fbClear(serverId)
+ 	count("projEnd")
+ 	if how == "water" then
+ 		V.ring(pos, 2.6, Color3.fromRGB(200, 240, 255), { dur = 0.35 })
+@@ -665,11 +738,49 @@
+ 		V.ring(r.Position, 4, Color3.fromRGB(255, 140, 50), { dur = 0.35, thick = 0.4 })
+ 	end
+ end
+-ItemFXH.gust = function(id, char)
++-- GUST FAN pulse bands (OFFLINE TRIAL): the server pushes in PULSES (GustFan.pulse, 0.45 s) with gaps between, but the fan only ever
++-- showed one steady stream. While it blows, each pulse now sends two thin bands rolling out along the fan's facing (near, then far)
++-- plus wind streaks, so you can SEE the beat and the gap between pushes. Visual only, wall-clock timed (same task.wait style as the
++-- server pulse loop); it does not change who gets pushed or when. Not tied to the exact server pulse instant: expect small drift.
++local gustLoops = setmetatable({}, { __mode = "k" })
++ItemFXH.gust = function(id, char, dur)
+ 	local r = rootOf(char) if not r then return end
+ 	count("gust")
+ 	V.muzzle(r.Position + r.CFrame.LookVector * 2, r.CFrame.LookVector, col(id), 1.2)
+ 	V.rays(r.Position + r.CFrame.LookVector * 3, WHITE, 1, { dir = r.CFrame.LookVector, spread = 18, n = 10 }) -- feel2: long white wind lines
++	local def = Defs and Defs.Items and Defs.Items[id or "GustFan"]
++	local pulse = math.clamp((def and def.pulse) or 0.45, 0.2, 1)
++	local range = (def and def.range) or 22
++	local tok = {}
++	gustLoops[char] = tok
++	task.spawn(function()
++		local t0 = os.clock()
++		local limit = (tonumber(dur) or 4) + 0.6 -- a safety stop if gustEnd never arrives
++		while gustLoops[char] == tok and os.clock() - t0 < limit do
++			local root = rootOf(char)
++			if not (char.Parent and root) then break end
++			local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
++			if look.Magnitude > 0.1 then
++				look = look.Unit
++				local base = root.Position
++				local c = col(id)
++				local steps = V.low() and { 0.5 } or { 0.3, 0.65 }
++				for i, f in ipairs(steps) do
++					task.delay((i - 1) * 0.07, function()
++						if gustLoops[char] ~= tok then return end
++						local p = base + look * (range * f)
++						V.ring(p, math.clamp(range * f * 0.35, 2, 7), c, { normal = look, dur = 0.22, thick = 0.12 })
++						if not V.low() then V.rays(p, WHITE, 0.7, { dir = look, spread = 30, n = 5 }) end
++					end)
++				end
++			end
++			task.wait(pulse)
++		end
++		if gustLoops[char] == tok then gustLoops[char] = nil end
++	end)
++end
++ItemFXH.gustEnd = function(id, char)
++	if typeof(char) == "Instance" then gustLoops[char] = nil end
+ end
+ ItemFXH.warp = function(from, dest)
+ 	for _, p in ipairs({ v3(from), v3(dest) }) do if p then V.flash(p, Color3.fromRGB(190, 120, 255), 1) V.ring(p - Vector3.new(0, 2.5, 0), 3, Color3.fromRGB(190, 120, 255), {}) end end

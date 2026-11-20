@@ -1,0 +1,311 @@
+ServerScriptService.PhantomServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerScriptService.PhantomServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerScriptService.KangarooServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerScriptService.KangarooServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerScriptService.KeyboardWarriorServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerScriptService.KeyboardWarriorServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerScriptService.WebShooterServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerScriptService.WebShooterServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerScriptService.JudasServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerScriptService.JudasServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerScriptService.JudasServer Judas.push = push
+ServerScriptService.PhoenixServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerScriptService.PhoenixServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerScriptService.PhoenixServer Phoenix.push = push
+ServerScriptService.HotPotatoServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerScriptService.HotPotatoServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerScriptService.LabItemsServer 	if not ih or not ih.push then return false end
+ServerScriptService.LabItemsServer 		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ServerScriptService.LabItemsServer 	local ok = ih.push(e.root, dir, power, lift, knocker)
+ServerScriptService.ItemsV2Server 			elseif ih and ih.push then
+ServerScriptService.ItemsV2Server 				if ih.push(e.root, look:Lerp(f.Unit, 0.35), power, d.lift, fa.knocker) then
+ServerScriptService.Necromancer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerScriptService.Necromancer 		local ok, res = pcall(ih.push, root, dir, power, up / power, owner.Character)
+ServerScriptService.ItemHandler ItemHandler.push = push
+ServerScriptService.ItemHandler 				bv.Velocity = dir * (p.push or 9.5)
+ServerScriptService.ItemHandler 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerScriptService.ItemHandler 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerScriptService.ItemHandler 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerScriptService.ItemHandler 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerScriptService.ItemHandler 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ReplicatedStorage.Vide.spring local push_scope_as_child_of = graph.push_scope_as_child_of
+ReplicatedStorage.Vide.source local push_scope_as_child_of = graph.push_scope_as_child_of
+ReplicatedStorage.Vide.root local push_scope = graph.push_scope
+ReplicatedStorage.Vide.implicit_effect local push_cleanup = graph.push_cleanup
+ReplicatedStorage.Vide.derive local push_scope_as_child_of = graph.push_scope_as_child_of
+ReplicatedStorage.Vide.context local push_scope = graph.push_scope
+ReplicatedStorage.Vide.cleanup local push_cleanup = graph.push_cleanup
+ReplicatedStorage.Vide.branch local push_scope = graph.push_scope
+ServerStorage.SOPCutscene_Old.SOPRollCutscene_Infinity3D_pre_p1 		rock.push = Vector3.zero
+ServerStorage.SOPCutscene_Old.SOPRollCutscene_Infinity3D_pre_p1 			r.push = r.push * math.max(0, 1 - dt * 0.6)
+ServerStorage.SOPCutscene_Old.SOPRollCutscene_Infinity3D_pre_p1 			r.home = r.home + (r.vel + r.push) * dt
+ServerStorage.SOPCutscene_Old.SOPRollCutscene_Infinity3D_pre_p1 			r.push = dir.Unit * rnd(6, 14)
+ServerStorage.SOPCutscene_Old.SOPRollCutscene_Infinity3D_pre_p1 				local dx, dy = s.dir.X * s.push * e, s.dir.Y * s.push * e
+ServerStorage.SOPCutscene_Old.SOPRollCutscene_Infinity3D_pre_p1 		for _, r in ipairs(sils) do r.push = Vector3.zero end
+ServerStorage.SOPovnB_Removed_p613.ServerScriptService.LabItemsServer 	if not ih or not ih.push then return false end
+ServerStorage.SOPovnB_Removed_p613.ServerScriptService.LabItemsServer 		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ServerStorage.SOPovnB_Removed_p613.ServerScriptService.LabItemsServer 	local ok = ih.push(e.root, dir, power, lift, knocker)
+ServerStorage.SOPovnB_Removed_ck1.ServerScriptService.ItemHandler ItemHandler.push = push
+ServerStorage.SOPovnB_Removed_ck1.ServerScriptService.ItemHandler 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPovnB_Removed_ck1.ServerScriptService.ItemHandler 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPovnB_Removed_ck1.ServerScriptService.ItemHandler 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPovnB_Removed_ck1.ServerScriptService.ItemHandler 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPovnB_Removed_ck1.ServerScriptService.ItemHandler 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPovnB_Removed_ck1.ServerScriptService.ItemHandler 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ServerStorage.SOPv593_Removed.HotPotatoServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv593_Removed.HotPotatoServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv593_Removed.PhoenixServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv593_Removed.PhoenixServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv593_Removed.PhoenixServer_pre Phoenix.push = push
+ServerStorage.SOPv592_Removed.Necromancer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv592_Removed.Necromancer_pre 		local ok, res = pcall(ih.push, root, dir, power, up / power, owner.Character)
+ServerStorage.SOPv592_Removed.PhantomServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv592_Removed.PhantomServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv578_AbilityFix_Removed.ServerScriptService__HotPotatoServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv578_AbilityFix_Removed.ServerScriptService__HotPotatoServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__Necromancer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__Necromancer 		local ok, res = pcall(ih.push, root, dir, power, up / power, owner.Character)
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__JudasServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__JudasServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__JudasServer Judas.push = push
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__PhoenixServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__PhoenixServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__PhoenixServer Phoenix.push = push
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__WebShooterServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__WebShooterServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__KeyboardWarriorServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__KeyboardWarriorServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__PhantomServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__PhantomServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__HotPotatoServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__HotPotatoServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__KangarooServer 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv577_AbilityFix_Removed.ServerScriptService__KangarooServer 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv572_Removed.KangarooServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv572_Removed.KangarooServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv571_Removed.JudasServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv571_Removed.JudasServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv571_Removed.JudasServer_pre Judas.push = push
+ServerStorage.SOPv570_Removed.Necromancer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv570_Removed.Necromancer_pre 		local ok, res = pcall(ih.push, root, dir, power, up / power, owner.Character)
+ServerStorage.SOPv570_Removed.WebShooterServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv570_Removed.WebShooterServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv542_Removed.WebShooterServer_v541 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv542_Removed.WebShooterServer_v541 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv541_Removed.WebShooterServer_v540 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv541_Removed.WebShooterServer_v540 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv540_Removed.WebShooterServer_v539 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv540_Removed.WebShooterServer_v539 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv539_Removed.KangarooServer_v538 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv539_Removed.KangarooServer_v538 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv539_Removed.PhoenixServer_v538 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv539_Removed.PhoenixServer_v538 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv539_Removed.PhoenixServer_v538 Phoenix.push = push
+ServerStorage.SOPv537_Removed.WebShooterServer_v536 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv537_Removed.WebShooterServer_v536 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv537_Removed.PhoenixServer_v536 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv537_Removed.PhoenixServer_v536 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv537_Removed.PhoenixServer_v536 Phoenix.push = push
+ServerStorage.SOPv536_Removed.PhoenixServer_v535 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv536_Removed.PhoenixServer_v535 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv536_Removed.PhoenixServer_v535 Phoenix.push = push
+ServerStorage.SOPv535_Removed.WebShooterServer_v534 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv535_Removed.WebShooterServer_v534 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv535_Removed.PhoenixServer_v534 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv535_Removed.PhoenixServer_v534 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv535_Removed.PhoenixServer_v534 Phoenix.push = push
+ServerStorage.SOPv534_Removed.PhoenixServer_v533 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv534_Removed.PhoenixServer_v533 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv534_Removed.PhoenixServer_v533 Phoenix.push = push
+ServerStorage.SOPv533_Removed.WebShooterServer_v532 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv533_Removed.WebShooterServer_v532 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv532_Removed.WebShooterServer_v531 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv532_Removed.WebShooterServer_v531 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv531_Removed.JudasServer_v530 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv531_Removed.JudasServer_v530 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv531_Removed.JudasServer_v530 Judas.push = push
+ServerStorage.SOPv530_Removed.WebShooterServer_v529 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv530_Removed.WebShooterServer_v529 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv529_Removed.PhoenixServer_v528 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv529_Removed.PhoenixServer_v528 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv529_Removed.PhoenixServer_v528 Phoenix.push = push
+ServerStorage.SOPv528_Removed.WebShooterServer_v527 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv528_Removed.WebShooterServer_v527 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv527_Removed.JudasServer_v526 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv527_Removed.JudasServer_v526 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv527_Removed.JudasServer_v526 Judas.push = push
+ServerStorage.SOPv527_Removed.FlashServer_v526 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv527_Removed.FlashServer_v526 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv527_Removed.BerserkerRageServer_v526 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv527_Removed.BerserkerRageServer_v526 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv527_Removed.BerserkerRageServer_v526 Rage.push = push
+ServerStorage.SOPv515_Removed.BerserkerRageServer_pre_v515 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv515_Removed.BerserkerRageServer_pre_v515 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv515_Removed.BerserkerRageServer_pre_v515 Rage.push = push
+ServerStorage.SOPv515_Removed.HotPotatoServer_pre_v515 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv515_Removed.HotPotatoServer_pre_v515 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv514_Removed.PhoenixServer_pre_v514 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv514_Removed.PhoenixServer_pre_v514 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv514_Removed.PhoenixServer_pre_v514 Phoenix.push = push
+ServerStorage.SOPv514_Removed.WebShooterServer_pre_v514 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv514_Removed.WebShooterServer_pre_v514 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv513_Removed.FlashServer_pre_v513 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv513_Removed.FlashServer_pre_v513 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv513_Removed.Necromancer_pre_v513 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv513_Removed.Necromancer_pre_v513 		local ok, res = pcall(ih.push, root, dir, power, up / power, owner.Character)
+ServerStorage.SOPv513_Removed.KeyboardWarriorServer_pre_v513 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv513_Removed.KeyboardWarriorServer_pre_v513 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv513_Removed.JudasServer_pre_v513 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv513_Removed.JudasServer_pre_v513 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv513_Removed.JudasServer_pre_v513 Judas.push = push
+ServerStorage.SOPv512_Removed.PhantomServer_pre_v512 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv512_Removed.PhantomServer_pre_v512 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv511_Removed.JudasServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv511_Removed.JudasServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv511_Removed.JudasServer_pre Judas.push = push
+ServerStorage.SOPv511_Removed.LabItemsServer_pre 	if not ih or not ih.push then return false end
+ServerStorage.SOPv511_Removed.LabItemsServer_pre 		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ServerStorage.SOPv511_Removed.LabItemsServer_pre 	local ok = ih.push(e.root, dir, power, lift, knocker)
+ServerStorage.SOPv509_Removed.LabItemsServer_pre 	if not ih or not ih.push then return false end
+ServerStorage.SOPv509_Removed.LabItemsServer_pre 		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ServerStorage.SOPv509_Removed.LabItemsServer_pre 	local ok = ih.push(e.root, dir, power, lift, knocker)
+ServerStorage.SOPv498_Removed.KangarooServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv498_Removed.KangarooServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv498_Removed.KeyboardWarriorServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv498_Removed.KeyboardWarriorServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv498_Removed.WebShooterServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv498_Removed.WebShooterServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv498_Removed.FlashServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv498_Removed.FlashServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv498_Removed.JudasServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv498_Removed.JudasServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv498_Removed.JudasServer_pre Judas.push = push
+ServerStorage.SOPv498_Removed.PhoenixServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv498_Removed.PhoenixServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv498_Removed.PhoenixServer_pre Phoenix.push = push
+ServerStorage.SOPv469_Removed.SOPRollCutscene_pre 		rock.push = Vector3.zero
+ServerStorage.SOPv469_Removed.SOPRollCutscene_pre 			r.push = r.push * math.max(0, 1 - dt * 0.6)
+ServerStorage.SOPv469_Removed.SOPRollCutscene_pre 			r.home = r.home + (r.vel + r.push) * dt
+ServerStorage.SOPv469_Removed.SOPRollCutscene_pre 			r.push = dir.Unit * rnd(6, 14)
+ServerStorage.SOPv469_Removed.SOPRollCutscene_pre 				local dx, dy = s.dir.X * s.push * e, s.dir.Y * s.push * e
+ServerStorage.SOPv469_Removed.SOPRollCutscene_pre 		for _, r in ipairs(sils) do r.push = Vector3.zero end
+ServerStorage.SOPv468_Removed.SOPRollCutscene_pre 		rock.push = Vector3.zero
+ServerStorage.SOPv468_Removed.SOPRollCutscene_pre 			r.push = r.push * math.max(0, 1 - dt * 0.6)
+ServerStorage.SOPv468_Removed.SOPRollCutscene_pre 			r.home = r.home + (r.vel + r.push) * dt
+ServerStorage.SOPv468_Removed.SOPRollCutscene_pre 			r.push = dir.Unit * rnd(6, 14)
+ServerStorage.SOPv468_Removed.SOPRollCutscene_pre 				s.im.Position = UDim2.fromScale(s.cx + s.dir.X * s.push * e, s.cy + s.dir.Y * s.push * e * 1.6)
+ServerStorage.SOPv468_Removed.SOPRollCutscene_pre 		for _, r in ipairs(sils) do r.push = Vector3.zero end
+ServerStorage.SOPv467_Removed.SOPRollCutscene_pre 		rock.push = Vector3.zero
+ServerStorage.SOPv467_Removed.SOPRollCutscene_pre 			r.push = r.push * math.max(0, 1 - dt * 0.6)
+ServerStorage.SOPv467_Removed.SOPRollCutscene_pre 			r.home = r.home + (r.vel + r.push) * dt
+ServerStorage.SOPv467_Removed.SOPRollCutscene_pre 			r.push = dir.Unit * rnd(6, 14)
+ServerStorage.SOPv467_Removed.SOPRollCutscene_pre 		for _, r in ipairs(sils) do r.push = Vector3.zero end
+ServerStorage.SOPv453_Removed.PhantomServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv453_Removed.PhantomServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv451_Removed.PhantomServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv451_Removed.PhantomServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPvfx448_Removed.KeyboardWarriorServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPvfx448_Removed.KeyboardWarriorServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPvfx448_Removed.FlashServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPvfx448_Removed.FlashServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPvfx448_Removed.HotPotatoServer_pre 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPvfx448_Removed.HotPotatoServer_pre 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPflash_Removed.FlashServer_v442 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPflash_Removed.FlashServer_v442 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPflash_Removed.FlashServer_v441 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPflash_Removed.FlashServer_v441 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPflash_Removed.FlashServer_v440 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPflash_Removed.FlashServer_v440 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPnecro_Removed.Necromancer_v438 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPnecro_Removed.Necromancer_v438 		local ok, res = pcall(ih.push, root, dir, power, up / power, owner.Character)
+ServerStorage.SOPjudas_Removed.JudasServer_v436 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPjudas_Removed.JudasServer_v436 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPjudas_Removed.JudasServer_v436 Judas.push = push
+ServerStorage.SOPphoenix_Removed.PhoenixServer_v435 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPphoenix_Removed.PhoenixServer_v435 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPphoenix_Removed.PhoenixServer_v435 Phoenix.push = push
+ServerStorage.SOPphoenix_Removed.PhoenixServer_v434 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPphoenix_Removed.PhoenixServer_v434 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPphoenix_Removed.PhoenixServer_v434 Phoenix.push = push
+ServerStorage.SOPv427_Removed.HotPotatoServer_v426 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv427_Removed.HotPotatoServer_v426 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv427_Removed.BerserkerRageServer_v426 	if type(ih) == "table" and type(ih.push) == "function" then
+ServerStorage.SOPv427_Removed.BerserkerRageServer_v426 		local ok, res = pcall(ih.push, root, dir, power, lift, knocker)
+ServerStorage.SOPv427_Removed.BerserkerRageServer_v426 Rage.push = push
+ServerStorage.SOPv395_Removed.ItemsV2Server_v394 			elseif ih and ih.push then
+ServerStorage.SOPv395_Removed.ItemsV2Server_v394 				if ih.push(e.root, look:Lerp(f.Unit, 0.35), power, d.lift, fa.knocker) then
+ServerStorage.SOPv395_Removed.ItemHandler_v394 ItemHandler.push = push
+ServerStorage.SOPv395_Removed.ItemHandler_v394 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPv395_Removed.ItemHandler_v394 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPv395_Removed.ItemHandler_v394 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPv395_Removed.ItemHandler_v394 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPv395_Removed.ItemHandler_v394 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPv395_Removed.ItemHandler_v394 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ServerStorage.SOPv395_Removed.LabItemsServer_v394 	if not ih or not ih.push then return false end
+ServerStorage.SOPv395_Removed.LabItemsServer_v394 		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ServerStorage.SOPv395_Removed.LabItemsServer_v394 	local ok = ih.push(e.root, dir, power, lift, knocker)
+ServerStorage.SOPv369_Removed.ItemsV2Server_v368 			elseif ih and ih.push then
+ServerStorage.SOPv369_Removed.ItemsV2Server_v368 				if ih.push(e.root, look:Lerp(f.Unit, 0.35), power, d.lift, fa.knocker) then
+ServerStorage.SOPv368_Removed.ItemsV2Server_v367 			elseif ih and ih.push then
+ServerStorage.SOPv368_Removed.ItemsV2Server_v367 				if ih.push(e.root, look:Lerp(f.Unit, 0.35), power, d.lift, fa.knocker) then
+ServerStorage.SOPv363_Removed.ItemHandler_v362 ItemHandler.push = push
+ServerStorage.SOPv363_Removed.ItemHandler_v362 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPv363_Removed.ItemHandler_v362 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPv363_Removed.ItemHandler_v362 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPv363_Removed.ItemHandler_v362 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPv363_Removed.ItemHandler_v362 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPv363_Removed.ItemHandler_v362 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ServerStorage.SOPv362_Removed.ItemHandler_v361 ItemHandler.push = push
+ServerStorage.SOPv362_Removed.ItemHandler_v361 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPv362_Removed.ItemHandler_v361 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPv362_Removed.ItemHandler_v361 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPv362_Removed.ItemHandler_v361 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPv362_Removed.ItemHandler_v361 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPv362_Removed.ItemHandler_v361 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ServerStorage.SOPv361_Removed.LabItemsServer_v360 	if not ih or not ih.push then return false end
+ServerStorage.SOPv361_Removed.LabItemsServer_v360 		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ServerStorage.SOPv361_Removed.LabItemsServer_v360 	local ok = ih.push(e.root, dir, power, lift, knocker)
+ServerStorage.SOPv361_Removed.ItemHandler_v360 ItemHandler.push = push
+ServerStorage.SOPv361_Removed.ItemHandler_v360 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPv361_Removed.ItemHandler_v360 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPv361_Removed.ItemHandler_v360 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPv361_Removed.ItemHandler_v360 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPv361_Removed.ItemHandler_v360 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPv361_Removed.ItemHandler_v360 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ServerStorage.SOPv360_Removed.LabItemsServer_v359 	if not ih or not ih.push then return false end
+ServerStorage.SOPv360_Removed.LabItemsServer_v359 		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ServerStorage.SOPv360_Removed.LabItemsServer_v359 	local ok = ih.push(e.root, dir, power, lift, knocker)
+ServerStorage.SOPv360_Removed.ItemHandler_v359 ItemHandler.push = push
+ServerStorage.SOPv360_Removed.ItemHandler_v359 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPv360_Removed.ItemHandler_v359 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPv360_Removed.ItemHandler_v359 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPv360_Removed.ItemHandler_v359 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPv360_Removed.ItemHandler_v359 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPv360_Removed.ItemHandler_v359 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ServerStorage.SOPv330_Removed.ItemHandler_v329 ItemHandler.push = push
+ServerStorage.SOPv330_Removed.ItemHandler_v329 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPv330_Removed.ItemHandler_v329 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPv330_Removed.ItemHandler_v329 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPv330_Removed.ItemHandler_v329 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPv330_Removed.ItemHandler_v329 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPv330_Removed.ItemHandler_v329 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ServerStorage.SOPv329_Removed.ItemHandler_v328 ItemHandler.push = push
+ServerStorage.SOPv329_Removed.ItemHandler_v328 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPv329_Removed.ItemHandler_v328 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPv329_Removed.ItemHandler_v328 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPv329_Removed.ItemHandler_v328 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPv329_Removed.ItemHandler_v328 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPv329_Removed.ItemHandler_v328 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+ServerStorage.SOPv286_Removed.LabItemsServer_v285 	if not ih or not ih.push then return false end
+ServerStorage.SOPv286_Removed.LabItemsServer_v285 		ih.push(e.root, dir, power, lift, knocker) -- (push itself refuses and charges the Shield meter)
+ServerStorage.SOPv286_Removed.LabItemsServer_v285 	local ok = ih.push(e.root, dir, power, lift, knocker)
+ServerStorage.SOPv254_Removed.ItemsV2Server_v253 			elseif ih and ih.push then
+ServerStorage.SOPv254_Removed.ItemsV2Server_v253 				if ih.push(e.root, look:Lerp(f.Unit, 0.35), power, d.lift, fa.knocker) then
+ServerStorage.SOPv238_Removed.ItemHandler_old ItemHandler.push = push
+ServerStorage.SOPv238_Removed.ItemHandler_old 				bv.Velocity = dir * (p.push or 9.5)
+ServerStorage.SOPv238_Removed.ItemHandler_old 					elseif push(t.root, fwd, def.push or 16, def.pushLift or 0.15, knocker) then
+ServerStorage.SOPv238_Removed.ItemHandler_old 		fxEvent:FireAllClients("pah", char, c2, def.pushR or 9)
+ServerStorage.SOPv238_Removed.ItemHandler_old 		for _, t in ipairs(CombatUtil.inRadius(c2, char, def.pushR or 9)) do
+ServerStorage.SOPv238_Removed.ItemHandler_old 					bv.Velocity = j * (p.push or 30) + Vector3.new(0, 4, 0)
+ServerStorage.SOPv238_Removed.ItemHandler_old 				push(t.root, dist > 0.2 and -f or Vector3.new(1, 0, 0), p.push or 24, 0.3, e.knocker)
+all-place non-comment .push lines 310

@@ -1,0 +1,24 @@
+--- raw_v721/StarterPlayer.StarterPlayerScripts.ItemVFXBoost
++++ candidate/StarterPlayer.StarterPlayerScripts.ItemVFXBoost
+@@ -236,10 +236,17 @@
+ local function nearShake(i, pos, r) V.shake(i, pos, r or 18) end
+ local SIG = {}
+ local SIG_OWN = { BubbleWand = true }
+-SIG.Longbow = function(pos, c, dir) -- a clean PIERCE: streaks punching through along the shot + a thin ring around the arrow line
+-	V.rays(pos, WHITE, 1.2, { dir = dir, spread = 18, n = 7 })
+-	V.ring(pos, 2.2, WHITE, { normal = dir, dur = 0.2, thick = 0.2 })
+-	task.delay(0.05, function() V.ring(pos + (dir or UP) * 2.5, 1.6, c, { normal = dir, dur = 0.2, thick = 0.2 }) end)
++SIG.Longbow = function(pos, c, dir, model, power) -- a clean PIERCE; how HARD you drew reads on the target: a light shot is a thin streak, a full draw punches through gold with a bullseye
++	local p = type(power) == "number" and power or 35 -- knock 20 (barely drawn) .. 50 (full draw)
++	local t = math.clamp((p - 20) / 30, 0, 1)
++	local gold = Color3.fromRGB(255, 215, 80)
++	V.rays(pos, t > 0.8 and gold or WHITE, 0.9 + t * 0.6, { dir = dir, spread = 18 - t * 6, n = 5 + math.floor(t * 4) })
++	V.ring(pos, 1.6 + t * 1.2, WHITE, { normal = dir, dur = 0.2, thick = 0.2 })
++	task.delay(0.05, function() V.ring(pos + (dir or UP) * (1.5 + t * 2), 1.2 + t * 0.8, c, { normal = dir, dur = 0.2, thick = 0.2 }) end)
++	if t > 0.8 then -- full draw: the bullseye, two rings snapping inward onto the hit
++		task.delay(0.1, function() V.ring(pos, 3.4, gold, { normal = dir, dur = 0.16, thick = 0.15 }) end)
++		task.delay(0.16, function() V.ring(pos, 1.7, gold, { normal = dir, dur = 0.14, thick = 0.15 }) end)
++	end
+ end
+ SIG.RubberBall = function(pos, c) -- BOING: two bouncy rings one after the other + a little pastel star
+ 	task.delay(0.08, function() V.ring(pos, 4.2, WHITE, { dur = 0.28, thick = 0.25 }) end)

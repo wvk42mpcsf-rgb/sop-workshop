@@ -1,0 +1,20 @@
+--- CombatItemsClient_live.lua	2026-11-05 18:32:36.716123081 -0500
++++ CombatItemsClient_v723fix.lua	2026-11-05 18:33:31.048584957 -0500
+@@ -2156,6 +2156,17 @@
+ 	end
+ 	H.cbolaMiss(id, char, handPos(char) or pos, r and (r.Position - (handPos(char) or pos)).Unit or Vector3.new(0, 0, -1), r and (r.Position - (handPos(char) or pos)).Magnitude or 10)
+ end
++H.cbolaFree = function(id, char, model)
++	for _, rec in ipairs(CI.bolas) do
++		if rec.target == model then rec.t1 = math.min(rec.t1, now() + 0.2) end
++	end
++	local r = rootOf(model)
++	if r then
++		FX.sound("Pan", r.Position, 0.5, 2.0)
++		FX.word(r, "BROKE FREE!", COL.Bola.hot, false)
++		FX.burst(r.Position, { color = COL.Bola.hot, color2 = COL.Bola.main, n = 10, speed = 14, life = 0.3, size = 0.6, tex = "star" })
++	end
++end
+ RunService.Heartbeat:Connect(function(dt)
+ 	local t = now()
+ 	dt = math.min(dt, 0.1)

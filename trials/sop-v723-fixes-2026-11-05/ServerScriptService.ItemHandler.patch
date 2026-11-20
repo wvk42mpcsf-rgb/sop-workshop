@@ -1,0 +1,11 @@
+--- live/ServerScriptService.ItemHandler.lua (v731)
++++ stage/ServerScriptService.ItemHandler.lua (v731)
+@@ -1937,7 +1937,7 @@
+ 		life = Ballistics.pathLife(def.proj, v0), gen = ItemHandler.roundGen } -- v107: a boomerang's flight ends when it is back; OFFLINE TRIAL: gen stamps the round so a late refusal cannot refund into the next round
+ 	active[nextId] = pr
+ 	stats.projectiles += 1
+-	fxEvent:FireAllClients("proj", nextId, def.id, origin, v0, def.proj.gravity, shooter, ownerId, nonce or 0)
++	fxEvent:FireAllClients("proj", nextId, def.id, origin, v0, def.proj.gravity, shooter, ownerId, nonce or 0, Workspace:GetServerTimeNow()) -- v731: + the server's flight-start clock so every screen flies the server's real timeline
+ 	return pr
+ end
+ ItemHandler._active = active

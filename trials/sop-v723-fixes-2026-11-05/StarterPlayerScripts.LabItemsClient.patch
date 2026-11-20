@@ -1,0 +1,16 @@
+--- /tmp/v729src/StarterPlayer.StarterPlayerScripts.LabItemsClient.lua	2026-11-05 19:56:08.942609861 -0500
++++ stage/StarterPlayerScripts.LabItemsClient.chunkA.lua	2026-11-05 19:56:08.566606637 -0500
+@@ -269,7 +269,12 @@
+ 	if not c or c.hum.Health <= 0 then return end
+ 	c.holding = true
+ 	if not canAct() or c.tool:GetAttribute("UsedUp") then return end
+-	if not ready(c.id) then return end
++	if not ready(c.id) then
++		-- v731c: a Snow Plow already out can be HEAVED early - this press must reach the server even during the
++		-- swing cooldown. The server does the authoritative check (it spends nothing on an early heave).
++		local ch = player.Character
++		if not (c.id == "SnowPlow" and ch and (ch:GetAttribute("SOPPlowUntil") or 0) > now()) then return end
++	end
+ 	local mech = c.def.lab.mech
+ 	if mech == "thunderbat" then
+ 		if c.chargeT0 then return end

@@ -1,0 +1,24 @@
+--- live/StarterPlayerScripts.ItemClient.lua (v731)
++++ stage/StarterPlayerScripts.ItemClient.lua (v731)
+@@ -1317,12 +1317,21 @@
+ 	local a = table.pack(...)
+ 	if kind == "proj" then
+ 		local sid, itemId, origin, v0, g, shooter, ownerId, nonce = a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]
++		local serverT0 = a[9] -- v731: the server's flight-start clock (GetServerTimeNow is shared across server + clients)
++		-- v731: NaN-safe, bounded: a missing/stale/future stamp falls back to no clock shift (reseed still fixes path)
++		local elapsed = 0
++		if type(serverT0) == "number" and serverT0 == serverT0 then
++			elapsed = math.clamp(Workspace:GetServerTimeNow() - serverT0, 0, 2)
++		end
+ 		local def = Defs.Items[itemId]
+ 		local key = (ownerId == player.UserId and nonce ~= 0) and PFX.keyForNonce(nonce) or nil
+ 		if not key then
+ 			key = PFX.spawn(itemId, origin, v0, g, def and def.proj and def.proj.life or 3, shooter)
+ 			if def then isound(itemId, "swing", def.sounds.fire, origin, 0.9) end
+ 		end
++		-- v731: align the visual with the server's true shot: re-seed your predicted shot when the server clamped the
++		-- charge or snapped the muzzle, and back-date every visual by the trip time so hits line up with what you see
++		pcall(PFX.reseed, key, origin, v0, g, elapsed)
+ 		PFX.linkServer(sid, key)
+ 	elseif kind == "projEnd" then
+ 		local sid, pos, normal, how = a[1], a[2], a[3], a[4]

@@ -1,0 +1,122 @@
+--- server_base.lua	2026-11-05 12:19:00.741115734 -0500
++++ server.lua	2026-11-05 12:19:55.093589921 -0500
+@@ -290,40 +290,81 @@
+ -- ============================================================================================================
+ -- 3. SPRING GLOVE (a straight-line punch on a spring, reaches across the gap)
+ -- ============================================================================================================
++-- OFFLINE CANDIDATE: one pending windup per fighter, direction captured once.
++local glovePending = {}
++local gloveSerial = 0
++local GLOVE_WINDUP = 0.25
++local function gloveValid(p)
++	local ih = _G.SOPItemHandler
++	if not ih or ih ~= p.ih or ih.roundGen ~= p.gen then return false end
++	if not p.char.Parent or p.root.Parent ~= p.char or p.char:FindFirstChild("HumanoidRootPart") ~= p.root or p.tool.Parent ~= p.char or p.hum.Health <= 0 then return false end
++	if p.player and (p.player.Character ~= p.char or p.player:GetAttribute("InRound") ~= true) then return false end
++	if not p.player then local bots = Workspace:FindFirstChild("Bots") if not bots or p.char.Parent ~= bots then return false end end
++	return true
++end
++local function gloveFinish(p, cancelled)
++	if glovePending[p.char] ~= p then return end
++	glovePending[p.char] = nil
++	for _,c in ipairs(p.connections) do c:Disconnect() end
++	fxAll("gloveWindEnd", p.id, p.char, p.token, cancelled == true)
++end
++local function gloveCancelAll()
++	local list = {} for _,p in pairs(glovePending) do table.insert(list,p) end
++	for _,p in ipairs(list) do gloveFinish(p,true) end
++end
++local gloveRound = SSS:FindFirstChild("RoundStateEvent")
++if gloveRound then gloveRound.Event:Connect(function(s)
++	if s == "RoundStart" or s == "Intermission" then gloveCancelAll() end
++end) end
++R4.glovePending = glovePending
+ local function springGlove(char, root, def, a, knocker, ownerId, player, tool, isBot)
+ 	local id, T = def.id, def.lab
+-	if not isLabPhase(a) then return a.phase == "start" or a.phase == "cancel" end
+-	if onCd(char, id) then return false end
+-	setCd(char, id, T.cooldown, player)
+-	Lab.stats.swings += 1
+-	R4.stats.punches += 1
+-	local dir = aimDir(root, a, 0.3)
+-	local from = root.Position + Vector3.new(0, 0.6, 0) + flat(dir).Unit * 1.4
+-	local reach = T.reach
+-	local wall = Workspace:Raycast(from, dir * reach, rayParams(char))
+-	if wall then reach = math.max(1, (wall.Position - from).Magnitude) end
+-	fxAll("punch", id, char, from, dir, reach, T.outTime, T.holdTime, T.backTime, wall ~= nil)
+-	consume(tool, def, T.outTime + T.holdTime + T.backTime + 0.1)
+-	local push = flat(dir)
+-	push = push.Magnitude > 0.1 and push.Unit or lookDir(root, a)
+-	task.delay(T.outTime * 0.8, function()
+-		if not char.Parent then return end
+-		local hits = {}
+-		for _, e in ipairs(CombatUtil.inRadius(from + dir * (reach / 2), char, reach / 2 + T.width + 2)) do
+-			local rel = e.root.Position - from
+-			local along = rel:Dot(dir)
+-			if along > -0.5 and along <= reach + 1 then
+-				local closest = from + dir * math.clamp(along, 0, reach)
+-				if (e.root.Position - closest).Magnitude <= T.width then
+-					e.along = along
+-					table.insert(hits, e)
++	if a.phase == "cancel" then local p = glovePending[char] if p then gloveFinish(p,true) end return true end
++	if not isLabPhase(a) then return a.phase == "start" end
++	if onCd(char, id) or glovePending[char] then return false end
++	local hum = char:FindFirstChildOfClass("Humanoid")
++	local ih = _G.SOPItemHandler
++	if not hum or not ih or not tool then return false end
++	local p = {char=char,root=root,hum=hum,tool=tool,player=player,ih=ih,gen=ih.roundGen,id=id,connections={}}
++	if not gloveValid(p) then return false end
++	local dir = aimDir(root, a, 0.3) -- immutable world-space direction; walking carries the origin, turning cannot steer
++	gloveSerial += 1 p.token = gloveSerial
++	glovePending[char] = p
++	table.insert(p.connections, tool.AncestryChanged:Connect(function() if tool.Parent ~= char then gloveFinish(p,true) end end))
++	table.insert(p.connections, hum.Died:Connect(function() gloveFinish(p,true) end))
++	setCd(char, id, T.cooldown, player) -- same activation-to-activation cooldown, including existing grace
++	Lab.stats.swings += 1 R4.stats.punches += 1
++	fxAll("gloveWind",id,char,dir,GLOVE_WINDUP,p.token,tool)
++	task.delay(GLOVE_WINDUP, function() -- existing SOPWorldClock-aware timer, not client timing
++		if glovePending[char] ~= p then return end
++		if not gloveValid(p) then gloveFinish(p,true) return end
++		local from = root.Position + Vector3.new(0, 0.6, 0) + flat(dir).Unit * 1.4
++		local reach = T.reach
++		local wall = Workspace:Raycast(from, dir * reach, rayParams(char))
++		if wall then reach = math.max(1, (wall.Position - from).Magnitude) end
++		fxAll("gloveWindEnd",id,char,p.token)
++		fxAll("punch", id, char, from, dir, reach, T.outTime, T.holdTime, T.backTime, wall ~= nil, true, p.token)
++		consume(tool, def, T.outTime + T.holdTime + T.backTime + 0.1)
++		local push = flat(dir)
++		push = push.Magnitude > 0.1 and push.Unit or lookDir(root, a)
++		task.delay(T.outTime * 0.8, function()
++			if glovePending[char] ~= p then return end
++			if not gloveValid(p) then gloveFinish(p,true) return end
++			local hits = {}
++			for _, e in ipairs(CombatUtil.inRadius(from + dir * (reach / 2), char, reach / 2 + T.width + 2)) do
++				local rel = e.root.Position - from
++				local along = rel:Dot(dir)
++				if along > -0.5 and along <= reach + 1 then
++					local closest = from + dir * math.clamp(along, 0, reach)
++					if (e.root.Position - closest).Magnitude <= T.width then e.along = along table.insert(hits, e) end
+ 				end
+ 			end
+-		end
+-		table.sort(hits, function(x, y) return x.along < y.along end)
+-		for i = 1, math.min(#hits, T.maxTargets) do
+-			hit(hits[i], push, i == 1 and T.knock or T.knock2, T.lift, knocker, ownerId, id, i == 1 and "punch" or "punch2")
+-		end
++			table.sort(hits, function(x,y) return x.along < y.along end)
++			for i = 1, math.min(#hits,T.maxTargets) do
++				hit(hits[i],push,i == 1 and T.knock or T.knock2,T.lift,knocker,ownerId,id,i == 1 and "punch" or "punch2")
++			end
++			gloveFinish(p)
++		end)
+ 	end)
+ 	return true
+ end
+@@ -335,6 +376,7 @@
+ 
+ RunService.Heartbeat:Connect(function(dt)
+ 	dt = math.min(dt, 0.1)
++	for _,p in pairs(glovePending) do if not gloveValid(p) then gloveFinish(p,true) end end
+ 	local ok, err = pcall(R4.stepBubbles, dt)
+ 	if not ok then warn("[LabItemsR4] bubbles: " .. tostring(err)) end
+ 	ok, err = pcall(R4.stepTraps, dt)

@@ -1,0 +1,15 @@
+--- raw_v721/ReplicatedStorage.ItemSystem.ExtraDefs_Combat
++++ candidate/ReplicatedStorage.ItemSystem.ExtraDefs_Combat
+@@ -342,10 +342,10 @@
+ 		-- back away from you (14 studs, every side). The whole sea answers! 2 slams.
+ 		TideWave = {
+ 			tool = "Tide Wave", icon = "rbxassetid://85898136834208", kind = "melee", v2 = true, uses = 2, consumeOnSwing = true,
+-			cooldown = 2.5, windup = 0.5, range = 14, arcDot = -1, knock = 30, lift = 0.5, maxTargets = 8, slam = true, heavy = true,
++			cooldown = 2.5, windup = 0.5, range = 14, arcDot = -1, knock = 30, lift = 0.5, maxTargets = 8, slam = true, heavy = true, travel = true, travelDur = 0.45, groundOnly = true, airClear = 2.5,
+ 			action = "act_slam", ui = { action = "act_slam", rarity = "Rare", verb = "SLAM a wave: everyone around you gets washed back" },
+ 			color = C(60, 200, 230),
+-			desc = "Raise it and SLAM: a ring of sea water washes everyone around you (14 studs, every side) straight back away from you. 2 slams.",
++			desc = "Raise it and SLAM: a ring of sea water rolls out around you (14 studs) and washes back whoever it reaches, nearest first. Be well off the ground as the crest passes and it rolls under you. 2 slams.",
+ 			anims = { idle = "HoldShared", swing = { "HammerSlam" }, equip = "HoldSharedEquip" },
+ 			sounds = { swing = "Whoosh", hit = "Bubbles", equip = "Equip" },
+ 			bot = { range = 10 },

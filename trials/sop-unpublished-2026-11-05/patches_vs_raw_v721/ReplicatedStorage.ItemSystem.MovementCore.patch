@@ -1,0 +1,30 @@
+--- raw_v721/ReplicatedStorage.ItemSystem.MovementCore
++++ candidate/ReplicatedStorage.ItemSystem.MovementCore
+@@ -399,5 +399,27 @@
+ 	return plan.P + plan.u * (math.sin(th) * r) - Vector3.new(0, math.cos(th) * r, 0)
+ end
+ 
++-- OFFLINE ROUTE REWORK: persistent item routes bind to support-local points, not stale world coordinates.
++function Core.bindSupport(cast, pos)
++	local ground, result = Core.groundAt(cast, pos, pos.Y + 2, 6)
++	if not ground or not result or not result.Instance then return nil end
++	local part = result.Instance
++	return { part=part, localPos=part.CFrame:PointToObjectSpace(ground), initialY=ground.Y }
++end
++function Core.resolveSupport(binding, world)
++	if not binding or not binding.part or not binding.part.Parent or not binding.part:IsDescendantOf(world) then return nil end
++	local part=binding.part
++	if not part:IsA("BasePart") or not part.CanCollide or part.CFrame.UpVector.Y < 0.6 then return nil end
++	local pos=part.CFrame:PointToWorldSpace(binding.localPos)
++	if binding.initialY and pos.Y<binding.initialY-3 then return nil end
++	return Core.finite(pos) and pos or nil
++end
++function Core.routeFrame(a,b,maxLen,maxRise)
++	if not Core.finite(a) or not Core.finite(b) then return nil end
++	local delta=b-a local len=delta.Magnitude
++	if len<2 or len>maxLen or math.abs(delta.Y)>maxRise then return nil end
++	return CFrame.lookAt((a+b)/2,b),len
++end
++
+ return Core
+ 

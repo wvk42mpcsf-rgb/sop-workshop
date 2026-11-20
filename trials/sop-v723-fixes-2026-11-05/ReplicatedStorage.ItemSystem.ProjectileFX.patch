@@ -1,0 +1,24 @@
+--- live/ReplicatedStorage.ItemSystem.ProjectileFX.lua (v730 base)
++++ stage/ReplicatedStorage.ItemSystem.ProjectileFX.lua (v731)
+@@ -170,6 +170,21 @@
+ 	return key
+ end
+ 
++-- v731: snap a flying visual onto the server's authoritative path. Origin/v0/gravity change only when they really
++-- differ (the server clamped a quick draw's charge or snapped the muzzle to the head); the clock always shifts by the
++-- trip time so the visual's t matches the server's t and hits land exactly when they appear to.
++function ProjectileFX.reseed(key, origin, v0, gravity, elapsed)
++	local p = live[key]
++	if not p or p.ended then return end
++	if typeof(origin) == "Vector3" and typeof(v0) == "Vector3" then
++		if (p.v0 - v0).Magnitude > 0.05 or (p.origin - origin).Magnitude > 0.05 then
++			p.origin, p.v0 = origin, v0
++			if type(gravity) == "number" then p.g = gravity end
++			if p.proj and p.proj.path then p.life = Ballistics.pathLife(p.proj, v0) end
++		end
++	end
++	if type(elapsed) == "number" and elapsed == elapsed and elapsed > 0 then p.t0 = os.clock() - math.min(elapsed, 2) end
++end
+ function ProjectileFX.linkServer(serverId, key) byServer[serverId] = key end
+ function ProjectileFX.linkNonce(nonce, key) byNonce[nonce] = key end
+ function ProjectileFX.keyForNonce(nonce) return byNonce[nonce] end

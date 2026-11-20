@@ -1,0 +1,33 @@
+--- raw_v721/ReplicatedStorage.ItemSystem.ExtraDefs_Movement
++++ candidate/ReplicatedStorage.ItemSystem.ExtraDefs_Movement
+@@ -41,10 +41,10 @@
+ 			tool = "Plank Bridge", icon = "rbxassetid://80116703029335", kind = "lab", v2 = true, uses = 1, cooldown = 1.0,
+ 			action = "act_place", ui = { action = "act_place", rarity = "Common", verb = "lay a bridge across the gap" },
+ 			color = C(196, 140, 84),
+-			desc = "Face the next pillar and click: a wooden bridge slams down from the edge across the gap (up to 48 studs). It holds for 7 s, creaks, then breaks, and anyone can use it. 1 bridge.",
++			desc = "Face the next pillar and click: a wooden bridge joins the next pillar (up to 56 studs) and follows both ends as pillars close. Anyone can cross for 7 s. No pillar in reach? Keep the bridge. 1 bridge.",
+ 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "RvPlace" } },
+ 			sounds = { equip = "Equip" },
+-			lab = { mech = "mv_bridge", maxDist = 48, edgeMax = 40, freeLen = 24, width = 4.6, thick = 0.8, life = 7, warn = 1.8,
++			lab = { mech = "mv_bridge", maxDist = 56, edgeMax = 40, freeLen = 24, width = 4.6, thick = 0.8, life = 7, warn = 1.8,
+ 				upTol = 6, downTol = 8, step = 2, cooldown = 1.0 },
+ 			bot = { use = "leap" },
+ 		},
+@@ -122,7 +122,7 @@
+ 			tool = "Recall Bell", icon = "rbxassetid://100442655968592", kind = "lab", v2 = true, uses = 2, cooldown = 0.6,
+ 			action = "act_use", ui = { action = "act_use", rarity = "Rare", verb = "mark your spot, ring again to warp back" },
+ 			color = C(255, 205, 60),
+-			desc = "Ring it while standing on a pillar to mark your spot (lasts 15 s). Ring it again, even while falling, and you warp back to the mark. A hit while it chimes cancels the warp. 2 warps.",
++			desc = "Ring it while standing on a pillar to mark your pillar (lasts 15 s, follows it as it moves). Ring it again, even while falling, and you warp back to the mark. A hit while it chimes cancels the warp. 2 warps.",
+ 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "RvDrink" } },
+ 			sounds = { equip = "Equip" },
+ 			lab = { mech = "mv_recall", window = 15, windup = 0.35, markTol = 4.5, cooldown = 0.6 },
+@@ -197,7 +197,7 @@
+ 			tool = "Warp Pads", icon = "rbxassetid://120935202143269", kind = "lab", v2 = true, uses = 1, cooldown = 1.0,
+ 			action = "act_place", ui = { action = "act_place", rarity = "Epic", verb = "place two linked warp pads" },
+ 			color = C(80, 230, 200),
+-			desc = "Click: a warp pad drops at your feet and its twin lands where you aim (up to 60 studs, only on solid ground). For 12 s anyone who steps on one pops out of the other, you included: escape, come back, or set up a trap. 1 pair.",
++			desc = "Click: a warp pad drops at your feet and its twin lands where you aim (up to 60 studs, only on solid ground). Both ride their pillars as they move. For 12 s anyone who steps on one pops out of the other, you included: escape, come back, or set up a trap. 1 pair.",
+ 			anims = { idle = "HoldShared", equip = "HoldSharedEquip", swing = { "RvPlace" } },
+ 			sounds = { equip = "Equip" },
+ 			lab = { mech = "mv_warp", range = 60, minDist = 12, upTol = 14, downTol = 30, step = 2, life = 12, warn = 2, radius = 2.8,
