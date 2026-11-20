@@ -26,6 +26,8 @@ It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-p
 - `cutscenes/` - cutscene Lua and notes
 - `ui/` - UI notes and mockup sources
 - `docs/` - design docs, changelogs, bug hunts, item and avatar rules
+- `reference/roblox-vault/` - the owner's own research vault (game teardowns, platform trend scans); reference only
+- `reference/roblox-craft-library/` - curated Roblox craft library for helper AIs (game design, coding, workflows), copied with attribution from a public MIT-licensed vault; start at its README. Reference only, added 2026-11-19
 
 ## Privacy redactions (2026-11-01)
 
