@@ -21,6 +21,7 @@ It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-p
 ## Folder layout
 
 - `place/` - a note only: the old v508 place file was removed for privacy (see below)
+- `INSTINCT/scripts/` - STALE: the v635 code export (2026-11-02), one file per script, with `MANIFEST.csv`; the newest export is `live-v1275/` (Nov 19, 2026)
 - `INSTINCT/scripts/` - STALE: the v635 code export (2026-11-02), one file per script, with `MANIFEST.csv`; the newer export is `live-v1109/` (Nov 12, see `INSTINCT/00-READ-NOV12-FIRST.md`)
 - `INSTINCT/scripts/` - **dated repository snapshot of the game code at v635 (2026-11-02)** - not the current live state; the live test place was v747 on 2026-11-06 and may be newer. Every script from that snapshot, exported read-only, one file per script, with `MANIFEST.csv`
 - `scripts/` - STALE: old scratch working copies and patch modules from October (`scripts/work/rbx/...`, `scripts/night/...`); they do not match the live code
@@ -30,7 +31,8 @@ It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-p
 - `cutscenes/` - cutscene Lua and notes
 - `ui/` - UI notes and mockup sources
 - `docs/` - design docs, changelogs, bug hunts, item and avatar rules
-- `live-v1109/` - the Nov 12 code export (matches SOP Test v1109); newer than `INSTINCT/scripts/` but still not the live game
+- `live-v1109/` - the Nov 12 code export (matches SOP Test v1109); superseded by `live-v1275/`, still not the live game
+- `live-v1275/` - the NEWEST code export: dated Nov 19, 2026 snapshot of the published v1275 backup (587 redacted scripts: `6-sop-v1275-scripts.zip` + searchable `MANIFEST.csv`); a dated snapshot, not verified current live
 - `places/v1109/` - the Nov 12 place file copy
 - `learning-loop/` - lessons from the owner's reactions (wins and rejects) plus the preflight checklist
 - `prompts/` - ready-made jobs for helper bots
