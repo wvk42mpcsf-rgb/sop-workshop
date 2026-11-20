@@ -7,11 +7,11 @@ status: researched
 
 # Release and Rollback Runbook
 
-Record release readiness and recovery questions before a separate publishing decision. This original guide and [[Release Record]] contain no publishing, rollback, account, purchase or data-mutation commands. Completing the record does not deploy a build or authorize changes.
+Record release readiness and recovery questions before a separate publishing decision. This original guide and [Release Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Release%20Record.md) contain no publishing, rollback, account, purchase or data-mutation commands. Completing the record does not deploy a build or authorize changes.
 
 ## Identify the candidate
 
-Record the exact source revision or saved candidate, intended environment, changed behavior and known issues. Link the completed [[Feature Build Contract]] and relevant [[Playtest Record]] results. A checked plan is insufficient without evidence that the required checks actually ran.
+Record the exact source revision or saved candidate, intended environment, changed behavior and known issues. Link the completed [Feature Build Contract](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Feature%20Build%20Contract.md) and relevant [Playtest Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Playtest%20Record.md) results. A checked plan is insufficient without evidence that the required checks actually ran.
 
 ## Plan recovery before release
 
@@ -38,8 +38,8 @@ Separate planned actions from actions already performed. After a separately auth
 ## References
 
 - [AshExplained release operations](https://github.com/AshExplained/roblox-skills/blob/a3a7b940f0899d4a69c1a7df625996bdfc917388/roblox-release-operations/SKILL.md) — upstream primary source · readiness/recovery questions inspired this independently written planning guide.
-- [[What Every Roblox Game Needs]] — vault reference · broad readiness questions.
-- [[Evidence and Quality Review]] — method · actual versus pending evidence.
-- [[Release Record]] — worksheet · candidate, recovery and outcome.
+- [What Every Roblox Game Needs](../game-design/What%20Every%20Roblox%20Game%20Needs.md) — vault reference · broad readiness questions.
+- [Evidence and Quality Review](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/10%20Reference%20Workflows/Evidence%20and%20Quality%20Review.md) — method · actual versus pending evidence.
+- [Release Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Release%20Record.md) — worksheet · candidate, recovery and outcome.
 
-Links: [[Reference Workflows MOC]] · [[Game Design MOC]] · [[00 Home]]
+Links: [Reference Workflows MOC](Reference%20Workflows%20MOC.md) · [Game Design MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Game%20Design%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
