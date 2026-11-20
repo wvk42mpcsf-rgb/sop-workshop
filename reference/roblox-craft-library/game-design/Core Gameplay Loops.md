@@ -7,7 +7,7 @@ status: researched
 
 # Core Gameplay Loops
 
-A core loop is the repeating cycle everything else hangs on. Roblox's design docs define it as three parts: the minute-to-minute interaction, the most repeated actions (usually the defining mechanic), and the progression engine that keeps the loop from feeling shallow ([Core loops](https://create.roblox.com/docs/en-us/production/game-design/core-loops.md)). This note layers that into **minute / session / long-term loops**, shows the loop of each top-game genre, and covers compulsion-loop mechanics and their ethical limits. Apply it with [[Retention and Progression Systems]] and [[Genre Playbooks]].
+A core loop is the repeating cycle everything else hangs on. Roblox's design docs define it as three parts: the minute-to-minute interaction, the most repeated actions (usually the defining mechanic), and the progression engine that keeps the loop from feeling shallow ([Core loops](https://create.roblox.com/docs/en-us/production/game-design/core-loops.md)). This note layers that into **minute / session / long-term loops**, shows the loop of each top-game genre, and covers compulsion-loop mechanics and their ethical limits. Apply it with [Retention and Progression Systems](Retention%20and%20Progression%20Systems.md) and [Genre Playbooks](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Genre%20Playbooks.md).
 
 ## Three nested loops
 
@@ -38,7 +38,7 @@ If a player must read to continue, the loop leaks. Roblox warns that lengthy tut
 
 ## Loop of each top-game genre
 
-### Steal/collect tycoon ([[Steal a Brainrot]], [[Steal An Egg]], [[Break and Steal an Egg]], [[Throw Food For Animals]])
+### Steal/collect tycoon ([Steal a Brainrot](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20a%20Brainrot.md), [Steal An Egg](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20An%20Egg.md), [Break and Steal an Egg](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Break%20and%20Steal%20an%20Egg.md), [Throw Food For Animals](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Throw%20Food%20For%20Animals.md))
 
 ```mermaid
 flowchart LR
@@ -53,9 +53,9 @@ flowchart LR
   Rebirth --> Buy
 ```
 
-Steal a Brainrot: buy or steal characters from a central conveyor, earn income over time, defend with shields/traps, rebirth for permanent multipliers ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)). Steal An Egg: collect eggs, hatch pets with rarities/sizes/mutations, upgrade base and treadmills, and steal eggs from others ([Otakukart](https://otakukart.com/robloxs-steal-an-egg-reaches-6-billion-visits-and-14-2-million-peak-concurrent-players/)). Details in [[Steal and Collect Tycoon Formula]].
+Steal a Brainrot: buy or steal characters from a central conveyor, earn income over time, defend with shields/traps, rebirth for permanent multipliers ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)). Steal An Egg: collect eggs, hatch pets with rarities/sizes/mutations, upgrade base and treadmills, and steal eggs from others ([Otakukart](https://otakukart.com/robloxs-steal-an-egg-reaches-6-billion-visits-and-14-2-million-peak-concurrent-players/)). Details in [Steal and Collect Tycoon Formula](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Steal%20and%20Collect%20Tycoon%20Formula.md).
 
-### Garden / idle incremental ([[Grow a Garden]], [[Pet Simulator 99]], [[Sols RNG]], [[Fish It]], [[Fisch]])
+### Garden / idle incremental ([Grow a Garden](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Grow%20a%20Garden.md), [Pet Simulator 99](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Pet%20Simulator%2099.md), [Sols RNG](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Sols%20RNG.md), [Fish It](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Fish%20It.md), [Fisch](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Fisch.md))
 
 ```mermaid
 flowchart LR
@@ -68,49 +68,49 @@ flowchart LR
 
 Grow a Garden: plant seeds, harvest, sell, and buy rarer seeds; a shared shop restocks every five minutes ([Fortune](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/)). Sols RNG-style games replace the verb with a roll and attach auras/rarity.
 
-### Pet collecting and care ([[Adopt Me]], [[Pet Simulator 99]])
+### Pet collecting and care ([Adopt Me](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Adopt%20Me.md), [Pet Simulator 99](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Pet%20Simulator%2099.md))
 
 Care for pets, earn bucks, decorate, combine pets into Neon/Mega Neon, trade ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)).
 
-### Action RPG / grind ([[Blox Fruits]])
+### Action RPG / grind ([Blox Fruits](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Blox%20Fruits.md))
 
 ```text
 Quest -> fight NPCs -> XP + money -> level up -> new island -> stronger fruit/sword -> boss/raid -> repeat
 ```
 Blox Fruits relies on content volume, deep systems and frequent updates, with little tutorial; Naavik notes a September 2022 update doubled concurrents overnight ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)).
 
-### Social deduction / 1-vs-all ([[Murder Mystery 2]], [[Violence District]], [[Forsaken]])
+### Social deduction / 1-vs-all ([Murder Mystery 2](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Murder%20Mystery%202.md), [Violence District](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Violence%20District.md), [Forsaken](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Forsaken.md))
 
 ```text
 Lobby -> assign role -> round (10 min) -> win/lose -> coins/cosmetics -> lobby
 ```
 Short rounds make each match a complete story; progression is cosmetic or collectible.
 
-### Co-op survival / horror ([[99 Nights in the Forest]], [[Doors]], [[Dandys World]], [[Evade]])
+### Co-op survival / horror ([99 Nights in the Forest](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/99%20Nights%20in%20the%20Forest.md), [Doors](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Doors.md), [Dandys World](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dandys%20World.md), [Evade](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Evade.md))
 
 ```text
 Prep (gather) -> threat arrives (night/door/entity) -> survive -> reward currency -> unlock gear -> go deeper
 ```
 Doors sells consumables via a pre-run elevator shop ([Contextual purchases](https://create.roblox.com/docs/en-us/production/game-design/contextual-purchases.md)).
 
-### Competitive / battlegrounds ([[Rivals]], [[The Strongest Battlegrounds]], [[Jujutsu Shenanigans]], [[Blade Ball]])
+### Competitive / battlegrounds ([Rivals](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Rivals.md), [The Strongest Battlegrounds](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/The%20Strongest%20Battlegrounds.md), [Jujutsu Shenanigans](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Jujutsu%20Shenanigans.md), [Blade Ball](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Blade%20Ball.md))
 
 ```text
 Queue -> match -> win/lose -> rank/skin/crate -> queue
 ```
 Skill expression is the minute loop; cosmetics and ranks are the long loop.
 
-### Dress-up / roleplay ([[Dress To Impress]], [[Brookhaven RP]])
+### Dress-up / roleplay ([Dress To Impress](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dress%20To%20Impress.md), [Brookhaven RP](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Brookhaven%20RP.md))
 
 Dress To Impress: theme, 360 seconds to build an outfit, catwalk, star ratings, podium, rank-ups ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game))). Brookhaven has no fixed goals; self-expression and property ownership are the loop ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)).
 
-### Tower defense ([[Tower Defense Simulator]], [[Anime Adventures]])
+### Tower defense ([Tower Defense Simulator](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Tower%20Defense%20Simulator.md), [Anime Adventures](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Anime%20Adventures.md))
 
 ```text
 Wave -> place/upgrade towers -> earn cash -> survive -> reward -> unlock towers -> harder mode
 ```
 
-### Runner/obby ([[Dont Splash]])
+### Runner/obby ([Dont Splash](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dont%20Splash.md))
 
 Short attempts with instant restart, escalating difficulty, cosmetic or speed rewards.
 
@@ -125,14 +125,14 @@ Short attempts with instant restart, escalating difficulty, cosmetic or speed re
 | Sunk cost | Rebirth multipliers, streaks | Rebirths | Don't make progress loss feel punishing |
 | Social comparison | Leaderboards, status items | Rare pet flex | Mind younger audience |
 
-Roblox policy expects clear disclosure of odds and has regional restrictions on paid random items; see [[Monetization Patterns]]. The Roblox DevForum "Boost your discovery" post asks creators to make the core loop fun, clear and rewarding before layering monetization ([DevForum](https://devforum.roblox.com/t/boost-your-discovery-by-building-games-people-want-to-play/4779042)).
+Roblox policy expects clear disclosure of odds and has regional restrictions on paid random items; see [Monetization Patterns](Monetization%20Patterns.md). The Roblox DevForum "Boost your discovery" post asks creators to make the core loop fun, clear and rewarding before layering monetization ([DevForum](https://devforum.roblox.com/t/boost-your-discovery-by-building-games-people-want-to-play/4779042)).
 
 ## Prototype a loop quickly
 
 1. Write the loop as one sentence: "Players [verb] to [earn], then [spend] to [become more able to verb]."
 2. Prototype the minute loop with gray boxes; Roblox lists prototyping as its own step ([Game design docs](https://create.roblox.com/docs/production/game-design.md)).
 3. Test whether a stranger does the second iteration without prompting.
-4. Add the session loop (first upgrade within 60 seconds; see [[Onboarding and First Session]]).
+4. Add the session loop (first upgrade within 60 seconds; see [Onboarding and First Session](Onboarding%20and%20First%20Session.md)).
 5. Add long-term hooks after D1 is acceptable.
 
 ## Loop-health checklist
@@ -162,4 +162,4 @@ Roblox policy expects clear disclosure of odds and has regional restrictions on 
 - [List of Roblox games (Wikipedia)](https://en.wikipedia.org/wiki/List_of_Roblox_games) — encyclopedia · loop descriptions by game
 - [Top Roblox games September 2026 (StudioKrew)](https://studiokrew.com/blog/top-roblox-games-september-2026/) — blog · speed-as-progression trend (unverified)
 
-Links: [[Game Design MOC]] · [[00 Home]]
+Links: [Game Design MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Game%20Design%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
