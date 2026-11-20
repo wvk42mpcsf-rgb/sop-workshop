@@ -7,7 +7,7 @@ status: researched
 
 # Device and Multiplayer Test Plan
 
-Plan reproducible checks and record what actually ran using [[Playtest Record]]. These documents supply no test runner and do not open Studio, modify settings, connect accounts or run a game. Select only scenarios relevant to the feature and the separately authorized test environment.
+Plan reproducible checks and record what actually ran using [Playtest Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Playtest%20Record.md). These documents supply no test runner and do not open Studio, modify settings, connect accounts or run a game. Select only scenarios relevant to the feature and the separately authorized test environment.
 
 ## Describe the environment
 
@@ -33,13 +33,13 @@ Use disposable test data and a suitable test environment for destructive, persis
 
 ## Write a useful result
 
-Each scenario needs setup, steps, expected result, actual result, evidence and pass/fail/pending. Missing access is pending, not a pass. If a failure is fixed, record the retest revision and outcome while preserving the original failure. Link significant results from [[Evidence Record]].
+Each scenario needs setup, steps, expected result, actual result, evidence and pass/fail/pending. Missing access is pending, not a pass. If a failure is fixed, record the retest revision and outcome while preserving the original failure. Link significant results from [Evidence Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Evidence%20Record.md).
 
 ## References
 
 - [AshExplained mobile testing](https://github.com/AshExplained/roblox-skills/blob/a3a7b940f0899d4a69c1a7df625996bdfc917388/roblox-mobile-playtest/SKILL.md) — upstream primary source · device/input evidence inspiration; no tools or skill dependency imported.
 - [Roblox Studio testing modes](https://create.roblox.com/docs/studio/testing-modes) — official documentation · testing environments and simulation, reviewed 2026-11-02.
-- [[Mobile Console and Responsive UI]] — vault reference · layout and input considerations.
-- [[Playtest Record]] — worksheet · execution evidence.
+- [Mobile Console and Responsive UI](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/04%20UI%20and%20GUI/Mobile%20Console%20and%20Responsive%20UI.md) — vault reference · layout and input considerations.
+- [Playtest Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Playtest%20Record.md) — worksheet · execution evidence.
 
-Links: [[Reference Workflows MOC]] · [[UI MOC]] · [[00 Home]]
+Links: [Reference Workflows MOC](Reference%20Workflows%20MOC.md) · [UI MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/04%20UI%20and%20GUI/UI%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
