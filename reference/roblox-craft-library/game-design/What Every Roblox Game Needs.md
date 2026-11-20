@@ -11,11 +11,11 @@ A practical pre-launch checklist drawn from Roblox's official docs and the patte
 
 ## 1. Gameplay
 
-- [ ] A one-sentence core loop ([[Core Gameplay Loops]]; Roblox defines minute-to-minute interaction, most repeated actions and progression engine ([Core loops](https://create.roblox.com/docs/en-us/production/game-design/core-loops.md))).
-- [ ] Fun within 5 minutes ([Engagement](https://create.roblox.com/docs/production/analytics/engagement)); first reward within ~20 seconds ([[Onboarding and First Session]]).
+- [ ] A one-sentence core loop ([Core Gameplay Loops](Core%20Gameplay%20Loops.md); Roblox defines minute-to-minute interaction, most repeated actions and progression engine ([Core loops](https://create.roblox.com/docs/en-us/production/game-design/core-loops.md))).
+- [ ] Fun within 5 minutes ([Engagement](https://create.roblox.com/docs/production/analytics/engagement)); first reward within ~20 seconds ([Onboarding and First Session](Onboarding%20and%20First%20Session.md)).
 - [ ] Short/mid/long goals visible (quests, passes, collections) ([Onboarding](https://create.roblox.com/docs/en-us/production/game-design/onboarding.md)).
 - [ ] Progression pacing tested with milestone analytics ([Retention](https://create.roblox.com/docs/en-us/production/analytics/retention.md)).
-- [ ] Social mechanic: trade, co-op, steal, rate, or party ([[Social Features and Multiplayer Hooks]]).
+- [ ] Social mechanic: trade, co-op, steal, rate, or party ([Social Features and Multiplayer Hooks](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Social%20Features%20and%20Multiplayer%20Hooks.md)).
 - [ ] Original angle; avoid near-copies, which Roblox deprioritizes ([Discovery](https://create.roblox.com/docs/discovery)).
 - [ ] Prototype tested with real players before polishing ([Game design index](https://create.roblox.com/docs/production/game-design.md)).
 
@@ -26,29 +26,29 @@ A practical pre-launch checklist drawn from Roblox's official docs and the patte
 - [ ] Hide-UI mode for streamers.
 - [ ] Safe areas respected; test with chat and player list ([Design for Roblox](https://create.roblox.com/docs/en-us/production/game-design/design-for-roblox.md)).
 - [ ] Accessibility: contrast, readable fonts, no color-only information.
-- See the UI folder: [[UI MOC]].
+- See the UI folder: [UI MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/04%20UI%20and%20GUI/UI%20MOC.md).
 
 ## 3. Audio
 
 - [ ] Reward, UI click, purchase, rarity-reveal and ambience sounds; volume mix; mute option.
-- [ ] Licensed/original audio only (see [[Audio MOC]]).
+- [ ] Licensed/original audio only (see [Audio MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/06%20SFX%20and%20Audio/Audio%20MOC.md)).
 
 ## 4. VFX and feedback
 
 - [ ] Feedback for every action (VFX, damage numbers, sound) ([Onboarding techniques](https://create.roblox.com/docs/en-us/production/game-design/onboarding-techniques.md)).
-- [ ] Rarity reveal animation; performance-friendly particle counts ([[VFX MOC]]).
+- [ ] Rarity reveal animation; performance-friendly particle counts ([VFX MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/07%20VFX/VFX%20MOC.md)).
 
 ## 5. Data saving and stability
 
-- [ ] DataStore saving with retries, session locking, autosave and leave-save ([[Data Saving and Player Profiles]]).
-- [ ] Server-authoritative economy; remotes validated ([[Networking and Remotes]], [[Security and Anti-Exploit]]).
+- [ ] DataStore saving with retries, session locking, autosave and leave-save ([Data Saving and Player Profiles](../coding/Data%20Saving%20and%20Player%20Profiles.md)).
+- [ ] Server-authoritative economy; remotes validated ([Networking and Remotes](../coding/Networking%20and%20Remotes.md), [Security and Anti-Exploit](../coding/Security%20and%20Anti-Exploit.md)).
 - [ ] Crash/FPS/memory tests across mobile, PC, console; monitor after each update ([Retention](https://create.roblox.com/docs/en-us/production/analytics/retention.md)).
 - [ ] Exploit plan: steal/trade games attract automation (Steal a Brainrot reportedly saw widespread script use ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot))).
 - [ ] Load-test event starts (Dress To Impress crashed on a December 2024 update launch ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game)))).
 
 ## 6. Monetization
 
-- [ ] Passes, products, starter pack; optional subscription/season pass ([[Monetization Patterns]]).
+- [ ] Passes, products, starter pack; optional subscription/season pass ([Monetization Patterns](Monetization%20Patterns.md)).
 - [ ] Odds disclosure panel for any paid random items; PolicyService checks ([Paid random items](https://create.roblox.com/docs/production/monetization/paid-random-items)).
 - [ ] No pay-to-win that kills retention; free earn path for core progression.
 - [ ] Private server decision ([Private servers](https://create.roblox.com/docs/production/monetization/private-servers)).
@@ -60,20 +60,20 @@ A practical pre-launch checklist drawn from Roblox's official docs and the patte
 - [ ] Creator Analytics set up: retention, engagement, acquisition, monetization ([Analytics](https://create.roblox.com/docs/production/analytics)).
 - [ ] Experiments and Configs ready ([Analytics essentials](https://create.roblox.com/docs/production/game-design/analytics-essentials)).
 - [ ] Third-party analytics only per docs ([Third-party analytics](https://create.roblox.com/docs/production/analytics/third-party-analytics)).
-- See [[Roblox Discovery Algorithm and Metrics]].
+- See [Roblox Discovery Algorithm and Metrics](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Roblox%20Discovery%20Algorithm%20and%20Metrics.md).
 
 ## 8. Mobile and performance
 
 - [ ] Most users are on mobile; test low-end devices; minimize textures/meshes ([Engagement](https://create.roblox.com/docs/production/analytics/engagement), [Naavik cites ~72% mobile sessions in 2022](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)).
 - [ ] Fast Mode or graphics toggle (Blox Fruits offers one per Naavik).
-- [ ] Streaming enabled, instance counts budgeted ([[Code Performance and Optimization]], [[Performance Budgets and Optimization]]).
+- [ ] Streaming enabled, instance counts budgeted ([Code Performance and Optimization](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/08%20Coding/Code%20Performance%20and%20Optimization.md), [Performance Budgets and Optimization](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/03%203D%20Assets%20and%20Models/Performance%20Budgets%20and%20Optimization.md)).
 
 ## 9. Thumbnails, icon and store page
 
 - [ ] Custom thumbnail required for Home impressions; 2–5 active for personalization ([Thumbnails](https://create.roblox.com/docs/production/promotion/thumbnails)).
 - [ ] Accurate title/description; no giveaway claims ([Discovery](https://create.roblox.com/docs/discovery)).
 - [ ] Overview video optional (around 2 minutes, per discovery doc).
-- See [[Thumbnails Icons and Titles]].
+- See [Thumbnails Icons and Titles](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Thumbnails%20Icons%20and%20Titles.md).
 
 ## 10. Moderation, compliance and age rating
 
@@ -82,13 +82,13 @@ A practical pre-launch checklist drawn from Roblox's official docs and the patte
 - [ ] Labels: Minimal and Mild reach Roblox Kids (5–8) and Select (9–15) but need extra publishing requirements; Moderate reaches Select and 16+; Content May Vary needs age-checked 16+; Restricted needs age-verified 18+, and creators must be 18+ to publish new Restricted experiences ([Content maturity](https://create.roblox.com/docs/en-us/production/promotion/content-maturity), [DevForum: Restricted label](https://devforum.roblox.com/t/updating-age-requirements-for-experiences-with-%E2%80%98restricted%E2%80%99-content-maturity-label/3905863)).
 - [ ] Older "Experience Guidelines" (age recommendations) are being replaced by content labels ([Upcoming changes (DevForum)](https://devforum.roblox.com/t/3070343), [Experience guidelines](https://create.roblox.com/docs/production/promotion/experience-guidelines), [Roblox Help](https://en.help.roblox.com/hc/articles/8862768451604)); a DevForum thread shows a rating mismatch complaint worth checking after submission ([DevForum](https://devforum.roblox.com/t/incorrect-experience-age-rating-minimal-questionnaire-result-but-experience-shows-16/4746546)).
 - [ ] Appeals: roblox.com/report-appeals ([Content maturity](https://create.roblox.com/docs/en-us/production/promotion/content-maturity)).
-- [ ] Community Standards: no real-world gambling, no off-platform trading promos, IP clean (brainrot character ownership is unclear, see [[What Makes a Roblox Game Go Viral]]).
+- [ ] Community Standards: no real-world gambling, no off-platform trading promos, IP clean (brainrot character ownership is unclear, see [What Makes a Roblox Game Go Viral](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/What%20Makes%20a%20Roblox%20Game%20Go%20Viral.md)).
 - [ ] Chat filtering and report/block tools; avoid forcing voice/text.
 
 ## 11. Launch operations
 
 - [ ] Publish settings: public, genres, devices, max players ([Publishing](https://create.roblox.com/docs/production/publishing/publishing-experiences-and-places)).
-- [ ] First 4-week content plan ([[Live Ops and Update Cadence]]).
+- [ ] First 4-week content plan ([Live Ops and Update Cadence](Live%20Ops%20and%20Update%20Cadence.md)).
 - [ ] Event page ready ([Experience events](https://create.roblox.com/docs/production/promotion/experience-events)).
 - [ ] Creator outreach: friends and small streamers first ([DevForum](https://devforum.roblox.com/t/make-your-game-populargood/3024181)).
 - [ ] Ad budget only after D1/session metrics clear ([Ads Manager](https://create.roblox.com/docs/production/promotion/ads-manager)).
@@ -139,4 +139,4 @@ A practical pre-launch checklist drawn from Roblox's official docs and the patte
 - [Steal a Brainrot (Wikipedia)](https://en.wikipedia.org/wiki/Steal_a_Brainrot) — encyclopedia · cheating reports
 - [Dress to Impress (Wikipedia)](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game)) — encyclopedia · launch crash
 
-Links: [[Game Design MOC]] · [[00 Home]]
+Links: [Game Design MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Game%20Design%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
