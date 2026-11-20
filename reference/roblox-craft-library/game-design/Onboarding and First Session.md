@@ -7,7 +7,7 @@ status: researched
 
 # Onboarding and First Session
 
-Roblox treats the first-time user experience (FTUE) as the biggest single lever on Day-1 retention, and its recommendation system explicitly penalizes games with a high *first-play bounce rate* (under 60 seconds and 61–180 seconds) ([Discovery](https://create.roblox.com/docs/discovery)). This note gives a minute-by-minute template, Roblox's three onboarding techniques, metrics to instrument, and what chart games do. See also [[Core Gameplay Loops]], [[Retention and Progression Systems]], [[What Every Roblox Game Needs]].
+Roblox treats the first-time user experience (FTUE) as the biggest single lever on Day-1 retention, and its recommendation system explicitly penalizes games with a high *first-play bounce rate* (under 60 seconds and 61–180 seconds) ([Discovery](https://create.roblox.com/docs/discovery)). This note gives a minute-by-minute template, Roblox's three onboarding techniques, metrics to instrument, and what chart games do. See also [Core Gameplay Loops](Core%20Gameplay%20Loops.md), [Retention and Progression Systems](Retention%20and%20Progression%20Systems.md), [What Every Roblox Game Needs](What%20Every%20Roblox%20Game%20Needs.md).
 
 ## What Roblox says
 
@@ -53,13 +53,13 @@ Platform datapoints: GameAnalytics percentile data shows retention and ARPPU cli
 
 | Game | Onboarding style |
 |---|---|
-| [[Steal a Brainrot]] / [[Steal An Egg]] | Starter item and cash, instant buy/place/earn; stealing is learned by seeing it |
-| [[Grow a Garden]] | Starter seed and cash, plant-harvest-sell in seconds, shared shop alerts guide players ([Fortune](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/)) |
-| [[Blox Fruits]] | Little or no FTUE; players learn from each other (Naavik criticism) ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
-| [[Doors]] | Simple verbs (move, open door, hide); fear teaches mechanics; pre-run shop |
-| [[Dress To Impress]] | Theme appears first; 360-second timer drives immediate action ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game))) |
-| [[Adopt Me]] | Gradual rollout of features to avoid overwhelming new players ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
-| [[Pet Simulator 99]] | First egg quickly; index and quests reveal depth (observation, unverified) |
+| [Steal a Brainrot](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20a%20Brainrot.md) / [Steal An Egg](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20An%20Egg.md) | Starter item and cash, instant buy/place/earn; stealing is learned by seeing it |
+| [Grow a Garden](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Grow%20a%20Garden.md) | Starter seed and cash, plant-harvest-sell in seconds, shared shop alerts guide players ([Fortune](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/)) |
+| [Blox Fruits](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Blox%20Fruits.md) | Little or no FTUE; players learn from each other (Naavik criticism) ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
+| [Doors](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Doors.md) | Simple verbs (move, open door, hide); fear teaches mechanics; pre-run shop |
+| [Dress To Impress](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dress%20To%20Impress.md) | Theme appears first; 360-second timer drives immediate action ([Wikipedia](https://en.wikipedia.org/wiki/Dress_to_Impress_(video_game))) |
+| [Adopt Me](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Adopt%20Me.md) | Gradual rollout of features to avoid overwhelming new players ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)) |
+| [Pet Simulator 99](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Pet%20Simulator%2099.md) | First egg quickly; index and quests reveal depth (observation, unverified) |
 
 ## Metrics to instrument (FTUE)
 
@@ -116,4 +116,4 @@ Platform datapoints: GameAnalytics percentile data shows retention and ARPPU cli
 - [Onboarding glossary (Creation.dev)](https://www.creation.dev/glossary/onboarding) — glossary · guided first experience (secondary)
 - [Why games bleed players between sessions 2 and 5 (RoWatcher)](https://rowatcher.com/news/why-your-roblox-game-bleeds-players-between-sessions-2-and-5) — blog · early-session drop (opinion)
 
-Links: [[Game Design MOC]] · [[00 Home]]
+Links: [Game Design MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Game%20Design%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
