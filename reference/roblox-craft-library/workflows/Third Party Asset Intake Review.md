@@ -7,7 +7,7 @@ status: researched
 
 # Third Party Asset Intake Review
 
-Document the provenance and permissions of one third-party asset before a separate decision to use it. This original review guide and [[Asset Intake Record]] perform no download, installation, insertion, execution or deletion. A completed checklist is not a guarantee that an asset is safe.
+Document the provenance and permissions of one third-party asset before a separate decision to use it. This original review guide and [Asset Intake Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Asset%20Intake%20Record.md) perform no download, installation, insertion, execution or deletion. A completed checklist is not a guarantee that an asset is safe.
 
 ## Identify the execution boundary
 
@@ -39,6 +39,6 @@ Keep sensitive source code, credentials, account details and full private logs i
 - [AshExplained asset audit](https://github.com/AshExplained/roblox-skills/blob/a3a7b940f0899d4a69c1a7df625996bdfc917388/roblox-creator-store-security-audit/SKILL.md) — upstream primary source · inventory and evidence inspiration; this guide is independently written and imports no execution steps.
 - [Roblox third-party vulnerabilities](https://create.roblox.com/docs/scripting/security/third-party-vulnerabilities) — official documentation · third-party scripts and sandboxing, reviewed 2026-11-02.
 - [Roblox Script capabilities](https://create.roblox.com/docs/scripting/capabilities) — official documentation · actual execution restrictions; described as experimental/client beta when reviewed 2026-11-02.
-- [[Asset Intake Record]] — worksheet · scope, findings and unresolved risks.
+- [Asset Intake Record](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/_Templates/Asset%20Intake%20Record.md) — worksheet · scope, findings and unresolved risks.
 
-Links: [[Reference Workflows MOC]] · [[Free and Paid Asset Sources]] · [[00 Home]]
+Links: [Reference Workflows MOC](Reference%20Workflows%20MOC.md) · [Free and Paid Asset Sources](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/03%203D%20Assets%20and%20Models/Free%20and%20Paid%20Asset%20Sources.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
