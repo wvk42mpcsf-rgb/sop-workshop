@@ -1,5 +1,7 @@
 # SOP Workshop (sandbox copy of Survive On Pillars)
 
+> **2026-11-19 freshness check (added by Instinct):** the status line and code below are from Nov 2 (v635). The live game is many versions newer and is being edited right now; nothing in this repo is verified current. Newest in-repo starting points: `INSTINCT/00-READ-NOV12-FIRST.md` and `docs/NOV12_CHANGES.md` (Nov 12, matching the `live-v1109/` export). Roblox reference material for helper AIs lives in [`reference/roblox-craft-library/`](reference/roblox-craft-library/README.md) - start at its README. Confirm the current version with the owner before building on anything here.
+
 > **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
 
 > **Editors start at [`INSTINCT/00-START-HERE.md`](INSTINCT/00-START-HERE.md)** — the handbook (written at v567; section 0 of that page is current as of v635): the owner's priorities and standards, safe publishing, every system, one card per blessing, playbooks and the current code. The v508 copy described below is out of date.
@@ -18,7 +20,7 @@ It is NOT the real game and NOT the backup. The owner's main repo (`survive-on-p
 ## Folder layout
 
 - `place/` - a note only: the old v508 place file was removed for privacy (see below)
-- `INSTINCT/scripts/` - **the current game code**: every live script, exported read-only from v635 (2026-11-02), one file per script, with `MANIFEST.csv`
+- `INSTINCT/scripts/` - STALE: the v635 code export (2026-11-02), one file per script, with `MANIFEST.csv`; the newer export is `live-v1109/` (Nov 12, see `INSTINCT/00-READ-NOV12-FIRST.md`)
 - `scripts/` - STALE: old scratch working copies and patch modules from October (`scripts/work/rbx/...`, `scripts/night/...`); they do not match the live code
 - `live-v508/` - STALE: the v508 code export from Oct 26; kept for history only
 - `tools/` - helper scripts (Python/JS/shell) used to build, patch and test the place
