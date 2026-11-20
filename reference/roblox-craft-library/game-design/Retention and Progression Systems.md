@@ -7,7 +7,7 @@ status: researched
 
 # Retention and Progression Systems
 
-Retention decides whether a spike becomes a franchise, and it is also what Roblox's recommendation system rewards. This note covers retention benchmarks (D1/D7/D30), the systems that move each metric — daily rewards, streaks, quests, rebirth/prestige, battle passes, collections, events, FOMO and offline earnings — and how the chart games use them. Companion notes: [[Core Gameplay Loops]], [[Live Ops and Update Cadence]], [[Onboarding and First Session]], [[Roblox Discovery Algorithm and Metrics]].
+Retention decides whether a spike becomes a franchise, and it is also what Roblox's recommendation system rewards. This note covers retention benchmarks (D1/D7/D30), the systems that move each metric — daily rewards, streaks, quests, rebirth/prestige, battle passes, collections, events, FOMO and offline earnings — and how the chart games use them. Companion notes: [Core Gameplay Loops](Core%20Gameplay%20Loops.md), [Live Ops and Update Cadence](Live%20Ops%20and%20Update%20Cadence.md), [Onboarding and First Session](Onboarding%20and%20First%20Session.md), [Roblox Discovery Algorithm and Metrics](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Roblox%20Discovery%20Algorithm%20and%20Metrics.md).
 
 ## Benchmarks (use with caution)
 
@@ -65,27 +65,27 @@ flowchart LR
   T2 --> RB2[Rebirth 2]
 ```
 
-- Used in [[Steal a Brainrot]] (rebirth for better stats and currency) ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)) and most tycoon/simulator titles ([[Pet Simulator 99]], [[Grow a Garden]]-style games).
+- Used in [Steal a Brainrot](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Steal%20a%20Brainrot.md) (rebirth for better stats and currency) ([Wikipedia](https://en.wikipedia.org/wiki/Steal_a_Brainrot)) and most tycoon/simulator titles ([Pet Simulator 99](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Pet%20Simulator%2099.md), [Grow a Garden](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Grow%20a%20Garden.md)-style games).
 - Rules: each rebirth should be roughly 20–40% faster than the last first loop, cost increases superlinearly, rebirth count is a public status symbol, and permanent shop perks (kept after rebirth) make resetting feel like gain.
 - Avoid the "reset cliff": give a first-minute burst of progress right after rebirth.
 
 ## Battle / season passes
 
-Roblox's season-pass guide: about one month per season with at least one week of rest; start with ~10 tiers; daily-unlocking missions across several categories; free + premium tracks; final reward an exclusive asset that is retired; auto-grant unclaimed rewards at season end; grant premium rewards retroactively if a free player upgrades mid-season ([Season pass design](https://create.roblox.com/docs/en-us/production/game-design/season-pass-design.md)). Missions must not require spending hard currency. Pricing is in [[Monetization Patterns]]; subscriptions can host the premium track ([Subscription design](https://create.roblox.com/docs/en-us/production/game-design/subscription-design.md)).
+Roblox's season-pass guide: about one month per season with at least one week of rest; start with ~10 tiers; daily-unlocking missions across several categories; free + premium tracks; final reward an exclusive asset that is retired; auto-grant unclaimed rewards at season end; grant premium rewards retroactively if a free player upgrades mid-season ([Season pass design](https://create.roblox.com/docs/en-us/production/game-design/season-pass-design.md)). Missions must not require spending hard currency. Pricing is in [Monetization Patterns](Monetization%20Patterns.md); subscriptions can host the premium track ([Subscription design](https://create.roblox.com/docs/en-us/production/game-design/subscription-design.md)).
 
 ## Collections, indexes and trading
 
-- [[Adopt Me]] uses Neon/Mega Neon combining and a trade economy to build a long-term collection goal ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)).
-- [[Pet Simulator 99]] and [[Sols RNG]] present an index of everything discoverable, with completion rewards.
-- [[Grow a Garden]] rewards completionists chasing rare seeds/animals ([Fortune](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/)).
-- Make the index visible from minute one with greyed silhouettes. See [[Social Features and Multiplayer Hooks]] for trading rules.
+- [Adopt Me](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Adopt%20Me.md) uses Neon/Mega Neon combining and a trade economy to build a long-term collection goal ([Naavik](https://naavik.co/deep-dives/roblox-blox-fruits-brookhaven-adopt-me/)).
+- [Pet Simulator 99](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Pet%20Simulator%2099.md) and [Sols RNG](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Sols%20RNG.md) present an index of everything discoverable, with completion rewards.
+- [Grow a Garden](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Grow%20a%20Garden.md) rewards completionists chasing rare seeds/animals ([Fortune](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/)).
+- Make the index visible from minute one with greyed silhouettes. See [Social Features and Multiplayer Hooks](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Social%20Features%20and%20Multiplayer%20Hooks.md) for trading rules.
 
 ## Limited-time events and FOMO
 
 - Roblox recommends mixing steady **content cadence** (new pets, vehicles, quests every 2 weeks to a month) with major updates months apart; limited-time events create prestige for those who earn them ([LiveOps essentials](https://create.roblox.com/docs/en-us/production/game-design/liveops-essentials.md), [Content updates](https://create.roblox.com/docs/en-us/production/game-design/content-updates.md)).
 - Use a separate **event currency** so event spending does not wreck the main economy ([Balance virtual economies](https://create.roblox.com/docs/en-us/production/game-design/balance-virtual-economies.md)).
 - FOMO ethics: always show the end date, never delete earned items, offer a catch-up (double XP last week, per the season guide), and avoid stacking daily guilt mechanics on younger audiences.
-- [[Dress To Impress]] and [[Murder Mystery 2]] show seasonality: MM2 fell about 64% month over month in a tracker's September 2026 snapshot after its summer event ended ([StudioKrew](https://studiokrew.com/blog/top-roblox-games-september-2026/), unverified).
+- [Dress To Impress](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Dress%20To%20Impress.md) and [Murder Mystery 2](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/01%20Games/Murder%20Mystery%202.md) show seasonality: MM2 fell about 64% month over month in a tracker's September 2026 snapshot after its summer event ended ([StudioKrew](https://studiokrew.com/blog/top-roblox-games-september-2026/), unverified).
 
 ## Offline earnings
 
@@ -138,4 +138,4 @@ Use Experiments to A/B test changes and Configs to retune live ([Analytics essen
 - [Grow a Garden (Fortune)](https://fortune.com/2025/07/30/roblox-video-game-grow-a-garden-viral-summer-hit/) — press · completionist chase
 - [Top Roblox games Sept 2026 (StudioKrew)](https://studiokrew.com/blog/top-roblox-games-september-2026/) — blog · seasonal swings (unverified)
 
-Links: [[Game Design MOC]] · [[00 Home]]
+Links: [Game Design MOC](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/02%20Game%20Design/Game%20Design%20MOC.md) · [00 Home](https://github.com/Filhao2019/Roblox-Obsidian-Vault/blob/main/00%20Home.md)
