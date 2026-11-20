@@ -1,0 +1,3 @@
+-- KeyboardWarriorClient: emptied Nov 9 2026 (assistant, task b298affa). It was the client side of Keyboard Warrior's CAPS LOCK shot
+-- (aim + camera kick), and CAPS LOCK was removed (the owner 8:02 AM Nov 9). Her blessing is the key caps (ServerScriptService.AirWalk).
+-- ROLLBACK: SOP Test v881.
