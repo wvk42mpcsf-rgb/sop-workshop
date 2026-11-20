@@ -7,7 +7,13 @@ Code export from the **published v1275 backup place file** (saved Nov 19, 2026).
 - `6-sop-v1275-scripts.zip` (sha256 `2ce452f467aaa053d41e88fa085b4ce8cc628766d39e810d0968fcb34d82cbc0`; the `6-` prefix is a GitHub web-upload artifact — do not rename binary files via the web editor, it zeroes them) — one `.lua` file per script, mirroring the DataModel tree (`ServerScriptService/...`, `ReplicatedStorage/...`, etc.). Naming: `.server.lua` for Script, `.client.lua` for LocalScript, `.lua` for ModuleScript.
 - `MANIFEST.csv` — searchable index: `roblox_path, class, export_file, bytes, sha256`.
 
-**Search limitation:** GitHub's code search does not index inside the zip. Use `MANIFEST.csv` to find a script's path and hash, then read it from the zip. (Zip archive was the authorized bulk path; committing 587 individual files through the web editor was impractical.)
+## Read in GitHub without unpacking
+
+Open [the complete 587-script map](61-SCRIPT-MAP.md). All exported source is also available in 60 bounded-size Markdown code packs, with original paths, class, starting source lines and full-script hashes. Large scripts have numbered parts. These are separate-script reading copies, not executable bundles. [Verification](62-SOURCE-VERIFICATION.json) reassembled all 587 scripts from the displayed code and matched every manifest size/hash. The original ZIP and manifest are unchanged.
+
+The ZIP itself is not indexed as source. The new text files can be read on demand; search indexing and Muse's own GitHub connector/cache have not been verified. If a preview is incomplete, use the file's Raw view or connector full-file read. Keep the snapshot label with all findings.
+
+See [Muse start page](../MUSE-START-HERE.md). The latest reported publication at this handoff is v1279, but no v1279 source was fetched by this update. Do not assume this snapshot contains that idle patch or other intervening changes.
 
 ## Scope
 
