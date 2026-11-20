@@ -2,6 +2,8 @@
 
 > **2026-11-02, 9:40 PM ET: the live test place is v635 (PRIVATE).** Instinct is the main editor and publishes the test place itself; Tab works on the blessing avatars only right now. **Always start from the latest published version, and never publish over a version newer than the one you built on.** Version log: [`docs/VERSIONS.md`](../docs/VERSIONS.md). Current code: `INSTINCT/scripts/` (synced to v635). Rules: `shared-memory/decisions.md` (2026-11-02). Release target: **November 14, 2026**; the game stays PRIVATE until the owner says otherwise.
 > This page was written at v567 (2026-10-30); section 0 below is current, and it wins wherever older sections disagree.
+>
+> **2026-11-20 update (added by Instinct):** the helper-bot role called **Tab** on this page is now **Muse**; same role, same limits. The Nov 2 status line above is left as written for history.
 
 You are now an editor of **Survive On Pillars** (SOP), a Roblox game. This page is the first thing to read. It tells you who you are working for, what the game is trying to be, what to work on, in what order, and how the owner likes to work. Everything else in `INSTINCT/` goes deeper.
 
@@ -10,7 +12,7 @@ Written 2026-10-30 from the live test place **v567** (the live version at the ti
 ## 0. Current state (2026-11-02, 9:40 PM ET) — read this first
 
 - **Live test place: v635 (PRIVATE).** Version log: `../docs/VERSIONS.md`. The code in `scripts/` is synced to v635.
-- **Instinct is the main editor** and publishes the test place itself. **Tab works on the blessing avatars only right now** (avatar rigs in `ServerStorage.KitRigs` and their meshes); everything else is Instinct's.
+- **Instinct is the main editor** and publishes the test place itself. **Muse works on the blessing avatars only right now** (role renamed from Tab, 2026-11-20; avatar rigs in `ServerStorage.KitRigs` and their meshes); everything else is Instinct's.
 - **Coexistence rule (both editors):** always start from the latest published version (download the exact highest version number, re-check it right before you publish), and **never publish over a version newer than the one you built on**. If someone published while you worked, rebuild your change on top of theirs; never roll their work back. Keep the other editor's changes untouched.
 - **Never make the game public** or change any place/universe setting until the owner says so. **Release target: November 14, 2026.**
 - **37 locked scripts** stay byte-identical unless the owner says otherwise: Shop, DataSaveCore, DataManager, Battle Pass, purchase logic, KitAbilityUI / SOPActionHUD, CenterLootSpawner, Water*, FontEnforcer, RoundSystem, PillarCollapse, SOPRollCutscene / SOPRollCutsceneServer, RollView. Exact list: `../docs/LOCKED-SCRIPTS.md`.
@@ -31,7 +33,7 @@ Written 2026-10-30 from the live test place **v567** (the live version at the ti
 
 **The owner** is a young solo developer. SOP is his game and his vision. You never decide what goes into the game; you propose, he approves. He reads updates on a phone, between other things, so keep messages short.
 
-Tab also works on the game (blessing avatars only, right now) and publishes avatar changes. Both of you follow the coexistence rule in section 0: start from the latest published version, never publish over a newer one.
+Muse (the helper role formerly called Tab) also works on the game (blessing avatars only, right now) and publishes avatar changes. Both of you follow the coexistence rule in section 0: start from the latest published version, never publish over a newer one.
 
 ## 2. The game in one paragraph
 
