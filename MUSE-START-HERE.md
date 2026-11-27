@@ -4,14 +4,14 @@ Updated November 26, 2026. This page replaces the old v635/v721 onboarding as a 
 
 ## Read the right source
 
-1. Open the [complete v1377 script map](live-v1377/61-SCRIPT-MAP.md). It links all 587 scripts to 60 readable source packs. You do not need to unpack the ZIP to read the code.
+1. Open the [complete v1382 script map](live-v1382/61-SCRIPT-MAP.md). It links all 587 scripts to 60 readable source packs. You do not need to unpack the ZIP to read the code.
 2. Find the exact script path. Read all numbered parts for that script. Each section records its original DataModel path, class, starting source line and full-script SHA-256. Packs contain separate scripts and are not executable files.
-3. Keep the version label with every finding: **v1377 snapshot, published backup published November 26, exported November 26**. It is not the current game. MANIFEST.csv remains the byte-level reference; [verification](live-v1377/62-SOURCE-VERIFICATION.json) covers the readable copies. The ZIP is not in this repository for v1377 (text-only push; kept locally, sha256 `e738c705a384ad2e32c04d9a6d5bc888484be356fbfa98626168012d70ec608a`).
+3. Keep the version label with every finding: **v1382 snapshot, published backup published November 26, exported November 26**. It is not the current game. MANIFEST.csv remains the byte-level reference; [verification](live-v1382/62-SOURCE-VERIFICATION.json) covers the readable copies. The ZIP is not in this repository for v1382 (text-only push; kept locally, sha256 `f509f8568fa8c0f9af0dff5f069132ef3ca6f84c6ad58c694bddf1452511ec40`).
 4. Cite the source path and symbol you actually read. If a connector only returns filenames or old v635/v721 text, it has not read this snapshot. Use the linked file directly or report the access limitation. Do not infer current state from an old instruction.
 
 ## What changed after that snapshot
 
-The latest published version is v1378 (ragdoll on big knock-offs, published November 26), which is later than this v1377 source. This GitHub update did not fetch or export v1378, and it does not assert which other code changed between versions. Recheck the current published source before any game change.
+This snapshot matches the latest published version, v1382, as of November 26, 2026. Recheck the current published source before any game change — the live game may have moved on since this snapshot was exported.
 
 Keyboard Warrior shoulder and collar repairs are **unpublished and held**. Their visual verification was not reliable enough. Do not describe them as shipped, resume them from an old candidate, or treat an illustrative render as a completed playtest.
 
@@ -28,8 +28,8 @@ Keyboard Warrior shoulder and collar repairs are **unpublished and held**. Their
 
 | Need | Start |
 |---|---|
-| Find code by original path | [587-script map](live-v1377/61-SCRIPT-MAP.md) |
-| Inspect byte-level export provenance | [v1377 snapshot README](live-v1377/README.md) and [MANIFEST.csv](live-v1377/MANIFEST.csv) |
+| Find code by original path | [587-script map](live-v1382/61-SCRIPT-MAP.md) |
+| Inspect byte-level export provenance | [v1382 snapshot README](live-v1382/README.md) and [MANIFEST.csv](live-v1382/MANIFEST.csv) |
 | Roblox design, coding and test references | [Roblox craft library](reference/roblox-craft-library/README.md) |
 | Historical design standards and reactions | [Learning loop](learning-loop/) and dated docs in [docs](docs/) |
 | Old onboarding or version records | [Historical entry pages](1-HISTORICAL-ONBOARDING.md), not current-state instructions |
