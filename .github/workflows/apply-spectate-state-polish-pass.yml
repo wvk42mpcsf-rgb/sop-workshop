@@ -47,7 +47,7 @@ jobs:
           lune run INSTINCT/tools/verify-place.luau "pre-v${BASE_VERSION}.rbxl" | tee /tmp/pre-verify.txt
           grep -q 'RESULT: looks like the full game' /tmp/pre-verify.txt
           lune run tools/work/rbx/inspect_live_visual_targets.luau "pre-v${BASE_VERSION}.rbxl" > /tmp/live-targets.txt
-          grep -q '=== StarterGui.SpectateGUI.SpectateSkin' /tmp/live-targets.txt
+          grep -q '=== StarterGui.SpectateGUI.SpectateController' /tmp/live-targets.txt
       - name: Apply exact scoped patch
         shell: bash
         run: |
@@ -80,15 +80,15 @@ jobs:
           for path in b do assert(a[path], "script added: " .. path) end
           table.sort(changed)
           local expected = {
-            ["StarterGui.SpectateGUI.SpectateSkin"] = true,
+            ["StarterGui.SpectateGUI.SpectateController"] = true,
           }
           assert(#changed == 1, "expected exactly one changed script, got " .. #changed)
           for _, path in changed do assert(expected[path], "unexpected changed script: " .. path) end
           local protected = { "ShopView", "BattlePassView", "RollView", "DataManager", "RoundSystem", "PillarCollapse", "SuddenDeathPacing", "ItemsV2Server", "ItemCap", "RewardService", "KitHandler" }
           for _, path in changed do for _, token in protected do assert(not string.find(path, token, 1, true), "protected path changed: " .. path) end end
-          assert(string.find(b["StarterGui.SpectateGUI.SpectateSkin"], 'paintStatus', 1, true), "status palette function missing")
-          assert(string.find(b["StarterGui.SpectateGUI.SpectateSkin"], 'string.find(t, "LOADING"', 1, true), "loading palette missing")
-          assert(string.find(b["StarterGui.SpectateGUI.SpectateSkin"], 'string.find(t, "TARGET ELIMINATED"', 1, true), "elimination palette missing")
+          assert(string.find(b["StarterGui.SpectateGUI.SpectateController"], 'paintStatus', 1, true), "status palette function missing")
+          assert(string.find(b["StarterGui.SpectateGUI.SpectateController"], 'string.find(t, "LOADING"', 1, true), "loading palette missing")
+          assert(string.find(b["StarterGui.SpectateGUI.SpectateController"], 'string.find(t, "TARGET ELIMINATED"', 1, true), "elimination palette missing")
           print("Exact one-script Spectate diff verified; protected paths unchanged.")
           LUA
           lune run /tmp/verify_visual_diff.luau "pre-v${BASE_VERSION}.rbxl" candidate.rbxl

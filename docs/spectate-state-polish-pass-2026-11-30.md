@@ -6,7 +6,7 @@ Make the post-elimination Spectate bar readable at a glance. The target name is 
 
 ## Scoped change
 
-Only `StarterGui.SpectateGUI.SpectateSkin` changes. Its existing purple status pill receives a dynamic Shop-family palette based on the controller-owned status text:
+Only the active `StarterGui.SpectateGUI.SpectateController` changes. Its existing status pill receives a dynamic Shop-family palette based on the controller-owned status text. The older `SpectateSkin` script is intentionally disabled in the live place and is not enabled or modified:
 
 - `SPECTATING` → purple
 - `LOADING` → orange
@@ -14,7 +14,7 @@ Only `StarterGui.SpectateGUI.SpectateSkin` changes. Its existing purple status p
 - `NO PLAYERS` / `WAITING` → grey
 - other states → purple fallback
 
-This is a visual listener only. `SpectateController` remains untouched: no camera, target list, RemoteEvent, input, streaming, or lifecycle behavior changes.
+This is a visual listener added to the existing controller. No camera, target list, RemoteEvent, input, streaming, or lifecycle behavior changes.
 
 ## Product rationale
 

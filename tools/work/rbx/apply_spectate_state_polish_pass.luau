@@ -23,18 +23,15 @@ local function replaceOnce(script, label, old, new)
     script.Source = string.sub(src, 1, at - 1) .. new .. string.sub(src, endAt + 1)
 end
 
-local skin = required("StarterGui.SpectateGUI.SpectateSkin", "LocalScript")
-replaceOnce(skin, "dynamic spectate status palette",
-    'K.grad(pill, "purple", 90)\nK.gloss(pill, 42, 21, 5)',
-    'local statusGrad = K.grad(pill, "purple", 90)\nlocal function paintStatus()\n\tlocal t = string.upper(status.Text or "")\n\tlocal pal = "purple"\n\tif string.find(t, "LOADING", 1, true) then pal = "orange"\n\telseif string.find(t, "TARGET ELIMINATED", 1, true) then pal = "red"\n\telseif string.find(t, "NO PLAYERS", 1, true) or string.find(t, "WAITING", 1, true) then pal = "grey"\n\tend\n\tstatusGrad.Color = K.seq(K.cols3(pal), { 0, 0.55, 1 })\nend\nstatus:GetPropertyChangedSignal("Text"):Connect(paintStatus)\nK.gloss(pill, 42, 21, 5)')
-replaceOnce(skin, "initial spectate status paint",
-    'status.ZIndex = 6\nlocal ss = strokeOf(status)',
-    'status.ZIndex = 6\npaintStatus()\nlocal ss = strokeOf(status)')
+local controller = required("StarterGui.SpectateGUI.SpectateController", "LocalScript")
+replaceOnce(controller, "dynamic spectate status palette",
+    'if not (status and targetLabel and prevBtn and nextBtn and exitBtn) then return end',
+    'if not (status and targetLabel and prevBtn and nextBtn and exitBtn) then return end\n\n-- Visual-only state tint; the controller still owns all spectate behavior.\nlocal statusPill = main:FindFirstChild("StatusPill")\nlocal statusGrad = statusPill and statusPill:FindFirstChildOfClass("UIGradient")\nlocal function paintStatus()\n\tlocal t = string.upper(status.Text or "")\n\tlocal top, mid, bottom = "D98CFF", "A95CF5", "8240E8"\n\tif string.find(t, "LOADING", 1, true) then top, mid, bottom = "FFC56B", "FF9A2E", "F0700F"\n\telseif string.find(t, "TARGET ELIMINATED", 1, true) then top, mid, bottom = "FF8A78", "F2423C", "C8172E"\n\telseif string.find(t, "NO PLAYERS", 1, true) or string.find(t, "WAITING", 1, true) then top, mid, bottom = "F4F6FB", "DCE1EC", "B9C0D0" end\n\tif statusGrad then\n\t\tstatusGrad.Color = ColorSequence.new({\n\t\t\tColorSequenceKeypoint.new(0, Color3.fromHex(top)),\n\t\t\tColorSequenceKeypoint.new(0.55, Color3.fromHex(mid)),\n\t\t\tColorSequenceKeypoint.new(1, Color3.fromHex(bottom)),\n\t\t})\n\telse\n\t\tstatus.TextColor3 = Color3.fromHex(mid)\n\tend\nend\nstatus:GetPropertyChangedSignal("Text"):Connect(paintStatus)\npaintStatus()')
 
-assert(string.find(skin.Source, "paintStatus", 1, true), "status palette function missing")
-assert(string.find(skin.Source, 'string.find(t, "LOADING"', 1, true), "loading palette missing")
-assert(string.find(skin.Source, 'string.find(t, "TARGET ELIMINATED"', 1, true), "elimination palette missing")
+assert(string.find(controller.Source, "paintStatus", 1, true), "status palette function missing")
+assert(string.find(controller.Source, 'string.find(t, "LOADING"', 1, true), "loading palette missing")
+assert(string.find(controller.Source, 'string.find(t, "TARGET ELIMINATED"', 1, true), "elimination palette missing")
 fs.writeFile(output, roblox.serializePlace(game))
 print("Patched exact path:")
-print(" - " .. skin:GetFullName() .. " (dynamic state palette only)")
+print(" - " .. controller:GetFullName() .. " (dynamic state palette only)")
 print("SpectateController, camera, target selection, remotes, streaming, and server systems unchanged")
