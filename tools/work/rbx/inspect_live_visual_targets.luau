@@ -13,8 +13,8 @@ local targets = {
     "StarterGui.BlessingsGUI.BlessingsView",
 }
 local needles = {
-    "WATER RISING!", "makeChip", "showChip", "Next", "NEXT", "next", "DailyQuestUpdate",
-    "SopUI", "ScreenGui", "StatusPill", "ReducedMotion", "InRound", "Cooldown", "Ability",
+    "WATER RISING!", "local function makeChip", "local function showChip", "local NI_ATTR = \"SOPNextItemAt\"",
+    "DailyQuestUpdate", "local function buildQuests", "SopUI", "ScreenGui", "StatusPill", "ReducedMotion", "InRound", "Cooldown", "Ability",
 }
 local function find(path)
     local node = game
@@ -35,7 +35,10 @@ for _, path in ipairs(targets) do
     local src = node:IsA("LuaSourceContainer") and node.Source or ""
     print("SOURCE_BYTES=" .. tostring(#src))
     for _, needle in ipairs(needles) do
-        local x = excerpt(src, needle, 360)
+        local radius = 360
+        if needle == "local NI_ATTR = \"SOPNextItemAt\"" then radius = 2600 end
+        if needle == "local function makeChip" or needle == "local function showChip" then radius = 1600 end
+        local x = excerpt(src, needle, radius)
         if x then
             print("--- match: " .. needle .. " ---")
             print(x)
