@@ -50,6 +50,14 @@ jobs:
           lune run INSTINCT/tools/verify-place.luau "pre-v${BASE_VERSION}.rbxl" | tee /tmp/pre-verify.txt
           grep -q 'RESULT: looks like the full game' /tmp/pre-verify.txt
 
+      - name: Inspect exact live improvement targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          lune run tools/work/rbx/inspect_live_improvement_targets.luau "pre-v${BASE_VERSION}.rbxl" | tee /tmp/live-targets.txt
+          grep -q '=== StarterPlayer.StarterPlayerScripts.SOPRoundStartV2Client' /tmp/live-targets.txt
+          grep -q '=== ServerScriptService.SuddenDeathPacing' /tmp/live-targets.txt
+
       - name: Apply exact approved patch
         shell: bash
         run: |
