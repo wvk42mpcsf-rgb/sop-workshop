@@ -13,7 +13,7 @@ local targets = {
     "StarterGui.BlessingsGUI.BlessingsView",
 }
 local needles = {
-    "WATER RISING!", "local function makeChip", "local function showChip", "local NI_ATTR = \"SOPNextItemAt\"",
+    "WATER RISING!", "local function makeChip", "local function showChip", "local NI_ATTR = \"SOPNextItemAt\"", "local PARCH",
     "DailyQuestUpdate", "local function buildQuests", "SopUI", "ScreenGui", "StatusPill", "ReducedMotion", "InRound", "Cooldown", "Ability",
     "LastHitBy", "KillFeed", "WaterDeath", "AliveCount", "PillarCollapse", "Collapse", "showHit", "hit",
 }
