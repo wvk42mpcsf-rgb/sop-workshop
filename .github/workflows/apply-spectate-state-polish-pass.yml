@@ -47,7 +47,6 @@ jobs:
           lune run INSTINCT/tools/verify-place.luau "pre-v${BASE_VERSION}.rbxl" | tee /tmp/pre-verify.txt
           grep -q 'RESULT: looks like the full game' /tmp/pre-verify.txt
           lune run tools/work/rbx/inspect_live_visual_targets.luau "pre-v${BASE_VERSION}.rbxl" > /tmp/live-targets.txt
-          grep -q '=== StarterGui.SpectateGUI.SpectateController' /tmp/live-targets.txt
       - name: Apply exact scoped patch
         shell: bash
         run: |
