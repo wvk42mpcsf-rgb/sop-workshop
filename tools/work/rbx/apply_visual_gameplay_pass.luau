@@ -36,12 +36,10 @@ replaceOnce(roundClient, "water callout face gradient",
     'ColorSequence.new(WHITE, Color3.fromHex(name == "GoHint" and "FFF4DC" or name == "CalloutChip" and "F0E8FF" or "E6F2FF"))',
     'ColorSequence.new(WHITE, Color3.fromHex(name == "GoHint" and "FFF4DC" or name == "CalloutChip" and "FFF1E8" or "E6F2FF"))')
 
--- Visual next-item cue: retain the same server deadline and interval, strengthen Shop-family contrast.
-replaceOnce(backpack, "next-item urgent color", "local NI_URGENT = NI_GOLD", "local NI_URGENT = RED")
-replaceOnce(backpack, "next-item face fill",
-    'Name = "NextItemTimer",\n\tAnchorPoint = Vector2.new(0.5, 1),\n\tPosition = UDim2.new(0.5, 0, 1, -76),\n\tSize = UDim2.fromOffset(NI_W, NI_H),\n\tBackgroundColor3 = SLOT_INK,',
-    'Name = "NextItemTimer",\n\tAnchorPoint = Vector2.new(0.5, 1),\n\tPosition = UDim2.new(0.5, 0, 1, -76),\n\tSize = UDim2.fromOffset(NI_W, NI_H),\n\tBackgroundColor3 = WHITE,')
-replaceOnce(backpack, "next-item outline weight", "local niStroke = stroke(niPill, 1.5, OUTLINE, 0)", "local niStroke = stroke(niPill, 3, OUTLINE, 0)\nlocal niGrad = mk(\"UIGradient\", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(235, 241, 250)), Parent = niPill })")
+-- Visual next-item cue: v1413 already has the white Shop-family pill, thick outline, and red urgent state.
+-- Improve only the readable footprint/type; the server deadline and 10-second cadence remain untouched.
+replaceOnce(backpack, "next-item pill readability", "local NI_W, NI_H = 170, 32", "local NI_W, NI_H = 180, 34")
+replaceOnce(backpack, "next-item text readability", "local NI_TEXT = 17", "local NI_TEXT = 18")
 
 -- Quests modernization: replace parchment colors with a clean white/blue surface; layout/data/claiming unchanged.
 replaceOnce(quests, "quests surface palette",
