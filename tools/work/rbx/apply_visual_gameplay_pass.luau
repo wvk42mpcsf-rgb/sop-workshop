@@ -41,10 +41,10 @@ replaceOnce(roundClient, "water callout face gradient",
 replaceOnce(backpack, "next-item pill readability", "local NI_W, NI_H = 170, 32", "local NI_W, NI_H = 180, 34")
 replaceOnce(backpack, "next-item text readability", "local NI_TEXT = 17", "local NI_TEXT = 18")
 
--- Quests modernization: replace parchment colors with a clean white/blue surface; layout/data/claiming unchanged.
+-- Quests modernization: v1413 already has the clean white/blue surface; shift only its rolled-edge tint toward the tropical world palette.
 replaceOnce(quests, "quests surface palette",
-    'local PARCH = { hex("FFF6D6"), hex("F6E2A8"), hex("DDBB72") } -- the rolled ends',
-    'local PARCH = { hex("FFFFFF"), hex("F3F7FF"), hex("DDE8FA") } -- clean Shop-family white/blue surface')
+    'local PARCH = { hex("FFFFFF"), hex("F3F7FF"), hex("DDE8FA") } -- clean Shop-family white/blue surface',
+    'local PARCH = { hex("FFFFFF"), hex("F3FBFF"), hex("D8F3F1") } -- clean Shop-family white/aqua surface')
 
 assert(string.find(roundClient.Source, 'name == "CalloutChip" and Color3.fromHex("F2423C")', 1, true), "water visual cue missing")
 assert(string.find(backpack.Source, "local NI_URGENT = RED", 1, true), "next-item urgent cue missing")
