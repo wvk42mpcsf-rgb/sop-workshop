@@ -38,8 +38,8 @@ local quests = required("StarterGui.QuestsGUI.QuestsView", "LocalScript")
 
 -- #2: restore the existing, already device-aware first-item hint.
 replaceOnce(roundClient, "start-item hint gate",
-    "\t\t-- Automatic new-player teaching hints are off; normal round status/callouts stay unchanged.\n\t\tif true then return end\n",
-    "\t\t-- Existing hint is intentionally limited to the first few rounds and respects the tutorial card.\n")
+    "if true then return end\n",
+    "-- Existing hint is intentionally limited to the first few rounds and respects the tutorial card.\n")
 
 -- #2: a compact warning reusing the established responsive announcement lane.
 replaceOnce(roundClient, "water warning chip construction",
