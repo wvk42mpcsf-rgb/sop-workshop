@@ -35,6 +35,11 @@ for _, path in ipairs(targets) do
     print("=== " .. path .. " [" .. node.ClassName .. "] ===")
     local src = node:IsA("LuaSourceContainer") and node.Source or ""
     print("SOURCE_BYTES=" .. tostring(#src))
+    if path == "StarterPlayer.StarterPlayerScripts.SOPRoundStartV2Client" then
+        print("--- FULL_SOURCE_BEGIN ---")
+        print(src)
+        print("--- FULL_SOURCE_END ---")
+    end
     for _, needle in ipairs(needles) do
         local radius = 360
         if needle == "local NI_ATTR = \"SOPNextItemAt\"" then radius = 2600 end
