@@ -15,6 +15,7 @@ local targets = {
 local needles = {
     "WATER RISING!", "local function makeChip", "local function showChip", "local NI_ATTR = \"SOPNextItemAt\"",
     "DailyQuestUpdate", "local function buildQuests", "SopUI", "ScreenGui", "StatusPill", "ReducedMotion", "InRound", "Cooldown", "Ability",
+    "LastHitBy", "KillFeed", "WaterDeath", "AliveCount", "PillarCollapse", "Collapse", "showHit", "hit",
 }
 local function find(path)
     local node = game
