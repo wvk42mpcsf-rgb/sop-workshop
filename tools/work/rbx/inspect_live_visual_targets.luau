@@ -1,0 +1,44 @@
+local fs = require("@lune/fs")
+local roblox = require("@lune/roblox")
+local process = require("@lune/process")
+local input = process.args[1]
+assert(input, "usage: lune run inspect_live_visual_targets.luau <input.rbxl>")
+local game = roblox.deserializePlace(fs.readFile(input))
+local targets = {
+    "StarterPlayer.StarterPlayerScripts.SOPRoundStartV2Client",
+    "StarterPlayer.StarterCharacterScripts.BackpackUI",
+    "StarterGui.QuestsGUI.QuestsView",
+    "StarterGui.SpectateGUI.SpectateSkin",
+    "StarterGui.SettingsGUI.SettingsView",
+    "StarterGui.BlessingsGUI.BlessingsView",
+}
+local needles = {
+    "WATER RISING!", "makeChip", "showChip", "Next", "NEXT", "next", "DailyQuestUpdate",
+    "SopUI", "ScreenGui", "StatusPill", "ReducedMotion", "InRound", "Cooldown", "Ability",
+}
+local function find(path)
+    local node = game
+    for part in string.gmatch(path, "[^%.]+") do node = node and node:FindFirstChild(part) end
+    return node
+end
+local function excerpt(src, needle, radius)
+    local at = string.find(src, needle, 1, true)
+    if not at then return nil end
+    local a = math.max(1, at - (radius or 260))
+    local b = math.min(#src, at + #needle + (radius or 260))
+    return string.sub(src, a, b)
+end
+for _, path in ipairs(targets) do
+    local node = find(path)
+    assert(node, "missing target: " .. path)
+    print("=== " .. path .. " [" .. node.ClassName .. "] ===")
+    local src = node:IsA("LuaSourceContainer") and node.Source or ""
+    print("SOURCE_BYTES=" .. tostring(#src))
+    for _, needle in ipairs(needles) do
+        local x = excerpt(src, needle, 360)
+        if x then
+            print("--- match: " .. needle .. " ---")
+            print(x)
+        end
+    end
+end
