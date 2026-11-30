@@ -26,9 +26,11 @@ local function required(path, className)
 end
 local function replaceOnce(script, label, old, new)
     local src = script.Source
-    local patched, count = string.gsub(src, old, new, 1)
-    assert(count == 1, label .. " expected exactly one match, got " .. tostring(count))
-    script.Source = patched
+    local startAt, endAt = string.find(src, old, 1, true)
+    assert(startAt, label .. " expected exactly one match, got 0")
+    local secondAt = string.find(src, old, endAt + 1, true)
+    assert(not secondAt, label .. " expected exactly one match, got at least 2")
+    script.Source = string.sub(src, 1, startAt - 1) .. new .. string.sub(src, endAt + 1)
 end
 
 local roundClient = required("StarterPlayer.StarterPlayerScripts.SOPRoundStartV2Client", "LocalScript")
@@ -51,8 +53,8 @@ replaceOnce(roundClient, "water warning event",
 
 -- #4: conservative, reversible endgame pressure. Geometry and collapse cadence stay unchanged.
 replaceOnce(pacing, "protected-pillar release threshold",
-    "local PROTECT_UNTIL = 85",
-    "-- v(approved improvement): release the two protected neighbors earlier for a clearer endgame pressure curve.\n-- Collapse cadence, warning time, sink time, and selection logic remain unchanged.\nlocal PROTECT_UNTIL = 80")
+    "Pacing.PROTECT_UNTIL = 85",
+    "Pacing.PROTECT_UNTIL = 80")
 
 -- #6: small copy hierarchy improvements in already-active white secondary menus.
 replaceOnce(index, "Index helper copy",
