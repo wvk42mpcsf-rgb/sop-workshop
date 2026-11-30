@@ -1,0 +1,9 @@
+{
+  "scripts": 587,
+  "source_packs": 60,
+  "all_original_bytes_verified": true,
+  "zip_sha256": "bd5224ed2b89ff6cd5f7a8de748411661ba96703225d4ac2f22fa797126309e4",
+  "source_bytes": 10882405,
+  "pack_files_bytes": 11037831,
+  "method": "Reassembled every script from the displayed fenced code sections, removed only added display newline where needed, matched manifest byte count and SHA-256. No game tests performed."
+}
