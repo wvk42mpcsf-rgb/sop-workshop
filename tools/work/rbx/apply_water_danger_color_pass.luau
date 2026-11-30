@@ -24,8 +24,8 @@ end
 
 local fx = required("StarterGui.SOPClientScripts.WaterRisingEffects", "LocalScript")
 replaceOnce(fx, "danger color mapping",
-    'local function updateEffects(level)\n    local t = level / 100',
-    'local function updateEffects(level)\n    local t = math.clamp(level / 100, 0, 1)\n    -- Visual-only urgency ramp: amber arrives before the established red high-danger pulse.\n    flashFrame.BackgroundColor3 = t >= 0.7 and Color3.fromRGB(200, 20, 20) or Color3.fromRGB(255, 166, 48)')
+    'local function updateEffects(level)',
+    'local function updateEffects(level)\n    -- Visual-only urgency ramp: amber arrives before the established red high-danger pulse.\n    flashFrame.BackgroundColor3 = level >= 70 and Color3.fromRGB(200, 20, 20) or Color3.fromRGB(255, 166, 48)')
 replaceOnce(fx, "amber warning band",
     'if active and waterLevel > 70 and Players.LocalPlayer:GetAttribute("InRound") == true then',
     'if active and waterLevel > 50 and Players.LocalPlayer:GetAttribute("InRound") == true then')
