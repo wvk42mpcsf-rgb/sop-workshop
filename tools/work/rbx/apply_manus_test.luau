@@ -10,7 +10,9 @@ local output = process.args[2]
 assert(input and output, "usage: lune run apply_manus_test.luau <input.rbxl> <output.rbxl>")
 
 local game = roblox.deserializePlace(fs.readFile(input))
-local view = game:Descend("StarterGui", "BlessingsGUI", "BlessingsView")
+local starterGui = game:FindFirstChild("StarterGui")
+local blessingsGui = starterGui and starterGui:FindFirstChild("BlessingsGUI")
+local view = blessingsGui and blessingsGui:FindFirstChild("BlessingsView")
 assert(view and view:IsA("LocalScript"), "active StarterGui.BlessingsGUI.BlessingsView LocalScript not found")
 assert(view.Disabled ~= true, "BlessingsView is disabled; refusing to edit an archive copy")
 
