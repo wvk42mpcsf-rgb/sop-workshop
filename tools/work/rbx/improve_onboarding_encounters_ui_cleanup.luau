@@ -47,9 +47,12 @@ replaceOnce(roundClient, "start-item hint gate",
 replaceOnce(roundClient, "water warning chip construction",
     "local hint = makeChip(\"GoHint\", 420, 84)\nhint.frame.AnchorPoint = Vector2.new(0.5, 1)\n",
     "local hint = makeChip(\"GoHint\", 420, 84)\nhint.frame.AnchorPoint = Vector2.new(0.5, 1)\n-- Water warning shares the existing announcement lane; no new HUD system or remote is introduced.\n")
-replaceOnce(roundClient, "water warning event",
-    "\t\telseif action == \"SuddenDeath\" or action == \"WaterRising\" then\n\t\t\twaterOn = true\n\t\telseif action == \"Winner\" or action == \"Intermission\" or action == \"ResetToLobby\" then\n\t\t\tlive = false\n\t\t\tendIntro()\n\t\t\thideChip(intro) hideChip(hint)\n\t\t\tif action ~= \"Winner\" then hideChip(callout) table.clear(hits) end\n",
-    "\t\telseif action == \"SuddenDeath\" or action == \"WaterRising\" then\n\t\t\twaterOn = true\n\t\t\t-- Keep the warning out of the tutorial's top slot; if a tutorial card is up, retry once.\n\t\t\tlocal function warnWater()\n\t\t\t\tif not live or not inRound() then return end\n\t\t\t\tif tutorialCardUp() then task.delay(1.25, warnWater) return end\n\t\t\t\tshowChip(callout, ICON_SPLASH, \"WATER RISING!\", \"MOVE TO A SAFE PILLAR OR THE CENTER\", nil, 470)\n\t\t\tend\n\t\t\twarnWater()\n\t\telseif action == \"Winner\" or action == \"Intermission\" or action == \"ResetToLobby\" then\n\t\t\tlive = false\n\t\t\tendIntro()\n\t\t\thideChip(intro) hideChip(hint) hideChip(callout)\n\t\t\tif action ~= \"Winner\" then table.clear(hits) end\n")
+replaceOnce(roundClient, "water warning insertion",
+    "waterOn = true",
+    "waterOn = true\n\t\t\t-- Keep the warning out of the tutorial's top slot; if a tutorial card is up, retry once.\n\t\t\tlocal function warnWater()\n\t\t\t\tif not live or not inRound() then return end\n\t\t\t\tif tutorialCardUp() then task.delay(1.25, warnWater) return end\n\t\t\t\tshowChip(callout, ICON_SPLASH, \"WATER RISING!\", \"MOVE TO A SAFE PILLAR OR THE CENTER\", nil, 470)\n\t\t\tend\n\t\t\twarnWater()")
+replaceOnce(roundClient, "water warning cleanup",
+    "hideChip(intro) hideChip(hint)",
+    "hideChip(intro) hideChip(hint) hideChip(callout)")
 
 -- #4: conservative, reversible endgame pressure. Geometry and collapse cadence stay unchanged.
 replaceOnce(pacing, "protected-pillar release threshold",
