@@ -1,10 +1,13 @@
 name: Roblox Open Cloud check
 
+
 on:
   workflow_dispatch:
 
+
 permissions:
   contents: read
+
 
 jobs:
   universe-check:
@@ -16,18 +19,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           test -n "${ROBLOX_OPEN_CLOUD_API_KEY:-}" || {
             echo "ROBLOX_OPEN_CLOUD_API_KEY is not configured."
             echo "Create it in Settings > Secrets and variables > Actions."
             exit 1
           }
-
           curl --fail-with-body --silent --show-error \
             -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
-            "https://apis.roblox.com/universes/v1/10770059892" \
+            "https://apis.roblox.com/cloud/v2/universes/10770059892" \
             -o response.json
-
           echo "Roblox Open Cloud universe check succeeded."
           cat response.json
           echo
