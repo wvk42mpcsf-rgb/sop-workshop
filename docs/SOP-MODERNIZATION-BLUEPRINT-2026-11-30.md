@@ -78,7 +78,7 @@ Use the Shop language, but keep the round HUD lighter so the arena remains domin
 
 This is more important than adding GUI.
 
-- Use a deliberate six-color pillar palette so neighboring pillars are visually distinct: coral, yellow, mint, blue, purple, and pink.
+- Use a deliberate 12-color pillar palette so all 12 pillars are individually trackable. The palette should anchor itself in the approved Shop-family colors, then add carefully separated lighter, darker, and complementary variants without making the arena neon or reducing top/side readability.
 - Brighten and saturate pillar tops within the approved palette.
 - Make pillar sides clearly darker than tops.
 - Separate sky, water, and pillars by value.

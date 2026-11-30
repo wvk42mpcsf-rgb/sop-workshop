@@ -30,13 +30,11 @@ local roundClient = required("StarterPlayer.StarterPlayerScripts.SOPRoundStartV2
 local backpack = required("StarterPlayer.StarterCharacterScripts.BackpackUI", "LocalScript")
 local quests = required("StarterGui.QuestsGUI.QuestsView", "LocalScript")
 
--- Visual water cue: saturated danger disc and warning gradient; event/timing stays unchanged.
-replaceOnce(roundClient, "water callout outline",
-    'new("UIStroke", { Color = Color3.fromHex("15131F"), Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, chip)',
-    'new("UIStroke", { Color = Color3.fromHex("15131F"), Thickness = 4, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, chip)')
-replaceOnce(roundClient, "water callout disc color",
-    'Size = UDim2.fromOffset(h - 22, h - 22), BackgroundColor3 = GOLD }, chip)',
-    'Size = UDim2.fromOffset(h - 22, h - 22), BackgroundColor3 = name == "CalloutChip" and Color3.fromHex("F2423C") or GOLD }, chip)\n\tnew("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromHex(name == "CalloutChip" and "FF9A2E" or "FFE23A"), Color3.fromHex(name == "CalloutChip" and "C8172E" or "F08A00")) }, disc)')
+-- Visual water cue: the live v1413 source already has the saturated red danger disc and its gradient.
+-- Warm the callout's white face so the existing red disc reads as one coherent danger treatment.
+replaceOnce(roundClient, "water callout face gradient",
+    'ColorSequence.new(WHITE, Color3.fromHex(name == "GoHint" and "FFF4DC" or name == "CalloutChip" and "F0E8FF" or "E6F2FF"))',
+    'ColorSequence.new(WHITE, Color3.fromHex(name == "GoHint" and "FFF4DC" or name == "CalloutChip" and "FFF1E8" or "E6F2FF"))')
 
 -- Visual next-item cue: retain the same server deadline and interval, strengthen Shop-family contrast.
 replaceOnce(backpack, "next-item urgent color", "local NI_URGENT = NI_GOLD", "local NI_URGENT = RED")
