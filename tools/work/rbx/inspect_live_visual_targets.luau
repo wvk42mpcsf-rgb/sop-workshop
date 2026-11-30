@@ -64,3 +64,15 @@ for _, node in ipairs(workspace:GetDescendants()) do
         print(line)
     end
 end
+local arena = workspace:FindFirstChild("Arena")
+assert(arena, "missing Workspace.Arena")
+print("=== Arena pillar BaseParts ===")
+for _, model in ipairs(arena:GetChildren()) do
+    if model:IsA("Model") and (model.Name:match("^Outer%d+$") or model.Name == "MiddlePillar") then
+        for _, node in ipairs(model:GetDescendants()) do
+            if node:IsA("BasePart") then
+                print(string.format("%s size=(%.1f,%.1f,%.1f) color=%s material=%s transparency=%.2f", node:GetFullName(), node.Size.X, node.Size.Y, node.Size.Z, tostring(node.Color), tostring(node.Material), node.Transparency))
+            end
+        end
+    end
+end
