@@ -49,9 +49,6 @@ replaceOnce(backpack, "next-item outline weight", "local niStroke = stroke(niPil
 replaceOnce(quests, "quests surface palette",
     'local PARCH = { hex("FFF6D6"), hex("F6E2A8"), hex("DDBB72") } -- the rolled ends',
     'local PARCH = { hex("FFFFFF"), hex("F3F7FF"), hex("DDE8FA") } -- clean Shop-family white/blue surface')
-replaceOnce(quests, "quests scroll accent",
-    'ScrollBarImageColor3 = hex("C9B27A")',
-    'ScrollBarImageColor3 = hex("6CAAF4")')
 
 assert(string.find(roundClient.Source, 'name == "CalloutChip" and Color3.fromHex("F2423C")', 1, true), "water visual cue missing")
 assert(string.find(backpack.Source, "local NI_URGENT = RED", 1, true), "next-item urgent cue missing")
