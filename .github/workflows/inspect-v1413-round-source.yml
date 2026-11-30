@@ -37,5 +37,11 @@ jobs:
           for line in string.gmatch(src, '[^\n]+') do
             if string.find(line, 'action ==', 1, true) or string.find(line, 'sfx("KO"', 1, true) then print(line) end
           end
+          for _, needle in ipairs({'elseif action == "RoundStart" then','elseif action == "SuddenDeath" then','elseif action == "WaterRising" then','elseif action == "Winner" then','elseif action == "ResetToLobby" then'}) do
+            local pos=string.find(src,needle,1,true)
+            print('\n=== CONTEXT '..needle..' ===')
+            assert(pos, 'missing '..needle)
+            print(string.sub(src,pos,pos+520))
+          end
           LUA
           lune run /tmp/inspect.luau /tmp/place.rbxl
