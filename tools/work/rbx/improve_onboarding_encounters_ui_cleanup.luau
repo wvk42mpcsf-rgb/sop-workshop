@@ -30,7 +30,7 @@ local function replaceOnce(script, label, old, new)
 end
 
 local roundClient = required("StarterPlayer.StarterPlayerScripts.SOPRoundStartV2Client", "LocalScript")
-local pacing = required("ServerScriptService.SuddenDeathPacing", "Script")
+local pacing = required("ServerScriptService.SuddenDeathPacing", "ModuleScript")
 local index = required("StarterGui.IndexGUI.IndexView", "LocalScript")
 local quests = required("StarterGui.QuestsGUI.QuestsView", "LocalScript")
 
