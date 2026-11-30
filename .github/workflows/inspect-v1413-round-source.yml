@@ -33,10 +33,9 @@ jobs:
           local g=roblox.deserializePlace(fs.readFile(p.args[1]))
           local n=g:FindFirstChild('StarterGui'):FindFirstChild('SOPClientScripts'):FindFirstChild('RoundUILocalScript')
           assert(n and n:IsA('LocalScript')); local src=n.Source
-          for _, needle in ipairs({'RoundStart','SuddenDeath','WaterRising','Winner','ResetToLobby','sfx("KO"'}) do
-            print('\n=== '..needle..' ===')
-            local pos=string.find(src,needle,1,true)
-            if not pos then print('NOT FOUND') else print(string.sub(src,math.max(1,pos-220),math.min(#src,pos+380))) end
+          print('\n=== LIVE ACTION HANDLERS ===')
+          for line in string.gmatch(src, '[^\n]+') do
+            if string.find(line, 'action ==', 1, true) or string.find(line, 'sfx("KO"', 1, true) then print(line) end
           end
           LUA
           lune run /tmp/inspect.luau /tmp/place.rbxl
