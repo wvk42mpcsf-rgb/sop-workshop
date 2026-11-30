@@ -19,10 +19,12 @@ assert(view.Disabled ~= true, "BlessingsView is disabled; refusing to edit an ar
 local source = view.Source
 assert(not string.find(source, "Manus Test", 1, true), "Manus Test is already present; refusing a duplicate patch")
 
-local needle = '\t{name="Chronos", rarity="CELESTIAL", desc="Freeze time for everyone else for 7 s"},\n\t}'
-local replacement = '\t{name="Chronos", rarity="CELESTIAL", desc="Freeze time for everyone else for 7 s"},\n\t{name="Manus Test", rarity="COMMON", desc="Display-only GUI test blessing"},\n\t}'
-local patched, count = string.gsub(source, needle, replacement, 1)
-assert(count == 1, "could not find the expected v1405 blessing-list anchor")
+local chronos = string.find(source, 'name="Chronos", rarity="CELESTIAL", desc="Freeze time for everyone else for 7 s"', 1, true)
+assert(chronos, "could not find the expected v1405 blessing-list anchor")
+local lineEnd = string.find(source, "\n", chronos, true)
+assert(lineEnd, "Chronos entry has no line ending")
+local insertion = '\t{name="Manus Test", rarity="COMMON", desc="Display-only GUI test blessing"},\n'
+local patched = string.sub(source, 1, lineEnd) .. insertion .. string.sub(source, lineEnd + 1)
 view.Source = patched
 
 fs.writeFile(output, roblox.serializePlace(game))
