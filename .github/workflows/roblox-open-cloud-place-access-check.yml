@@ -1,0 +1,86 @@
+name: Roblox Open Cloud place access check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  place-access-check:
+    runs-on: ubuntu-latest
+    env:
+      ROBLOX_OPEN_CLOUD_API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY }}
+    steps:
+      - name: Check secret is configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ROBLOX_OPEN_CLOUD_API_KEY:-}" || {
+            echo "ROBLOX_OPEN_CLOUD_API_KEY is not configured."
+            echo "Create it in Settings > Secrets and variables > Actions."
+            exit 1
+          }
+          echo "Secret is configured."
+
+      - name: Read current live place version
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+            "https://apis.roblox.com/assets/v1/assets/124238640493920/versions?limit=1&sortOrder=Desc" \
+            -o versions.json
+          VERSION="$(jq -r '(.assetVersions[0].path // empty) | split("/") | .[-1]' versions.json)"
+          test -n "$VERSION" || { echo "Could not determine the latest place version."; exit 1; }
+          echo "LIVE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Current live place version: $VERSION"
+
+      - name: Download that exact version
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+            "https://apis.roblox.com/asset-delivery-api/v1/assetId/124238640493920?version=${LIVE_VERSION}" \
+            -o delivery.json
+          LOCATION="$(jq -r '.location // empty' delivery.json)"
+          test -n "$LOCATION" || { echo "No download location returned."; exit 1; }
+          curl --fail --silent --show-error --location "$LOCATION" -o place.bin
+          echo "Downloaded place version ${LIVE_VERSION}."
+
+      - name: Verify the downloaded file
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIZE="$(stat -c%s place.bin)"
+          echo "Downloaded size: ${SIZE} bytes"
+          test "$SIZE" -gt 1000000 || { echo "File too small to be a place file."; exit 1; }
+          test "$SIZE" -lt 200000000 || { echo "File unexpectedly large."; exit 1; }
+          if head -c 2 place.bin | od -An -tx1 | grep -q "1f 8b"; then
+            echo "Download arrived gzip-compressed; decompressing to check."
+            gunzip -c place.bin > place.rbxl
+          else
+            cp place.bin place.rbxl
+          fi
+          MAGIC="$(head -c 8 place.rbxl)"
+          test "$MAGIC" = "<roblox!" || { echo "File does not start with the expected place header."; exit 1; }
+          echo "Place file verified: non-empty, reasonable size, valid place header."
+
+      - name: Probe read-only access to the place
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLACE_NAME="$(curl --fail-with-body --silent --show-error -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" "https://apis.roblox.com/cloud/v2/universes/10770059892/places/124238640493920" | jq -r '.displayName // empty')"
+          test -n "$PLACE_NAME" || { echo "Could not read the place."; exit 1; }
+          echo "Place read OK: ${PLACE_NAME}"
+          echo "Publish permission cannot be proven by any read-only call."
+          echo "What this check proves: the key can read the universe, the place, its version list, and download the place file."
+          echo "Publish itself is only proven by publishing, which this workflow never does."
+
+      - name: Delete the downloaded place file
+        if: always()
+        shell: bash
+        run: |
+          rm -f place.bin place.rbxl versions.json delivery.json
+          test ! -e place.bin && test ! -e place.rbxl && echo "Downloaded place file deleted."
