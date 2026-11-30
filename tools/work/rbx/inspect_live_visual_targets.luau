@@ -51,3 +51,16 @@ for _, path in ipairs(targets) do
         end
     end
 end
+
+local workspace = game:GetService("Workspace")
+print("=== Workspace arena candidates ===")
+for _, node in ipairs(workspace:GetDescendants()) do
+    local n = string.lower(node.Name)
+    if n:find("arena", 1, true) or n:find("pillar", 1, true) or n:find("outer", 1, true) then
+        local line = node:GetFullName() .. " [" .. node.ClassName .. "]"
+        if node:IsA("BasePart") then
+            line ..= string.format(" size=(%.1f,%.1f,%.1f) color=%s material=%s", node.Size.X, node.Size.Y, node.Size.Z, tostring(node.Color), tostring(node.Material))
+        end
+        print(line)
+    end
+end
