@@ -12,19 +12,20 @@ local game = roblox.deserializePlace(fs.readFile(input))
 local arena = game:GetService("Workspace"):FindFirstChild("Arena")
 assert(arena, "missing exact instance path: Workspace.Arena")
 
+local function c(r, g, b) return Color3.new(r / 255, g / 255, b / 255) end
 local palette = {
-    Color3.fromRGB(242, 66, 60),   -- coral
-    Color3.fromRGB(255, 190, 59),  -- mango
-    Color3.fromRGB(36, 209, 154),  -- mint
-    Color3.fromRGB(34, 199, 214),  -- lagoon
-    Color3.fromRGB(33, 150, 243),  -- sky
-    Color3.fromRGB(172, 84, 241),  -- violet
-    Color3.fromRGB(255, 92, 168),  -- pink
-    Color3.fromRGB(184, 225, 75),  -- lime
-    Color3.fromRGB(255, 122, 61),  -- orange
-    Color3.fromRGB(20, 184, 166),  -- teal
-    Color3.fromRGB(78, 123, 255),  -- blue
-    Color3.fromRGB(217, 76, 219),  -- magenta
+    c(242, 66, 60),   -- coral
+    c(255, 190, 59),  -- mango
+    c(36, 209, 154),  -- mint
+    c(34, 199, 214),  -- lagoon
+    c(33, 150, 243),  -- sky
+    c(172, 84, 241),  -- violet
+    c(255, 92, 168),  -- pink
+    c(184, 225, 75),  -- lime
+    c(255, 122, 61),  -- orange
+    c(20, 184, 166),  -- teal
+    c(78, 123, 255),  -- blue
+    c(217, 76, 219),  -- magenta
 }
 
 local expectedNames = { "PlatformCover", "capital_geom", "shaft_geom", "abacus_geom" }
