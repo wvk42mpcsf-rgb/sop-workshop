@@ -1,0 +1,36 @@
+name: Apply item heartbeat visual pass
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  patch-and-publish:
+    runs-on: ubuntu-latest
+    env:
+      ROBLOX_OPEN_CLOUD_API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY }}
+      UNIVERSE_ID: "10770059892"
+      PLACE_ID: "124238640493920"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lune
+        run: |
+          set -euo pipefail; test -n "${ROBLOX_OPEN_CLOUD_API_KEY:-}"; curl -fsSL "https://github.com/lune-org/lune/releases/download/v0.11.1/lune-0.11.1-linux-x86_64.zip" -o /tmp/lune.zip; unzip -q /tmp/lune.zip -d /tmp/lune; install -m 0755 /tmp/lune/lune /usr/local/bin/lune
+      - name: Download exact current live place
+        run: |
+          set -euo pipefail; api=https://apis.roblox.com; curl -fsS -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/assets/v1/assets/$PLACE_ID/versions?limit=1&sortOrder=Desc" -o /tmp/v.json; BASE_VERSION=$(jq -r '(.assetVersions[0].path//empty)|split("/")|.[-1]' /tmp/v.json); test -n "$BASE_VERSION"; echo BASE_VERSION=$BASE_VERSION >> "$GITHUB_ENV"; curl -fsS -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/asset-delivery-api/v1/assetId/$PLACE_ID?version=$BASE_VERSION" -o /tmp/d.json; curl -fsSL "$(jq -r .location /tmp/d.json)" -o /tmp/live; if head -c2 /tmp/live|od -An -tx1|grep -q '1f 8b'; then gunzip -c /tmp/live > "pre.rbxl"; else cp /tmp/live pre.rbxl; fi; test $(stat -c%s pre.rbxl) -gt 20000000
+      - name: Patch and verify one client script
+        run: |
+          set -euo pipefail; lune run tools/work/rbx/apply_item_heartbeat_visual_pass.luau pre.rbxl candidate.rbxl; lune run INSTINCT/tools/verify-place.luau candidate.rbxl pre.rbxl | grep -q 'RESULT: looks like the full game'; cat >/tmp/check.luau <<'LUA'
+          local fs=require("@lune/fs");local r=require("@lune/roblox");local p=require("@lune/process")
+          local function S(f)local g=r.deserializePlace(fs.readFile(f));local t={} for _,x in g:GetDescendants() do if x:IsA("LuaSourceContainer") then t[x:GetFullName()]=x.Source end end return t end
+          local a=S(p.args[1]);local b=S(p.args[2]);local changed={};for k,v in a do assert(b[k],"removed script") if b[k]~=v then table.insert(changed,k) end end;for k in b do assert(a[k],"added script") end
+          assert(#changed==1 and changed[1]=="StarterPlayer.StarterCharacterScripts.BackpackUI","unexpected script diff")
+          local s=b[changed[1]];assert(s:find('local NI_W, NI_H = 224, 42',1,true));assert(s:find('local NI_TEXT = 20',1,true));assert(s:find('Color3.fromRGB(20, 52, 77)',1,true));print("Verified one-script heartbeat visual diff")
+          LUA
+          lune run /tmp/check.luau pre.rbxl candidate.rbxl
+      - name: Recheck and publish privately
+        run: |
+          set -euo pipefail; api=https://apis.roblox.com; curl -fsS -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/assets/v1/assets/$PLACE_ID/versions?limit=1&sortOrder=Desc" -o /tmp/recheck.json; test "$(jq -r '(.assetVersions[0].path//empty)|split("/")|.[-1]' /tmp/recheck.json)" = "$BASE_VERSION"; code=$(curl -sS -o /tmp/pub.json -w '%{http_code}' -X POST "$api/universes/v1/$UNIVERSE_ID/places/$PLACE_ID/versions?versionType=Published" -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" -H 'Content-Type: application/octet-stream' --data-binary @candidate.rbxl); case $code in 2??) ;; *) cat /tmp/pub.json; exit 1;; esac
+      - name: Verify post-publish bytes and PRIVATE visibility
+        run: |
+          set -euo pipefail; api=https://apis.roblox.com; for i in $(seq 1 20); do curl -fsS -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/assets/v1/assets/$PLACE_ID/versions?limit=1&sortOrder=Desc" -o /tmp/post.json; NEW_VERSION=$(jq -r '(.assetVersions[0].path//empty)|split("/")|.[-1]' /tmp/post.json); [ -n "$NEW_VERSION" ] && [ "$NEW_VERSION" -gt "$BASE_VERSION" ] && break; sleep 3; done; test "$NEW_VERSION" -gt "$BASE_VERSION"; curl -fsS -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/asset-delivery-api/v1/assetId/$PLACE_ID?version=$NEW_VERSION" -o /tmp/d2.json; curl -fsSL "$(jq -r .location /tmp/d2.json)" -o /tmp/post; if head -c2 /tmp/post|od -An -tx1|grep -q '1f 8b'; then gunzip -c /tmp/post > post.rbxl; else cp /tmp/post post.rbxl; fi; cmp -s candidate.rbxl post.rbxl; test "$(curl -fsS -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/cloud/v2/universes/$UNIVERSE_ID"|jq -r .visibility)" = PRIVATE; echo "Verified private publish: v$NEW_VERSION; rollback is v$BASE_VERSION"
