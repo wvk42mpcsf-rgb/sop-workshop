@@ -65,6 +65,7 @@ jobs:
           local process = require("@lune/process")
           local before = roblox.deserializePlace(fs.readFile(process.args[1]))
           local after = roblox.deserializePlace(fs.readFile(process.args[2]))
+          local Color3 = roblox.Color3
           local function sources(root)
             local out, count = {}, 0
             for _, d in root:GetDescendants() do if d:IsA("LuaSourceContainer") then out[d:GetFullName()] = d.Source count += 1 end end

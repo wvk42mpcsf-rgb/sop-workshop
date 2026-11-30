@@ -3,6 +3,7 @@
 local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
 local process = require("@lune/process")
+local Color3 = roblox.Color3
 
 local input = process.args[1]
 local output = process.args[2]
