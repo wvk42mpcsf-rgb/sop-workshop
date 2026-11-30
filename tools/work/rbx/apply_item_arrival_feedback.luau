@@ -14,8 +14,8 @@ for part in string.gmatch("StarterPlayer.StarterCharacterScripts.BackpackUI", "[
 assert(node and node:IsA("LocalScript"), "missing exact BackpackUI LocalScript")
 assert(node.Disabled ~= true, "BackpackUI is disabled")
 
-local old = 'niState.popAt = -100 -- v265 (the owner: getting an item shows NOTHING): no "NEW ITEM!" flash, the countdown just restarts'
-local new = 'niState.popAt = calmFx() and -100 or now -- item arrival cue: NEW ITEM! flash is enabled unless visual effects are reduced'
+local old = 'niState.popAt = -100'
+local new = 'niState.popAt = calmFx() and -100 or now'
 local src = node.Source
 local firstAt, firstEnd = string.find(src, old, 1, true)
 assert(firstAt, "item-arrival branches expected exactly two live anchors, got 0")
