@@ -16,12 +16,12 @@ assert(arena, "missing exact instance path: Workspace.Arena")
 
 local function c(r, g, b) return Color3.new(r / 255, g / 255, b / 255) end
 local palette = {
-    c(242, 66, 60),   -- coral
-    c(255, 190, 59),  -- mango
+    c(232, 62, 140),  -- berry
+    c(0, 194, 168),   -- aqua
     c(36, 209, 154),  -- mint
-    c(34, 199, 214),  -- lagoon
-    c(33, 150, 243),  -- sky
-    c(172, 84, 241),  -- violet
+    c(255, 138, 61),  -- tangerine
+    c(0, 184, 217),   -- lagoon blue
+    c(139, 92, 246),  -- violet
     c(255, 92, 168),  -- pink
     c(184, 225, 75),  -- lime
     c(255, 122, 61),  -- orange
