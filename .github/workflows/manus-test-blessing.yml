@@ -1,0 +1,201 @@
+name: Manus Test blessing GUI patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  patch-and-publish:
+    runs-on: ubuntu-latest
+    env:
+      ROBLOX_OPEN_CLOUD_API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY }}
+      UNIVERSE_ID: "10770059892"
+      PLACE_ID: "124238640493920"
+    steps:
+      - name: Check out repository tools
+        uses: actions/checkout@v4
+
+      - name: Check secret and install Lune
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ROBLOX_OPEN_CLOUD_API_KEY:-}" || {
+            echo "ROBLOX_OPEN_CLOUD_API_KEY is not configured."
+            exit 1
+          }
+          curl --fail --silent --show-error --location \
+            "https://github.com/lune-org/lune/releases/download/v0.11.1/lune-0.11.1-linux-x86_64.zip" \
+            -o /tmp/lune.zip
+          unzip -q /tmp/lune.zip -d /tmp/lune
+          install -m 0755 /tmp/lune/lune /usr/local/bin/lune
+          lune --version
+
+      - name: Download the exact current live version as the immutable backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://apis.roblox.com"
+          curl --fail --silent --show-error \
+            -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+            "${api}/assets/v1/assets/${PLACE_ID}/versions?limit=1&sortOrder=Desc" \
+            -o /tmp/versions.json
+          BASE_VERSION="$(jq -r '(.assetVersions[0].path // empty) | split("/") | .[-1]' /tmp/versions.json)"
+          test -n "${BASE_VERSION}" || { echo "Could not determine the current live version."; exit 1; }
+          echo "BASE_VERSION=${BASE_VERSION}" >> "$GITHUB_ENV"
+          echo "Current live version: ${BASE_VERSION}"
+          curl --fail --silent --show-error \
+            -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+            "${api}/asset-delivery-api/v1/assetId/${PLACE_ID}?version=${BASE_VERSION}" \
+            -o /tmp/delivery.json
+          LOCATION="$(jq -r '.location // empty' /tmp/delivery.json)"
+          test -n "${LOCATION}" || { echo "No download location returned."; exit 1; }
+          curl --fail --silent --show-error --location "${LOCATION}" -o "pre-v${BASE_VERSION}.bin"
+          if head -c 2 "pre-v${BASE_VERSION}.bin" | od -An -tx1 | grep -q "1f 8b"; then
+            gunzip -c "pre-v${BASE_VERSION}.bin" > "pre-v${BASE_VERSION}.rbxl"
+          else
+            cp "pre-v${BASE_VERSION}.bin" "pre-v${BASE_VERSION}.rbxl"
+          fi
+          SIZE="$(stat -c%s "pre-v${BASE_VERSION}.rbxl")"
+          test "${SIZE}" -gt 20000000 || { echo "Backup is unexpectedly small: ${SIZE}"; exit 1; }
+          echo "Immutable backup saved: pre-v${BASE_VERSION}.rbxl (${SIZE} bytes)"
+
+      - name: Verify the starting place is the full game
+        shell: bash
+        run: |
+          set -euo pipefail
+          lune run INSTINCT/tools/verify-place.luau "pre-v${BASE_VERSION}.rbxl" | tee /tmp/pre-verify.txt
+          grep -q 'RESULT: looks like the full game' /tmp/pre-verify.txt
+
+      - name: Apply only the Manus Test GUI patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          lune run tools/work/rbx/apply_manus_test.luau "pre-v${BASE_VERSION}.rbxl" candidate.rbxl
+          test -s candidate.rbxl
+
+      - name: Verify candidate integrity and exact script diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          lune run INSTINCT/tools/verify-place.luau candidate.rbxl "pre-v${BASE_VERSION}.rbxl" | tee /tmp/candidate-verify.txt
+          grep -q 'RESULT: looks like the full game' /tmp/candidate-verify.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          script = r'''
+          local fs = require("@lune/fs")
+          local roblox = require("@lune/roblox")
+          local process = require("@lune/process")
+          local before = roblox.deserializePlace(fs.readFile(process.args[1]))
+          local after = roblox.deserializePlace(fs.readFile(process.args[2]))
+          local function sources(root)
+            local out, count = {}, 0
+            for _, d in root:GetDescendants() do
+              if d:IsA("LuaSourceContainer") then
+                out[d:GetFullName()] = d.Source
+                count += 1
+              end
+            end
+            return out, count
+          end
+          local a, ac = sources(before)
+          local b, bc = sources(after)
+          assert(ac == bc, "LuaSourceContainer count changed")
+          local changed = {}
+          for path, src in a do
+            assert(b[path] ~= nil, "script removed: " .. path)
+            if b[path] ~= src then table.insert(changed, path) end
+          end
+          for path in b do assert(a[path] ~= nil, "script added: " .. path) end
+          assert(#changed == 1, "expected exactly one changed script, got " .. #changed)
+          assert(changed[1] == "game.StarterGui.BlessingsGUI.BlessingsView", "unexpected changed script: " .. changed[1])
+          assert(string.find(b[changed[1]], "Manus Test", 1, true), "Manus Test missing from candidate")
+          print("Exact script diff verified:", changed[1])
+          print("Gameplay systems changed: none")
+          '''
+          Path('/tmp/verify_sources.luau').write_text(script)
+          subprocess.run(['lune', 'run', '/tmp/verify_sources.luau', f'pre-v{__import__("os").environ["BASE_VERSION"]}.rbxl', 'candidate.rbxl'], check=True)
+          PY
+          BASE_SIZE="$(stat -c%s "pre-v${BASE_VERSION}.rbxl")"
+          CAND_SIZE="$(stat -c%s candidate.rbxl)"
+          DELTA=$((CAND_SIZE - BASE_SIZE))
+          [ "${DELTA}" -ge 0 ] || DELTA=$((-DELTA))
+          echo "Candidate size: ${CAND_SIZE} bytes; absolute delta: ${DELTA} bytes"
+          test "${DELTA}" -lt 1048576 || { echo "Candidate size changed by more than 1 MiB."; exit 1; }
+
+      - name: Re-check live version immediately before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+            "https://apis.roblox.com/assets/v1/assets/${PLACE_ID}/versions?limit=1&sortOrder=Desc" \
+            -o /tmp/prepublish-versions.json
+          NOW_VERSION="$(jq -r '(.assetVersions[0].path // empty) | split("/") | .[-1]' /tmp/prepublish-versions.json)"
+          echo "Live version immediately before publish: ${NOW_VERSION}"
+          test "${NOW_VERSION}" = "${BASE_VERSION}" || {
+            echo "Live version moved from ${BASE_VERSION} to ${NOW_VERSION}; refusing to publish stale work."
+            exit 1
+          }
+
+      - name: Publish the whole verified place
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --location --request POST \
+            "https://apis.roblox.com/universes/v1/${UNIVERSE_ID}/places/${PLACE_ID}/versions?versionType=Published" \
+            -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @candidate.rbxl \
+            -o /tmp/publish-response.json -w '%{http_code}')"
+          echo "Publish HTTP status: ${status}"
+          case "${status}" in 2??) ;; *) echo "Publish failed; no successful publication was confirmed."; exit 1;; esac
+          echo "Publish request accepted."
+
+      - name: Verify the newly published version and private visibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://apis.roblox.com"
+          NEW_VERSION=""
+          for _ in $(seq 1 20); do
+            curl --fail --silent --show-error \
+              -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+              "${api}/assets/v1/assets/${PLACE_ID}/versions?limit=1&sortOrder=Desc" \
+              -o /tmp/post-versions.json
+            NEW_VERSION="$(jq -r '(.assetVersions[0].path // empty) | split("/") | .[-1]' /tmp/post-versions.json)"
+            if [ -n "${NEW_VERSION}" ] && [ "${NEW_VERSION}" -gt "${BASE_VERSION}" ]; then break; fi
+            sleep 3
+          done
+          test -n "${NEW_VERSION}" && [ "${NEW_VERSION}" -gt "${BASE_VERSION}" ] || { echo "Could not confirm a new version after publish."; exit 1; }
+          echo "New live version: ${NEW_VERSION}"
+          echo "NEW_VERSION=${NEW_VERSION}" >> "$GITHUB_ENV"
+          curl --fail --silent --show-error \
+            -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+            "${api}/asset-delivery-api/v1/assetId/${PLACE_ID}?version=${NEW_VERSION}" \
+            -o /tmp/post-delivery.json
+          LOCATION="$(jq -r '.location // empty' /tmp/post-delivery.json)"
+          test -n "${LOCATION}" || { echo "No post-publish download location returned."; exit 1; }
+          curl --fail --silent --show-error --location "${LOCATION}" -o /tmp/post-place.bin
+          if head -c 2 /tmp/post-place.bin | od -An -tx1 | grep -q "1f 8b"; then
+            gunzip -c /tmp/post-place.bin > post-published.rbxl
+          else
+            cp /tmp/post-place.bin post-published.rbxl
+          fi
+          cmp -s candidate.rbxl post-published.rbxl || { echo "Post-publish download is not byte-for-byte identical to candidate.rbxl."; exit 1; }
+          lune run INSTINCT/tools/verify-place.luau post-published.rbxl candidate.rbxl | tee /tmp/post-verify.txt
+          grep -q 'RESULT: looks like the full game' /tmp/post-verify.txt
+          visibility="$(curl --fail --silent --show-error \
+            -H "x-api-key: ${ROBLOX_OPEN_CLOUD_API_KEY}" \
+            "${api}/cloud/v2/universes/${UNIVERSE_ID}" | jq -r '.visibility // empty')"
+          echo "Universe visibility: ${visibility}"
+          test "${visibility}" = "PRIVATE" || { echo "Universe is not PRIVATE; refusing to call this verified."; exit 1; }
+          echo "Verified publish: v${NEW_VERSION}; rollback is v${BASE_VERSION}."
+
+      - name: Always remove place files and secret-bearing response files
+        if: always()
+        shell: bash
+        run: |
+          rm -f pre-v*.bin pre-v*.rbxl candidate.rbxl post-published.rbxl /tmp/versions.json /tmp/delivery.json /tmp/publish-response.json /tmp/post-versions.json /tmp/post-delivery.json /tmp/post-place.bin
