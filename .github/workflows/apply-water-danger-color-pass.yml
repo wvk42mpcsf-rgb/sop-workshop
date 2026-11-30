@@ -44,18 +44,6 @@ jobs:
           set -euo pipefail
           lune run INSTINCT/tools/verify-place.luau "pre-v${BASE_VERSION}.rbxl" | tee /tmp/pre-verify.txt
           grep -q 'RESULT: looks like the full game' /tmp/pre-verify.txt
-          cat > /tmp/inspect_water_target.luau <<'LUA'
-          local fs = require("@lune/fs")
-          local roblox = require("@lune/roblox")
-          local process = require("@lune/process")
-          local game = roblox.deserializePlace(fs.readFile(process.args[1]))
-          local node = game:FindFirstChild("StarterGui"):FindFirstChild("SOPClientScripts"):FindFirstChild("WaterRisingEffects")
-          assert(node and node:IsA("LocalScript"), "missing live water target")
-          print("--- LIVE WaterRisingEffects SOURCE ---")
-          print(node.Source)
-          print("--- END LIVE SOURCE ---")
-          LUA
-          lune run /tmp/inspect_water_target.luau "pre-v${BASE_VERSION}.rbxl"
           lune run tools/work/rbx/apply_water_danger_color_pass.luau "pre-v${BASE_VERSION}.rbxl" candidate.rbxl
           test -s candidate.rbxl
       - name: Verify exact one-script diff, protected paths, and size
@@ -88,8 +76,8 @@ jobs:
           for _, path in changed do for _, token in protected do assert(not string.find(path, token, 1, true), "protected path changed: " .. path) end end
           local src = b["StarterGui.SOPClientScripts.WaterRisingEffects"]
           assert(string.find(src, "Color3.fromRGB(255, 166, 48)", 1, true), "amber color missing")
-          assert(string.find(src, "waterLevel > 50", 1, true), "mid-rise warning missing")
-          assert(string.find(src, "waterLevel > 70 and 0.55 or 0.78", 1, true), "opacity mapping missing")
+          assert(string.find(src, "active and level > 50", 1, true), "mid-rise warning missing")
+          assert(string.find(src, "local high = level > 70", 1, true), "high-danger color mapping missing")
           print("Exact one-script active water warning diff verified; protected paths unchanged.")
           LUA
           lune run /tmp/verify_visual_diff.luau "pre-v${BASE_VERSION}.rbxl" candidate.rbxl

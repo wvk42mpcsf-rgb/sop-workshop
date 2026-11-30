@@ -24,17 +24,14 @@ end
 
 local fx = required("StarterGui.SOPClientScripts.WaterRisingEffects", "LocalScript")
 replaceOnce(fx, "danger color mapping",
-    'local function updateEffects(level)',
-    'local function updateEffects(level)\n    -- Visual-only urgency ramp: amber arrives before the established red high-danger pulse.\n    flashFrame.BackgroundColor3 = level >= 70 and Color3.fromRGB(200, 20, 20) or Color3.fromRGB(255, 166, 48)')
+    'local function refresh()',
+    'local function refresh()\n    -- Visual-only urgency ramp: amber arrives before the established red high-danger pulse.\n    local high = level > 70\n    for _, edge in warning:GetChildren() do\n        if edge:IsA("Frame") then edge.BackgroundColor3 = high and Color3.fromRGB(247, 116, 106) or Color3.fromRGB(255, 166, 48) end\n    end')
 replaceOnce(fx, "amber warning band",
-    'if active and waterLevel > 70 and Players.LocalPlayer:GetAttribute("InRound") == true then',
-    'if active and waterLevel > 50 and Players.LocalPlayer:GetAttribute("InRound") == true then')
-replaceOnce(fx, "danger pulse opacity",
-    'TweenService:Create(flashFrame, info, { BackgroundTransparency = 0.55 }):Play()',
-    'local opacity = waterLevel > 70 and 0.55 or 0.78\n            TweenService:Create(flashFrame, info, { BackgroundTransparency = opacity }):Play()')
+    'active and level > 70 and player:GetAttribute("InRound") == true',
+    'active and level > 50 and player:GetAttribute("InRound") == true')
 assert(string.find(fx.Source, "Color3.fromRGB(255, 166, 48)", 1, true), "amber color missing")
-assert(string.find(fx.Source, 'waterLevel > 50', 1, true), "mid-rise warning band missing")
-assert(string.find(fx.Source, 'waterLevel > 70 and 0.55 or 0.78', 1, true), "danger opacity mapping missing")
+assert(string.find(fx.Source, 'active and level > 50', 1, true), "mid-rise warning band missing")
+assert(string.find(fx.Source, 'local high = level > 70', 1, true), "high-danger color mapping missing")
 fs.writeFile(output, roblox.serializePlace(game))
 print("Patched exact path:")
 print(" - " .. fx:GetFullName() .. " (amber mid-rise / red high-danger edge warning)")
