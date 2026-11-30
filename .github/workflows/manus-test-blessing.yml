@@ -110,7 +110,7 @@ jobs:
           end
           for path in b do assert(a[path] ~= nil, "script added: " .. path) end
           assert(#changed == 1, "expected exactly one changed script, got " .. #changed)
-          assert(changed[1] == "game.StarterGui.BlessingsGUI.BlessingsView", "unexpected changed script: " .. changed[1])
+          assert(changed[1] == "StarterGui.BlessingsGUI.BlessingsView", "unexpected changed script: " .. changed[1])
           assert(string.find(b[changed[1]], "Manus Test", 1, true), "Manus Test missing from candidate")
           print("Exact script diff verified:", changed[1])
           print("Gameplay systems changed: none")
