@@ -19,7 +19,9 @@ local function required(path, className)
     end
     assert(node, "missing exact instance path: " .. path)
     if className then assert(node:IsA(className), path .. " is not " .. className) end
-    assert(node.Disabled ~= true, path .. " is disabled; refusing to edit an archive copy")
+    if node:IsA("Script") or node:IsA("LocalScript") then
+        assert(node.Disabled ~= true, path .. " is disabled; refusing to edit an archive copy")
+    end
     return node
 end
 local function replaceOnce(script, label, old, new)
