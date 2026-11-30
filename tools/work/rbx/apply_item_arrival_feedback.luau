@@ -16,15 +16,15 @@ assert(node.Disabled ~= true, "BackpackUI is disabled")
 
 local old = 'niState.popAt = -100 -- v265 (the owner: getting an item shows NOTHING): no "NEW ITEM!" flash, the countdown just restarts'
 local new = 'niState.popAt = calmFx() and -100 or now -- item arrival cue: NEW ITEM! flash is enabled unless visual effects are reduced'
-local function replaceOnce(label)
-    local src = node.Source
-    local at, endAt = string.find(src, old, 1, true)
-    assert(at, label .. " expected exactly one live anchor")
-    assert(not string.find(src, old, endAt + 1, true), label .. " expected only one remaining live anchor")
-    node.Source = string.sub(src, 1, at - 1) .. new .. string.sub(src, endAt + 1)
-end
-replaceOnce("first item-arrival branch")
-replaceOnce("second item-arrival branch")
+local src = node.Source
+local firstAt, firstEnd = string.find(src, old, 1, true)
+assert(firstAt, "item-arrival branches expected exactly two live anchors, got 0")
+local secondAt, secondEnd = string.find(src, old, firstEnd + 1, true)
+assert(secondAt, "item-arrival branches expected exactly two live anchors, got 1")
+assert(not string.find(src, old, secondEnd + 1, true), "item-arrival branches expected exactly two live anchors, got at least 3")
+src = string.sub(src, 1, secondAt - 1) .. new .. string.sub(src, secondEnd + 1)
+src = string.sub(src, 1, firstAt - 1) .. new .. string.sub(src, firstEnd + 1)
+node.Source = src
 
 assert(string.find(node.Source, "calmFx() and -100 or now", 1, true), "item-arrival feedback anchor missing")
 fs.writeFile(output, roblox.serializePlace(game))
