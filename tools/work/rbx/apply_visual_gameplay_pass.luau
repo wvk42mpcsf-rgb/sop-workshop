@@ -40,7 +40,9 @@ replaceOnce(roundClient, "water callout disc color",
 
 -- Visual next-item cue: retain the same server deadline and interval, strengthen Shop-family contrast.
 replaceOnce(backpack, "next-item urgent color", "local NI_URGENT = NI_GOLD", "local NI_URGENT = RED")
-replaceOnce(backpack, "next-item face fill", "BackgroundColor3 = SLOT_INK,\n\tBackgroundTransparency = 0,", "BackgroundColor3 = WHITE,\n\tBackgroundTransparency = 0,")
+replaceOnce(backpack, "next-item face fill",
+    'Name = "NextItemTimer",\n\tAnchorPoint = Vector2.new(0.5, 1),\n\tPosition = UDim2.new(0.5, 0, 1, -76),\n\tSize = UDim2.fromOffset(NI_W, NI_H),\n\tBackgroundColor3 = SLOT_INK,',
+    'Name = "NextItemTimer",\n\tAnchorPoint = Vector2.new(0.5, 1),\n\tPosition = UDim2.new(0.5, 0, 1, -76),\n\tSize = UDim2.fromOffset(NI_W, NI_H),\n\tBackgroundColor3 = WHITE,')
 replaceOnce(backpack, "next-item outline weight", "local niStroke = stroke(niPill, 1.5, OUTLINE, 0)", "local niStroke = stroke(niPill, 3, OUTLINE, 0)\nlocal niGrad = mk(\"UIGradient\", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(235, 241, 250)), Parent = niPill })")
 
 -- Quests modernization: replace parchment colors with a clean white/blue surface; layout/data/claiming unchanged.
