@@ -44,6 +44,18 @@ jobs:
           set -euo pipefail
           lune run INSTINCT/tools/verify-place.luau "pre-v${BASE_VERSION}.rbxl" | tee /tmp/pre-verify.txt
           grep -q 'RESULT: looks like the full game' /tmp/pre-verify.txt
+          cat > /tmp/inspect_water_target.luau <<'LUA'
+          local fs = require("@lune/fs")
+          local roblox = require("@lune/roblox")
+          local process = require("@lune/process")
+          local game = roblox.deserializePlace(fs.readFile(process.args[1]))
+          local node = game:FindFirstChild("StarterGui"):FindFirstChild("SOPClientScripts"):FindFirstChild("WaterRisingEffects")
+          assert(node and node:IsA("LocalScript"), "missing live water target")
+          print("--- LIVE WaterRisingEffects SOURCE ---")
+          print(node.Source)
+          print("--- END LIVE SOURCE ---")
+          LUA
+          lune run /tmp/inspect_water_target.luau "pre-v${BASE_VERSION}.rbxl"
           lune run tools/work/rbx/apply_water_danger_color_pass.luau "pre-v${BASE_VERSION}.rbxl" candidate.rbxl
           test -s candidate.rbxl
       - name: Verify exact one-script diff, protected paths, and size
