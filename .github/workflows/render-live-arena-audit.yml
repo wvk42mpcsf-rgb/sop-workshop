@@ -21,12 +21,12 @@ jobs:
         run: |
           set -euo pipefail
           api=https://apis.roblox.com
-          curl --fail --silent --show-error -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/assets/v1/assets/$PLACE_ID/versions?limit=1&sortOrder=Desc" -o /tmp/v.json
+          curl --fail --silent --show-error --retry 6 --retry-delay 3 --retry-all-errors -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/assets/v1/assets/$PLACE_ID/versions?limit=1&sortOrder=Desc" -o /tmp/v.json
           base=$(jq -r '(.assetVersions[0].path//empty)|split("/")|.[-1]'); test -n "$base"; echo "Current live version: v$base"
-          curl --fail --silent --show-error -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/asset-delivery-api/v1/assetId/$PLACE_ID?version=$base" -o /tmp/d.json
-          curl --fail --silent --show-error --location "$(jq -r .location /tmp/d.json)" -o /tmp/live
+          curl --fail --silent --show-error --retry 6 --retry-delay 3 --retry-all-errors -H "x-api-key: $ROBLOX_OPEN_CLOUD_API_KEY" "$api/asset-delivery-api/v1/assetId/$PLACE_ID?version=$base" -o /tmp/d.json
+          loc=$(jq -r '.location//empty' /tmp/d.json); test -n "$loc"; curl --fail --show-error --location --retry 6 --retry-delay 3 --retry-all-errors "$loc" -o /tmp/live
           if head -c2 /tmp/live | od -An -tx1 | grep -q '1f 8b'; then gunzip -c /tmp/live > /tmp/live.rbxl; else cp /tmp/live /tmp/live.rbxl; fi
-          test $(stat -c%s /tmp/live.rbxl) -gt 20000000
+          size=$(stat -c%s /tmp/live.rbxl); echo "Downloaded $size bytes"; test "$size" -gt 20000000
       - name: Export geometry and render audit
         run: |
           set -euo pipefail
