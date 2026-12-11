@@ -1,0 +1,6 @@
+.oc-key
+place_v*.rbxl
+latest.rbxl
+extracted/
+scripts_index.tsv
+live_scripts_manifest.csv

@@ -1,0 +1,11 @@
+--- a/ServerScriptService/BotAI.lua
++++ b/ServerScriptService/BotAI.lua
+@@ -1081,7 +1081,7 @@
+ 				end
+ 			elseif r < 0.9 then
+ 				plan = "wander"; planUntil = os.clock() + rand(2.5, 6)
+-				if os.clock() - bornAt > BotAI.BLUNDER_GRACE and chance(pers.blunder or 0) then
++				if os.clock() - bornAt > BotAI.BLUNDER_GRACE and chance(pers.blunder or 0) and script:GetAttribute("SOPDisableDeliberateWalkoffs") ~= true then
+ 					-- v961: a distracted kid walks right off their own pillar now and then
+ 					local goal = BotAI.blunderPoint(pl, y)
+ 					blunderUntil = os.clock() + 4

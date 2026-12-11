@@ -1,0 +1,168 @@
+--- a/StarterPlayer/StarterPlayerScripts/PillarItemsNov9Client.lua
++++ b/StarterPlayer/StarterPlayerScripts/PillarItemsNov9Client.lua
+@@ -310,6 +310,146 @@
+ 	return p.center + back * math.min(p.r * 0.25, 6)
+ end
+ local function flightT(from, to) return math.clamp(0.6 + flat(to - from).Magnitude / 120, 0.75, 1.9) end
++-- PROPOSAL: local preview parity only. Attribute is read once at startup, absent = original previews.
++local previewParity = script:GetAttribute("SOPLandingPreviewParity") == true
++local previewBalloonTarget, previewAimedPillar
++do
++local pc, pcT = nil, 0
++local function finite(v)
++	return typeof(v) == "Vector3" and v.X == v.X and v.Y == v.Y and v.Z == v.Z and math.abs(v.X) < 1e6 and math.abs(v.Y) < 1e6 and math.abs(v.Z) < 1e6
++end
++local SEA_Y = 0
++local killPlane
++local function waterY()
++	if Workspace:GetAttribute("SOPWaterPct") == nil then return SEA_Y, false end
++	if not (killPlane and killPlane.Parent) then
++		killPlane = nil
++		local wc = Workspace:FindFirstChild("WaterController", true)
++		killPlane = wc and wc:FindFirstChild("KillPlane", true) or Workspace:FindFirstChild("KillPlane", true)
++	end
++	if killPlane then return math.max(SEA_Y, killPlane.Position.Y - 1), true end
++	return SEA_Y, false
++end
++local function aimOf(char, root, a)
++	local head = char:FindFirstChild("Head")
++	local hp = head and head.Position or (root.Position + Vector3.new(0, 1.5, 0))
++	local dir = (finite(a.dir) and a.dir.Magnitude > 0.3) and a.dir.Unit or root.CFrame.LookVector
++	local origin = (finite(a.origin) and (a.origin - hp).Magnitude < 140) and a.origin or hp
++	return origin, dir, hp
++end
++
++local function pillars()
++	if pc and now() - pcT < 0.4 then return pc end
++	local out = {}
++	local arena = Workspace:FindFirstChild("Arena")
++	if arena then
++		local wy = waterY()
++		for _, m in ipairs(arena:GetChildren()) do
++			local cap = m:IsA("Model") and (m:FindFirstChild("capital_geom") or m:FindFirstChild("capital_geom", true))
++			if cap and cap:IsA("BasePart") then
++				local c = cap.Position
++				local prm = RaycastParams.new()
++				prm.FilterType = Enum.RaycastFilterType.Include
++				prm.FilterDescendantsInstances = { m }
++				local r = Workspace:Raycast(Vector3.new(c.X, c.Y + 120, c.Z), Vector3.new(0, -260, 0), prm)
++				local top = r and r.Position.Y or (c.Y + cap.Size.Y / 2)
++				-- (a pillar counts unless its top is under the water; the flood line can sit above the old sea level mid-round)
++				if top > wy - 2 or top > 20 then
++					table.insert(out, { model = m, center = Vector3.new(c.X, top, c.Z), r = math.min(cap.Size.X, cap.Size.Z) / 2 })
++				end
++			end
++		end
++	end
++	pc, pcT = out, now()
++	return out
++end
++local function pillarUnder(pos, slack)
++	local best, by = nil, -math.huge
++	for _, p in ipairs(pillars()) do
++		local d = flat(pos - p.center).Magnitude
++		if d <= p.r + (slack or 1.5) and pos.Y >= p.center.Y - 3 and p.center.Y > by then best, by = p, p.center.Y end
++	end
++	return best
++end
++local function facingPillar(pos, dir, maxD, exclude)
++	local f = unitFlat(dir)
++	local best, bs = nil, math.huge
++	for _, p in ipairs(pillars()) do
++		if p ~= exclude and (not exclude or p.model ~= exclude.model) then
++			local to = flat(p.center - pos)
++			local d = to.Magnitude
++			if d > p.r * 0.6 and d <= maxD then
++				local dot = to.Unit:Dot(f)
++				if dot > 0.8 then
++					local s = d * (1 + (1 - dot) * 7)
++					if s < bs then best, bs = p, s end
++				end
++			end
++		end
++	end
++	return best
++end
++local function rayExclChars()
++	local prm = RaycastParams.new()
++	prm.FilterType = Enum.RaycastFilterType.Exclude
++	local ex = {}
++	local existing = Workspace:FindFirstChild("Nov9Items")
++	if existing then table.insert(ex, existing) end
++	for _, pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(ex, pl.Character) end end
++	local bots = Workspace:FindFirstChild("Bots") if bots then table.insert(ex, bots) end
++	local lf = Workspace:FindFirstChild("LabFX") if lf then table.insert(ex, lf) end
++	local mi = Workspace:FindFirstChild("MovementItems") if mi then table.insert(ex, mi) end
++	prm.FilterDescendantsInstances = ex
++	return prm
++end
++local function pillarOfPart(part)
++	local arena = Workspace:FindFirstChild("Arena")
++	local m = part
++	while m and m.Parent and m.Parent ~= arena do m = m.Parent end
++	if m and m.Parent == arena then
++		for _, p in ipairs(pillars()) do if p.model == m then return p end end
++	end
++	return nil
++end
++local function aimedPillar(char, root, a, range)
++	local origin, dir = aimOf(char, root, a)
++	local under = pillarUnder(root.Position, 2)
++	local r = Workspace:Raycast(origin, dir * (range + 40), rayExclChars())
++	local p = r and (pillarOfPart(r.Instance) or pillarUnder(r.Position + Vector3.new(0, 0.5, 0), 2))
++	if p and under and p.model == under.model then p = nil end
++	if not p then p = facingPillar(root.Position, dir, range, under) end
++	return p, r and r.Position or nil, dir
++end
++previewBalloonTarget = function(root, dir, range)
++ local L = { range = range }
++	local pos = root.Position
++	local under = pillarUnder(pos, 1)
++	local target = facingPillar(pos, dir, L.range, under)
++	if not target then
++		-- nearest pillar (your own if you're falling off it)
++		local bd = math.huge
++		for _, p in ipairs(pillars()) do
++			local d = flat(p.center - pos).Magnitude
++			if (not under or p.model ~= under.model or pos.Y < p.center.Y + 1) and d < bd then target, bd = p, d end
++		end
++		if under and pos.Y >= under.center.Y - 1 and target == under then
++			-- standing on a pillar and not facing one: float to the nearest OTHER pillar
++			target = nil
++			local bd2 = math.huge
++			for _, p in ipairs(pillars()) do
++				local d = flat(p.center - pos).Magnitude
++				if p.model ~= under.model and d < bd2 and d <= L.range then target, bd2 = p, d end
++			end
++		end
++	end
++ return target
++end
++previewAimedPillar = function(root, origin, dir, range)
++ return aimedPillar(player.Character, root, { origin = origin, dir = dir }, range)
++end
++end
++-- END optional preview selectors
++
+ local AIM = {}
+ AIM.n9_shock = function(c, root)
+ 	local _, dir = aimRay()
+@@ -376,6 +516,7 @@
+ 	local o, d = aimRay()
+ 	local root = myRoot()
+ 	if not root then return nil end
++	if previewParity then return previewAimedPillar(root, o, d, range) end
+ 	local under = pillarUnder(root.Position, 2)
+ 	local prm = RaycastParams.new()
+ 	prm.FilterType = Enum.RaycastFilterType.Exclude
+@@ -422,7 +563,9 @@
+ AIM.n9_balloon = function(c, root)
+ 	local _, d = aimRay()
+ 	local under = pillarUnder(root.Position, 1)
+-	local t = facingPillar(root.Position, d, c.def.lab.range, under)
++	local t
++	if previewParity then t = previewBalloonTarget(root, d, c.def.lab.range)
++	else t = facingPillar(root.Position, d, c.def.lab.range, under) end
+ 	if t then
+ 		local to = landingOn(t, root.Position)
+ 		hidePrev(circle(1, to, 3.2, COL.PartyBalloon, 16, 0.1))
