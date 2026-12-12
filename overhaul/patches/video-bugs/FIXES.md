@@ -39,3 +39,11 @@ on import. Full report: https://wajo.ai/d/2a9580cb-504c-4d9a-8778-01d6e27a8f3b
 - Drowning death takes ~20 s of blue screen with no feedback (0:43-1:03): pacing change.
 - FPS/ping pills visible to players: keep, hide, or settings toggle?
 - 18 FPS crater at 0:54 and 121-193 ms ping: needs live profiling once deploys work.
+4. `QuestsView.patched.lua` (from pack 30) - the quests drawer opened with a wide dead strip
+   of game world on its right (~110 px at 960 wide, video 2:09-2:10; Nguyen called it in Dec 12).
+   The drawer is meant to sit 8 px from the screen edge (v1076). Two things pulled it left: the
+   sideways-rotation state makes iOS report the portrait safe insets in landscape space
+   (Safe.Right inflated), and the GuiRedesignNov15 jump-button clearance fired on every touch
+   screen even when the jump button sits below the centred drawer and overlaps nothing. Fix:
+   cap Safe.Right at 60, and apply the jump-button pull only when the button actually overlaps
+   the drawer's vertical range. With the rotation fix in, the drawer sits flush in portrait.
