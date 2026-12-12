@@ -92,3 +92,12 @@ Standing rules: say "Blessing", never "power"/"kit". Backup before touching. Not
 - Swap-safe block (liveWaterY + swapSafe, 1108-1149) NOT moved here: it is Swap Blaster combat logic (uses ItemHandler.refundUse conventions); flagged for ItemCombat round with its verbatim source.
 - ItemRide is now complete per ITEM-SPLIT-PLAN.md (balloons/pogo/rocket/carpet/kite/grapples). 6 loops on one heartbeat.
 - R16 queue: HazardManager from the 3 hazard scripts, then ItemCombat/swap-safe.
+
+## Round 16 - Sat Dec 12 09:18 ET
+- Authored rebuild/src/HazardManager.lua (R16): one owner for the endgame hazard pacing. The "3 hazard scripts" resolved by ownership, not by forcing one module:
+  1. SuddenDeathPacing.lua -> ported VERBATIM (constants + pickKeeper/pickPillar/pickProtected/waitingProtected/riseBonus; v404 +35% rise from 50%, v407 collapse from 52% every 2.5s, 1.0s telegraph + 1.5s sink, protected pair until 85%, last-one-standing keeper 1.0s).
+  2. The collapse cadence driver -> rebuilt here as HazardManager.start({getPct,getPillars,telegraph,sink,rng}); one copy; mechanics delegate to PillarManager (which keeps the v407 #FF6600 telegraph visuals).
+  3. SOPSeaRing.server.lua -> folded into WaterSystem.extendSea() (verbatim: ring fill 440->640 half-extent, 80 deep, waits on SOPSeaHalf, sets nothing else; looks-only, rollback = drop the ring).
+- GAP FOUND AND FIXED: the R4/R5 ports (PillarManager, RoundDirector) carried NO v404/v407 wiring (no rise speedup, no collapse cadence, no protected pair, no keeper). Importing the rebuild without HazardManager would have silently dropped the owner's endgame pacing. RoundDirector/PillarManager wire in through the old SuddenDeathPacing API names, so the swap is drop-in.
+- Block balance: HazardManager 44/44 OK, WaterSystem (with extendSea) 30/30 OK. Fixed pre-check: a local named `task` shadowed the task library inside the driver; renamed to `thread`.
+- R17 queue: ItemCombat (CombatUtil pieces, push/knockback, ownHazards, ItemHandler 2405-3100) + the swap-safe block (ItemHandler 1108-1149) with its verbatim source.

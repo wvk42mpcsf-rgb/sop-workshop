@@ -155,4 +155,24 @@ function WaterSystem.getSurfaceY()
 	return state.surfaceY
 end
 
+-- SOPSeaRing fold (R16): the looks-only sea widening, verbatim from ServerScriptService/SOPSeaRing.server.lua
+-- (Tab, Nov 9 2026). The static sea is 880 x 880; the ocean decor hung past its edge so the surface visibly
+-- stopped under the decor (the owner's Nov 8 7:31 PM call). This fills the SAME water ring out to 1280 x 1280
+-- once, right after ensureStaticSea: the arena, the rise band, the kill plane, drowning and the rise timing are
+-- untouched. Rollback: drop the ring fill (the sea is 880 x 880 again; decor moves back inside 440).
+function WaterSystem.extendSea()
+	local cfg = WaterSystem.Config
+	local inner = cfg.SEA_HALF
+	local OUT_HALF = 640 -- studs from centre (same constant the script set as SOPSeaOuterHalf)
+	if inner >= OUT_HALF then return end
+	local w = OUT_HALF - inner
+	local mid = inner + w / 2
+	local y = cfg.SEA_Y - cfg.SEA_DEPTH / 2
+	local cx, cz = cfg.ARENA_CENTRE.X, cfg.ARENA_CENTRE.Z
+	Terrain:FillBlock(CFrame.new(cx, y, cz + mid), Vector3.new(OUT_HALF * 2, cfg.SEA_DEPTH, w), Enum.Material.Water)
+	Terrain:FillBlock(CFrame.new(cx, y, cz - mid), Vector3.new(OUT_HALF * 2, cfg.SEA_DEPTH, w), Enum.Material.Water)
+	Terrain:FillBlock(CFrame.new(cx + mid, y, cz), Vector3.new(w, cfg.SEA_DEPTH, inner * 2), Enum.Material.Water)
+	Terrain:FillBlock(CFrame.new(cx - mid, y, cz), Vector3.new(w, cfg.SEA_DEPTH, inner * 2), Enum.Material.Water)
+end
+
 return WaterSystem
