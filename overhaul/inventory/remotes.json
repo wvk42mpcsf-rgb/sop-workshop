@@ -1,0 +1,198 @@
+{
+ "created": {
+  "OpenDailySpin": [
+   "ServerScriptService/LobbySpinWheel.server.lua"
+  ],
+  "ItemsV2Event": [
+   "ServerScriptService/ItemsV2Server.server.lua"
+  ],
+  "SelectKit": [
+   "ServerScriptService/KitHandler.server.lua"
+  ],
+  "PerformRoll": [
+   "ServerScriptService/KitHandler.server.lua"
+  ],
+  "SpendRoll": [
+   "ServerScriptService/KitHandler.server.lua"
+  ],
+  "ClaimDailyRoll": [
+   "ServerScriptService/KitHandler.server.lua"
+  ],
+  "StarterPick": [
+   "ServerScriptService/StarterPickServer.server.lua"
+  ],
+  "BuildermanEvent": [
+   "ServerScriptService/BuildermanServer.server.lua"
+  ],
+  "N12ItemsFX": [
+   "ServerScriptService/PillarItemsNov12Server.server.lua"
+  ],
+  "N12ItemsAct": [
+   "ServerScriptService/PillarItemsNov12Server.server.lua"
+  ],
+  "ClaimIndexMilestone": [
+   "ServerScriptService/IndexMilestoneHandler.server.lua"
+  ],
+  "SettingsUpdate": [
+   "ServerScriptService/RoundSystem.server.lua"
+  ],
+  "R11DFX": [
+   "ServerScriptService/PillarItems11DServer.server.lua"
+  ],
+  "R11CFX": [
+   "ServerScriptService/PillarItems11CServer.server.lua"
+  ],
+  "TemporalStasis": [
+   "ServerScriptService/TemporalStasisServer.server.lua"
+  ],
+  "TemporalStasisFX": [
+   "ServerScriptService/TemporalStasisServer.server.lua"
+  ],
+  "SOPAnalyticsRemote": [
+   "ServerScriptService/SOPAnalytics.server.lua"
+  ],
+  "ClosingPillarsCmd": [
+   "ServerScriptService/ClosingPillars.server.lua"
+  ],
+  "B1ItemsFX": [
+   "ServerScriptService/PillarItemsB1Server.server.lua"
+  ],
+  "PillarExtrasMove": [
+   "ServerScriptService/PillarExtrasServer.server.lua"
+  ],
+  "SOPRollCutscene": [
+   "ServerScriptService/SOPRollCutsceneServer.server.lua"
+  ],
+  "R11AFX": [
+   "ServerScriptService/PillarItems11AServer.server.lua"
+  ],
+  "SOPBlessingFXCast": [
+   "ServerScriptService/SOPBlessingFXRelay.server.lua"
+  ],
+  "SeraphFlightV2": [
+   "ServerScriptService/SeraphFlightServer.server.lua"
+  ],
+  "SOPBlessingCutscene": [
+   "ServerScriptService/SOPBlessingCutsceneServer.server.lua"
+  ],
+  "UseKitAbility": [
+   "ServerScriptService/KitAbilityHandler.server.lua"
+  ],
+  "GrappleStart": [
+   "ServerScriptService/KitAbilityHandler.server.lua"
+  ],
+  "SlothFX": [
+   "ServerScriptService/KitAbilityHandler.server.lua"
+  ],
+  "BellyFlopImpact": [
+   "ServerScriptService/KitAbilityHandler.server.lua"
+  ],
+  "BellyFlopCast": [
+   "ServerScriptService/KitAbilityHandler.server.lua"
+  ],
+  "HotPotatoFX": [
+   "ServerScriptService/HotPotatoServer.server.lua"
+  ],
+  "MovementItemsMove": [
+   "ServerScriptService/MovementItemsServer.server.lua"
+  ],
+  "ClientErrorReport": [
+   "ServerScriptService/ClientErrorLog.lua"
+  ],
+  "KangarooEvent": [
+   "ServerScriptService/KangarooServer.server.lua"
+  ],
+  "RedeemCode": [
+   "ServerScriptService/CodesServer.server.lua"
+  ],
+  "SwimmerDashEvent": [
+   "ServerScriptService/SwimmerDashServer.server.lua"
+  ],
+  "InviteRewards": [
+   "ServerScriptService/InviteRewards.server.lua"
+  ],
+  "PhoenixEvent": [
+   "ServerScriptService/PhoenixServer.server.lua"
+  ],
+  "DailySpinRemote": [
+   "ServerScriptService/DailySpinServer.server.lua"
+  ],
+  "BlessingPreviewRequest": [
+   "ServerScriptService/BlessingPreviewSetup.server.lua"
+  ],
+  "SOPLuckOrbEvent": [
+   "ServerScriptService/SOPLuckObby.server.lua"
+  ],
+  "Roster20FX": [
+   "ServerScriptService/Roster20Server.server.lua"
+  ],
+  "Roster20Anim": [
+   "ServerScriptService/Roster20Server.server.lua"
+  ],
+  "SOPTutorial": [
+   "ServerScriptService/SOPTutorialServer.server.lua"
+  ],
+  "PhantomEvent": [
+   "ServerScriptService/PhantomServer.server.lua"
+  ],
+  "ClaimIndexQuest": [
+   "ServerScriptService/IndexQuestHandler.server.lua"
+  ],
+  "FlashEvent": [
+   "ServerScriptService/FlashServer.server.lua"
+  ],
+  "SOPNecroFX": [
+   "ServerScriptService/Necromancer.server.lua"
+  ],
+  "JudasEvent": [
+   "ServerScriptService/JudasServer.server.lua"
+  ],
+  "R11BFX": [
+   "ServerScriptService/PillarItems11BServer.server.lua"
+  ],
+  "Nov9ItemsFX": [
+   "ServerScriptService/PillarItemsNov9Server.server.lua"
+  ],
+  "InfinitySingularity": [
+   "ServerScriptService/InfinitySingularityServer.server.lua"
+  ],
+  "InfinitySingularityFX": [
+   "ServerScriptService/InfinitySingularityServer.server.lua"
+  ],
+  "SOPMeterItemAction": [
+   "ServerScriptService/MeterItemServer.server.lua"
+  ],
+  "ShieldBarrierFX": [
+   "ServerScriptService/MeterItemServer.server.lua"
+  ],
+  "WebShooterEvent": [
+   "ServerScriptService/WebShooterServer.server.lua"
+  ],
+  "KitMorphCamera": [
+   "ServerScriptService/KitMorph.lua"
+  ],
+  "SOPSettingsSet": [
+   "ServerScriptService/SOPSettingsServer.server.lua"
+  ],
+  "HudSeen": [
+   "ServerScriptService/HudSeenServer.server.lua"
+  ],
+  "SpectateFocusEvent": [
+   "ServerScriptService/SpectateFocus.server.lua"
+  ],
+  "BotChatMessage": [
+   "ServerScriptService/BotChat.lua"
+  ],
+  "LabItemsFX": [
+   "ServerScriptService/LabItemsServer.server.lua"
+  ],
+  "ClaimDailyReward": [
+   "ServerScriptService/DailyRewardManager.server.lua"
+  ]
+ },
+ "dead": {
+  "ClaimDailyRoll": [
+   "ServerScriptService/KitHandler.server.lua"
+  ]
+ }
+}
